@@ -14,6 +14,8 @@ exports.lab = (seed = 7) => {
     put: (i, kind, p, { yaw = 0, pct = 0, relic = 0, level = 1 } = {}) => call(0, i, kind, ...p, yaw, pct, relic, level),
     pad: (i, { go = [0, 0], aim = [0, 0, 1], held: b = 0, hit } = {}) => { const n = hit === undefined ? b & ~held[i] : hit; held[i] = b; call(1, i, ...go, ...aim, b, n); },
     push: (i, v) => call(3, i, ...v), rail: (a, b) => call(4, ...a, ...b),
+    map: (k) => call(5, k), sever: (i) => call(6, i), steps: (n) => call(2, n),
+    list: (from) => { const a = []; for (let k = 0; ; k++) { const n = e.vm_lab_peek(h, from + k, q, 64); if (k >= n) return a; a.push([...mem().slice(0, 7)]); } }, marks: () => g.list(1000), rails: () => g.list(2000), geysers: () => g.list(3000),
     run: (n = 1, each) => { for (let k = 0; k < n; k++) { call(2, 1); const s = g.see(0); for (const x of s.ev) g.log.push(x); if (each && each(s, k) === false) break; } return g.see(0); },
     see: (i) => {
       mem().fill(0); const n = e.vm_lab_peek(h, i, q, 64), m = mem(), v = [m[3], m[4], m[5]];

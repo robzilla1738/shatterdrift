@@ -37,7 +37,7 @@ pub fn lab_match(n: u32, kind: u32, seed: u32) -> Match {
 @export("vm_lab_open")
 pub fn vm_lab_open(seed: u32) -> u64 { std.hot.box_new<Match>(move lab_match(2, 0, seed)) }
 /// 0 fighter: who, kind, place xyz, yaw, percent, relic, level. 1 pad: who, go xz, aim xyz, held, hit. 2 run: ticks (presses last one tick).
-/// 3 speed: who, velocity xyz. 4 rail from xyz to xyz.
+/// 3 speed: who, velocity xyz. 4 rail from xyz to xyz. 5 stand on a real map: which. 6 sever isle: which.
 @export("vm_lab")
 pub fn vm_lab(h: u64, a: [f32]) {
     let .Some(m) = std.hot.try_box_take<Match>(h) else { return }
@@ -70,13 +70,37 @@ pub fn vm_lab(h: u64, a: [f32]) {
         m.f[i].v = v3(a[2], a[3], a[4])
         m.f[i].grounded = false
         m.f[i].state = S_AIR
-    } else if c == 4 { m.a.string([v3(a[1], a[2], a[3]), v3(a[4], a[5], a[6])], 0, 0) }
+    } else if c == 4 { m.a.string([v3(a[1], a[2], a[3]), v3(a[4], a[5], a[6])], 0, 0) } else if c == 5 { m.a = map_arena(a[1].to_u32()) } else if c == 6 && i < m.a.isles.len() {
+        m.a.isles[i].state = 1
+        m.a.isles[i].lean = m.a.isles[i].at.flat().norm()
+    }
 }
-/// Twenty-four numbers about fighter `i`, then up to ten events of four.
+/// Twenty-four numbers about fighter `i`, then up to ten events of four. From 1000 on, mark i - 1000: kind, place, yaw, team, isle; from 2000,
+/// rails: both ends, length; from 3000, geysers: place, lift. Returns how many of those there are.
 @export("vm_lab_peek")
 pub fn vm_lab_peek(h: u64, i: u32, mut o: [f32]) -> u32 {
     let .Some(m) = std.hot.try_box_take<Match>(h) else { return 0 }
     defer { std.hot.box_put<Match>(h, move m) }
+    if i >= 1000 {
+        let k = (i % 1000).to_u64()
+        let q: [f32; 7] = [0.0; 7]
+        let n = if i < 2000 { m.a.marks.len() } else if i < 3000 { m.a.rails.len() } else { m.a.geysers.len() }
+        if k >= n { return n.to_u32() }
+        if i < 2000 {
+            let c = m.a.marks[k]
+            let p = m.a.place(c)
+            q = [c.kind.to_f32(), p.x, p.y, p.z, c.yaw, c.team.to_f32(), c.isle.to_f32()]
+        } else if i < 3000 {
+            let (p, _) = m.a.rails[k].at(0.0)
+            let (e, _) = m.a.rails[k].at(m.a.rails[k].len)
+            q = [p.x, p.y, p.z, e.x, e.y, e.z, m.a.rails[k].len]
+        } else {
+            let g = m.a.geysers[k]
+            q = [g.p.x, g.p.y, g.p.z, g.up, g.r, g.push.x, g.push.z]
+        }
+        for j in 0..7 { o[j] = q[j] }
+        return n.to_u32()
+    }
     let f = m.f[i.to_u64()]
     let q: [f32; 24] = [
         f.p.x, f.p.y, f.p.z, f.v.x, f.v.y, f.v.z, f.pct, f.state.to_f32(), f.act.to_f32(), f.act_t.to_f32(), f.stop.to_f32(), f.stun.to_f32(),

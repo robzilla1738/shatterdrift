@@ -76,6 +76,11 @@ fn kit_can_jump(f: Fighter) -> bool {
         _ => false,
     }
 }
+/// Hands busy with a light blow, or done with a dash, still take a ledge: a missed way home should never be the game's fault.
+fn kit_may_climb(f: Fighter) -> bool {
+    if f.act == A_NONE || f.act == A_BASIC || f.act == A_KNEE || f.act == A_TECH { return !f.drive || f.act_t > 3 && f.act != A_NONE }
+    (f.act == A_DODGE || f.act == A_E) && f.act_t > 5 && f.state != S_GRAPPLE
+}
 fn kit_cancel(mut f: Fighter) {
     // Guns and blades keep going through a jump; everything else is dropped.
     if (f.kind == H_VANE || f.kind == H_SERA) && f.act != A_DODGE && f.act != A_E && f.act != A_TECH { return }
@@ -797,7 +802,7 @@ fn Match.kit_comet(mut m: Match, i: u64) {
     let t = f.act_t
     let hot = f.power > 0.5
     if t == 1 {
-        f.v = f.v.flat().scale(0.4).up(23.0)
+        f.v = f.v.flat().scale(0.4).up(37.0)
         f.grounded = false
         f.flying = false
         f.armor_t = 1.4
@@ -1071,7 +1076,7 @@ fn Match.kit_meets(mut m: Match, k: u64, a: V3, b: V3) -> bool {
             let to = m.f[q.who.to_u64()].mid().sub(o.mid())
             let near = fmin(to.flat().length() - 2.0, 9.0)
             let g: f32 = if o.grounded { 1.0 } else { 1.15 }
-            let _ = m.strike(q.who, who, Hit { dmg: 15.0, base: clampf(near * 2.1, 4.0, 19.0) * o.weight() / g, dir: lifted(to, 24.0).up(clampf(to.y * 0.08, -0.2, 0.6)), what: A_Q, stun: 0.25, far: true })
+            let _ = m.strike(q.who, who, Hit { dmg: 15.0, base: clampf(near * 1.72, 4.0, 15.5) * o.weight() / g, dir: lifted(to, 24.0).up(clampf(to.y * 0.08, -0.2, 0.6)), what: A_Q, stun: 0.25, far: true })
             return true
         }
         if q.kind == P_CHAKRAM {

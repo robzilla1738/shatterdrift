@@ -381,7 +381,7 @@ fn Match.sim_body(mut m: Match, i: u64) {
     f.air_t = if f.grounded { 0 } else { tick_on(f.air_t) }
 
     if free && f.hero() && kit_can_jump(f) && f.jump_t <= SIM_BUFFER && !(heavy && !f.grounded) { m.sim_leap(i, mut f, go) }
-    if free && f.hero() && f.act == A_NONE && !f.drive && m.sim_reach(i, mut f, go) {
+    if free && f.hero() && kit_may_climb(f) && m.sim_reach(i, mut f, go) {
         m.f[i] = f
         return
     }
