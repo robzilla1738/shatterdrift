@@ -72,7 +72,7 @@ fn Match.bt_bend(mut m: Match, i: u64, mut b: Brain) {
                 p = t.p
                 break
             }
-            if p.sub(m.a.mid).flat().length() > m.a.blast_r - 2.0 || p.y > m.a.ceil - 1.0 && v.y > 0.0 || p.y < m.a.floor { score = -300.0 }
+            if p.sub(m.a.mid).flat().length() > m.a.blast_r - 2.0 || p.y > m.sky_over(f) - 1.0 && v.y > 0.0 || p.y < m.a.floor { score = -300.0 }
             if score < 0.0 { break }
         }
         if score <= 0.0 { score -= m.bt_gap(p) }

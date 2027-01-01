@@ -372,3 +372,20 @@ test "inside a rival's dome a body in the air is dragged down, a friend's is not
     assert fell[1] > fell[0] + 2.0
     assert absf(fell[2] - fell[0]) < 0.3
 }
+test "over the Rift the sky is counted from where a flight began" {
+    let m = lab_match(2, H_KAEL, 3)
+    m.mode = MODE_BREACH
+    m.a.ceil = 110.0
+    for k in 0..2 {
+        m.f[1] = Fighter { kind: H_KAEL, team: 1, p: v3(0.0, if k == 0 { 20.0 } else { 52.0 }, 0.0), state: S_AIR }
+        m.ev.clear()
+        m.tick()
+        m.f[1].flying = true
+        m.f[1].stun = 40
+        m.f[1].p = v3(0.0, 60.0, 0.0)
+        m.ev.clear()
+        m.tick()
+        // Forty metres up from where it was struck is gone; eight is not.
+        assert m.f[1].alive() == (k == 1)
+    }
+}

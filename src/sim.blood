@@ -1002,10 +1002,13 @@ fn Match.sim_slam(mut m: Match, i: u64, b: Bump) {
     if f.tech <= 5 { m.sim_tech(i) }
 }
 
+/// The height at which a body sent flying is gone into the sky. The Rift's isles lie at all heights, so there it is counted from where the flight began.
+pub fn Match.sky_over(m: Match, f: Fighter) -> f32 { if m.mode == MODE_BREACH { fmin(f.from_y + 34.0, m.a.ceil) } else { m.a.ceil } }
 fn Match.sim_bounds(mut m: Match, i: u64) {
     let f = m.f[i]
     let d = f.p.sub(m.a.mid).flat()
-    let x: u32 = if f.p.y < m.a.floor { 1 } else if d.len2() > m.a.blast_r * m.a.blast_r { 0 } else if f.p.y > m.a.ceil && f.flying { 3 } else { 99 }
+    if !f.flying { m.f[i].from_y = f.p.y }
+    let x: u32 = if f.p.y < m.a.floor { 1 } else if d.len2() > m.a.blast_r * m.a.blast_r { 0 } else if f.p.y > m.sky_over(f) && f.flying { 3 } else { 99 }
     if x != 99 { m.fall(i.to_u32(), x) }
 }
 

@@ -97,6 +97,8 @@ struct Brain {
     link_t: u32 = 0, leg: V3 = V3 {}, jumped: bool = false,
     // Feet.
     stick: V3 = V3 {}, side: f32 = 1.0, side_t: u32 = 0, hop_t: u32 = 60, low_t: u32 = 0, stuck: u32 = 0, was: V3 = V3 {}, free_t: u32 = 0, free: V3 = V3 {},
+    /// Where it has hung about, for how many ticks, and ticks left of having given the place up, whatever lies below.
+    roost: V3 = V3 {}, roost_t: u32 = 0, quit: u32 = 0,
     /// How often it has come unstuck without getting away from `den`.
     trap: u32 = 0, den: V3 = V3 {},
     // Eyes: where it looks, how fast that turns, and the wandering of the hand.
@@ -250,6 +252,7 @@ fn Match.bt_mind(mut m: Match, i: u64) {
         if b.easy && m.minds.rng.f() < 0.45 { m.bt_plan_tour(i, mut b) }
     }
     b.path_age += 1
+    m.bt_restless(i, mut b)
     let p = Pad {}
     if (m.tick + i.to_u32() * 3) % 4 == 0 {
         m.bt_tactics(i, mut b)
@@ -259,7 +262,7 @@ fn Match.bt_mind(mut m: Match, i: u64) {
 
     if f.stun > 0 || f.stop > 0 && f.launch.len2() > 0.0 || f.state == S_STUN || f.state == S_HELD { m.bt_hurt(i, mut b, mut p) } else {
         b.hurt = false
-        if !f.grounded && f.act != A_MANTLE && m.bt_home(i, mut b, mut p) { b.link_t = 0 } else if f.state == S_RAIL { m.bt_ride(i, mut b, mut p) } else { m.bt_walk(i, mut b, mut p) }
+        if !f.grounded && f.act != A_MANTLE && b.quit == 0 && m.bt_home(i, mut b, mut p) { b.link_t = 0 } else if f.state == S_RAIL { m.bt_ride(i, mut b, mut p) } else { m.bt_walk(i, mut b, mut p) }
         m.bt_hands(i, mut b)
     }
     m.bt_eyes(i, mut b, mut p)
@@ -271,6 +274,31 @@ fn Match.bt_mind(mut m: Match, i: u64) {
     if f.grounded && f.v.len2() < 0.3 && f.act == A_NONE && f.stop == 0 && f.stun == 0 { b.idle += 1 }
     m.pad[i] = p
     m.minds.b[i] = b
+}
+/// Nobody hangs about one spot for long unless sent to hold it. Six seconds: off some other way. Eighteen: it is a rock with no way home,
+/// and a fall is better than a lifetime on it.
+fn Match.bt_restless(mut m: Match, i: u64, mut b: Brain) {
+    let f = m.f[i]
+    let g = b.goal
+    let post = (g.kind == GL_HOLD || g.kind == GL_GROUP || g.kind == GL_USE) && f.p.sub(g.p).len2() < sq(g.r + 2.0)
+    if b.quit > 0 { b.quit -= 1 }
+    if post || f.p.sub(b.roost).len2() > 20.0 || f.state == S_HELD {
+        b.roost = f.p
+        b.roost_t = 0
+        return
+    }
+    b.roost_t += 1
+    if b.roost_t % 360 != 0 { return }
+    b.free = heading(m.minds.rng.range(-PI, PI), 0.0)
+    b.free_t = 50
+    b.path_n = 0
+    b.path_age = 999
+    let _ = b.tap(B_JUMP, 14)
+    if b.roost_t >= 1080 {
+        b.free = f.p.sub(m.a.mid).flat().norm()
+        b.free_t = 200
+        b.quit = 200
+    }
 }
 /// Presses a button for `n` ticks. A button that is already down has to come up first, so the press waits for the next try.
 fn Brain.tap(mut b: Brain, button: u32, n: u32) -> bool {

@@ -82,3 +82,18 @@ test "an order sends a squad where it is told, and nobody else" {
     }
     assert near < 7.0
 }
+
+test "nobody hangs about a spot nobody sent them to" {
+    let m = bt_stage(5, 1)
+    bt_ticks(mut m, 260)
+    let b = m.minds.b[0]
+    b.goal = Goal {}
+    b.quit = 0
+    b.roost = m.f[0].p
+    b.roost_t = 1079
+    m.bt_restless(0, mut b)
+    assert b.quit > 0 && b.free_t > 0
+    b.goal = Goal { kind: GL_HOLD, p: m.f[0].p, r: 7.0 }
+    m.bt_restless(0, mut b)
+    assert b.roost_t == 0
+}

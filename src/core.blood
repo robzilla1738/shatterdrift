@@ -140,6 +140,8 @@ pub struct Fighter {
     pub drive: bool = false, pub struck: [u32; 2] = [0; 2], pub power: f32 = 0.0, pub latched: bool = false,
     /// How worn each of this fighter's moves is, 0 fresh .. 1 stale, by `what` (15 is the blow that closes a string). See `Fighter.wear`.
     pub stale: [f32; 16] = [0.0; 16],
+    /// How high it was when it was last sent flying, or is now if it is not.
+    pub from_y: f32 = 0.0,
 }
 @inline pub fn Fighter.alive(f: Fighter) -> bool { f.state != S_DEAD && !f.out }
 @inline pub fn Fighter.mid(f: Fighter) -> V3 { v3(f.p.x, f.p.y + TALL[f.kind.to_u64()] * 0.55, f.p.z) }

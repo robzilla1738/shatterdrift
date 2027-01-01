@@ -56,7 +56,7 @@ fn Match.bt_walk(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
         // The step ahead, and where speed will carry it.
         let way = go.add(h.scale(0.16)).norm()
         let look = clampf(s * (if slide { 0.42 } else { 0.24 }), 0.6, 7.0) + 0.5
-        if !sure && way.len2() > 0.1 && !m.a.under(f.p.mad(way, look), 1.6, 13.0).hit {
+        if !sure && b.quit == 0 && way.len2() > 0.1 && !m.a.under(f.p.mad(way, look), 1.6, 13.0).hit {
             let k = m.minds.nav.nav_under(m.a, f.p, f.isle)
             let out = if k != NOBODY { m.minds.nav.out[k.to_u64()] } else { way }
             let n = fmax(go.dot(out), 0.0)

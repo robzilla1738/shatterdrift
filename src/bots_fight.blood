@@ -192,7 +192,8 @@ fn Match.bt_errand(mut m: Match, i: u64, mut b: Brain, g: Goal) {
     let l = d.flat().length()
     b.slack = r
     b.spot = to
-    b.walk = l > r && !(absf(d.y) < 2.6 && l < 30.0 && m.minds.nav.nav_run(nav_rest(m.a, f.isle, f.p), to) && m.a.clear(f.p.up(0.9), to.up(0.9)))
+    // Right above or below it is not there yet.
+    b.walk = (l > r || absf(d.y) > 4.0) && !(absf(d.y) < 2.6 && l < 30.0 && m.minds.nav.nav_run(nav_rest(m.a, f.isle, f.p), to) && m.a.clear(f.p.up(0.9), to.up(0.9)))
     if b.walk { m.bt_ask(i, mut b, to) }
     if l < fmax(g.r, 2.0) && absf(d.y) < 3.5 {
         if (g.kind == GL_USE || g.press) && (m.tick + i.to_u32()) % 24 < 4 { let _ = b.tap(B_USE, 3) }
