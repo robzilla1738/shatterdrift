@@ -131,13 +131,13 @@ fn Fx.body(mut x: Fx, m: Match, an: [Anim], k: u64, dt: f32) {
     if (f.flying || f.state == S_TUMBLE) && sp > 8.0 && !held {
         let hot = fx_heat(f.pct)
         let s = smooth(8.0, 34.0, sp)
-        x.lay(fx_key(k, 0), mid, V3 {}, g * (0.50 + 0.45 * s), RB_FLIGHT, hot, 0.5 + 0.5 * s, 0.26 + 0.30 * s, 1.0)
+        x.lay(fx_key(k, 0), mid, V3 {}, g * (0.50 + 0.45 * s), RB_FLIGHT, hot, 0.6 + 0.4 * s, 0.34 + 0.34 * s, 1.0)
         // Two fine threads wind about it, drawn out straight by speed.
         if s > 0.25 {
             let (u, w) = fx_square(way)
             for q in 0u32..2 {
                 let a = x.t * 21.0 + q.to_f32() * PI
-                x.lay(fx_key(k, 17 + q), mid.add(u.scale(cosf(a) * g * 1.25)).add(w.scale(sinf(a) * g * 1.25)), V3 {}, 0.030, RB_GLOW, hot.lerp(v3(7.0, 7.0, 7.5), 0.25), 0.9 * s, 0.34, 1.0)
+                x.lay(fx_key(k, 17 + q), mid.add(u.scale(cosf(a) * g * 1.25)).add(w.scale(sinf(a) * g * 1.25)), V3 {}, 0.030, RB_GLOW, hot, 0.9 * s, 0.34, 1.0)
             }
         }
         x.spray(Spray { n: x.some(44.0 * s, dt), kind: BT_SPARK, p: mid, jit: g, d: way, cone: 0.25, v0: sp * 0.2, v1: sp * 0.7, c: hot, s0: 0.012, s1: 0.030, l0: 0.2, l1: 0.5, grav: 7.0, drag: 1.0, len: 0.04, least: 0.06 })

@@ -303,7 +303,7 @@ fn pr_slab(mut m: Mesh, x: f32, w: f32, d: f32, h: f32, slant: f32, lean: f32, f
         let e = m.vert(hi[k], n, 0.0, 1.0)
         m.tri(a, b, c)
         m.tri(a, c, e)
-        pr_gem_mat(mut m, 0xfffff4b8)
+        pr_gem_mat(mut m, 0xfff0d078)
         pr_face(mut m, [hi[k], hi[j], top[j], top[k]])
     }
     pr_face(mut m, [top[0], top[1], top[2], top[3], top[4], top[5]])
@@ -313,7 +313,7 @@ fn pr_wall(mut m: Mesh) {
     let h: [f32; 5] = [3.35, 3.95, 4.20, 3.75, 3.20]
     for k in 0u64..5 {
         let u = k.to_f32() - 2.0
-        pr_slab(mut m, u * 1.40, 0.77, 0.46 + 0.07 * (k % 2).to_f32(), h[k], if k % 2 == 0 { 1.0 } else { -1.0 }, u * 0.022, if k == 3 { 0xffffb0d0 } else { 0xfffff080 }, if k == 3 { 0xffe850a0 } else if k == 1 { 0xfff0a030 } else { 0xffe8c030 })
+        pr_slab(mut m, u * 1.40, 0.77, 0.46 + 0.07 * (k % 2).to_f32(), h[k], if k % 2 == 0 { 1.0 } else { -1.0 }, u * 0.022, if k == 3 { 0xfff080b0 } else { 0xfff0c840 }, if k == 3 { 0xffc02868 } else if k == 1 { 0xffc86010 } else { 0xffc88410 })
     }
     // Two spurs each side, leaning out.
     for k in 0u32..4 {
