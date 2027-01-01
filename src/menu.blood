@@ -31,11 +31,13 @@ pub const MS_BACK: u32 = 3
 struct Spot { pub id: u32, pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
 
 pub struct Menu {
+    /// Asks for the whole screen, or to give it back.
+    pub wide: bool,
     pub t: f32, pub page: u32, pub pick: Choice, pub sound: u32,
     /// Seconds on this page, which spot is lit and how brightly, and last frame's spots for the arrows to move among.
     in_t: f32, hot: u32, glow_: f32, spots: Vec<Spot>, was: Vec<Spot>, mx: f32, my: f32, held: f32, take: bool, back: bool, side: i32, lean: bool, along: bool, from: u32, touch: bool, pad: bool, turn_t: f32,
 }
-pub fn Menu.new() -> Menu { Menu { t: 0.0, page: PG_TITLE, pick: Choice {}, sound: 0, in_t: 0.0, hot: 0, glow_: 0.0, spots: [], was: [], mx: 0.0, my: 0.0, held: 0.0, take: false, back: false, side: 0, lean: false, along: false, from: PG_TITLE, touch: false, pad: false, turn_t: 9.0 } }
+pub fn Menu.new() -> Menu { Menu { wide: false, t: 0.0, page: PG_TITLE, pick: Choice {}, sound: 0, in_t: 0.0, hot: 0, glow_: 0.0, spots: [], was: [], mx: 0.0, my: 0.0, held: 0.0, take: false, back: false, side: 0, lean: false, along: false, from: PG_TITLE, touch: false, pad: false, turn_t: 9.0 } }
 /// Turns to a page.
 pub fn Menu.open(mut u: Menu, page: u32) {
     u.from = u.page
@@ -498,7 +500,7 @@ fn Menu.heroes(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
         let cc = if on { c } else { CYAN }
         slab(mut q, x, gy - lift, tw, tw, v3(0.04, 0.10, 0.15).lerp(cc, if on { 0.34 } else { 0.0 }), 0.94, 20.0 * k * s, TL | BR, 0.0)
         fade(mut q, x + 3.0 * k, gy - lift + tw * 0.4, tw - 6.0 * k, tw * 0.58, cc, 0.0, if on { 0.55 } else { 0.25 }, false)
-        portrait(mut q, n, x + 4.0 * k, gy - lift + 4.0 * k, tw - 8.0 * k, 1.0, if on || g > 0.0 { 0.0 } else { 0.45 })
+        portrait(mut q, n, x, gy - lift, tw, 1.0, if on || g > 0.0 { 0.0 } else { 0.45 }, 20.0 * k * s)
         slab_edge(mut q, x, gy - lift, tw, tw, if g > 0.0 { WHITE } else { cc }, if on || g > 0.0 { 1.0 } else { 0.4 }, 20.0 * k * s, TL | BR, 0.0, (if on { 3.0 } else { 1.8 }) * k)
         if !u.touch { write(mut q, hero_name(n), x + tw * 0.5, gy + tw + 10.0 * k - lift * 0.6, 13.0 * k, if on { WHITE } else { DIM }, 1.0, 0.5, 1.0, 0.0) }
         // Stepping along the row is enough to meet them; a pointer has to press, or crossing it would change your hero.
@@ -539,6 +541,7 @@ fn Menu.settings(mut u: Menu, i: Input, mut q: Vec<f32>, w: f32, h: f32, k: f32,
     slab(mut q, bx + (if on { row * 0.44 } else { row * 0.05 }), yy + row * 0.28, row * 0.37, row * 0.28, if on { INK } else { WHITE }, 0.95, row * 0.08, TL | BR, 0.0)
     write(mut q, if on { "ON" } else { "OFF" }, x + rw - row * 0.25, yy + row * 0.29, row * 0.28, WHITE, 1.0, 1.0, 1.0, 0.0)
     if hit || old == 63 && u.side != 0 { u.pick.invert = !on }
+    if i.full != 2 && u.button(mut q, 64, if i.full == 1 { "LEAVE FULL SCREEN" } else { "FULL SCREEN" }, e, y + row * 4.0 + 62.0 * k, 330.0 * k, (if u.touch { 64.0 } else { 58.0 }) * k, false) { u.wide = true }
     u.hints(mut q, w, h, k, "BACK")
     if u.leave(mut q, w, h, k) { u.open(PG_TITLE) }
     GO_NOTHING

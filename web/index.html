@@ -2,15 +2,38 @@
 <html lang="en"><head><meta charset="utf-8"><title>Shatterdrift</title>
 <meta name="claude:search" content="Shatterdrift is a playable 3D kinetic brawler written in the Blood programming language. Four heroes slide, grapple and launch each other off floating marble islands above a golden cloud sea; hits raise a percentage and the percentage decides how far you fly. Two modes against bot squads: a 3v3 arena and a seven-island expedition with anchors, golems and a Titan. Keyboard and mouse, gamepad or touch.">
 <meta name="description" content="Slide, grapple and launch rivals off floating islands above a golden cloud sea.">
-<meta name="theme-color" content="#0d1626">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<style>html,body{margin:0;height:100%;background:#0d1626;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+<meta name="theme-color" content="#12203a">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<style>html,body{margin:0;height:100%;background:#12203a;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
-#msg{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:radial-gradient(120% 90% at 50% 110%,#f3b76a 0,#c8776a 26%,#3b4a7c 58%,#0d1626 100%);transition:opacity .5s;color:#fff;font:600 14px/1.4 system-ui,sans-serif}
-#msg svg{width:min(560px,78vw)}#bar{width:min(320px,60vw);height:3px;background:#ffffff33;transform:skewX(-24deg)}#bar i{display:block;height:100%;background:#7ef3ff;transform-origin:0 0;transform:scaleX(.04);transition:transform .25s}
-#say{min-height:1.4em;margin:0}</style></head><body>
-<canvas id="c" tabindex="0"></canvas>
-<div id="msg"><svg viewBox="0 0 560 60" role="img" aria-label="Shatterdrift"><text x="280" y="50" text-anchor="middle" textLength="540" font-family="system-ui,sans-serif" font-weight="900" font-style="italic" font-size="58" fill="#fff">SHATTERDRIFT</text></svg><div id="bar"><i></i></div><p id="say" role="status"></p></div>
+#msg{position:fixed;inset:0;overflow:hidden;background:linear-gradient(#14284a 0,#3d5484 34%,#a77f8c 58%,#eba96f 74%,#ffd592 86%,#f2b878 100%);transition:opacity .6s;color:#fff;font:600 15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+#msg .sky{position:absolute;inset:0;width:100%;height:100%}
+#sun{position:absolute;left:68%;top:71%;width:150vmax;height:150vmax;transform:translate(-50%,-50%);background:radial-gradient(circle,#fff3cf 0,#ffe3a6cc 3%,#ffc97a66 11%,#ffb86a22 24%,#ffb86a00 44%)}
+.far{animation:bob 9s ease-in-out infinite}.near{animation:bob 7s ease-in-out -3s infinite}.bit{animation:bob 5s ease-in-out -2s infinite}
+@keyframes bob{50%{transform:translateY(-9px)}}
+.sea{animation:roll 46s linear infinite alternate}.sea.b{animation-duration:31s;animation-direction:alternate-reverse}@keyframes roll{from{transform:translateX(-70px)}to{transform:translateX(70px)}}
+#card{position:absolute;left:clamp(28px,8vw,140px);top:50%;transform:translateY(-54%);width:min(520px,calc(100vw - 56px))}
+#card svg{display:block;width:min(100%,118vh);overflow:visible;filter:drop-shadow(0 3px 18px #0b1a3366)}
+#row{display:flex;align-items:center;gap:16px;margin-top:clamp(18px,5vh,42px);width:min(100%,118vh)}
+#bar{flex:1;height:8px;background:#0d1b3480;transform:skewX(-22deg);box-shadow:0 0 0 1px #ffffff3d}
+#bar i{display:block;height:100%;background:linear-gradient(90deg,#43c9ea,#a8f6ff);box-shadow:0 0 14px #7ef3ff99;transform-origin:0 0;transform:scaleX(0)}
+#pct{min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums;font-weight:800;font-size:17px;text-shadow:0 1px 6px #0b1a33}
+#say{min-height:1.45em;margin:12px 0 0;max-width:30em;text-shadow:0 1px 8px #0b1a33cc}
+#again{display:none;margin-top:16px;padding:12px 26px;border:0;background:#7ef3ff;color:#08233a;font-family:inherit;font-weight:800;font-size:16px;line-height:1;transform:skewX(-12deg);cursor:pointer}#again:focus-visible{outline:3px solid #fff}
+.ask #again{display:inline-block}.ask #row{display:none}.ask #say{margin-top:clamp(18px,5vh,36px);font-size:17px}
+@media (prefers-reduced-motion:reduce){.far,.near,.bit,.sea{animation:none}}</style></head><body>
+<canvas id="c" tabindex="0" aria-label="Shatterdrift"></canvas>
+<div id="msg"><div id="sun"></div>
+<svg class="sky" viewBox="0 0 1280 720" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+<g class="far" fill="#8d7f9f" opacity=".75"><path d="M1060 330h150l-14 26-22 8-20 44-26-30-30-12-22-10z"/><path d="M1078 330v-44h12v-8h20v8h46v-16h28v60h-14v-30q-10-16-20 0v30h-12v-28q-10-14-20 0v28h-12v-28q-10-14-18 0v28z"/><path d="M600 300h66l-10 16-18 6-8 20-14-22z"/></g>
+<g class="near"><path fill="#4b4a6b" d="M690 470h390l-20 34-46 20-30 60-34 22-20 66-34-46-40-16-28-62-58-20-42-26z"/><path fill="#5f5a78" d="M690 470h390l-8 14-150 12-120-4-106-10z"/>
+<path fill="#6d6480" d="M724 470V352h-8v-14h34v14h-6v118zM1010 470V318h-8v-14h40v14h-8v152zM776 470V300h-10v-16h72v-22h56v22h72v16h-10v170h-22V372q-22-38-44 0v98h-48v-98q-22-38-44 0v98z"/>
+<path fill="#ffd592" opacity=".55" d="M1034 318h8v152h-4V318zM956 300h10v-16h-4v16h-10v170h4zM746 352h4v-14h-4zM894 262v22h-4v-22z"/><path fill="#9cf2ff" d="M862 236l12-34 12 34-12 18z"/></g>
+<g class="bit" fill="#55506f"><path d="M560 540l34-10 22 16-16 26-30-4z"/><path d="M1130 560l26-12 20 14-10 24-24 2z"/><path d="M640 620l16-8 12 10-8 14-16-2z"/></g>
+<g class="sea" fill="#fbd6a0"><path transform="translate(-60 0) scale(1.22 1)" opacity=".55" d="M-120 620q60-46 130-24 40-50 110-26 70-44 130 6 70-34 120 8 80-46 150-4 60-40 130 0 70-38 140 2 60-46 130-8 80-40 140 8 70-36 130 4 60-20 120 14V780H-120z"/></g>
+<g class="sea b" fill="#ffe9c4"><path transform="translate(-60 0) scale(1.22 1)" opacity=".8" d="M-120 680q70-40 140-12 60-40 130-10 70-36 140 4 60-34 120 0 80-40 150 2 70-34 130-4 80-34 150 4 60-34 130-2 70-30 130 6 70-30 130 2 60-16 120 8V780H-120z"/></g></svg>
+<div id="card"><svg viewBox="-4 -4 408 140" role="img" aria-label="Shatterdrift" fill="none" stroke-width="13.4" stroke-linejoin="round" stroke-linecap="square"><g transform="skewX(-13)"><path stroke="#fff" d="M35 16Q34 7 24 7L18 7Q7 7 7 18Q7 27 17 29L25 31Q35 33 35 42Q35 53 24 53L18 53Q7 53 7 44M57 53L57 7M86 53L86 7M57 29L86 29M108 53L124 8L140 53M113 42L135 42M162 7L189 7M175 53L175 7M211 7L238 7M224 53L224 7M282 7L260 7L260 53L282 53M260 29L280 29M304 53L304 7L321 7Q333 7 333 20Q333 33 321 33L304 33M323 35L333 53"/><path stroke="#7ef3ff" d="M81 124L81 78L97 78Q110 78 110 92L110 110Q110 124 97 124ZM132 124L132 78L149 78Q161 78 161 91Q161 104 149 104L132 104M151 106L161 124M183 124L183 78M204 124L204 78L225 78M204 102L223 102M247 78L274 78M260 124L260 78"/><path stroke="#fff" stroke-width="1.6" d="M-10 65.500H402"/></g></svg>
+<div id="row"><div id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><span id="pct"></span></div><p id="say" role="status"></p><button id="again" type="button">TRY AGAIN</button></div></div>
 <script id="mixer">
 {mixer.js}
 </script>

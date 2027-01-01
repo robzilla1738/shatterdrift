@@ -1,20 +1,22 @@
-/// The map as seen from above: isles photographed straight down into a small texture, and their rims remembered so that
+/// The map as seen from above: isles surveyed straight down, cleaned of urns and railings, and drawn as plain tiers; and their rims remembered so that
 /// anyone in the air can be shown the way home. It is taken a few rows a frame so no frame pays for it.
 namespace shatterdrift
 
 /// The chart's texture, and the unit the interface reads it from.
 pub const TX_CHART: u32 = 32
-const CH_SIDE: u32 = 96
+const CH_SIDE: u32 = 128
 const CH_MOST: u64 = 8
+/// A round patch of thirteen texels.
+const CH_NEAR: [(i64, i64); 13] = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1), (2, 0), (-2, 0), (0, 2), (0, -2)]
 
 pub struct Chart {
     /// Which map is on it, and how far the picture has got.
-    pub id: u32, pub at: u32, pub made: bool, pub ready: bool,
+    pub id: u32, pub at: u32, pub inked: u32, pub made: bool, pub ready: bool,
     pub px: Vec<u32>, pub rim: Vec<V3>, pub of: Vec<u32>,
     /// Middle and side of the square that holds each isle, in the isle's own frame.
     pub mid: [V3; 8], pub side: [f32; 8],
 }
-pub fn Chart.new() -> Chart { Chart { id: 98, at: 0, made: false, ready: false, px: Vec.filled<u32>((CH_SIDE * CH_SIDE * 8).to_u64(), 0), rim: [], of: [], mid: [V3 {}; 8], side: [1.0; 8] } }
+pub fn Chart.new() -> Chart { Chart { id: 98, at: 0, inked: 0, made: false, ready: false, px: Vec.filled<u32>((CH_SIDE * CH_SIDE * 8).to_u64(), 0), rim: [], of: [], mid: [V3 {}; 8], side: [1.0; 8] } }
 
 /// Works on the picture for one frame and sends finished rows to the card.
 pub fn Chart.take(mut c: Chart, a: Arena, mut g: Gfx) {
@@ -24,9 +26,11 @@ pub fn Chart.take(mut c: Chart, a: Arena, mut g: Gfx) {
         g.tex_u32(TX_CHART, CH_SIDE, CH_SIDE * 8, 0, c.px)
     }
     g.bind_tex(7, TX_CHART)
+    g.bind_tex(5, TX_BUST)
     if c.id != a.id {
         c.id = a.id
         c.at = 0
+        c.inked = 0
         c.ready = false
         c.rim.clear()
         c.of.clear()
@@ -40,14 +44,104 @@ pub fn Chart.take(mut c: Chart, a: Arena, mut g: Gfx) {
         }
     }
     let n = if a.isles.len() > CH_MOST { 8u32 } else { a.isles.len().to_u32() }
-    if c.at >= n * CH_SIDE {
+    if c.inked >= n {
         c.ready = true
         return
     }
-    let from = c.at
-    for _ in 0..6 { if c.at < n * CH_SIDE { c.row(a) } }
+    for _ in 0..6 { if c.at < n * CH_SIDE && (c.at % CH_SIDE != 0 || c.at == 0 || c.inked * CH_SIDE == c.at) { c.row(a) } }
+    // A surveyed isle is drawn up on a frame of its own.
+    if c.at == (c.inked + 1) * CH_SIDE {
+        let w = CH_SIDE.to_u64()
+        let k = c.inked.to_u64()
+        if on_chart(a.isles[k]) { c.draw_up(k) }
+        g.tex_u32(TX_CHART, CH_SIDE, CH_SIDE, c.inked * CH_SIDE, c.px[k * w * w..(k + 1) * w * w])
+        c.inked += 1
+    }
+}
+/// Turns one isle's raw survey into a plan. Red: ground, softened at the coast. Green: its height between the lowest and highest floors of the isle.
+/// Blue: a ledge, where the floor steps by more than a body can walk up.
+fn Chart.draw_up(mut c: Chart, k: u64) {
     let w = CH_SIDE.to_u64()
-    g.tex_u32(TX_CHART, CH_SIDE, c.at - from, from, c.px[from.to_u64() * w..c.at.to_u64() * w])
+    let base = k * w * w
+    // Slots and posts too narrow to fall through are closed: the ground grows two texels over them and then gives back whatever still borders the sky.
+    for go in 0..4 {
+        let raw: Vec<u32> = Vec.with_capacity<u32>(w * w)
+        for i in 0..w * w { raw.push(c.px[base + i]) }
+        for y in 1..w - 1 { for x in 1..w - 1 {
+            let o = y * w + x
+            let land = raw[o] & 255 != 0
+            if go < 2 && land || go >= 2 && (!land || raw[o] >> 8 & 255 != 9) { continue }
+            let top: u32 = 0
+            let sky = false
+            let any = false
+            for e in [o - 1, o + 1, o - w, o + w] {
+                if raw[e] & 255 == 0 { sky = true } else {
+                    any = true
+                    if raw[e] >> 16 & 255 > top { top = raw[e] >> 16 & 255 }
+                }
+            }
+            if go < 2 && any { c.px[base + o] = 0xff0009ff | (top << 16) } else if go >= 2 && sky { c.px[base + o] = 0xff000000 }
+        } }
+    }
+    // The middle of each five by five patch: small things that stand about vanish, edges stay where they are.
+    for _ in 0..2 {
+        let raw: Vec<u32> = Vec.with_capacity<u32>(w * w)
+        for i in 0..w * w { raw.push(c.px[base + i]) }
+        for y in 2..w - 2 { for x in 2..w - 2 {
+            let seen: [u32; 13] = [0; 13]
+            let n: u64 = 0
+            for q in CH_NEAR {
+                let v = raw[((y.to_i64() + q.1) * w.to_i64() + x.to_i64() + q.0).to_u64()]
+                // Bare sky sorts below every floor.
+                let h = if v & 255 == 0 { 0u32 } else { (v >> 16 & 255) + 1 }
+                let j = n
+                while j > 0 && seen[j - 1] > h {
+                    seen[j] = seen[j - 1]
+                    j -= 1
+                }
+                seen[j] = h
+                n += 1
+            }
+            let m = seen[6]
+            c.px[base + y * w + x] = if m == 0 { 0xff000000 } else { 0xff0000ff | ((m - 1) << 16) }
+        } }
+    }
+    let count: [u32; 256] = [0; 256]
+    let all: u32 = 0
+    for i in 0..w * w { if c.px[base + i] & 255 != 0 {
+        count[(c.px[base + i] >> 16 & 255).to_u64()] += 1
+        all += 1
+    } }
+    if all == 0 { return }
+    let lo: u32 = 0
+    let hi: u32 = 255
+    let sum = count[0]
+    while lo < 254 && sum * 50 < all {
+        lo += 1
+        sum += count[lo.to_u64()]
+    }
+    sum = count[255]
+    while hi > lo + 1 && sum * 50 < all {
+        hi -= 1
+        sum += count[hi.to_u64()]
+    }
+    let raw: Vec<u32> = Vec.with_capacity<u32>(w * w)
+    for i in 0..w * w { raw.push(c.px[base + i]) }
+    for y in 1..w - 1 { for x in 1..w - 1 {
+        let o = y * w + x
+        let here = raw[o] >> 16 & 255
+        let land: u32 = 0
+        let step: u32 = 0
+        for e in [o - 1, o + 1, o - w, o + w] {
+            if raw[e] & 255 == 0 { continue }
+            land += 1
+            let h = raw[e] >> 16 & 255
+            if raw[o] & 255 != 0 && here > h { if here - h > step { step = here - h } }
+        }
+        let red = if raw[o] & 255 != 0 { 127 + land * 32 } else { land * 28 }
+        let t = sat((here.to_f32() - lo.to_f32()) / fmax((hi - lo).to_f32(), 16.0))
+        c.px[base + o] = 0xff000000 | red | (to_byte(t) << 8) | (to_byte(smooth(3.0, 9.0, step.to_f32())) << 16)
+    } }
 }
 /// Photographs one row, and finds the rim once an isle is complete.
 fn Chart.row(mut c: Chart, a: Arena) {

@@ -1,4 +1,4 @@
-/// Pictures of the interface: ability and relic icons, signs, and the layered portraits of the fighters.
+/// Pictures of the interface: ability and relic icons, signs, and the portraits of the fighters.
 /// Each is a few words of drawing on a 60-unit square with +Y up, baked beside the typeface as distance fields:
 /// S w pen half-width, M L Q a path (open paths are stroked, Z closes and fills, W closes and strokes),
 /// O x y r ring, D x y r disc, C cut what follows out, U add again.
@@ -103,43 +103,6 @@ const ICON: [str; 64] = [
     "M2 50L10 50L10 42L2 42Z M2 34L10 34L10 26L2 26Z M2 18L10 18L10 10L2 10Z S3.6 M20 46L58 46M20 30L58 30M20 14L58 14",
     "S3.4 O30 28 24 M30 28L30 44M30 28L40 22M24 59L36 59",
     "", "", "", "",
-]
-
-/// Portrait layers, ten to a kind, back to front; `BUST_TINT` colours them.
-const BUST: [str; 64] = [
-    // Vane
-    "M0 0L0 9L14 18L46 18L60 9L60 0Z", "S1.5 M8 0L16 17M52 0L44 17", "M19 47L18 34L20 25L27 16L33 16L40 25L42 34L41 47Z M24 20L24 8L36 8L36 20Z",
-    "M33 47L41 47L42 34L40 25L33 16L30 16L34 26L33 35Z", "M12 21L22 17L30 13L38 17L48 21L51 10L41 3L30 1L19 3L9 10Z C S0.8 M14 13L29 6M46 13L32 6",
-    "M17 33L14 42L6 43L12 48L7 54L17 54L19 60L28 56L36 60L39 55L49 57L46 50L54 47L46 42L43 33L41 42L36 39L31 43L25 39L19 43Z", "M10 50L20 52L17 47Z M19 58L28 54L23 50Z M33 54L36 59L39 51Z M43 49L52 47L43 45Z",
-    "M15 48L45 48L46 38L34 37L30 40L26 37L14 38Z", "M17 46L28 46L27 40.5L18 40.5Z M32 46L43 46L42 40.5L33 40.5Z", "M21 34.5L28 32.5L28 30L22 31Z M32 32.5L39 34.5L38 31L32 30Z M27 22.5L33 23L33 21.4L27 21Z",
-    // Bastion
-    "M0 0L0 18L14 24L46 24L60 18L60 0Z", "M0 3L0 21L12 28L19 15L13 2Z M60 3L60 21L48 28L41 15L47 2Z", "M16 20L13 40L19 54L30 59L41 54L47 40L44 20L36 11L24 11Z",
-    "M33 59L41 54L47 40L44 20L36 11L32 11L37 22L38 42Z", "M20 43L40 43L39 28L33 17L27 17L21 28Z", "M26 59L34 59L33 45L30 39L27 45Z M13 41L20 43L20 30L15 27Z M47 41L40 43L40 30L45 27Z",
-    "M21.5 39L28 36L28 32L23 34Z M38.5 39L32 36L32 32L37 34Z", "S0.9 M25.5 27L34.5 27M26.5 23.5L33.5 23.5M28 20L32 20", "D30 3 6.5", "",
-    // Sera
-    "M10 0L6 24L10 46L19 57L30 60L41 57L50 46L54 24L50 0Z", "M2 0L8 10L22 16L30 5L38 16L52 10L58 0Z", "M20 46L19 32L22 23L28 16.5L32 16.5L38 23L41 32L40 46L30 51Z M25 20L25 10L30 6L35 10L35 20Z",
-    "M33 50L40 46L41 32L38 23L32 16.5L30 16.5L34 28L34 38Z", "M30 56L17 49L13 34L15 18L20 34L24 43L30 48L37 43L40 34L45 18L47 34L43 49Z", "S1.3 M22 16L30 4L38 16 D30 3 2.4 S0.9 M19 44L30 47.5L41 44",
-    "M30 52L33 47L30 42L27 47Z D14 22 2 D46 22 2", "M21.5 35L28 33.5L28 31L23 31.6Z M38.5 35L32 33.5L32 31L37 31.6Z", "M26.5 23.4L30 24.3L33.5 23.4L30 21.2Z", "S1 M17 52L12 38M43 52L48 38",
-    // Kael
-    "M2 0L8 13L20 18L40 18L54 13L60 0Z", "M0 0L0 17L10 24L23 19L26 7L20 0Z", "S1.5 M0 17L10 24L23 19L26 7L20 0", "M18 47L17 32L19 22L25 13L35 13L41 22L43 32L42 47Z M22 18L22 7L38 7L38 18Z",
-    "M34 47L42 47L43 32L41 22L35 13L31 13L35 24L34 34Z", "M17 35L14 48L19 56L31 60L43 56L47 47L43 35L41 45L30 48L21 44Z", "M17.5 31L19 21L25 12.5L35 12.5L41 21L42.5 31L38 25.5L34 24.5L30 25.5L26 24.5L22 25.5Z C M26 21.5L34 21.5L33 19.6L27 19.6Z",
-    "M21 56L28 49L33 59Z", "M20 37L28 34L28 31L22 32Z M40 37L32 34L32 31L38 32Z", "S0.7 M37 42L40 28",
-    // Golem
-    "M4 0L1 20L12 34L16 50L28 58L44 54L49 36L59 22L56 0Z", "M34 57L44 54L49 36L59 22L56 0L34 0L40 20L36 38Z", "M18 40L30 36L42 40L40 28L30 24L20 28Z", "M21 36L28 33L28 30L22 31Z M39 36L32 33L32 30L38 31Z",
-    "S0.9 M10 24L18 18L16 6M50 24L42 14L46 4M30 56L28 46L33 40", "D30 10 6", "", "", "", "",
-    // Titan
-    "M30 52L46 60L60 48L52 34L58 16L52 0L8 0L2 16L8 34L0 48L14 60Z", "M34 54L46 60L60 48L52 34L58 16L52 0L34 0L42 18L38 38Z", "M14 40L30 34L46 40L42 24L30 16L18 24Z", "M18 36L28 31L28 26L20 29Z M42 36L32 31L32 26L40 29Z",
-    "S1 M30 50L30 40M10 24L18 14M50 24L42 14", "D30 7 7", "", "", "", "",
-    "", "", "", "",
-]
-/// 0xRRGGBB for each layer.
-const BUST_TINT: [u32; 64] = [
-    0x1f4f93, 0xf0b84a, 0xf0bd95, 0xc98a66, 0x36c6d8, 0x5d3620, 0x9a6236, 0x1c2634, 0x8bf0ff, 0x2a1614,
-    0x7a5a30, 0xe6dfcc, 0xe6dfcc, 0xa99e84, 0x17242a, 0xc08c3e, 0x66fff0, 0xc08c3e, 0x66fff0, 0,
-    0x23161d, 0x1b9a70, 0xf4cdae, 0xd69c7e, 0x3b2631, 0xf0cc70, 0x5dffc4, 0x1d2c28, 0xc2505c, 0x5dffc4,
-    0x2b2a32, 0xc22c25, 0xf2b94c, 0xdfa47a, 0xb57650, 0x221818, 0x2c1e1c, 0xff7d30, 0x170f0f, 0xff7d30,
-    0x6d6a7c, 0x46435a, 0x2a2738, 0xd79bff, 0xb06cff, 0xc08aff, 0, 0, 0, 0,
-    0x574a5c, 0x383048, 0x1f1a2c, 0xff8a5c, 0xff5c3c, 0xff7448, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
 
 /// One stroke, disc, ring or filled shape of a drawing.
@@ -272,19 +235,11 @@ pub fn icon_edged(mut h: Vec<f32>, id: u32, cx: f32, cy: f32, size: f32, c: V3, 
     let k = size / 60.0
     quad12(mut h, cx - 46.0 * k, cy - 48.0 * k, 94.0 * k, 94.0 * k, c, a, 1.0, id.to_f32(), 18.0, shear)
 }
-/// A fighter's likeness filling a square whose corner is (x, y). `dim` greys it while they are out.
-pub fn portrait(mut h: Vec<f32>, kind: u32, x: f32, y: f32, size: f32, a: f32, dim: f32) {
-    let k = size / 60.0
-    for q in 0u32..10 {
-        let id = kind * 10 + q
-        let s = BUST[id.to_u64()]
-        let b: [u8] = s
-        if b.len() == 0 { continue }
-        let c = tone(BUST_TINT[id.to_u64()])
-        let g = (c.x + c.y + c.z) * 0.22
-        c = c.lerp(v3(g, g, g * 1.1), dim)
-        quad12(mut h, x - 16.0 * k, y - 18.0 * k, 94.0 * k, 94.0 * k, c, a, 1.0, id.to_f32(), 32.0, 0.0)
-    }
-}
+/// The four likenesses, side by side in one texture on unit 5: photographs of the sculpted bodies, taken by `Game.sit` before the first scene,
+/// so that a face on the panel is always the face in the fight.
+pub const TX_BUST: u32 = 33
+pub const BUSTS: u32 = 4
+/// A fighter's likeness filling a square whose corner is (x, y), its top left and bottom right corners planed by `cut`. `dim` greys it while they are out.
+pub fn portrait(mut h: Vec<f32>, kind: u32, x: f32, y: f32, size: f32, a: f32, dim: f32, cut: f32) { quad12(mut h, x, y, size, size, v3(cut, dim, 0.0), a, 17.0, (kind % BUSTS).to_f32(), 0.0, 0.0) }
 /// 0xRRGGBB to a colour.
 pub fn tone(c: u32) -> V3 { v3((c >> 16 & 255).to_f32(), (c >> 8 & 255).to_f32(), (c & 255).to_f32()).scale(0.003921569) }

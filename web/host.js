@@ -1,61 +1,98 @@
 // The whole browser side of SHATTERDRIFT. It holds no game logic: it forwards input to the Blood module,
 // replays the GPU command words Blood writes, and hands Blood's samples to the speakers.
 (async () => {
-  const canvas = document.getElementById('c'), cover = document.getElementById('msg'), say = document.getElementById('say');
+  const canvas = document.getElementById('c'), cover = document.getElementById('msg'), say = document.getElementById('say'), again_ = document.getElementById('again');
   const v = '?' + document.currentScript.dataset.v, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // Start again by itself after a fault, but never in a circle: a third fault within a minute waits for a tap.
   const again = (why) => {
     console.warn('restarting:', why); let past = [];
     try { past = JSON.parse(sessionStorage.getItem('restarts') || '[]').filter((t) => Date.now() - t < 60000); sessionStorage.setItem('restarts', JSON.stringify([...past, Date.now()])); } catch { past = [0, 0]; }
-    if (past.length < 2) location.reload(); else ask('Something went wrong. Tap to start again.');
+    if (past.length < 2) location.reload(); else ask('Something went wrong, and starting over did not help.');
   };
-  const ask = (m) => { if (!cover.isConnected) document.body.append(cover); cover.style.opacity = 1; say.textContent = m; cover.onclick = () => location.reload(); };
+  const ask = (m, word) => { if (!cover.isConnected) document.body.append(cover); cover.style.opacity = 1; cover.style.pointerEvents = ''; cover.classList.add('ask'); say.textContent = m; again_.textContent = word || 'TRY AGAIN'; again_.onclick = () => location.reload(); again_.focus(); };
+  const unask = () => { cover.classList.remove('ask'); say.textContent = ''; };
   // Any download gets three tries, and a stalled one is dropped rather than waited for.
-  const get = async (f, ms = 15000) => {
+  const get = async (f, ms, heard) => {
     for (let k = 0; ; k++) {
-      const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms * (k + 1));
-      try { const r = await fetch(f + v, { signal: stop.signal }); if (!r.ok) throw Error(f + ' ' + r.status); return await r.arrayBuffer(); }
+      // Silence, not slowness, is what gives up: every piece that arrives starts the wait again.
+      const stop = new AbortController(); let t = setTimeout(() => stop.abort(), ms * (k + 1));
+      try {
+        const r = await fetch(new URL(f + v, document.baseURI), { signal: stop.signal }); if (!r.ok) throw Error(f + ' ' + r.status);
+        if (!r.body || !r.body.getReader) return await r.arrayBuffer();
+        // Packed files do not say how large they will be once open, so a usual size stands in.
+        const all = r.headers.get('content-encoding') ? 0 : +r.headers.get('content-length') || 0, rd = r.body.getReader(), got = []; let n = 0;
+        for (;;) { const { done: end, value } = await rd.read(); if (end) break; got.push(value); n += value.length; clearTimeout(t); t = setTimeout(() => stop.abort(), ms * (k + 1)); heard(Math.min(1, n / (all || 2.4e6))); }
+        const out = new Uint8Array(n); let o = 0; for (const p of got) { out.set(p, o); o += p.length; } return out.buffer;
+      }
       catch (err) { if (k === 2) throw err; await wait(300 * (k + 1)); } finally { clearTimeout(t); }
     }
   };
-  const download = get('shatterdrift.wasm', 30000); download.catch(() => {});
-  let done = 0; const step = (n) => { done += n; document.querySelector('#bar i').style.transform = `scaleX(${Math.min(1, 0.04 + done * 0.96)})`; };
-  const slow = setTimeout(() => ask('Still loading. Tap to try again.'), 40000);
+  // How much of the work is really done: the download, the models and pictures, the shaders. The bar glides to each new figure and never past it.
+  const part = { get: 0, make: 0, light: 0 }, WORTH = { get: 0.25, make: 0.45, light: 0.3 }, SAY = { get: 'Fetching the sky', make: 'Raising the isles', light: 'Lighting the sun' };
+  const bar = document.querySelector('#bar'), fill = document.querySelector('#bar i'), pct = document.getElementById('pct'); let shownAt = 0;
+  const tell = (k, x) => {
+    part[k] = Math.max(part[k], Math.min(1, x)); let sum = 0; for (const n in part) sum += part[n] * WORTH[n];
+    const q = Math.floor(sum * 100); if (q !== shownAt || !pct.textContent) { shownAt = q; fill.style.transform = `scaleX(${sum})`; pct.textContent = q + '%'; bar.setAttribute('aria-valuenow', q); }
+    if (!cover.classList.contains('ask')) say.textContent = SAY[part.get < 1 ? 'get' : part.make < 1 ? 'make' : 'light'];
+  };
+  tell('get', 0); const download = get('shatterdrift.wasm', 20000, (x) => tell('get', x * 0.97)); download.catch(() => {});
+  let slow = 0; const patient = () => { clearTimeout(slow); slow = setTimeout(() => ask('This is taking longer than it should. It may still start by itself.'), 45000); }; patient();
   canvas.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); if (document.hidden) document.addEventListener('visibilitychange', () => again('graphics lost'), { once: true }); else again('graphics lost'); });
   try {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!window.VM_KEEP });
   const fail = (m) => { ask(m); throw Object.assign(Error(m), { told: true }); };
-  if (!gl) fail('This game needs WebGL2, which this browser does not offer.');
+  if (!gl) fail('Shatterdrift draws with WebGL2, and this browser is not offering it. Turning on hardware acceleration, or opening the page in a current Chrome, Edge, Firefox or Safari, usually helps.');
   const hdr = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
-  if (!hdr) fail('This device cannot render HDR targets.');
+  if (!hdr) fail('This graphics card cannot draw the light Shatterdrift needs. A newer device or browser will.');
   gl.getExtension('OES_texture_float_linear');
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
 
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
 
-  const bytes = await download, module = await WebAssembly.compile(bytes); step(0.15);
+  const bytes = await download, module = await WebAssembly.compile(bytes); tell('get', 1); patient();
   const e = (await WebAssembly.instantiate(module, {})).exports;
   if (e.__wasm_call_ctors) e.__wasm_call_ctors();
   const q = new URLSearchParams(location.search);
   const touch = q.has('touch') || (matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
 
   // ── input: a flat array of floats Blood reads every frame ──
-  // 0 dt, 1-2 canvas, 3-4 mouse travel, 5 buttons held, 6 wheel, 7 touch, 8 pointer locked, 9 buttons pressed, 10-11 pointer place,
+  // 0 dt, 1-2 canvas, 3-4 mouse travel, 5 buttons held, 6 wheel, 7 touch, 8 pointer locked, 9 buttons pressed, 10-11 pointer place, 12 pointer refused, 13 player gone, 14 full screen (1 on, 2 not to be had),
   // 16+ keys (1 held, 2 pressed), 64-67 sticks, 68-69 triggers, 70 pad buttons, 80+ touches (id + 1, x, y).
   const N_IN = 128, inPtr = e.blood_alloc(N_IN * 4, 16) >>> 0;
   const keys = new Set(), pressed = new Set(), touches = new Map();
   let mdx = 0, mdy = 0, buttons = 0, struck = 0, wheel = 0, px = 0.5, py = 0.5, want = 0;
   const CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ControlLeft', 'KeyC', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyV', 'KeyG', 'KeyT', 'KeyB', 'KeyH', 'KeyM', 'Tab', 'Enter', 'Escape', 'KeyP', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyX', 'KeyZ'];
   const locked = () => document.pointerLockElement === canvas;
+  // Inside another page's frame the browser may refuse to hand the pointer over. Then the view turns with the free pointer, keeps turning while it rests
+  // against the edge, and a drag goes on past it. `held` once it has ever been ours; `away` tells Blood the player has gone.
+  let refused = 0, loose = false, held = false, away = 0, escAt = -9e9, edge = [0, 0], full = false;
+  const denied = () => { if (held || touch) return; if (++refused >= 2) { loose = true; canvas.style.cursor = 'crosshair'; } };
+  document.addEventListener('pointerlockerror', denied);
+  document.addEventListener('pointerlockchange', () => {
+    if (locked()) { held = true; loose = false; canvas.style.cursor = ''; return; }
+    // The browser keeps the Escape that frees the pointer to itself, so losing the pointer is what pauses.
+    keys.clear(); buttons = 0; if ((want & 1) && performance.now() - escAt > 300) away = 1;
+  });
   // Blood says when it wants the pointer; browsers only hand it over during a press.
-  const grab = () => { if ((want & 1) && !touch && !locked()) { try { const r = canvas.requestPointerLock({ unadjustedMovement: true }); if (r && r.catch) r.catch(() => { try { const s = canvas.requestPointerLock(); if (s && s.catch) s.catch(() => {}); } catch {} }); } catch {} } };
-  addEventListener('keydown', (ev) => { if (CODES.includes(ev.code)) { if (!ev.metaKey) ev.preventDefault(); if (!ev.repeat) { keys.add(ev.code); pressed.add(ev.code); } wake(); if (ev.code !== 'Escape') grab(); } });
+  const take = (o) => { try { const r = o ? canvas.requestPointerLock(o) : canvas.requestPointerLock(); return r && r.catch ? r : Promise.resolve(); } catch (err) { return Promise.reject(err); } };
+  let asking = false;
+  const grab = () => {
+    if (!(want & 1) || touch || locked() || loose || asking) return; asking = true;
+    if (!canvas.requestPointerLock) { loose = true; return; }
+    // Raw motion first; a browser without it gets the plain request. Just after Escape both are turned down for a second, so it is asked once more.
+    take({ unadjustedMovement: true }).catch(() => take()).catch(() => { denied(); if (held) setTimeout(grab, 1300); }).finally(() => { asking = false; });
+  };
+  const wide = () => { const d = document, r = d.documentElement; try { if (d.fullscreenElement) d.exitFullscreen(); else r.requestFullscreen({ navigationUI: 'hide' }).then(() => { if (touch && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); }).catch(() => {}); } catch {} };
+  addEventListener('keydown', (ev) => { if (CODES.includes(ev.code)) { if (!ev.metaKey) ev.preventDefault(); if (!ev.repeat) { keys.add(ev.code); pressed.add(ev.code); } if (ev.code === 'Escape') escAt = performance.now(); wake(); if (ev.code !== 'Escape') grab(); } if (ev.code === 'Enter' && ev.altKey) { pressed.delete('Enter'); wide(); } });
   addEventListener('keyup', (ev) => keys.delete(ev.code));
-  addEventListener('blur', () => { keys.clear(); buttons = 0; });
-  canvas.addEventListener('mousedown', (ev) => { buttons |= 1 << ev.button; struck |= 1 << ev.button; px = ev.clientX / innerWidth; py = ev.clientY / innerHeight; wake(); grab(); });
+  addEventListener('blur', () => { keys.clear(); buttons = 0; edge = [0, 0]; if (!document.hasFocus()) away = 1; });
+  const place_ = (ev) => { px = ev.clientX / innerWidth; py = ev.clientY / innerHeight; if (loose) { const e = (q) => q < 0.07 ? (q - 0.07) / 0.07 : q > 0.93 ? (q - 0.93) / 0.07 : 0; edge = [Math.max(-1, Math.min(1, e(px))), Math.max(-1, Math.min(1, e(py)))]; } };
+  canvas.addEventListener('pointerdown', (ev) => { if (loose && ev.pointerType === 'mouse') try { canvas.setPointerCapture(ev.pointerId); } catch {} });
+  document.addEventListener('mouseleave', () => { if (!buttons) edge = [0, 0]; });
+  canvas.addEventListener('mousedown', (ev) => { canvas.focus({ preventScroll: true }); ev.preventDefault(); buttons |= 1 << ev.button; struck |= 1 << ev.button; place_(ev); wake(); grab(); });
   addEventListener('mouseup', (ev) => { buttons &= ~(1 << ev.button); });
   // Some browsers report one wild jump just after the pointer is taken; it is dropped.
-  addEventListener('mousemove', (ev) => { if (Math.abs(ev.movementX) < 400 && Math.abs(ev.movementY) < 400) { mdx += ev.movementX; mdy += ev.movementY; } px = ev.clientX / innerWidth; py = ev.clientY / innerHeight; });
+  addEventListener('mousemove', (ev) => { if ((locked() || loose || buttons) && Math.abs(ev.movementX) < 400 && Math.abs(ev.movementY) < 400) { mdx += ev.movementX; mdy += ev.movementY; } place_(ev); });
   canvas.addEventListener('wheel', (ev) => { wheel += ev.deltaY; ev.preventDefault(); }, { passive: false });
   canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
   // A press shorter than one frame still has to reach Blood once.
@@ -172,6 +209,12 @@
         case 15: { const s = w[i++] * 4; for (let k = 0; k < 4; k++) dArr[s + k] = f[i++]; dHi = 32; break; }
         case 16: { flush(); gl.bindVertexArray(V[w[i]]); gl.drawElementsInstanced(gl.TRIANGLES, w[i + 2], gl.UNSIGNED_INT, w[i + 1] * 4, w[i + 3]); i += 4; break; }
         case 17: { flush(); gl.bindVertexArray(none); gl.drawArraysInstanced(gl.TRIANGLES, 0, w[i], w[i + 1]); i += 2; break; }
+        case 18: {
+          // Copies part of a finished picture into a texture: target, texture, from x y, to x y, size.
+          const [s, t, sx, sy, dx, dy, W, H] = w.subarray(i, i += 8);
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, FB[s].o); gl.activeTexture(gl.TEXTURE17); gl.bindTexture(TK[t], T[t]);
+          gl.copyTexSubImage2D(TK[t], 0, dx, dy, sx, sy, W, H); break;
+        }
         default: fail('bad GPU command ' + w[i - 1] + ' at ' + (i - 1) + '/' + n);
       }
     }
@@ -201,6 +244,7 @@
   }
   function wake() { startAudio(); if (audio && audio.ctx && audio.ctx.state !== 'running' && !document.hidden) audio.ctx.resume(); }
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { away = 1; keys.clear(); buttons = 0; touches.clear(); }
     if (!audio || !audio.ctx) return; if (document.hidden) audio.ctx.suspend(); else audio.ctx.resume();
   });
 
@@ -212,14 +256,19 @@
   try { const v = JSON.parse(localStorage.getItem(save)); if (v && v.length === 16) { new Uint32Array(e.memory.buffer, inPtr, 16).set(v); e.vm_restore(h, inPtr, 16); } } catch {}
   const N_SND = 256, sndPtr = e.blood_alloc(N_SND * 4, 16) >>> 0;
   let last = performance.now(), trapped = false;
+  let wish = '', wishAt = 0, sized = false;
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, touch ? 2 : 1.5), W = Math.max(2, Math.round(innerWidth * dpr)), H = Math.max(2, Math.round(innerHeight * dpr));
-    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+    if (canvas.width === W && canvas.height === H) { wish = ''; return; }
+    // While an edge is being dragged the picture only stretches; new targets are made once it rests.
+    const now = performance.now(); if (wish !== W + 'x' + H) { wish = W + 'x' + H; wishAt = now; } if (sized && now - wishAt < 140) return;
+    canvas.width = W; canvas.height = H; sized = true;
   }
   function frame(dt) {
     resize();
     const a = new Float32Array(e.memory.buffer, inPtr, N_IN); a.fill(0);
-    a[0] = dt; a[1] = canvas.width; a[2] = canvas.height; a[3] = mdx; a[4] = mdy; a[5] = buttons; a[6] = wheel; a[7] = touch ? 1 : 0; a[8] = locked() ? 1 : 0; a[9] = struck; a[10] = px; a[11] = py; mdx = mdy = wheel = struck = 0;
+    a[0] = dt; a[1] = canvas.width; a[2] = canvas.height; a[3] = mdx; a[4] = mdy; a[5] = buttons; a[6] = wheel; a[7] = touch ? 1 : 0; a[8] = locked() ? 1 : 0; a[9] = struck; a[10] = px; a[11] = py; if (loose && (want & 1)) { a[3] += edge[0] * 900 * dt; a[4] += edge[1] * 500 * dt; }
+    a[12] = loose ? 1 : 0; a[13] = away; a[14] = document.fullscreenElement ? 1 : document.fullscreenEnabled ? 0 : 2; mdx = mdy = wheel = struck = away = 0;
     CODES.forEach((c, k) => { a[16 + k] = pressed.has(c) ? 2 : keys.has(c) ? 1 : 0; }); pressed.clear();
     let pad = null; try { pad = [...navigator.getGamepads()].find(Boolean); } catch {}
     if (pad) { for (let k = 0; k < 4; k++) a[64 + k] = pad.axes[k] || 0; a[68] = pad.buttons[7]?.value || 0; a[69] = pad.buttons[6]?.value || 0; let m = 0; pad.buttons.forEach((b, k) => { if (b.pressed) m |= 1 << k; }); a[70] = m; }
@@ -229,7 +278,7 @@
     n = e.vm_pull(h, cmd, cap >> 2) >>> 0;
     run(new Uint32Array(e.memory.buffer, cmd, n), new Float32Array(e.memory.buffer, cmd, n), n);
     if (e.vm_save(h, inPtr, 16)) { try { localStorage.setItem(save, JSON.stringify([...new Uint32Array(e.memory.buffer, inPtr, 16)])); } catch {} }
-    want = e.vm_want(h) >>> 0; if (!(want & 1) && locked()) document.exitPointerLock();
+    want = e.vm_want(h) >>> 0; if (want & 2) wide(); if (!(want & 1) && locked()) document.exitPointerLock();
     e.vm_sound(h, sndPtr, N_SND); if (audio && audio.post) audio.post(new Float32Array(e.memory.buffer, sndPtr, N_SND).slice());
   }
   window.vm = { e, h, frame, keys, pressed, touches, gl, canvas, audio: () => audio };
@@ -240,7 +289,7 @@
   const place = (k, w) => {
     if (made.has(k)) return; made.add(k); const c = w[0];
     if (c) { const p = e.blood_alloc(c * 4, 16) >>> 0; new Uint32Array(e.memory.buffer, p, c).set(w.subarray(1, 1 + c)); e.vm_accept(h, k, p, c); e.blood_free(p, c * 4); }
-    const g = w.subarray(1 + c); run(g, new Float32Array(g.buffer, g.byteOffset, g.length), g.length); step(0.35 / jobs);
+    const g = w.subarray(1 + c); run(g, new Float32Array(g.buffer, g.byteOffset, g.length), g.length); tell('make', made.size / (jobs + 1)); patient();
   };
   const draw = (k) => { const p = e.blood_alloc(room, 16) >>> 0, n = e.vm_job(k, touch ? 1 : 0, p, room >> 2) >>> 0, w = new Uint32Array(e.memory.buffer, p, n).slice(); e.blood_free(p, room); return w; };
   const code = `onmessage=async({data:{m,t,k}})=>{if(m){self.e=(await WebAssembly.instantiate(m,{})).exports;e.__wasm_call_ctors&&e.__wasm_call_ctors();self.t=t;self.p=e.blood_alloc(${room},16)>>>0;postMessage({});return}
@@ -252,11 +301,11 @@
     for (let i = Math.min(touch ? 2 : 4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)); i--;) {
       const c = new Worker(url); crew.push(c); c.postMessage({ m: module, t: touch ? 1 : 0 });
       c.onmessage = ({ data: { k, w } }) => { heard = performance.now(); if (w) canPlace ? place(k, w) : early.push([k, w]); if (next < jobs) c.postMessage({ k: order[next++] }); else c.idle = true; };
-      c.onerror = (ev) => { ev.preventDefault(); c.terminate(); };
+      c.onerror = (ev) => { ev.preventDefault(); c.terminate(); const at = crew.indexOf(c); if (at >= 0) crew.splice(at, 1); };
     }
   } catch (err) { console.warn('no workers:', err.message); }
-  frame(0.016); step(0.05); canPlace = true; await wait(0);
-  for (let i = 0; i < 2; i++) { frame(0.016); step(0.05); await wait(0); }
+  frame(0.016); canPlace = true; await wait(0);
+  for (let i = 0; i < 2; i++) { frame(0.016); await wait(0); }
   for (const [k, w] of early) place(k, w);
   while (made.size < jobs) {
     // Workers missing or silent: draw what is left here, so the game always starts.
@@ -268,12 +317,13 @@
   while (left.length) {
     const was = left.length;
     if (parallel) left = left.filter((p) => !gl.getProgramParameter(p.o, parallel.COMPLETION_STATUS_KHR)); else check(left.pop());
-    step(0.35 * (was - left.length) / first.length); if (left.length) await wait(parallel ? 12 : 0);
+    if (left.length !== was) patient(); tell('light', 0.96 * (1 - left.length / first.length)); if (left.length) await wait(parallel ? 12 : 0);
   }
   for (const p of first) if (!p.ok) check(p);
   while (!innerWidth || !innerHeight) await wait(50);
-  clearTimeout(slow); cover.onclick = null;
-  if (window.VM_KEEP) { cover.remove(); window.vmReady = true; return; }
+  clearTimeout(slow); unask();
+  // The first frames after this take the heroes' portraits.
+  if (window.VM_KEEP) { for (let i = 0; i < 5; i++) frame(0.016); cover.remove(); window.vmReady = true; return; }
   let shown = 0, fence = null; last = performance.now();
   (function loop(now) {
     if (trapped) return; requestAnimationFrame(loop);
@@ -281,7 +331,7 @@
     const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)) || 0.016; last = now;
     try { frame(dt); } catch (err) { trapped = true; console.error(err); if (!gl.isContextLost() && !err.told) again(err.message); return; }
     // The curtain goes up once the graphics card has really finished a picture, never on black.
-    if (++shown === 2) { step(1); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
+    if (++shown === 7) { tell('light', 1); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
   })(last);
   function reveal() { cover.style.opacity = 0; cover.style.pointerEvents = 'none'; performance.mark('playing'); setTimeout(() => { if (!trapped) cover.remove(); cover.style.pointerEvents = ''; }, 500); }
   } catch (err) { clearTimeout(slow); if (!err.told && !gl_lost()) again(err.message); throw err; }

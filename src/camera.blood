@@ -7,20 +7,31 @@ pub struct Eye {
     pub cam: Cam, pub yaw: f32, pub pitch: f32, pub dist: f32, pub shake: f32, pub kick: V3, pub t: f32, pub at: V3,
     /// Picture width over height, set by the game; the way home from `Chart`, and whether there is nothing underfoot.
     pub aspect: f32, pub home: V3, pub off: bool,
+    /// Seconds of the next tick already shown on this frame: bodies in flight are drawn this much ahead of the sim, and so is the eye.
+    pub ahead: f32,
+    /// Wind at the edges of the picture, 0..1, for the interface to draw.
+    pub wind: f32,
+    /// Crowns of trees and hanging banners: nothing to stand on, but nothing to look through either. Middle and half sizes, by isle.
+    veil: Vec<Veil>, veil_id: u32,
+    /// Which shoulder the eye looks over, 1 right .. -1 left, where it is going, and how long since it last changed.
+    side: f32, side_to: f32, side_t: f32, block_t: f32, gust: f32, pace: f32, near: f32,
     /// Whom the eye follows now (you, or a team-mate once you are out) and seconds since you fell.
     pub watch: u32, pub dead_t: f32,
     /// How much the crosshair has opened (radians), for the interface.
     pub bloom: f32,
     /// Seconds since a hand last turned the view; assistance waits for it.
     quiet: f32, axis: V3, kick_v: V3, dip: f32, dip_v: f32, roll: f32, launch: f32, push: f32, punch: f32, speed: f32, fresh: bool,
-    chroma: f32, flash: f32, hurt: f32, grey: f32, lines: f32, rumble: f32, ko_p: V3, ko_by: u32, end_t: f32, fell: V3,
+    chroma: f32, flash: f32, hurt: f32, grey: f32, rumble: f32, ko_p: V3, ko_by: u32, end_t: f32, fell: V3,
 }
+@derive(Copy)
+struct Veil { pub p: V3 = V3 {}, pub r: V3 = V3 {}, pub isle: u32 = 0 }
 pub fn Eye.new() -> Eye {
     Eye {
         cam: Cam { p: v3(0.0, 4.0, -8.0), f: v3(0.0, 0.0, 1.0) }, yaw: 0.0, pitch: -0.244, dist: 4.2, shake: 0.0, kick: V3 {}, t: 0.0, at: V3 {},
+        ahead: 0.0, wind: 0.0, veil: [], veil_id: 98, side: 1.0, side_to: 1.0, side_t: 9.0, block_t: 0.0, gust: 0.0, pace: 0.0, near: 0.0,
         aspect: 1.777, home: V3 {}, off: false, watch: 0xffff, dead_t: 0.0, bloom: 0.0,
         quiet: 9.0, axis: v3(1.0, 0.0, 0.0), kick_v: V3 {}, dip: 0.0, dip_v: 0.0, roll: 0.0, launch: 0.0, push: 0.0, punch: 0.0, speed: 0.0, fresh: true,
-        chroma: 0.0, flash: 0.0, hurt: 0.0, grey: 0.0, lines: 0.0, rumble: 0.0, ko_p: V3 {}, ko_by: NOBODY, end_t: 0.0, fell: V3 {},
+        chroma: 0.0, flash: 0.0, hurt: 0.0, grey: 0.0, rumble: 0.0, ko_p: V3 {}, ko_by: NOBODY, end_t: 0.0, fell: V3 {},
     }
 }
 /// Turns with the mouse or stick.
@@ -122,22 +133,93 @@ pub fn Eye.pass(mut e: Eye, m: Match, step: bool) {
     }
     e.watch = m.you
 }
-/// The farthest the eye may sit behind `p` along `back`, feeling for walls with the corners of the lens as well as its middle.
-fn Eye.reach(e: Eye, m: Match, p: V3, back: V3, want: f32) -> f32 {
-    let x = right_of(e.aim())
-    let best = want
-    for k in 0..5 {
-        let o = if k == 0 { V3 {} } else { x.scale(if k & 1 == 0 { 0.30 } else { -0.30 }).up(if k > 2 { 0.20 } else { -0.20 }) }
-        let d = back.scale(want).add(o)
-        let l = d.length()
-        let q = m.a.ray(p, d.scale(1.0 / l), l + 0.25)
-        if q.hit { best = fmin(best, fmax(q.t / l * want - 0.28, 0.35)) }
+/// Finds the trees and banners of a map by their trunks and poles, the only parts of them that are solid: thin, tall and upright.
+fn Eye.find_veils(mut e: Eye, a: Arena) {
+    if e.veil_id == a.id { return }
+    e.veil_id = a.id
+    e.veil.clear()
+    for i in 0..a.isles.len() {
+        let n = a.isles[i].n.len()
+        for t in 0..n {
+            if absf(a.isles[i].n[t].y) > 0.12 { continue }
+            let (p, q, r) = (a.isles[i].v[t * 3], a.isles[i].v[t * 3 + 1], a.isles[i].v[t * 3 + 2])
+            let lo = v3(fmin(p.x, fmin(q.x, r.x)), fmin(p.y, fmin(q.y, r.y)), fmin(p.z, fmin(q.z, r.z)))
+            let hi = v3(fmax(p.x, fmax(q.x, r.x)), fmax(p.y, fmax(q.y, r.y)), fmax(p.z, fmax(q.z, r.z)))
+            let wide = v3(hi.x - lo.x, 0.0, hi.z - lo.z).length()
+            let tall = hi.y - lo.y
+            let tree = a.isles[i].k[t] == G_WOOD && tall > 1.6 && tall < 8.0 && wide < tall * 0.16
+            let pole = !tree && tall > 4.5 && tall < 9.0 && wide < 0.2
+            if !tree && !pole { continue }
+            // The axis lies a radius behind the face.
+            let c = lo.add(hi).scale(0.5).mad(a.isles[i].n[t], if tree { -tall * 0.10 } else { -0.12 })
+            let h = if tree { (tall - 0.1) * 2.0 } else { tall }
+            let v = Veil { p: if tree { v3(c.x, lo.y + h * 0.70, c.z) } else { v3(c.x, lo.y + h * 0.66, c.z) }, r: if tree { v3(h * 0.46, h * 0.30, h * 0.46) } else { v3(h * 0.20, h * 0.34, h * 0.20) }, isle: i.to_u32() }
+            let old = false
+            for o in e.veil { if o.isle == v.isle && o.p.sub(v.p).flat().len2() < 0.5 { old = true } }
+            if !old && e.veil.len() < 90 { e.veil.push(v) }
+        }
+    }
+}
+/// How far along a line from `p` the first crown or banner begins; `far` where the way is free, or where `p` is already in among the leaves.
+fn Eye.veiled(e: Eye, a: Arena, p: V3, d: V3, far: f32) -> f32 {
+    let best = far
+    for q in e.veil {
+        let k = q.isle.to_u64()
+        if k >= a.isles.len() || a.isles[k].state > 1 { continue }
+        let c = a.isles[k].m.point(q.p)
+        if c.sub(p).len2() > 400.0 { continue }
+        // In the crown's own measure it is a ball of radius one.
+        let o = v3((p.x - c.x) / q.r.x, (p.y - c.y) / q.r.y, (p.z - c.z) / q.r.z)
+        let w = v3(d.x / q.r.x, d.y / q.r.y, d.z / q.r.z)
+        let (aa, bb, cc) = (w.len2(), o.dot(w), o.len2() - 1.0)
+        let h = bb * bb - aa * cc
+        if cc < 0.0 || h < 0.0 || bb > 0.0 { continue }
+        best = fmin(best, (-bb - h.sqrt()) / aa)
     }
     best
+}
+/// The farthest the eye may sit behind `p` along `back`: nothing may come between it and the body, nor cross the corners of the lens.
+fn Eye.reach(e: Eye, m: Match, body: V3, p: V3, back: V3, want: f32) -> f32 {
+    let x = right_of(e.aim())
+    let best = want
+    for k in 0..6 {
+        let from = if k == 5 { body } else { p }
+        let o = if k == 0 { V3 {} } else if k == 5 { p.sub(body) } else { x.scale(if k & 1 == 0 { 0.17 } else { -0.17 }).up(if k > 2 { 0.12 } else { -0.12 }) }
+        let d = back.scale(want).add(o)
+        let l = d.length()
+        let q = m.a.ray(from, d.scale(1.0 / l), l + 0.25)
+        if q.hit { best = fmin(best, fmax(q.t / l * want - 0.20, 0.35)) }
+    }
+    let soft = e.veiled(m.a, p, back, want + 0.3) - 0.3
+    // Leaves are looked through rather than met nose first.
+    if soft > 1.5 { best = fmin(best, soft) }
+    best
+}
+/// The foe the picture ought to hold: near the middle of the view and not far. NOBODY when there is none.
+fn Eye.quarry(e: Eye, m: Match, who: u64) -> u64 {
+    let d = e.aim()
+    let best: f32 = 1.0e9
+    let out = NOBODY.to_u64()
+    for k in 0..m.f.len() {
+        let f = m.f[k]
+        if k == who || !f.alive() || f.team == m.f[who].team { continue }
+        let to = f.mid().sub(m.f[who].mid())
+        let l = to.length()
+        if l > 24.0 || l < 0.5 { continue }
+        let c = to.dot(d) / l
+        if c < 0.55 { continue }
+        let s = l * (2.0 - c)
+        if s < best {
+            best = s
+            out = k
+        }
+    }
+    out
 }
 /// Follows fighter `m.you` for one frame.
 pub fn Eye.follow(mut e: Eye, m: Match, dt: f32) {
     let y = m.you.to_u64()
+    e.find_veils(m.a)
     e.t += dt
     e.quiet += dt
     let lost = !m.f[y].alive()
@@ -150,6 +232,7 @@ pub fn Eye.follow(mut e: Eye, m: Match, dt: f32) {
         if e.watch.to_u64() < m.f.len() { who = e.watch.to_u64() }
     } else { e.watch = m.you }
     let f = m.f[who]
+    if f.stop == 0 { f.p = f.p.mad(f.v, e.ahead) }
     if lost && (who == y || e.dead_t < 1.5) {
         // Where you went, seen from where you were, with the lens closing in.
         e.settle(dt)
@@ -198,30 +281,76 @@ pub fn Eye.follow(mut e: Eye, m: Match, dt: f32) {
     let most: f32 = 1.05
     if lag.length() > most { e.at = goal.mad(lag.norm(), -most) }
     e.settle(dt)
-    let hip: f32 = if f.act == A_R { 0.35 } else { 0.62 }
-    let side = m.a.ray(e.at, x, hip * size + 0.3)
-    let p = e.at.mad(x, fmin(hip * size, fmax(side.t - 0.3, 0.0)))
-    let want = 4.2 * (0.35 + 0.65 * size) + 1.1 * smooth(9.0, 26.0, e.speed) + 4.2 * e.launch + (if away { 0.9 } else { 0.0 }) - 0.9 * e.push
-    let room = e.reach(m, p, d.scale(-1.0), want)
+    // Pressed close, the eye tucks in behind the head, or the shoulder would push the hero off the picture.
+    let hip: f32 = (if f.act == A_R { 0.35 } else { 0.62 }) * size * mix(0.35, 1.0, smooth(0.6, 2.6, e.dist))
+    // Blows traded at arm's length need room for both, and a little more when more join in.
+    let prey = e.quarry(m, who)
+    let close: f32 = if prey < m.f.len() { 1.0 - smooth(3.0, 9.0, m.f[prey].p.sub(f.p).length()) } else { 0.0 }
+    e.near = damp(e.near, close, 2.5, dt)
+    let want = 4.2 * (0.35 + 0.65 * size) + 0.8 * smooth(9.0, 26.0, e.speed) + 3.8 * e.launch + (if away { 0.9 } else { 0.0 }) + 0.7 * e.near - 0.9 * e.push
+    let back = d.scale(-1.0)
+    let body = f.mid()
+    // Over the right shoulder by habit; over the left when something stands behind the right one, or between the eye and the foe.
+    e.side_t += dt
+    let p = e.shoulder(m, x, hip, e.side)
+    let room = e.reach(m, body, p, back, want)
+    if e.side_t > 0.5 {
+        let here = e.shoulder(m, x, hip, e.side_to)
+        let there = e.shoulder(m, x, hip, -e.side_to)
+        let a = e.reach(m, body, here, back, want)
+        let bad = a < want * 0.72
+        let c: f32 = 0.0
+        if prey < m.f.len() {
+            let t = m.f[prey].mid()
+            if !m.a.clear(here.mad(back, a), t) && m.a.clear(there.mad(back, a), t) { c = 1.0 }
+        }
+        if bad || c > 0.5 || e.side_to < 0.0 {
+            let b = e.reach(m, body, there, back, want)
+            let gain = b - a
+            // Home to the right side only once both are as good.
+            if gain > 0.9 || c > 0.5 && gain > -0.4 || e.side_to < 0.0 && e.side_t > 2.5 && gain > -0.05 && c > -0.5 && m.a.clear(there.mad(back, b), if prey < m.f.len() { m.f[prey].mid() } else { body }) {
+                e.side_to = -e.side_to
+                e.side_t = 0.0
+            }
+        }
+    }
+    // A pillar that only flicks past between the two of you is let go by: pulling in for it and out again is worse than a blink.
+    e.block_t = if room < e.dist - 0.3 { e.block_t + dt } else { 0.0 }
+    if e.block_t > 0.0 && e.block_t < 0.20 && e.speed > 6.0 {
+        let eye = p.mad(d, -e.dist)
+        let q = m.a.ray(eye, d, e.dist)
+        if q.hit && e.dist - q.t - room < 1.9 && m.a.clear(eye, eye.mad(d, q.t - 0.1)) { room = e.dist }
+    }
+    e.side = damp(e.side, e.side_to, 7.0, dt)
     // In at once when a wall demands it, out again without hurry.
-    e.dist = if room < e.dist { fmin(damp(e.dist, room, 34.0, dt), room + 0.5) } else { damp(e.dist, room, 4.5, dt) }
+    e.dist = if room < e.dist { fmin(damp(e.dist, room, 34.0, dt), room + 0.5) } else { damp(e.dist, room, 6.5, dt) }
     if room < want - 0.02 { e.dist = fmin(e.dist, room) }
-    e.cam.p = p.mad(d, -e.dist).add(e.kick).up(e.dip)
+    // Pressed close, the eye looks over the head rather than into the back.
+    let rise = 0.42 * size * (1.0 - smooth(1.2, 2.8, e.dist))
+    let over = if rise > 0.02 { fmin(rise, fmax(m.a.ray(p, v3(0.0, 1.0, 0.0), rise + 0.3).t - 0.3, 0.0)) } else { 0.0 }
+    e.cam.p = p.mad(d, -e.dist).add(e.kick).up(e.dip + over)
     // Blows shake across their own line; held frames shake hardest.
-    let s = e.shake * (if f.stop > 0 { 1.25 } else { 1.0 })
+    let s = e.shake * (if f.stop > 0 { 1.0 } else { 0.75 })
     let j = sinf(e.t * 118.0) * s * 0.55
     let r = e.rumble * 0.035
     e.cam.p = e.cam.p.mad(e.axis, j).add(v3(sinf(e.t * 47.0), sinf(e.t * 61.0 + 1.0), sinf(e.t * 53.0 + 2.0)).scale(r + s * 0.10))
     // Wind in the face at speed.
-    let gust = smooth(15.0, 30.0, e.speed) * 0.0045
+    let gust = smooth(20.0, 34.0, e.speed) * 0.0030
     e.cam.f = d.add(x.scale(sinf(e.t * 23.0) * gust)).add(v3(0.0, sinf(e.t * 31.0) * gust + e.dip * 0.05, 0.0)).norm()
     let across = f.v.dot(x)
     let lean = clampf(-across * 0.0030, -0.035, 0.035) + (if f.state == S_SLIDE { clampf(-across * 0.006, -0.05, 0.05) - 0.018 } else { 0.0 }) + (if f.state == S_RAIL { -across * 0.004 } else { 0.0 })
     e.roll = damp(e.roll, clampf(lean, -0.11, 0.11) + sinf(e.t * 97.0) * s * 0.07, 8.0, dt)
     e.cam.up = v3(0.0, 1.0, 0.0).about(e.cam.f, e.roll)
-    let deg = mix(78.0, 96.0, smooth(7.5, 22.0, e.speed)) + 8.0 * e.launch - 9.0 * e.push
+    let deg = mix(77.0, 91.0, smooth(8.5, 26.0, e.speed)) + 6.0 * e.launch - 9.0 * e.push + 8.0 * (1.0 - smooth(1.0, 2.6, e.dist))
     e.cam.fov = if e.fresh { lens_of(deg, e.aspect) } else { damp(e.cam.fov, lens_of(deg, e.aspect) * (1.0 + e.punch), 9.0, dt) }
     e.fresh = false
+}
+/// The point the eye looks past: beside the head on the chosen side, as far out as walls allow.
+fn Eye.shoulder(e: Eye, m: Match, x: V3, hip: f32, side: f32) -> V3 {
+    let d = if side < 0.0 { x.scale(-1.0) } else { x }
+    let o = hip * absf(side)
+    if o < 0.02 { return e.at }
+    e.at.mad(d, fmin(o, fmax(m.a.ray(e.at, d, o + 0.3).t - 0.3, 0.0)))
 }
 /// Springs and fading feelings, one frame on.
 fn Eye.settle(mut e: Eye, dt: f32) {
@@ -248,10 +377,17 @@ pub fn Eye.look(mut e: Eye, m: Match, dt: f32) -> Look {
     let f = m.f[m.you.to_u64()]
     let out = !f.alive()
     e.grey = damp(e.grey, if out && e.dead_t < 1.5 { 0.85 } else if out { 0.35 } else { 0.0 }, 5.0, dt)
-    e.lines = damp(e.lines, if out { 0.0 } else { smooth(15.0, 30.0, e.speed) * 0.55 + e.launch * 0.35 }, 7.0, dt)
+    // Wind shows for a moment whenever speed is gained past twenty metres a second, then thins to almost nothing.
+    let v = if out { 0.0 } else { f.v.length() }
+    if v > e.pace + 5.0 && v > 20.0 { e.gust = 1.0 }
+    e.pace = if v > e.pace { damp(e.pace, v, 3.0, dt) } else { v }
+    e.gust = damp(e.gust, 0.0, 2.0, dt)
+    e.wind = damp(e.wind, smooth(19.0, 32.0, v) * (0.22 + 0.78 * e.gust), 9.0, dt)
     // Past a hundred and twenty the edges of the picture beat like a pulse.
-    let beat = if out { 0.0 } else { smooth(110.0, 190.0, f.pct) * (0.10 + 0.14 * sq(sq(sinf(e.t * 3.4)))) }
-    Look { chroma: e.chroma * 0.5 + e.lines * 0.10, lines: e.lines, flash: e.flash * 0.7, hurt: fmin(e.hurt * 0.75 + beat, 1.0), grey: e.grey, dt }
+    let beat = if out { 0.0 } else { smooth(110.0, 190.0, f.pct) * (0.05 + 0.10 * sq(sq(sinf(e.t * 3.4)))) }
+    // The shutter closes down when everything moves at once: a launch, a shake, a held blow. That is when the picture must be read.
+    let calm = (1.0 - 0.8 * e.launch) * (1.0 - sat(e.shake * 6.0)) * (if f.stop > 0 { 0.0 } else { 1.0 })
+    Look { chroma: fmin(e.chroma * 0.20, 0.20), lines: 0.0, flash: e.flash * 0.45, hurt: fmin(e.hurt * 0.6 + beat, 0.8), grey: e.grey, blur: 0.42 * calm, dt }
 }
 
 /// A slow flight round the arena for the title, never through a wall.
@@ -310,6 +446,8 @@ pub fn Eye.restart(mut e: Eye, yaw: f32) {
     e.yaw = yaw
     e.pitch = -0.244
     e.fresh = true
+    e.side = 1.0
+    e.side_to = 1.0
 }
 
 /// Where a place falls on the picture, in pixels from the top left, and how far in front of the lens it is (behind it, negative).

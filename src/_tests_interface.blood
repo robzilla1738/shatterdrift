@@ -128,3 +128,77 @@ test "passing the heroes with the arrows keeps the one you chose" {
         assert u.pick.hero == 1
     }
 }
+test "every lesson ends when its thing is done, in order" {
+    let m = ti_match()
+    m.mode = MODE_RANGE
+    m.rules.phase = PH_PLAY
+    let c = Coach.new()
+    c.begin(MODE_RANGE)
+    let say: [Ev; 4] = [Ev { kind: E_SLIDE, who: 0, mag: 9.0 }, Ev { kind: E_AIRJUMP, who: 0 }, Ev { kind: E_HIT, who: 0, other: 4, mag: 8.0 }, Ev { kind: E_HIT, who: 0, other: 4, mag: 40.0 }]
+    for k in 0u32..4 {
+        for _ in 0..200 { c.think(mut m, false, 0.016) }
+        assert !c.knows(k)
+        // Somebody else doing it teaches you nothing.
+        let other = say[k.to_u64()]
+        other.who = 3
+        m.ev.clear()
+        m.ev.push(other)
+        c.hear(m)
+        assert !c.knows(k)
+        m.ev.clear()
+        for _ in 0..3 { m.ev.push(say[k.to_u64()]) }
+        c.hear(m)
+        assert c.knows(k) && !c.knows(k + 1)
+    }
+    m.ev.clear()
+    for _ in 0..200 { c.think(mut m, false, 0.016) }
+    assert !c.knows(LE_RETURN)
+    c.think(mut m, true, 0.016)
+    c.think(mut m, false, 0.016)
+    assert c.knows(LE_RETURN) && c.news
+}
+test "a stick is as quick one way as another and still at rest" (seed: u64, mut t: std.Tape) {
+    let a: [f32; 128] = [0.0; 128]
+    a[1] = 1280.0
+    a[2] = 720.0
+    let way = ti_f(mut t, -3.1, 3.1)
+    let l = ti_f(mut t, 0.0, 1.0)
+    a[66] = cosf(way) * l
+    a[67] = sinf(way) * l
+    let i = Input {}
+    i.read(a)
+    let got = (i.stick[2] * i.stick[2] + i.stick[3] * i.stick[3]).sqrt()
+    assert got <= 1.001 && absf(got - (if l < 0.13 { 0.0 } else { fmin((l - 0.13) / 0.82, 1.0) })) < 0.002
+}
+test "a press between two ticks is kept for the next" {
+    let m = ti_match()
+    let i = Input { w: 1280.0, h: 720.0 }
+    i.key[8] = 2.0
+    i.play(mut m.pad[0], 0.0)
+    i.key[8] = 0.0
+    for _ in 0..3 { i.play(mut m.pad[0], 0.0) }
+    assert m.pad[0].hit & B_JUMP != 0 && m.pad[0].held & B_JUMP == 0
+}
+test "the eye keeps clear of walls and holds still with a held blow" (seed: u64, mut t: std.Tape) {
+    let m = ti_match()
+    let e = Eye.new()
+    e.restart(ti_f(mut t, -3.1, 3.1))
+    for _ in 0..30 { e.follow(m, 0.016) }
+    assert !m.a.ray(m.f[0].mid(), e.cam.p.sub(m.f[0].mid()).norm(), e.cam.p.sub(m.f[0].mid()).length() - 0.1).hit
+    // Drawn ahead of the last tick it leads by exactly what the body does; stopped, it does not lead at all.
+    m.f[0].v = v3(12.0, 0.0, 0.0)
+    let b = Eye.new()
+    b.restart(0.0)
+    let c = Eye.new()
+    c.restart(0.0)
+    c.ahead = 0.008
+    b.follow(m, 0.0)
+    c.follow(m, 0.0)
+    assert absf(c.cam.p.x - b.cam.p.x - 0.096) < 0.02
+    m.f[0].stop = 5
+    let d = Eye.new()
+    d.restart(0.0)
+    d.ahead = 0.008
+    d.follow(m, 0.0)
+    assert absf(d.cam.p.x - b.cam.p.x) < 0.02
+}

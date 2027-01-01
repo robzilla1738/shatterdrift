@@ -170,7 +170,7 @@ fn inked(path: [Seg], x: f32, y: f32, h: f32, w: f32) -> f32 {
     best
 }
 
-/// Bakes both weights: red is heavy, green is book; blue holds the icons and alpha the portrait layers (see `icons.blood`). 8 x 12 cells of 94 units, origin 16 in from each edge.
+/// Bakes both weights: red is heavy, green is book; blue holds the icons (see `icons.blood`). 8 x 12 cells of 94 units, origin 16 in from each edge.
 pub fn build_type(mut g: Gfx, tex: u32, size: u32) {
     let cell = size / 8
     let px: Vec<u32> = Vec.filled<u32>((size * cell * TYPE_ROWS).to_u64(), 0)
@@ -199,7 +199,6 @@ pub fn build_type(mut g: Gfx, tex: u32, size: u32) {
         }
     }
     etch_cells(ICON, mut px, size, 16)
-    etch_cells(BUST, mut px, size, 24)
     g.texture(tex, T_2D, F_RGBA8, size, cell * TYPE_ROWS, 1, 0, S_LINEAR | S_MIPS)
     g.tex_u32(tex, size, cell * TYPE_ROWS, 0, px)
     g.mips(tex)

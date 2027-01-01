@@ -13,6 +13,8 @@ pub const K_ESC: u64 = 24
 @derive(Copy)
 pub struct Input {
     pub dt: f32 = 0.016, pub w: f32 = 1.0, pub h: f32 = 1.0, pub mdx: f32 = 0.0, pub mdy: f32 = 0.0, pub wheel: f32 = 0.0, pub touch: bool = false, pub locked: bool = false,
+    /// The browser will not hand the pointer over, so a free pointer turns the view; the player has just left; full screen: 1 on, 2 not to be had.
+    pub loose: bool = false, pub away: bool = false, pub full: u32 = 0,
     /// Pointer in canvas pixels, whether the main button is down, and whether it went down this frame.
     pub mx: f32 = 0.0, pub my: f32 = 0.0, pub down: bool = false, pub tap: bool = false,
     /// Mouse buttons held and newly pressed; keys: 0 up, 1 held, 2 newly pressed.
@@ -69,13 +71,23 @@ pub fn Input.read(mut i: Input, a: [f32]) {
     i.wheel = a[6]
     i.touch = a[7] > 0.5
     i.locked = a[8] > 0.5
+    i.loose = a[12] > 0.5
+    i.away = a[13] > 0.5
+    i.full = a[14].to_u32()
     i.hit = a[9].to_u32()
     i.mx = a[10] * i.w
     i.my = a[11] * i.h
     i.down = i.held & 1 != 0
     i.tap = i.hit & 1 != 0
     for k in 0..48 { i.key[k] = a[16 + k] }
-    for k in 0..4 { i.stick[k] = if absf(a[64 + k]) < 0.14 { 0.0 } else { a[64 + k] } }
+    // The dead middle of a stick is a circle, and what is left of its travel starts from nothing and reaches full a little before the rim.
+    for s in 0u64..2 {
+        let (x, y) = (a[64 + s * 2], a[65 + s * 2])
+        let l = (x * x + y * y).sqrt()
+        let g = if l < 0.13 { 0.0 } else { fmin((l - 0.13) / 0.82, 1.0) / l }
+        i.stick[s * 2] = x * g
+        i.stick[s * 2 + 1] = y * g
+    }
     i.trig = [a[68], a[69]]
     let b = a[70].to_u32()
     i.btn_hit = b & (i.btn ^ 0xffffffff)

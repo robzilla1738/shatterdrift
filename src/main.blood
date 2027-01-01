@@ -98,12 +98,17 @@ pub fn vm_step(h: u64, input: [f32]) -> u32 {
         g.stage = 1
         return g.r.g.c.len().to_u32()
     }
+    // Nothing is drawn until the models are in; then the portraits are taken, one a frame, still behind the curtain.
+    if g.r.body[0][0].count == 0 { return g.r.g.c.len().to_u32() }
+    if g.stage <= BUSTS {
+        g.sit(g.stage - 1)
+        g.stage += 1
+        return g.r.g.c.len().to_u32()
+    }
     g.i.read(input)
     let w = input[1].to_u32()
     let hh = input[2].to_u32()
     if w != g.r.w || hh != g.r.h { g.r.canvas_targets(w, hh) }
-    // Nothing is drawn until the models are in.
-    if g.r.body[0][0].count == 0 { return g.r.g.c.len().to_u32() }
     g.frame()
     g.r.g.c.len().to_u32()
 }
@@ -117,12 +122,14 @@ pub fn vm_pull(h: u64, mut out: [u32]) -> u32 {
     g.r.g.c.clear()
     n.to_u32()
 }
-/// Bit 0: the game wants the mouse pointer.
+/// Bit 0: the game wants the mouse pointer. Bit 1, once: the player asked for the whole screen, or to give it back.
 @export("vm_want")
 pub fn vm_want(h: u64) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
     defer { std.hot.box_put<Game>(h, move g) }
-    if g.screen == SC_PLAY && !g.auto { 1 } else { 0 }
+    let wide: u32 = if g.wide { 2 } else { 0 }
+    g.wide = false
+    wide | (if g.screen == SC_PLAY && !g.auto { 1 } else { 0 })
 }
 
 /// Sixteen words the page keeps between visits.
@@ -134,8 +141,8 @@ pub fn vm_save(h: u64, mut out: [u32]) -> u32 {
     g.dirty = false
     for k in 0..16 { out[k] = 0 }
     let c = g.menu.pick
-    let q: [u32; 9] = [1, c.mode, c.hero, c.tier, c.relic, c.sens, c.volume, c.music, if c.invert { 1 } else { 0 }]
-    for k in 0..9 { out[k] = q[k] }
+    let q: [u32; 10] = [1, c.mode, c.hero, c.tier, c.relic, c.sens, c.volume, c.music, if c.invert { 1 } else { 0 }, g.coach.known]
+    for k in 0..10 { out[k] = q[k] }
     16
 }
 @export("vm_restore")
@@ -144,6 +151,7 @@ pub fn vm_restore(h: u64, a: [u32]) {
     defer { std.hot.box_put<Game>(h, move g) }
     if a.len() < 16 || a[0] != 1 { return }
     g.menu.pick = Choice { mode: a[1] % 3, hero: a[2] % 4, tier: a[3] % 3, relic: a[4] % 4, sens: a[5] % 11, volume: a[6] % 11, music: a[7] % 11, invert: a[8] == 1 }
+    g.coach.known = a[9] & 511
 }
 
 // The mixer lives in its own copy of this module on the audio thread.
@@ -172,6 +180,8 @@ pub fn vm_sound(h: u64, mut out: [f32]) {
 /// 0 free camera: eye xyz, target xyz, field of view in degrees. 1 give the camera back.
 /// 2 start: mode, hero, tier, autopilot, seed. 3 run unseen: seconds. 4 title. 5 put fighter: who, xyz, yaw.
 /// 6 set fighter: who, percent, state, action, action tick, seq. 7 push fighter: who, velocity xyz. 8 hide the interface. 9 let a bot play you.
+/// 10 Breach: go to act, seconds until the titan. 11 the titan is nearly dead. 12 knock out: who. 13 relic offer: tier. 14 shards in hand.
+/// 15 heart to: who. 16 what the coach believes you know. 17 isle about to be severed: which.
 @export("vm_debug")
 pub fn vm_debug(h: u64, a: [f32]) {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return }
@@ -201,6 +211,19 @@ pub fn vm_debug(h: u64, a: [f32]) {
         g.m.f[who].act = a[4].to_u32()
         g.m.f[who].act_t = a[5].to_u32()
         g.m.f[who].seq = a[6].to_u32()
+    } else if c == 10 {
+        g.m.rules.act = a[1].to_u32()
+        g.m.rules.act_t = 0.0
+        g.m.rules.wave_t = 0.0
+        if a[1] > 2.5 {
+            g.m.rules.claimed = 3
+            g.m.rules.wake_t = fmax(a[2], 0.1)
+        }
+    } else if c == 11 && g.m.rules.titan.to_u64() < g.m.f.len() { g.m.f[g.m.rules.titan.to_u64()].hp = 1.0 } else if c == 12 && who < g.m.f.len() { g.m.fall(a[1].to_u32(), 0) } else if c == 13 { g.m.md_lay_out(a[1].to_u32(), 0) } else if c == 14 { g.m.f[g.m.you.to_u64()].shards = a[1].to_u32() } else if c == 15 && g.m.rules.heart.to_u64() < g.m.rules.goals.len() && who < g.m.f.len() {
+        g.m.rules.goals[g.m.rules.heart.to_u64()].p = g.m.f[who].p.up(1.0)
+    } else if c == 16 { g.coach.known = a[1].to_u32() } else if c == 17 {
+        g.m.rules.doom = a[1].to_u32()
+        g.m.rules.doom_t = 12.0
     } else if c == 8 { g.bare = a[1] > 0.5 } else if c == 9 { g.robot = a[1] > 0.5 } else if c == 7 && who < g.m.f.len() {
         g.m.f[who].v = v3(a[2], a[3], a[4])
         g.m.f[who].grounded = false
@@ -211,6 +234,23 @@ pub fn vm_debug(h: u64, a: [f32]) {
 pub fn vm_peek(h: u64, i: u32, mut o: [f32]) {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return }
     defer { std.hot.box_put<Game>(h, move g) }
+    if i == 900 {
+        // The eye: where it is, how far back, how far the followed body's middle stands from the middle of the picture (in half heights), wind, and speed.
+        let c = g.eye.cam
+        let who = g.eye.watch.to_u64()
+        let b = g.m.f[if who < g.m.f.len() { who } else { g.m.you.to_u64() }]
+        let s = c.spot(b.mid(), 1280.0, 720.0)
+        let z: [f32; 12] = [c.p.x, c.p.y, c.p.z, g.eye.dist, (s.x - 640.0) / 360.0, (s.y - 360.0) / 360.0, s.z, g.eye.wind, b.v.length(), b.state.to_f32(), b.stop.to_f32(), if b.alive() { 1.0 } else { 0.0 }]
+        for k in 0..12 { if k < o.len() { o[k] = z[k] } }
+        return
+    }
+    if i == 901 {
+        // You: relics worn, the first on offer, what the coach believes you know, which screen and whom you watch.
+        let b = g.m.f[g.m.you.to_u64()]
+        let z: [u32; 8] = [b.relic[0], b.relic[1], b.relic[2], g.m.rules.offer[0], g.coach.known, g.screen, g.eye.watch, g.m.rules.act]
+        for k in 0..8 { if k < o.len() { o[k] = z[k].to_f32() } }
+        return
+    }
     if i.to_u64() >= g.m.f.len() { return }
     let f = g.m.f[i.to_u64()]
     let q: [f32; 16] = [f.p.x, f.p.y, f.p.z, f.v.x, f.v.y, f.v.z, f.pct, f.state.to_f32(), f.act.to_f32(), f.kos.to_f32(), f.falls.to_f32(), f.kind.to_f32(), f.team.to_f32(), f.level.to_f32(), g.m.t, g.r.scale]

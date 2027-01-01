@@ -1,0 +1,170 @@
+/// The first minute: five small lessons in the proving ground, and a few words in a real match when they would help.
+/// A lesson ends the moment you do the thing, each word is said once, and what you know is remembered between visits.
+namespace shatterdrift
+
+// What a player has shown they can do; the first five are the lessons in order, the rest are words said in passing.
+pub const LE_SLIDE: u32 = 0
+pub const LE_JUMP: u32 = 1
+pub const LE_STRIKE: u32 = 2
+pub const LE_LAUNCH: u32 = 3
+pub const LE_RETURN: u32 = 4
+const LE_RIPE: u32 = 5
+const LE_FRAIL: u32 = 6
+const LE_RAIL: u32 = 7
+const LE_ULT: u32 = 8
+const LE_COUNT: u32 = 9
+const LESSONS: u32 = 5
+const LE_DONE: V3 = V3 { x: 0.45, y: 1.0, z: 0.62 }
+
+pub struct Coach {
+    /// Bit by LE_*.
+    pub known: u32,
+    /// Set when `known` has grown and wants saving.
+    pub news: bool,
+    /// Which line is on the screen (LE_COUNT for none), for how long, and how long ago it was fulfilled (negative while it is not).
+    line: u32, t: f32, done: f32,
+    /// Blows landed in this lesson, seconds since the last line, seconds at a run without a slide, and whether you have been out over nothing.
+    blows: u32, rest: f32, run: f32, out: bool, off_t: f32,
+}
+pub fn Coach.new() -> Coach { Coach { known: 0, news: false, line: LE_COUNT, t: 0.0, done: -1.0, blows: 0, rest: 0.0, run: 0.0, out: false, off_t: 0.0 } }
+pub fn Coach.knows(c: Coach, k: u32) -> bool { (c.known >> k) & 1 == 1 }
+/// A new match: whatever was being said is dropped.
+pub fn Coach.begin(mut c: Coach, mode: u32) {
+    // The proving ground teaches from the start every time it is entered, unless all of it is known.
+    if mode == MODE_RANGE && c.known & 31 == 31 { c.known = c.known & 0xffffffe0 }
+    c.line = LE_COUNT
+    c.t = 0.0
+    c.done = -1.0
+    c.blows = 0
+    c.rest = 0.0
+    c.run = 0.0
+    c.out = false
+    c.off_t = 0.0
+}
+fn Coach.learn(mut c: Coach, k: u32) {
+    if c.knows(k) { return }
+    c.known = c.known | (1 << k)
+    c.news = true
+    if c.line == k && c.done < 0.0 { c.done = 0.0 }
+}
+/// Takes in one tick: notices what you have just done.
+pub fn Coach.hear(mut c: Coach, m: Match) {
+    let you = m.you
+    let range = m.mode == MODE_RANGE
+    for q in m.ev {
+        // In the proving ground a thing counts once it has been asked for.
+        if q.kind == E_SLIDE && q.who == you && q.mag > 6.0 && (!range || c.line == LE_SLIDE) { c.learn(LE_SLIDE) }
+        if q.kind == E_AIRJUMP && q.who == you && (!range || c.line == LE_JUMP) { c.learn(LE_JUMP) }
+        if q.kind == E_HIT && q.who == you && q.other != you {
+            if !range || c.line == LE_STRIKE { c.blows += 1 }
+            if c.blows >= 3 { c.learn(LE_STRIKE) }
+            if q.mag > 30.0 && (!range || c.line == LE_LAUNCH) { c.learn(LE_LAUNCH) }
+        }
+        if q.kind == E_KO && q.who == you && (!range || c.line == LE_LAUNCH) { c.learn(LE_LAUNCH) }
+        if q.kind == E_RAIL_ON && q.who == you { c.learn(LE_RAIL) }
+        if q.kind == E_CAST && q.who == you && q.what == A_R { c.learn(LE_ULT) }
+        if q.kind == E_KO && q.other == you { c.out = false }
+    }
+}
+/// Chooses what to say. `off` is true while nothing but sky is below you.
+pub fn Coach.think(mut c: Coach, mut m: Match, off: bool, dt: f32) {
+    let f = m.f[m.you.to_u64()]
+    let range = m.mode == MODE_RANGE
+    c.off_t = if off { c.off_t + dt } else { 0.0 }
+    if off { c.out = true } else if c.out && f.alive() && f.grounded {
+        c.out = false
+        if !range || c.line == LE_RETURN { c.learn(LE_RETURN) }
+    }
+    c.run = if f.grounded && f.state != S_SLIDE && f.v.flat().length() > 5.0 { c.run + dt } else if f.state == S_SLIDE { 0.0 } else { c.run }
+    if c.line < LE_COUNT {
+        c.t += dt
+        if c.done >= 0.0 { c.done += dt }
+        let over = c.done > 1.1 || !range && (c.t > 6.5 || !f.alive() || c.line == LE_RETURN && !off && c.t > 1.0)
+        if over {
+            // Said once is enough in a match, heeded or not; the way home is worth saying again.
+            if !range && c.line != LE_RETURN { c.learn(c.line) }
+            c.line = LE_COUNT
+            c.rest = 0.0
+            c.done = -1.0
+        }
+        return
+    }
+    c.rest += dt
+    if m.rules.phase != PH_PLAY || !f.alive() || m.offered() { return }
+    let next = LE_COUNT
+    if range {
+        if c.rest < 0.5 { return }
+        for k in 0..LESSONS { if next == LE_COUNT && !c.knows(k) { next = k } }
+        // Something to launch: the dummies come half way to flying by themselves.
+        if next == LE_LAUNCH && m.rules.dummy_pct < 100.0 { m.set_dummies(120.0) }
+    } else if c.off_t > 0.35 && !c.knows(LE_RETURN) { next = LE_RETURN } else if c.rest > 7.0 {
+        let ripe = false
+        for o in m.f { if o.alive() && o.hero() && o.team != f.team && o.pct > 110.0 && o.p.sub(f.p).len2() < 300.0 { ripe = true } }
+        next = if ripe && !c.knows(LE_RIPE) { LE_RIPE } else if f.pct > 110.0 && !c.knows(LE_FRAIL) { LE_FRAIL } else if c.run > 5.0 && !c.knows(LE_SLIDE) { LE_SLIDE } else if !c.knows(LE_RAIL) && f.grounded && m.a.rail_near(f.p.up(0.4), 6.0).2 < 6.0 { LE_RAIL } else if !c.knows(LE_ULT) && !m.locked(m.you, 3) && f.cd[3] <= 0.0 && m.t > 40.0 { LE_ULT } else { LE_COUNT }
+    }
+    if next < LE_COUNT {
+        c.line = next
+        c.t = 0.0
+        c.done = -1.0
+    }
+}
+/// What to press, by hand: 0 keys, 1 pad, 2 thumbs.
+fn le_key(k: u32, hand: u32) -> (str, u32) {
+    match k {
+        0 => (if hand == 0 { "CTRL" } else { "LT" }, if hand == 2 { IC_SLIDE } else { 99 }),
+        1 => (if hand == 0 { "SPACE" } else { "A" }, if hand == 2 { IC_JUMP } else { 99 }),
+        2 => ("RT", if hand == 0 { IC_LMB } else if hand == 2 { IC_BASIC } else { 99 }),
+        3 => (if hand == 0 { "R" } else { "Y" }, if hand == 2 { IC_STAR } else { 99 }),
+        4 => (if hand == 0 { "SPACE" } else { "A" }, if hand == 2 { IC_JUMP } else { 99 }),
+        5 => (if hand == 0 { "R" } else { "Y" }, if hand == 2 { IC_STAR } else { 99 }),
+        6 => (if hand == 0 { "SHIFT" } else { "B" }, if hand == 2 { IC_DODGE } else { 99 }),
+        7 => (if hand == 0 { "G" } else { "DOWN" }, if hand == 2 { IC_USE } else { 99 }),
+        _ => (if hand == 0 { "R" } else { "Y" }, if hand == 2 { IC_STAR } else { 99 }),
+    }
+}
+fn le_words(k: u32) -> (str, str) {
+    match k {
+        0 => ("SLIDE", "Hold it at a run. Downhill is faster still."),
+        1 => ("JUMP TWICE", "Once from the ground, once more in the air."),
+        2 => ("STRIKE", "Land three blows. Each one raises their percent."),
+        3 => ("LAUNCH SOMEONE", "High percent flies far. Finish with something heavy."),
+        4 => ("COME BACK", "Leap off the edge, then jump and dash home."),
+        5 => ("THEY ARE READY TO FLY", "Past 100% a heavy blow sends them off the isle."),
+        6 => ("YOU FLY FAR NOW", "Dodge through blows and stay off the edge."),
+        7 => ("RIDE THE WIND", "Wind-rails carry you across the gaps."),
+        _ => ("YOUR ULTIMATE IS READY", "Use it on someone who is already hurt."),
+    }
+}
+/// The line itself: a small slip low in the middle, out of the way of the fight.
+pub fn Coach.draw(c: Coach, m: Match, mut q: Vec<f32>, w: f32, hh: f32, u: f32, touch: bool, pad: bool) {
+    if c.line >= LE_COUNT || m.offered() { return }
+    let range = m.mode == MODE_RANGE
+    let (head, sub) = le_words(c.line)
+    if !range && c.line == LE_RETURN { sub = "Jump again, dodge, then dash for the light." }
+    let hand: u32 = if touch { 2 } else if pad { 1 } else { 0 }
+    let (name, pic) = le_key(c.line, hand)
+    if pic == IC_BASIC { pic = IC_BASIC + m.f[m.you.to_u64()].kind }
+    let a = sat(c.t * 4.0) * (if c.done >= 0.0 { sat((1.1 - c.done) * 4.0) } else if range { 1.0 } else { sat((6.5 - c.t) * 3.0) })
+    if a < 0.02 { return }
+    let won = c.done >= 0.0
+    let tint = if won { LE_DONE } else { CYAN }
+    let (s1, s2) = (21.0 * u, 17.5 * u)
+    let key = fmax(30.0 * u * 1.5, if pic < 64 { 0.0 } else { wide_of(name, 30.0 * u * 0.62, 1.0) + 24.0 * u })
+    let wide = fmax(wide_of(head, s1, 1.0), wide_of(sub, s2, 1.0)) + key + 62.0 * u
+    let tall = 66.0 * u
+    // Beside your own panel, never on it.
+    let x = if touch { w * 0.5 - wide * 0.5 } else { fmax(w * 0.5 - wide * 0.5, 545.0 * u) }
+    let y = (if touch { 96.0 * u } else { hh - 158.0 * u }) + (1.0 - sat(c.t * 4.0)) * 16.0 * u
+    slab(mut q, x, y, wide, tall, v3(0.012, 0.04, 0.07), 0.86 * a, 13.0 * u, TL | BR, 0.0)
+    slab_edge(mut q, x, y, wide, tall, tint, (if won { 1.0 } else { 0.55 }) * a, 13.0 * u, TL | BR, 0.0, 1.6 * u)
+    if won { icon(mut q, IC_CHECK, x + 20.0 * u + key * 0.5, y + tall * 0.5, 34.0 * u, LE_DONE, a, 0.0) } else if a > 0.5 { keycap(mut q, name, pic, x + 20.0 * u + key * 0.5, y + tall * 0.5, 30.0 * u, 0.5 + 0.5 * sinf(c.t * 5.0)) }
+    write(mut q, head, x + key + 38.0 * u, y + 11.0 * u, s1, WHITE, a, 0.0, 1.0, 0.0)
+    write(mut q, sub, x + key + 38.0 * u, y + 38.0 * u, s2, v3(0.82, 0.92, 0.97), a, 0.0, 1.0, 0.0)
+    if range {
+        // How many lessons there are and how many are behind you.
+        for k in 0..LESSONS {
+            let on = c.knows(k)
+            panel(mut q, x + wide * 0.5 + (k.to_f32() - 2.0) * 26.0 * u - 10.0 * u, y + tall + 7.0 * u, 20.0 * u, 4.0 * u, if on { LE_DONE } else if k == c.line { WHITE } else { DIM }, (if on || k == c.line { 0.95 } else { 0.4 }) * a, 0.0, -0.2)
+        }
+    }
+}
