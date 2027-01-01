@@ -233,7 +233,7 @@ fn ka_build_head(mut m: Mesh, lod: u32) {
     let i = m.i.len()
     let skin = ha_rgb(0xd6a080)
     surface(mut m, v3(-0.1, 1.520, -0.120), v3(0.098, 1.882, 0.124), fine[lod.to_u64()], 0.0, |p| ka_face(p), |p, n| skin)
-    m.ha_cull(q, i, |p| p.y > 1.842 && p.z < 0.050 && absf(p.x) < 0.040)
+    m.ha_cull(q, i, |p| p.y > 1.842 && p.z < 0.050 && absf(p.x) < 0.040 || p.y < 1.566 && p.z < 0.010)
     m.ha_shade(q, 0.55, |p| ka_all(p))
     m.bind(q, P_FACE, |p| ka_head_bone(p))
     // Short on top, brushed up and back like a struck flame.
