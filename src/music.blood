@@ -147,8 +147,8 @@ pub struct Band {
     pub pl: [Pluck; 14], pub wire: Vec<f32>,
     /// Hall send, read by the mixer.
     pub hl: [f32; 32], pub hr: [f32; 32],
-    /// Chorus and echo lines, choir mouths, the body of the strings, and how present each desk is.
-    pub cho: Vec<f32>, pub ci: u64, pub cph: f32, pub ct: [f32; 4], pub echo: Vec<f32>, pub ei: u64, pub elen: f32, pub ef: [Svf; 2], pub mouth: [Svf; 8], pub body: [Svf; 6], pub desk: [f32; 8],
+    /// Chorus and echo lines, choir mouths, the body of the strings.
+    pub cho: Vec<f32>, pub ci: u64, pub cph: f32, pub ct: [f32; 4], pub echo: Vec<f32>, pub ei: u64, pub elen: f32, pub ef: [Svf; 2], pub mouth: [Svf; 8], pub body: [Svf; 6],
 }
 pub fn Band.new(sr: f32) -> Band {
     let song: Vec<Song> = []
@@ -173,7 +173,7 @@ pub fn Band.new(sr: f32) -> Band {
     Band {
         sr, song: move song, mood: MOOD_HUSH, next: MOOD_HUSH, asked: MOOD_HUSH, heat: 0.0, want_heat: 0.0, slot: 0, step: 0, clock: 0.0, gap: 0.0, on: false, at: 0, key: 0, bpm: 92.0, beat: 0, resting: 0.0,
         ch: Chord {}, held: [0.0; 5], h: Hiss { s: 99 }, v: [Bow {}; 44], bus: [[0.0; 32]; 12], pl: [Pluck {}; 14], wire: Vec.filled<f32>(N_PLUCK * PLUCK_N, 0.0), hl: [0.0; 32], hr: [0.0; 32],
-        cho: Vec.filled<f32>(8192, 0.0), ci: 0, cph: 0.0, ct: [300.0; 4], echo: Vec.filled<f32>(ECHO_N * 2, 0.0), ei: 0, elen: sr * 0.4, ef: [Svf {}; 2], mouth: [Svf {}; 8], body: [Svf {}; 6], desk: [0.0; 8],
+        cho: Vec.filled<f32>(8192, 0.0), ci: 0, cph: 0.0, ct: [300.0; 4], echo: Vec.filled<f32>(ECHO_N * 2, 0.0), ei: 0, elen: sr * 0.4, ef: [Svf {}; 2], mouth: [Svf {}; 8], body: [Svf {}; 6],
     }
 }
 /// What the game would like to hear. Changes wait for a bar line, except an ending, which will not.
@@ -188,16 +188,6 @@ fn Band.order(b: Band) -> (u32, u32) {
     if b.mood == MOOD_MENU { MENU_ORDER[b.slot % 11] } else if b.mood == MOOD_FIGHT { FIGHT_ORDER[b.slot % 17] } else if b.mood == MOOD_FINALE { FINALE_ORDER[b.slot % 7] } else if b.mood == MOOD_WON { (16, 0) } else { (17, 0) }
 }
 fn mu_tempo(style: u32) -> f32 { match style { 0 => 92.0, 1 => 122.0, 2 => 128.0, 3 => 122.0, 4 => 112.0, _ => 76.0 } }
-
-/// The seat each layer of the orchestra has in `desk`.
-const DK_PAD: u64 = 0
-const DK_OSTI: u64 = 1
-const DK_DRUM: u64 = 2
-const DK_FAST: u64 = 3
-const DK_BRASS: u64 = 4
-const DK_CHOIR: u64 = 5
-const DK_LEAD: u64 = 6
-const DK_BASS: u64 = 7
 
 /// Advances the score by one slice and plays what falls in it.
 pub fn Synth.play_band(mut s: Synth) {

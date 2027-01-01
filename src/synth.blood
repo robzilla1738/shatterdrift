@@ -79,7 +79,7 @@ fn Synth.slice(mut s: Synth) {
     let vt = tune(s.veil_hz, 0.75, s.sr)
     let g0 = s.gate(old)
     let g1 = s.gate(s.now)
-    let mus = s.now[SN_MUSIC] * dip * 0.8
+    let mus = s.now[SN_MUSIC] * dip * (if s.band.mood == MOOD_MENU { 1.0 } else { 0.72 })
     let eff = s.now[SN_EFFECT]
     let bedg = 0.44 * eff * (1.0 - 0.6 * stop) * (0.4 + 0.6 * dip)
     let l: [f32; 32] = [0.0; 32]
