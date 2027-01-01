@@ -141,9 +141,9 @@ pub struct Place {
     pub was: [V3; 2] = [V3 {}; 2], pub swing: f32 = 9.0,
 }
 /// How a hand holds its weapon in the modelled stance: along the barrel or shaft, and the side that faces up.
-/// Pistols lie along the forearm; the harpoon runs through the fist.
+/// Pistols and harpoon alike lie along the forearm.
 pub fn an_grip(kind: u32, k: u64) -> (V3, V3) {
-    if kind == H_BASTION { return (AN_FWD, AN_UP) }
+    if kind == H_BASTION { return (v3(-HALF, -HALF, 0.0), v3(-HALF, HALF, 0.0)) }
     (v3(if k == 0 { HALF } else { -HALF }, -HALF, 0.0), AN_FWD)
 }
 /// The bone of its own that whatever hand `k` holds hangs from, or 0.
@@ -231,20 +231,13 @@ pub fn Pz.solve(z: Pz, kind: u32, r: Rig, w: Place, mut out: [M4; 32]) {
             let y = own.dir(g.0).lerp(if firm > 0.001 { wep.norm() } else { AN_FWD }, firm).norm()
             if w.was[k].len2() > 0.5 { y = an_within(y, w.was[k], w.swing) }
             let top = AN_UP.lerp(out[2].dir(v3(0.0, 0.0, if y.y > 0.0 { -1.0f32 } else { 1.0f32 })), smooth(0.70, 0.96, absf(y.y)))
-            if kind == H_BASTION {
-                // Fist square to the shaft.
-                let q = df.sub(y.scale(df.dot(y)))
-                fy = if q.len2() > 0.02 { an_within(q.norm(), df, 0.70) } else { df }
-                let t = y.sub(fy.scale(y.dot(fy)))
-                if t.len2() > 0.01 { fz = t.norm() } else { fz = fz.sub(fy.scale(fz.dot(fy))).norm() }
-            } else {
-                fy = an_within(y, df, 0.85)
-                let t = own.dir(g.1).lerp(top, firm)
-                fz = t.sub(fy.scale(t.dot(fy))).norm()
-            }
+            fy = an_within(y, df, if kind == H_BASTION { 1.05 } else { 0.85 })
+            let edge = own.dir(g.1).lerp(top, firm)
+            fz = if kind == H_BASTION { own.dir(AN_FWD) } else { edge }
+            fz = fz.sub(fy.scale(fz.dot(fy))).norm()
             let hand = an_swing(h0, d0, AN_FWD, e.1, fy, fz)
             let j = r.ex[held - J_MORE]
-            let t = own.dir(g.1).lerp(top, firm)
+            let t = edge
             out[held] = an_swing(j, g.0, g.1, hand.point(j), y, t.sub(y.scale(t.dot(y))).norm())
         }
         let hand = an_swing(h0, d0, AN_FWD, e.1, fy, fz)
