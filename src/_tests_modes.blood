@@ -1,0 +1,202 @@
+/// What the rules promise, whoever plays.
+namespace shatterdrift
+
+/// Seven bare discs where the rift's isles lie, with every mark the long mode looks for.
+fn tmd_discs() -> Arena {
+    let a = Arena.none()
+    for k in 0u32..7 {
+        let s = Solid.new()
+        s.drum(v3(0.0, -6.0, 0.0), 26.0, 30.0, 6.0, 12)
+        let at = if k == 0 { V3 {} } else { heading(k.to_f32() * PI / 3.0, 0.0).scale(110.0) }
+        let _ = a.add("DISC", at, 0.0, move s)
+        for j in 0u32..3 { a.marks.push(Mark { kind: MK_SPAWN, p: at.add(v3(j.to_f32() * 3.0 - 3.0, 0.1, 12.0)), isle: k, team: if k == 0 { 9 } else { k - 1 } }) }
+        if k == 0 { continue }
+        a.marks.push(Mark { kind: MK_ANCHOR, p: at, isle: k })
+        a.marks.push(Mark { kind: MK_CAMP, p: at.add(v3(0.0, 0.0, -16.0)), isle: k })
+        a.marks.push(Mark { kind: MK_ANVIL, p: at.add(v3(16.0, 0.0, 0.0)), isle: k })
+        for j in 0u32..4 { a.marks.push(Mark { kind: MK_SHARD, p: at.add(v3(-14.0, 0.0, j.to_f32() * 3.0)), isle: k }) }
+        a.string([at.mad(at.norm(), -24.0).up(1.0), at.mad(at.norm(), -50.0).up(3.0), at.norm().scale(24.0).up(1.0)], k, 0)
+    }
+    a.marks.push(Mark { kind: MK_TITAN, p: V3 {}, isle: 0 })
+    a.marks.push(Mark { kind: MK_VAULT, p: v3(0.0, 0.0, -22.0), isle: 0 })
+    a.blast_r = 230.0
+    a.ceil = 110.0
+    a
+}
+fn tmd_open(mode: u32, seed: u32) -> Match {
+    let pick = Choice { mode, hero: seed % 4, relic: 2 }
+    if mode == MODE_BREACH { Match.on(move tmd_discs(), mode, pick, seed) } else { Match.new(MAP_COLISEUM, mode, pick, seed) }
+}
+/// Runs with idle hands.
+fn tmd_run(mut m: Match, n: u32) {
+    for _ in 0..n {
+        m.ev.clear()
+        m.tick()
+        m.rule()
+        for k in 0..m.pad.len() { m.pad[k].hit = 0 }
+    }
+}
+fn tmd_told(m: Match, x: f32) -> bool {
+    for e in m.ev { if e.kind == E_MATCH && e.x == x { return true } }
+    false
+}
+fn tmd_kill(mut m: Match, by: u32, vic: u32) {
+    m.f[vic.to_u64()].by = by
+    m.f[vic.to_u64()].by_t = 0.0
+    m.fall(vic, 2)
+}
+
+test "prism holds everyone for the count, then lets go" {
+    let m = tmd_open(MODE_PRISM, 3)
+    assert m.f.len() == 6 && m.f[0].kind == 3 && m.f[0].relic[0] == 3
+    assert m.f[1].kind != m.f[0].kind && m.f[2].kind != m.f[0].kind && m.f[1].kind != m.f[2].kind
+    let from = m.f[0].p
+    for k in 0..6 { m.pad[k] = Pad { go: v3(1.0, 0.0, 0.0), held: B_ATTACK, hit: B_ATTACK | B_JUMP } }
+    tmd_run(mut m, 200)
+    assert m.rules.phase == PH_COUNT && m.f[0].p.sub(from).flat().length() < 0.2 && m.f[0].act == A_NONE
+    tmd_run(mut m, 60)
+    assert m.rules.phase == PH_PLAY && m.f[0].p.sub(from).flat().length() > 0.5
+}
+test "a fall counts once and its victim is back in four seconds, away from rivals" {
+    let m = tmd_open(MODE_PRISM, 5)
+    tmd_run(mut m, 250)
+    m.ev.clear()
+    tmd_kill(mut m, 0, 4)
+    m.rule()
+    assert m.rules.score[0] == 1 && m.rules.score[1] == 0
+    assert m.rules.feed[0].vic == 4 && m.rules.feed[0].who == 0 && m.rules.feed[0].x == 2
+    tmd_run(mut m, 235)
+    assert !m.f[4].alive() && m.rules.score[0] == 1
+    tmd_run(mut m, 12)
+    assert m.f[4].alive() && m.f[4].safe > 90 && m.f[4].pct == 0.0
+    for k in 0..3 { assert m.f[k].p.sub(m.f[4].p).flat().length() > 6.0 }
+}
+test "relic tiers come at eight and sixteen, only from what is offered, and pick themselves in the end" {
+    let m = tmd_open(MODE_PRISM, 2)
+    m.f[0].bot = false
+    tmd_run(mut m, 250)
+    assert !m.offered()
+    m.rules.score[0] = 8
+    tmd_run(mut m, 2)
+    assert m.offered() && m.rules.offer_tier == 2 && m.f[1].relic[1] >= 5 && m.f[3].relic[1] == 0
+    assert !m.choose(0, 1) && !m.choose(1, m.rules.offer[0])
+    let want = m.rules.offer[1]
+    assert m.choose(0, want) && m.f[0].relic[1] == want && !m.offered()
+    m.rules.score[0] = 16
+    tmd_run(mut m, 2)
+    assert m.offered() && m.rules.offer_tier == 3
+    tmd_run(mut m, 725)
+    assert !m.offered() && m.f[0].relic[2] >= 9
+}
+test "twenty-five ends it, slowly, and names the best" {
+    let m = tmd_open(MODE_PRISM, 9)
+    tmd_run(mut m, 250)
+    m.rules.score[1] = 24
+    m.ev.clear()
+    m.rule()
+    assert tmd_told(m, 12.0) && !m.rules.over
+    m.f[5].kos = 9
+    tmd_kill(mut m, 5, 1)
+    m.ev.clear()
+    m.rule()
+    assert tmd_told(m, 11.0) && m.pace < 0.5 && m.rules.winner == 1 && !m.rules.won && m.rules.mvp == 5
+    tmd_run(mut m, 95)
+    assert m.rules.over
+}
+test "an anchor is taken by standing there alone, and an isle is lost for it" {
+    let m = tmd_open(MODE_BREACH, 4)
+    tmd_run(mut m, 60)
+    m.rules.act_t = 400.0
+    tmd_run(mut m, 3)
+    let g: u64 = 999
+    for k in 0..m.rules.goals.len() { if m.rules.goals[k].kind == TK_ANCHOR && m.rules.goals[k].state == GS_OPEN { g = k } }
+    assert g != 999
+    // Everyone else far away in the sky.
+    for i in 1..18 { m.f[i].out = true }
+    m.rules.squad[1].charges = 9
+    m.f[3].out = false
+    let had = m.rules.squad[0].charges
+    m.rules.drop[0] = false
+    m.revive(0, m.rules.goals[g].p.up(0.1), 0.0)
+    for _ in 0..1000 {
+        if m.rules.goals[g].state != GS_OPEN { break }
+        m.f[0].p = m.rules.goals[g].p.up(0.05)
+        m.f[0].pct = 0.0
+        m.f[3].p = v3(0.0, 100.0, 0.0)
+        tmd_run(mut m, 1)
+    }
+    assert m.rules.goals[g].state == GS_DONE && m.rules.goals[g].owner == 0 && m.rules.squad[0].charges == had + ANCHOR_CHARGES
+    assert m.f[0].mods.speed > 1.03
+    for _ in 0..1100 {
+        m.f[3].p = v3(0.0, 100.0, 0.0)
+        tmd_run(mut m, 1)
+    }
+    let lost: u32 = 0
+    for k in 0..7 { if m.a.isles[k].state == 1 { lost += 1 } }
+    assert lost == 1 && m.a.isles[m.rules.goals[g].isle.to_u64()].state == 0
+}
+test "abilities wait for their level and no squad outlives its charges" {
+    let m = tmd_open(MODE_BREACH, 6)
+    tmd_run(mut m, 5)
+    assert m.locked(0, 1) && m.locked(0, 3) && !m.locked(0, 0) && m.f[0].cd[3] > 0.0
+    m.br_gain(0, 2000.0)
+    assert !m.locked(0, 3) && m.f[0].cd[3] == 0.0
+    for s in 1u32..6 {
+        m.rules.squad[s.to_u64()].charges = 0
+        for k in 0u32..3 { tmd_kill(mut m, 0, s * 3 + k) }
+    }
+    m.ev.clear()
+    m.rule()
+    assert m.rules.phase == PH_END && m.rules.won && m.rules.squad[3].out && m.rules.squad[3].place > 1
+}
+test "the vault yields only to the squad that holds the heart" {
+    let m = tmd_open(MODE_BREACH, 8)
+    tmd_run(mut m, 5)
+    for i in 0..18 { m.rules.drop[i] = false }
+    m.rules.act = 3
+    m.rules.wake_t = 0.01
+    tmd_run(mut m, 2)
+    let t = m.rules.titan.to_u64()
+    let h = m.rules.heart.to_u64()
+    assert m.f[t].alive() && m.rules.goals[h].state == GS_ASLEEP
+    m.f[t].by = 3
+    m.f[t].by_t = 0.0
+    m.fall(t.to_u32(), 4)
+    m.ev.clear()
+    m.rule()
+    assert tmd_told(m, 7.0) && m.rules.goals[h].state == GS_OPEN
+    let v = m.rules.goals[m.rules.vault.to_u64()].p
+    let blow = Ev { kind: E_FIRE, p: v, d: v3(0.0, 0.0, -1.0), who: 0, what: A_R }
+    for k in [0u64, 3] {
+        m.revive((k).to_u32(), v.add(v3(k.to_f32() - 1.5, 0.1, 5.0)), PI)
+        m.f[k].safe = 0
+    }
+    m.ev.clear()
+    m.tell(blow)
+    m.rule()
+    assert m.rules.vault_hp == VAULT_HP
+    m.rules.goals[h].p = m.f[0].mid()
+    m.ev.clear()
+    m.rule()
+    assert m.rules.goals[h].who == 0 && m.f[0].carry
+    m.ev.clear()
+    blow.who = 3
+    m.tell(blow)
+    m.rule()
+    assert m.rules.vault_hp > VAULT_HP - 1.0
+    for _ in 0..40 {
+        m.ev.clear()
+        blow.who = 0
+        m.tell(blow)
+        m.rule()
+    }
+    assert m.rules.phase == PH_END && m.rules.won && m.rules.goals[m.rules.vault.to_u64()].state == GS_DONE
+}
+test "practice never ends and its dummies come back as they were set" {
+    let m = tmd_open(MODE_RANGE, 1)
+    m.set_dummies(80.0)
+    tmd_run(mut m, 300)
+    tmd_kill(mut m, 0, 2)
+    tmd_run(mut m, 120)
+    assert !m.rules.over && m.f[2].alive() && m.f[2].pct == 80.0
+}

@@ -110,8 +110,9 @@ fn Rules.new() -> Rules {
     }
 }
 
-pub fn Match.new(map: u32, mode: u32, pick: Choice, seed: u32) -> Match {
-    let a = map_arena(map)
+pub fn Match.new(map: u32, mode: u32, pick: Choice, seed: u32) -> Match { Match.on(move map_arena(map), mode, pick, seed) }
+/// The same on any ground that has the marks.
+pub fn Match.on(move a: Arena, mode: u32, pick: Choice, seed: u32) -> Match {
     let minds = Minds.new(a)
     let m = Match {
         f: [], pad: [], proj: [], zone: [], ev: [], a: move a, rng: Rng { s: hash32(seed + 77) | 1 }, tick: 0, t: 0.0, you: 0, next_id: 1, pace: 1.0, pace_t: 0.0,
@@ -173,7 +174,12 @@ fn Match.md_side(m: Match, team: u32, slot: u32) -> (V3, f32) {
 
 /// Referees one tick: after `tick`, decides spawns, scores and the end.
 pub fn Match.rule(mut m: Match) {
-    if m.rules.over { return }
+    if m.rules.over {
+        // Behind the results the fight goes on for its own sake.
+        m.md_deaths()
+        m.md_returns()
+        return
+    }
     m.rules.phase_t += TICK
     for k in 0..8 { m.rules.feed[k].t += TICK }
     if m.rules.phase == PH_COUNT { m.md_countdown() }
@@ -211,6 +217,8 @@ fn Match.md_hold(mut m: Match, i: u64) {
     m.f[i].stun = 2
     m.f[i].want_t = 99
     m.f[i].press_t = 99
+    m.f[i].act = A_NONE
+    m.f[i].act_t = 0
 }
 /// Whoever fell since the last look: score, feed, loot, and how long until they are back.
 fn Match.md_deaths(mut m: Match) {

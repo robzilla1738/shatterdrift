@@ -3,13 +3,16 @@
 namespace shatterdrift
 
 /// Lives a squad may spend after its first three; each anchor wins back a few.
-pub const SQUAD_CHARGES: u32 = 20
+pub const SQUAD_CHARGES: u32 = 18
 pub const ANCHOR_CHARGES: u32 = 3
+/// The titan's waking lifts every squad still in to at least this many, so the last act is never fought by ghosts.
+pub const SURGE_CHARGES: u32 = 7
 /// Abilities open at these levels: Q, W, E, R.
 pub const UNLOCK: [u32; 4] = [1, 2, 1, 5]
 const BR_CAPTURE: f32 = 12.0
 const BR_ALTITUDE: f32 = 84.0
-pub const TITAN_HP: f32 = 4800.0
+/// The titan's health: this, and as much again in six parts for the squads that come to meet it.
+pub const TITAN_HP: f32 = 2000.0
 pub const VAULT_HP: f32 = 1200.0
 /// How near the vault the heart must be before its squad can hurt it, and where it begins to eat at it by itself.
 pub const SIEGE_R: f32 = 30.0
@@ -589,10 +592,13 @@ fn Match.br_third(mut m: Match) {
         if m.rules.wake_t > 0.0 { return }
         let home = m.rules.goals[h - 1].p
         m.f[t].out = false
-        m.f[t].hp_max = TITAN_HP
+        let meet: u32 = 0
+        for q in m.rules.squad { if !q.out { meet += 1 } }
+        m.f[t].hp_max = TITAN_HP * (1.0 + meet.to_f32() / 6.0)
         m.f[t].level = 1
         m.revive(t.to_u32(), home.up(0.1), 0.0)
         m.cr_press(t, B_R)
+        for s in 0u64..6 { if !m.rules.squad[s].out && m.rules.squad[s].charges < SURGE_CHARGES { m.rules.squad[s].charges = SURGE_CHARGES } }
         m.rules.goals[h - 1].state = GS_OPEN
         m.rules.goals[h - 1].progress = 1.0
         m.tell(Ev { kind: E_MATCH, p: home, who: t.to_u32(), x: 6.0 })
@@ -768,7 +774,7 @@ fn Match.br_text(m: Match) -> str {
     let f = m.f[y]
     let team = f.team
     if f.out { return "Your squad fights on without you" }
-    if m.rules.drop[y] { return "Choose an isle and glide" }
+    if m.rules.drop[y] { return if m.t < 40.0 { "Choose an isle and glide" } else { "Steer your way down" } }
     if f.alive() && f.isle.to_u64() < m.a.isles.len() {
         if m.rules.doom == f.isle { return "This isle is about to break away. Ride out!" }
         if m.a.isles[f.isle.to_u64()].state == 1 && f.p.sub(m.a.isles[f.isle.to_u64()].m.point(V3 {})).flat().len2() < 1600.0 { return "The leyline is cut. Leap for solid ground!" }
