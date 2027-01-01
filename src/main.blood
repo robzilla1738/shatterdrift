@@ -34,7 +34,7 @@ pub fn vm_job(k: u32, mobile: u32, mut out: [u32]) -> u32 {
         let m = Mesh.new()
         for lod in 0u32..3 {
             let a = m.mark()
-            build_body(kind, mut m, if small { lod + 1 } else { lod })
+            build_body(kind, mut m, if small && lod < 2 { lod + 1 } else { lod })
             note(mut keep, m.since(a))
         }
         g.mesh(VA_BODY + kind, m)
@@ -171,7 +171,7 @@ pub fn vm_sound(h: u64, mut out: [f32]) {
 /// Test hook. First number says what:
 /// 0 free camera: eye xyz, target xyz, field of view in degrees. 1 give the camera back.
 /// 2 start: mode, hero, tier, autopilot, seed. 3 run unseen: seconds. 4 title. 5 put fighter: who, xyz, yaw.
-/// 6 set fighter: who, percent, state, action, action tick, seq. 7 push fighter: who, velocity xyz. 8 hide the interface.
+/// 6 set fighter: who, percent, state, action, action tick, seq. 7 push fighter: who, velocity xyz. 8 hide the interface. 9 let a bot play you.
 @export("vm_debug")
 pub fn vm_debug(h: u64, a: [f32]) {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return }
@@ -201,7 +201,7 @@ pub fn vm_debug(h: u64, a: [f32]) {
         g.m.f[who].act = a[4].to_u32()
         g.m.f[who].act_t = a[5].to_u32()
         g.m.f[who].seq = a[6].to_u32()
-    } else if c == 7 && who < g.m.f.len() {
+    } else if c == 8 { g.bare = a[1] > 0.5 } else if c == 9 { g.robot = a[1] > 0.5 } else if c == 7 && who < g.m.f.len() {
         g.m.f[who].v = v3(a[2], a[3], a[4])
         g.m.f[who].grounded = false
     }

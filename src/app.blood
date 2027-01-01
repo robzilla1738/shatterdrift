@@ -6,6 +6,10 @@ pub struct Game {
     pub screen: u32, pub t: f32, pub left: f32, pub stage: u32, pub press: u32, pub dirty: bool,
     /// Test hooks: a fixed camera, and a fixed light on one body.
     pub free: bool, pub auto: bool,
+    /// Test hook: no interface and no veil, for pictures of the world alone.
+    pub bare: bool,
+    /// Test hook: a bot holds your pad while the picture stays yours.
+    pub robot: bool,
     /// Seconds since the last blow of the match, how dark the picture is while one scene gives way to another, and the seed of the next match.
     pub end_t: f32, pub veil: f32, pub seed: u32,
     /// The bodies on the stand: the chosen hero, or your squad after the fight.
@@ -14,7 +18,7 @@ pub struct Game {
 pub fn Game.new(seed: u32, mobile: bool) -> Game {
     Game {
         r: Render.new(mobile), m: Match.new(MAP_COLISEUM, MODE_PRISM, Choice {}, seed), an: [], fx: Fx.new(), eye: Eye.new(), hud: Hud.new(), menu: Menu.new(), sound: Sound.new(), i: Input {}, sky: golden_hour(), chart: Chart.new(),
-        screen: SC_TITLE, t: 0.0, left: 0.0, stage: 0, press: 0, dirty: false, free: false, auto: true, end_t: 0.0, veil: 1.0, seed, cast: [], cast_kind: [99; 3],
+        screen: SC_TITLE, t: 0.0, left: 0.0, stage: 0, press: 0, dirty: false, free: false, auto: true, bare: false, robot: false, end_t: 0.0, veil: 1.0, seed, cast: [], cast_kind: [99; 3],
     }
 }
 /// Opens a match with the player's choices.
@@ -35,7 +39,7 @@ pub fn Game.start(mut g: Game, pick: Choice, seed: u32) {
 /// One sixtieth of a second of game, and everyone who listens to it.
 pub fn Game.tick(mut g: Game) {
     let y = g.m.you.to_u64()
-    g.m.f[y].bot = g.auto
+    g.m.f[y].bot = g.auto || g.robot
     g.m.ev.clear()
     g.m.think()
     g.m.tick()
@@ -145,7 +149,11 @@ pub fn Game.frame(mut g: Game) {
     let show = g.showing()
     g.chart.take(g.m.a, mut g.r.g)
     g.eye.aspect = g.r.w.to_f32() / fmax(g.r.h.to_f32(), 1.0)
-    if live && g.end_t == 0.0 { g.hands() } else if live { g.m.pad[y] = Pad { aim: g.eye.aim() } }
+    if live && g.robot && g.end_t == 0.0 {
+        let a = g.m.pad[y].aim
+        g.eye.yaw = damp(g.eye.yaw, g.eye.yaw + wrap_pi(yaw_of(a) - g.eye.yaw), 7.0, dt)
+        g.eye.pitch = damp(g.eye.pitch, clampf(std.f32.asin(clampf(a.y, -1.0, 1.0)), -0.5, 0.4) - 0.06, 5.0, dt)
+    } else if live && g.end_t == 0.0 { g.hands() } else if live { g.m.pad[y] = Pad { aim: g.eye.aim() } }
     // The last blow is worth seeing slowly.
     let pace = g.m.pace
     if live && g.m.over() {
@@ -199,7 +207,7 @@ pub fn Game.frame(mut g: Game) {
     g.r.place_map(g.m.a)
     if show { g.pose_hero(dt) } else { g.place_people() }
     if !show { g.fx.draw(g.m, g.an, mut g.r, g.eye.cam) }
-    if g.screen == SC_PLAY && (!g.auto || g.free) && g.end_t < 1.2 {
+    if g.screen == SC_PLAY && (!g.auto || g.free) && g.end_t < 1.2 && !g.bare {
         g.hud.pad = g.i.pad
         g.hud.table = g.i.on(K_TAB) || (g.i.btn >> 8) & 1 == 1 || (g.i.tb >> TB_LIST.to_u32()) & 1 == 1
         g.hud.thumb = g.i.thumb
@@ -215,7 +223,7 @@ pub fn Game.frame(mut g: Game) {
         g.hud.scout(g.m, g.chart, g.eye.cam.p, dt)
         g.hud.draw(g.m, mut g.r, g.eye.cam, g.i.touch, dt)
     }
-    if g.screen != SC_PLAY || g.auto && !g.free {
+    if (g.screen != SC_PLAY || g.auto && !g.free) && !g.bare {
         let was = g.menu.pick
         let page = g.menu.page
         let go = g.menu.run(g.screen, g.i, g.m, mut g.r, dt)
@@ -228,6 +236,7 @@ pub fn Game.frame(mut g: Game) {
         } else if go == GO_RESUME { g.screen = SC_PLAY } else if go == GO_TITLE { g.home() }
     }
     g.veil = damp(g.veil, 0.0, 5.0, dt)
+    if g.bare { g.veil = 0.0 }
     look.fade = fmax(look.fade, g.veil)
     look.dt = dt
     g.r.adapt(dt)
@@ -249,7 +258,7 @@ fn Game.place_people(mut g: Game) {
         if !f.alive() { continue }
         let mine = f.team == g.m.f[y].team
         g.r.people.push(Person {
-            kind: f.kind, root: g.an[k].root, bone: g.an[k].bone, pct: f.pct, flash: if f.stop > 0 && f.stun > 0 { 0.5 } else { 0.0 },
+            kind: f.kind, root: g.an[k].root, bone: g.an[k].bone, pct: f.pct, flash: if f.stop > 0 && f.stun > 0 { 0.06 + 0.03 * fmin(f.stop.to_f32(), 12.0) } else { 0.0 },
             rim: if k == y { v3(0.55, 0.95, 1.0) } else if mine { v3(0.25, 0.70, 1.0) } else if f.team == WILD { v3(0.8, 0.4, 1.0) } else { v3(1.0, 0.30, 0.20) },
             ghost: if g.screen == SC_PLAY && k == who { g.eye.crowd() * 0.85 } else { 0.0 },
             team: f.team.to_f32(), act: f.act.to_f32(), seed: k.to_f32(),
