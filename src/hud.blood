@@ -13,7 +13,7 @@ pub const ALLY: V3 = V3 { x: 0.34, y: 0.86, z: 1.0 }
 @derive(Copy)
 struct Fell { pub by: u32 = 0xffff, pub who: u32 = 0xffff, pub how: u32 = 0, pub t: f32 = 99.0 }
 /// A word shouted across the picture.
-struct Call { pub head: str, pub sub: str, pub c: V3, pub icon: u32, pub t: f32, pub life: f32, pub loud: f32 }
+struct Call { pub head: str, pub sub: str, pub c: V3, pub icon: u32, pub t: f32, pub life: f32, pub loud: f32, pub born: f32 }
 /// A blow you took: which way it came from and how hard.
 @derive(Copy)
 struct Ouch { pub from: V3 = V3 {}, pub t: f32 = 9.0, pub w: f32 = 0.0 }
@@ -46,7 +46,7 @@ pub fn Hud.call(mut h: Hud, head: str, sub: str, c: V3, icon: u32, life: f32, lo
     n.push(head)
     let s: str = ""
     s.push(sub)
-    h.calls.push(Call { head: n, sub: s, c, icon, t: 0.0, life, loud })
+    h.calls.push(Call { head: n, sub: s, c, icon, t: 0.0, life, loud, born: h.t })
 }
 /// Lets the oldest call go.
 fn Hud.hush(mut h: Hud) { try { let _ = h.calls.remove(0)? } catch { std.NotFound { .. } => {} } }
@@ -851,6 +851,8 @@ fn Hud.hurts(h: Hud, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32) {
 }
 /// The loud words. Each slams in large, holds, then slides off along its own slant.
 fn Hud.shout(mut h: Hud, low: bool, mut q: Vec<f32>, w: f32, hh: f32, u: f32, dt: f32) {
+    // News that had to wait too long is no longer news.
+    while h.calls.len() > 0 && h.calls[0].t == 0.0 && h.t - h.calls[0].born > 4.0 { h.hush() }
     if h.calls.len() == 0 { return }
     // The queue hurries when more is waiting.
     let rush = if h.calls.len() > 1 { 1.8 } else { 1.0 }
@@ -865,7 +867,9 @@ fn Hud.shout(mut h: Hud, low: bool, mut q: Vec<f32>, w: f32, hh: f32, u: f32, dt
     let size = fmin(92.0 * u * (0.45 + 0.55 * big) * (if low { 0.5 } else { 1.0 }), w * 0.16) * (1.0 + 1.1 * hit)
     let a = sat(t * 14.0) * out
     let wide = wide_of(h.calls[0].head, size, 1.0)
-    let fit = if wide > w * 0.86 { w * 0.86 / wide } else { 1.0f32 }
+    // Between the squad and the chart, never over them.
+    let room = w * (if low { 0.86 } else { 0.50 })
+    let fit = if wide > room { room / wide } else { 1.0f32 }
     size *= fit
     wide *= fit
     let cx = w * 0.5 + (1.0 - out) * (1.0 - out) * 260.0 * u + hit * 10.0 * u * sinf(t * 90.0)
@@ -904,7 +908,7 @@ fn Hud.waiting(h: Hud, m: Match, mut q: Vec<f32>, w: f32, hh: f32, u: f32, touch
         let s: str = "WATCHING "
         s.push(hero_name(m.f[h.watch.to_u64()].kind))
         print(mut q, s, w * 0.5, y + 62.0 * u, 19.0 * u, WHITE, 0.95, 0.5, 1.0, 0.0, T_EDGE)
-        if !touch { print(mut q, if h.pad { "A  NEXT" } else { "SPACE  NEXT" }, w * 0.5, y + 92.0 * u, 16.0 * u, WHITE, 1.0, 0.5, 1.0, 0.0, T_EDGE) }
+        print(mut q, if touch { "JUMP  NEXT" } else if h.pad { "A  NEXT" } else { "SPACE  NEXT" }, w * 0.5, y + 92.0 * u, 16.0 * u, WHITE, 1.0, 0.5, 1.0, 0.0, T_EDGE)
     }
 }
 
@@ -1106,6 +1110,9 @@ fn Hud.sign(h: Hud, mut q: Vec<f32>, cam: Cam, p: V3, ic: u32, c: V3, v: f32, w:
         y = hh * 0.45 + sinf(a) * hh * 0.30
         dart(mut q, x + cosf(a) * 25.0 * u, y + sinf(a) * 25.0 * u, 7.0 * u, a, c, 0.9, false)
     }
+    // Words live under the chart and your own panel holds the other corner.
+    if x > w - 400.0 * u && y < hh * 0.10 + 560.0 * u { x = w - 430.0 * u }
+    if x < 540.0 * u && y > hh - 300.0 * u { y = hh - 330.0 * u }
     // It steps back from the crosshair.
     let near = smooth(50.0, 130.0, v3(x - w * 0.5, y - hh * 0.5, 0.0).length() / u)
     let a = (0.35 + 0.65 * near) * (if loud { 1.0 } else { 0.75 })
@@ -1140,14 +1147,23 @@ fn Hud.breach(h: Hud, m: Match, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32, u: f
         for j in 0u32..3 { panel(mut q, x + bw * 0.5 + (j.to_f32() - 1.5) * 12.0 * u + 1.5 * u, top + 8.0 * u, 9.0 * u, 6.0 * u, c, if j < s.up { 1.0 } else { 0.18 }, 0.0, -0.2) }
         write(mut q, number(s.charges), x + bw * 0.5, top + 17.5 * u, 13.5 * u, WHITE, 1.0, 0.5, 1.0, 0.0)
     }
-    // Signs in the world.
+    // Signs in the world. Of the anvils only the nearest is worth one.
     let here = f.p
+    let anvil = NOBODY
+    let close: f32 = 130.0
+    for i in 0..m.rules.goals.len() { if m.rules.goals[i].kind == TK_ANVIL && m.rules.goals[i].state == GS_OPEN {
+        let d = m.rules.goals[i].p.sub(here).length()
+        if d < close {
+            close = d
+            anvil = i.to_u32()
+        }
+    } }
     for i in 0..m.rules.goals.len() {
         let g = m.rules.goals[i]
         if g.state != GS_OPEN { continue }
         let d = g.p.sub(here).length()
         let c = if g.owner < 6 { team_tint(g.owner, mine) } else if g.by < 6 && g.progress > 0.0 { team_tint(g.by, mine) } else { CYAN }
-        if g.kind == TK_ANCHOR { h.sign(mut q, cam, g.p.up(5.0), IC_ANCHOR, if g.contested { FOE } else { c }, g.progress, w, hh, u, true) } else if g.kind == TK_CAMP && d < 90.0 { h.sign(mut q, cam, g.p.up(4.2), IC_KO + 4, v3(0.95, 0.75, 0.45), 0.0, w, hh, u, false) } else if g.kind == TK_ANVIL && d < 130.0 && (f.worn() < 3 && f.shards >= FORGE_COST[(f.worn() + 1).to_u64()] || d < 40.0) { h.sign(mut q, cam, g.p.up(3.0), IC_SHARD, GOLD, 0.0, w, hh, u, f.worn() < 3 && f.shards >= FORGE_COST[(f.worn() + 1).to_u64()]) } else if g.kind == TK_TITAN { h.sign(mut q, cam, g.p.up(9.0), IC_TITAN, VIOLET, 0.0, w, hh, u, true) } else if g.kind == TK_HEART && g.who != m.you { h.sign(mut q, cam, g.p.up(2.6), IC_HEART, if g.who.to_u64() < m.f.len() { team_tint(m.f[g.who.to_u64()].team, mine) } else { GOLD }, 0.0, w, hh, u, true) } else if g.kind == TK_VAULT { h.sign(mut q, cam, g.p.up(5.0), IC_VAULT, GOLD, g.progress, w, hh, u, true) }
+        if g.kind == TK_ANCHOR { h.sign(mut q, cam, g.p.up(5.0), IC_ANCHOR, if g.contested { FOE } else { c }, g.progress, w, hh, u, true) } else if g.kind == TK_CAMP && d < 90.0 { h.sign(mut q, cam, g.p.up(4.2), IC_KO + 4, v3(0.95, 0.75, 0.45), 0.0, w, hh, u, false) } else if g.kind == TK_ANVIL && i.to_u32() == anvil && (f.worn() < 3 && f.shards >= FORGE_COST[(f.worn() + 1).to_u64()] || d < 40.0) { h.sign(mut q, cam, g.p.up(3.0), IC_SHARD, GOLD, 0.0, w, hh, u, f.worn() < 3 && f.shards >= FORGE_COST[(f.worn() + 1).to_u64()]) } else if g.kind == TK_TITAN { h.sign(mut q, cam, g.p.up(9.0), IC_TITAN, VIOLET, 0.0, w, hh, u, true) } else if g.kind == TK_HEART && g.who != m.you { h.sign(mut q, cam, g.p.up(2.6), IC_HEART, if g.who.to_u64() < m.f.len() { team_tint(m.f[g.who.to_u64()].team, mine) } else { GOLD }, 0.0, w, hh, u, true) } else if g.kind == TK_VAULT { h.sign(mut q, cam, g.p.up(5.0), IC_VAULT, GOLD, g.progress, w, hh, u, true) }
         // Standing on an anchor: how far along it is, large enough to read in a fight.
         if g.kind == TK_ANCHOR && d < ANCHOR_R + 1.0 || g.kind == TK_TITAN && d < 90.0 || g.kind == TK_VAULT && d < 40.0 && g.progress > 0.0 {
             let bw = (if touch { 330.0 } else { 520.0 }) * u
