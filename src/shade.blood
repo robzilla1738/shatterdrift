@@ -293,7 +293,7 @@ void main(){
  vec4 q=vec4(p,1.);p=vec3(dot(r0,q),dot(r1,q),dot(r2,q));n=normalize(vec3(dot(r0.xyz,n),dot(r1.xyz,n),dot(r2.xyz,n)));
 #ifdef HULL
  // A step outward that covers D[1].x pixels whatever the distance, until the body is too small to carry it.
- float w=(VP*vec4(p,1.)).w;p+=n*min(w*2.*D[1].x/(vp.y*length(vec3(VP[0].y,VP[1].y,VP[2].y))),.05);
+ float w=(VP*vec4(p,1.)).w;p+=n*min(w*2.*D[1].x*(1.+.7*smoothstep(.35,.60,vR.r-vR.b))/(vp.y*length(vec3(VP[0].y,VP[1].y,VP[2].y))),.05);
 #endif
  vP=p;vN=n;vU=aU;vT=aT;vM=aM;gl_Position=VP*vec4(p,1.);
 }
@@ -379,14 +379,19 @@ float ghosted(sampler3D t,vec3 o){return texture(t,o*.9+vec3(0.,-uTime*.06,vG.w*
 /// Sculpted bodies. Each hero file adds its own `skin_*`.
 pub const F_BODY: str = r#"
 void main(){
+ // Below zero the body is only in the lens's way: thinned by a fine grain that the next frames even out, with no burning edge.
+ if(vG.x<-.001&&IGN<-vG.x)discard;
+ float foe=smoothstep(.35,.60,vR.r-vR.b);
  float gone=1.;if(vG.x>.001){gone=ghosted(s4,vO);if(gone<0.)discard;}
 #ifdef HULL
- O=vec4(fogged(vec3(.016,.013,.030)+vR.rgb*.02+vR.rgb*vG.y*.6,vP),1.-vI.y/64.);return;
+ // The line around a body is its own colour gone dark; a foe's burns red and a friend's is blue, so sides read at a glance.
+ float pal=smoothstep(.58,.70,vR.b-vR.r);vec3 ink=pow(vT.rgb,vec3(2.2))*.10+vec3(.010,.009,.018);
+ O=vec4(fogged(mix(mix(ink,vec3(.06,.30,.95),pal*.7),vec3(1.5,.07,.04),foe)+vR.rgb*vG.y*.6,vP),1.-vI.y/64.);return;
 #else
  int k=int(vI.x+.5),part=int(vM.z+.5);vec3 N=normalize(vN),V=normalize(cam.xyz-vP);if(!gl_FrontFacing)N=-N;
  Mat m;m.alb=pow(vT.rgb,vec3(2.2));m.rough=.6;m.metal=0.;m.n=N;m.emi=vec3(0);m.ao=vT.a;m.sss=0.;
  vec3 on=normalize(vL);
- if(k==0)skin_vane(m,vO,on,part,V);else if(k==1)skin_bastion(m,vO,on,part,V);else if(k==2)skin_sera(m,vO,on,part,V);else if(k==3)skin_kael(m,vO,on,part,V);else skin_golem(m,vO,on,part,V);
+ if(k==0)skin_vane(m,vO,on,part,V);else if(k==1)skin_bastion(m,vO,on,part,V);else if(k==2)skin_sera(m,vO,on,part,V);else if(k==3)skin_kael(m,vO,on,part,V);else{skin_golem(m,vO,on,part,V);/* Guardians are storm-dark stone, so that they stand out from white marble. */float st=1.-clamp(lum(m.emi)*2.,0.,1.);m.alb*=mix(1.,.42,st);m.emi*=.5;}
  // Instability shows: hairline cracks of light, in patches, as wide as a pencil stroke whatever the distance; past 180 they burn violet
  // and jump. Dividing by the slope of the field keeps every one of them a line, so the hero's own colours always win.
  float hot=smoothstep(95.,175.,vI.z),wild=smoothstep(165.,215.,vI.z),px=length(fwidth(vP));
@@ -403,10 +408,10 @@ void main(){
  // Two lights along the silhouette: the sky's, white and strongest where the sun comes round the body, and the team's.
  float edge=1.-max(dot(N,V),0.),f=smoothstep(.60,.90,edge),close=mix(1.,.55,smoothstep(8.,2.5,length(cam.xyz-vP)));
  vec3 side=normalize(uKey-V*dot(uKey,V)+1e-4);
- c+=(m.alb*.6+.4)*(uKeyC*.17+uZen*.3)*smoothstep(.66,.92,edge)*smoothstep(-.1,.9,dot(N,side))*(.35+.65*m.ao)*mix(1.,.6,smoothstep(8.,2.5,length(cam.xyz-vP)));
+ c+=(m.alb*.6+.4)*(uKeyC*.17+uZen*.3)*smoothstep(.66,.92,edge)*smoothstep(-.1,.9,dot(N,side))*(.35+.65*m.ao)*mix(1.,.6,smoothstep(8.,2.5,length(cam.xyz-vP)))*(1.-.65*foe);
  c+=vR.rgb*f*(.60+.40*N.y)*mix(1.,.45,max(dot(N,uKey),0.))*close*(1.05+vG.y*2.5)+vR.rgb*vG.y*(.10+pow(1.-nv,2.)*1.5);
  if(vG.x>.001)c+=vR.rgb*6.*smoothstep(.07,0.,gone);
- c=mix(c,vec3(5.,4.8,4.4)+vR.rgb,clamp(vI.w,0.,1.)*.72);
+ c=mix(c,vec3(5.,4.8,4.4)+vR.rgb,clamp(vI.w,0.,.5)*.72);
  O=vec4(fogged(c,vP),1.-vI.y/64.);
 #endif
 }

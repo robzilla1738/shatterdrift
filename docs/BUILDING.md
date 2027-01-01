@@ -28,14 +28,13 @@ Everything that is the game is Blood 0.0.30 in `src/`. `web/host.js` only forwar
 
 ## Working loop
 ```
-sh tools/ws.sh NAME            # makes your private copy, prints its path; cd there
-. ./env.sh; blood check --all-errors    # under a second
-sh build.sh                    # a few seconds, makes dist/
+. ./env.sh; blood check --all-errors        # about a second
+blood test --engine native
+sh build.sh                                 # makes dist/
+node tools/boot.cjs 0                       # starts the game without a browser and finds traps
 node tools/shot.cjs dist script.json 960 540   # pictures, see the head of the file
-sh tools/land.sh "What changed" src/a.blood src/b.blood   # puts your files in the shared project if all of it still compiles
-sh tools/ws.sh NAME src/a.blood src/b.blood   # refresh the rest, keeping your files
 ```
-Land early and often. Only land files you own. `vm_debug` in `main.blood` has hooks for posing and placing.
+`vm_debug` in `main.blood` has hooks for posing, placing, free cameras and letting a bot play you.
 
 ## Blood in one breath
-`let` only, all locals mutable; params borrow, `mut x` / `move x` at the call; `@derive(Copy)` structs are values; `[0.0; 5]` arrays need an annotation (`let a: [f32; 5] = [0.0; 5]`); indices are `u64`; literals beside unknown types want a suffix (`0.0f32`); `.to_f32()` casts; `for i in 0..n`; `if` is an expression; no closures in variables (pass `|x| ...` straight to a call); no `+` on `str`; no `/* */`; no trailing `;`; overflow traps unless `@overflow(wrap)`. Parts never used are fine. Help: `/home/user/anomalyco/blood/skills/blood/SKILL.md` and `references/`.
+`let` only, all locals mutable; params borrow, `mut x` / `move x` at the call; `@derive(Copy)` structs are values; `[0.0; 5]` arrays need an annotation (`let a: [f32; 5] = [0.0; 5]`); indices are `u64`; literals beside unknown types want a suffix (`0.0f32`); `.to_f32()` casts; `for i in 0..n`; `if` is an expression; no closures in variables (pass `|x| ...` straight to a call); no `+` on `str`; no `/* */`; no trailing `;`; overflow traps unless `@overflow(wrap)`. Parts never used are fine. Help: `blood guide`.

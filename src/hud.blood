@@ -62,7 +62,8 @@ pub fn Hud.hear(mut h: Hud, m: Match) {
                 h.mark_t = 0.0
                 h.mark_w = q.mag
                 h.mark_ko = false
-                h.combo = if h.combo_t > 2.4 { 1 } else { h.combo + 1 }
+                // The string the victim is really caught in, not every hit of a busy moment.
+                h.combo = if q.other.to_u64() < m.f.len() { m.f[q.other.to_u64()].combo } else { 1 }
                 h.combo_t = 0.0
                 h.combo_pop = 1.0
                 if q.other.to_u64() < MOST { h.seen[q.other.to_u64()] = 0.0 }

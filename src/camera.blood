@@ -187,7 +187,7 @@ fn Eye.reach(e: Eye, m: Match, body: V3, p: V3, back: V3, want: f32) -> f32 {
         let o = if k == 0 { V3 {} } else if k == 5 { p.sub(body) } else { x.scale(if k & 1 == 0 { 0.17 } else { -0.17 }).up(if k > 2 { 0.12 } else { -0.12 }) }
         let d = back.scale(want).add(o)
         let l = d.length()
-        let q = m.a.ray(from, d.scale(1.0 / l), l + 0.25)
+        let q = m.sight(from, d.scale(1.0 / l), l + 0.25)
         if q.hit { best = fmin(best, fmax(q.t / l * want - 0.20, 0.35)) }
     }
     let soft = e.veiled(m.a, p, back, want + 0.3) - 0.3
@@ -316,7 +316,7 @@ pub fn Eye.follow(mut e: Eye, m: Match, dt: f32) {
     }
     // A pillar that only flicks past between the two of you is let go by: pulling in for it and out again is worse than a blink.
     e.block_t = if room < e.dist - 0.3 { e.block_t + dt } else { 0.0 }
-    if e.block_t > 0.0 && e.block_t < 0.20 && e.speed > 6.0 {
+    if e.block_t > 0.0 && e.block_t < 0.09 && e.speed > 9.0 {
         let eye = p.mad(d, -e.dist)
         let q = m.a.ray(eye, d, e.dist)
         if q.hit && e.dist - q.t - room < 1.9 && m.a.clear(eye, eye.mad(d, q.t - 0.1)) { room = e.dist }
