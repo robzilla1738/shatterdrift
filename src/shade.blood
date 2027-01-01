@@ -53,7 +53,7 @@ uniform sampler2D s9;
 vec2 panuv(vec3 d){return vec2(atan(d.x,d.z)/6.2831853+.5,pow(clamp((d.y+.12)/1.12,0.,1.),.625));}
 vec3 sky(vec3 d){
  float mu=max(dot(d,uKey),0.),up=max(d.y,0.);
- vec3 c=mix(uHor,uZen,1.-exp(-up*2.6));c=mix(c,uHor*vec3(1.30,1.02,.74),.75*exp(-up*6.));
+ vec3 c=mix(uHor,uZen,1.-exp(-up*2.6));c=mix(c,uHor*vec3(1.20,.98,.78),.62*exp(-up*7.));
  c+=uKeyC*(.050*pow(mu,5.)+.10*pow(mu,26.)+.22*pow(mu,220.));
  // Ice far above, combed by the wind and lit from below.
  vec2 q=d.xz/(up+.10);float w=fb(q*.55+3.);vec2 r=vec2(q.x*.83+q.y*.56,q.y*.83-q.x*.56);
@@ -80,7 +80,7 @@ uniform sampler3D s4;
 #define THICK .0105
 #define LSTEP 46.
 #define LGROW 1.9
-#define SUNLIT vec3(1.12,.95,.74)
+#define SUNLIT vec3(1.10,.96,.80)
 #define FINE 2
 float floorat(vec2 q){float r=length(q);
  float a=textureLod(s4,vec3(q/5200.,.13),0.).b,b=textureLod(s4,vec3(q/15500.+.37,.57),0.).b,c=textureLod(s4,vec3(q/26000.+.11,.83),0.).a;
@@ -135,7 +135,7 @@ void main(){
   vec3 p=o+d*t;if(T<.01||t>17000.||(y>0.&&p.y>uSea+2400.))break;
   float h=heap(p,1),s=max(h*.62,11.+t*.0016);
   if(h<0.){float a=1.-exp(-clamp(-h/SOFT,0.,1.)*THICK*s);vec3 e=glowin(p,h,mu,1.);
-   float k=1.-exp(-max(t-1500.,0.)*.000085);e=mix(e,uHor*vec3(1.16,.92,.74)+uKeyC*.060*pow(max(mu,0.),4.),k);C+=T*a*e;T*=1.-a;}
+   float k=1.-exp(-max(t-1500.,0.)*.000085);e=mix(e,uHor*vec3(1.06,.90,.80)+uKeyC*.060*pow(max(mu,0.),4.),k);C+=T*a*e;T*=1.-a;}
   t+=s;
  }
  O=vec4(C,1.-T);}
@@ -371,12 +371,12 @@ void main(){
  if(k==0)skin_vane(m,vO,on,part,V);else if(k==1)skin_bastion(m,vO,on,part,V);else if(k==2)skin_sera(m,vO,on,part,V);else if(k==3)skin_kael(m,vO,on,part,V);else skin_golem(m,vO,on,part,V);
  // Instability shows: ember cracks open from 90 percent, and past 180 they burn violet and jump.
  float hot=smoothstep(95.,175.,vI.z),wild=smoothstep(165.,215.,vI.z);
- if(hot>0.){vec3 wb=vO+texture(s4,vO*2.3).rba*.10;float q=min(abs(texture(s4,wb*1.15+.2).a-.5),abs(texture(s4,wb*1.9+.6).a-.47)*1.3),w=.012+.018*hot,ln=smoothstep(w,w*.3,q),ha=smoothstep(w*6.,0.,q);ha*=ha;
+ if(hot>0.){vec3 wb=vO+texture(s4,vO*2.3).rba*.10;float q=min(abs(texture(s4,wb*1.15+.2).a-.5),abs(texture(s4,wb*1.9+.6).a-.47)*1.3),pa=smoothstep(.62-.34*hot-.25*wild,.80-.34*hot-.25*wild,texture(s4,vO*.8+.37).r*1.25),w=(.008+.012*hot)*(.35+.65*pa),ln=smoothstep(w,w*.3,q),ha=smoothstep(w*6.,0.,q);ha*=ha*pa;ln*=smoothstep(.02,.3,pa);
   float beat=.75+.25*sin(uTime*9.+vO.y*7.)+wild*step(.72,h21(vec2(floor(uTime*22.),floor(vO.y*9.))))*1.6;
   vec3 hc=mix(vec3(1.,.27,.05),vec3(.62,.22,1.),wild);m.alb*=1.-.5*ln*hot;m.emi+=(hc*ha*.7+mix(hc,vec3(1.),.35)*ln*3.4)*hot*beat;}
  vec3 c=shade(m,vP,N);
  // A fighter's shaded side is kept readable, as a film crew would with a soft fill.
- c+=m.alb*(1.-m.metal*.6)*mix(uHor*.28,uZen*.75+uHor*.12,N.y*.5+.5)*(.55+.45*m.ao);
+ c+=m.alb*(1.-m.metal*.6)*mix(uHor*.28,uZen*.75+uHor*.12,N.y*.5+.5)*(.38+.34*m.ao);
  // Team light along the silhouette, strongest from above and on the side away from the sun.
  float nv=max(dot(m.n,V),0.),f=smoothstep(.52,.86,1.-nv)*(.55+.45*N.y);f*=mix(1.,.45,max(dot(N,uKey),0.))*mix(1.,.55,smoothstep(8.,2.5,length(cam.xyz-vP)));
  c+=vR.rgb*f*(1.05+vG.y*2.5)+vR.rgb*vG.y*(.10+pow(1.-nv,2.)*1.5);
