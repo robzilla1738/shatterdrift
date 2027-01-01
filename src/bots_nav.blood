@@ -114,6 +114,16 @@ fn Nav.nav_brinks(mut n: Nav, a: Arena) {
     for k in 0..c {
         let p = n.rest[k]
         for d in 0u32..8 {
+            // Floor in the next cell that way settles it without looking.
+            let w = nav_way(d)
+            let x = ((p.x - n.x0) / NV_CELL).to_i32() + (w.x * 1.4).round().to_i32()
+            let z = ((p.z - n.z0) / NV_CELL).to_i32() + (w.z * 1.4).round().to_i32()
+            let firm = false
+            if x >= 0 && z >= 0 && x < n.nx.to_i32() && z < n.nz.to_i32() {
+                let g = (z.to_u32() * n.nx + x.to_u32()).to_u64()
+                for j in n.cell[g]..n.cell[g + 1] { if absf(n.rest[j.to_u64()].y - p.y) < 2.0 { firm = true } }
+            }
+            if firm { continue }
             for r in [1.1f32, 2.1f32] {
                 let q = p.mad(nav_way(d), r)
                 // A ledge a little way down still catches whoever steps off; a long fall does not count as ground, nor does a cliff face.
@@ -171,8 +181,12 @@ fn Nav.nav_links(mut n: Nav, a: Arena) {
         let x = ((p.x - n.x0) / NV_CELL).to_i32()
         let z = ((p.z - n.z0) / NV_CELL).to_i32()
         let open: u32 = 0
-        for dz in -2i32..3 {
+        // Close by first. Only where walking ends somewhere is it worth asking what can be climbed or dropped to.
+        for o in 0i32..2 {
+          if o == 1 && open >= 8 { break }
+          for dz in -2i32..3 {
             for dx in -2i32..3 {
+                if (dx * dx < 2 && dz * dz < 2) == (o == 1) { continue }
                 if dx == 0 && dz == 0 || x + dx < 0 || z + dz < 0 || x + dx >= n.nx.to_i32() || z + dz >= n.nz.to_i32() { continue }
                 let g = ((z + dz).to_u32() * n.nx + (x + dx).to_u32()).to_u64()
                 let near = dx * dx < 2 && dz * dz < 2
@@ -182,9 +196,19 @@ fn Nav.nav_links(mut n: Nav, a: Arena) {
                     let l = q.sub(p).flat().length()
                     if absf(dy) < 0.6 + 0.55 * l && absf(dy) < 2.2 {
                         if !near { continue }
-                        // Level enough all the way, and nothing standing between.
-                        let m = a.under(p.lerp(q, 0.5), 1.1, 1.1)
-                        if m.hit && absf(m.p.y - (p.y + q.y) * 0.5) < 0.55 && a.clear(p.up(0.85), q.up(0.85)) && a.clear(p.up(1.6), q.up(1.6)) {
+                        // The way back was looked at already if that node came first. Else: level enough all the way, and nothing standing between.
+                        let plain = false
+                        if j.to_u64() < k {
+                            for e in n.first[j.to_u64()]..n.first[j.to_u64() + 1] { if n.link[e.to_u64()].to.to_u64() == k && n.link[e.to_u64()].kind == LK_WALK { plain = true } }
+                        } else {
+                            let flat = absf(dy) < 0.12 && n.edge[k] > 3.2
+                            if !flat {
+                                let m = a.under(p.lerp(q, 0.5), 1.1, 1.1)
+                                flat = m.hit && absf(m.p.y - (p.y + q.y) * 0.5) < 0.55
+                            }
+                            plain = flat && a.clear(p.up(0.85), q.up(0.85)) && a.clear(p.up(1.6), q.up(1.6))
+                        }
+                        if plain {
                             open += 1
                             n.link.push(Link { to: j, kind: LK_WALK, cost: l / 8.6 + (if n.edge[j.to_u64()] < 2.2 { 0.35 } else if n.edge[j.to_u64()] < 4.0 { 0.10 } else { 0.0 }) })
                         } else if near && dy > -0.6 && a.clear(p.up(2.6), q.up(2.6)) && a.clear(p.up(0.9), p.up(2.6)) {
@@ -200,13 +224,14 @@ fn Nav.nav_links(mut n: Nav, a: Arena) {
                     }
                 }
             }
+          }
         }
         if open < 7 {
             // On an edge: what can be leapt to from here?
             for d in 0u32..16 {
                 let w = heading(d.to_f32() * 0.3926991, 0.0)
                 let gap = false
-                for s in 2u32..6 {
+                for s in 2u32..5 {
                     let r = s.to_f32() * 2.0
                     let e = n.nav_at(p.mad(w, r), 3.4, 6.5)
                     if e == NOBODY {
@@ -218,7 +243,7 @@ fn Nav.nav_links(mut n: Nav, a: Arena) {
                     if q.y - p.y > 2.6 - r * 0.1 || !gap { break }
                     let top = p.lerp(q, 0.5)
                     top.y = fmax(p.y, q.y) + 3.0
-                    if a.clear(p.up(1.0), top) && a.clear(top, q.up(1.0)) { n.link.push(Link { to: e, kind: LK_LEAP, cost: 0.8 + r / 7.0 }) }
+                    if a.clear(p.up(1.0), top) && a.clear(top, q.up(1.0)) { n.link.push(Link { to: e, kind: LK_LEAP, cost: 1.0 + r / 4.5 }) }
                     break
                 }
             }
@@ -344,6 +369,17 @@ pub fn Nav.nav_run(n: Nav, p: V3, q: V3) -> bool {
     absf(y - q.y) < 1.8
 }
 
+/// Whether the line on from `p` keeps solid ground under it from `near` metres to `far`: somewhere for a charge to end.
+fn Match.bt_firm(m: Match, p: V3, d: V3, near: f32, far: f32) -> bool {
+    let w = d.flat().norm()
+    let s = near
+    while s <= far {
+        if !m.a.under(p.mad(w, s), 3.0, 9.0).hit { return false }
+        s += 3.0
+    }
+    true
+}
+
 // ── finding the way ─────────────────────────────────────────────────────────────────────────────
 
 fn Nav.nav_sift(mut n: Nav, g: f32, k: u32) {
@@ -449,7 +485,7 @@ fn Match.bt_route(mut m: Match) {
             if !b.ask || !b.live { continue }
             m.minds.b[i.to_u64()].ask = false
             let f = m.f[i.to_u64()]
-            let from = m.minds.nav.nav_under(m.a, f.p, f.isle)
+            let from = m.bt_stand(f)
             let to = m.bt_node(b.path_to)
             if from == NOBODY || to == NOBODY || from == to {
                 m.minds.b[i.to_u64()].path_n = 0
@@ -479,11 +515,31 @@ fn Match.bt_route(mut m: Match) {
     }
     let b = m.minds.b[w.to_u64()]
     b.path_n = if n < BT_PATH { n.to_u32() } else { BT_PATH.to_u32() }
-    b.path_k = 1
+    // Straight to the second stop if nothing stands in the way, else by the first: it may be round a corner.
+    let f = m.f[w.to_u64()]
+    b.path_k = if n > 1 && !m.a.clear(f.p.up(0.8), m.minds.nav.nav_place(m.a, m.minds.path[w.to_u64() * BT_PATH + 1]).up(0.8)) { 0 } else { 1 }
     b.path_age = 0
     b.link_t = 0
     b.jumped = false
     m.minds.b[w.to_u64()] = b
+}
+/// The node to set out from: the closest one on this side of any wall.
+fn Match.bt_stand(m: Match, f: Fighter) -> u32 {
+    let p = nav_rest(m.a, f.isle, f.p)
+    let k = m.minds.nav.nav_under(m.a, f.p, f.isle)
+    if k == NOBODY || !f.grounded || m.a.clear(f.p.up(0.8), m.minds.nav.nav_place(m.a, k).up(0.8)) { return k }
+    let best = k
+    let top: f32 = 1.0e9
+    for s in 0u32..8 {
+        let j = m.minds.nav.nav_at(p.mad(nav_way(s), 2.0), 1.4, 2.0)
+        if j == NOBODY { continue }
+        let d = m.minds.nav.rest[j.to_u64()].sub(p).length()
+        if d < top && m.a.clear(f.p.up(0.8), m.minds.nav.nav_place(m.a, j).up(0.8)) {
+            top = d
+            best = j
+        }
+    }
+    best
 }
 /// The node for a place anywhere in the world, whichever isle has carried it off.
 fn Match.bt_node(m: Match, p: V3) -> u32 {

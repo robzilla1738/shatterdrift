@@ -314,12 +314,12 @@ fn Match.bt_solve(mut m: Match, i: u64, mut b: Brain) {
         // Nothing near at all: toward the middle and hope.
         to = Perch { p: m.a.mid, out: f.p.sub(m.a.mid).flat().norm() }
         plan = [0, 24, 12]
-    } else if best <= 0.0 {
+    } else if best <= -15.0 {
         // It looks lost. Spend everything, one after another.
-        plan = if f.kind == H_KAEL || f.kind == H_SERA { [0, 40, 22] } else { [0, 24, 44] }
+        plan = if f.jumps > 0 { [0, 16, 30] } else { [999, 0, 14] }
     }
-    let slip = [9.0f32, 4.0f32, 1.6f32][tier]
-    for q in 0..3 { if plan[q] < 900 { plan[q] = fmax(plan[q].to_f32() + m.minds.rng.range(-0.6, 1.0) * slip, 0.0).to_u32() } }
+    // Hands are late or early by the same bit for the whole of one flight.
+    for q in 0..3 { if plan[q] < 900 { plan[q] = fmax(plan[q].to_f32() + b.slip, 0.0).to_u32() } }
     b.plan = plan
     b.to = to.p
     b.catch = to.kind
@@ -355,12 +355,18 @@ fn Match.bt_home(mut m: Match, i: u64, mut b: Brain, mut p: Pad) -> bool {
         b.catch = 0
         b.cast = 0
         b.fire = false
+        b.slip = m.minds.rng.range(-0.6, 1.0) * [9.0f32, 4.0f32, 1.6f32][tier]
     }
     b.home_t += 1
     for k in 0..3 { if b.plan[k] > 0 && b.plan[k] < 900 { b.plan[k] -= 1 } }
+    // What is not there to be used must not hold up the rest.
+    if f.jumps == 0 && f.hops >= 5 && b.plan[0] < 900 { b.plan[0] = 999 }
+    if f.dodges == 0 && b.plan[1] < 900 { b.plan[1] = 999 }
+    if f.cd[2] > 0.0 && b.plan[2] < 900 { b.plan[2] = 999 }
     // A breath to find out where up is, then think again every few ticks.
     let late = BT_REACT[tier] / 3
-    if b.home_t >= late && (b.home_t - late) % 7 == 0 && f.act != A_DODGE && f.act != A_E { m.bt_solve(i, mut b) }
+    let due = b.plan[0] < 5 || b.plan[1] < 5 || b.plan[2] < 5
+    if b.home_t >= late && (b.home_t - late) % 7 == 0 && !due && f.act != A_DODGE && f.act != A_E { m.bt_solve(i, mut b) }
     let to = b.to.sub(f.p)
     let d = to.flat().length()
     let reach = TALL[f.kind.to_u64()] * 1.12

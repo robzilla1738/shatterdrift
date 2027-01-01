@@ -6,7 +6,7 @@ pub struct Trial {
     /// Ticks out over the clouds so far, by fighter; whether someone put them there.
     out_t: [u32; 18], thrown: [bool; 18],
     /// By fighter: trips over the edge after a blow, and back; trips by themselves, and back; ticks alive, ticks idle, ticks stunned; longest time without moving.
-    n: [[u32; 8]; 18], still: [u32; 18], at: [V3; 18],
+    n: [[u32; 8]; 18], turns: [u32; 18], go: [V3; 18], lone: [u32; 18], jerk: [u32; 18], last: [V3; 18], where: [f32; 18], still: [u32; 18], at: [V3; 18],
 }
 /// `a`: mode, seed, tier of even seats' team and of the other, then heroes for each seat (or 9 to leave it to the rules).
 @export("vm_bots_open")
@@ -20,7 +20,7 @@ pub fn vm_bots_open(a: [f32]) -> u64 {
             m.refit(i.to_u32())
         }
     }
-    std.hot.box_new<Trial>(Trial { m: move m, out_t: [0; 18], thrown: [false; 18], n: [[0; 8]; 18], still: [0; 18], at: [V3 {}; 18] })
+    std.hot.box_new<Trial>(Trial { m: move m, out_t: [0; 18], thrown: [false; 18], n: [[0; 8]; 18], turns: [0; 18], go: [V3 {}; 18], lone: [0; 18], jerk: [0; 18], last: [V3 {}; 18], where: [0.0; 18], still: [0; 18], at: [V3 {}; 18] })
 }
 /// Runs up to `n` ticks, or until it is over. Writes a count and then seven numbers for each KO, shatter, tech, rescue, cast and the like:
 /// kind, who, other, x, time, what, magnitude. Returns ticks run.
@@ -54,6 +54,16 @@ pub fn vm_bots_run(h: u64, n: u32, think: u32, mut o: [f32]) -> u32 {
                 continue
             }
             q.n[i][4] += 1
+            if q.last[i].dot(q.m.pad[i].go) < -0.3 { q.jerk[i] += 1 }
+            q.last[i] = q.m.pad[i].go
+            // A push that turns right round within a fifth of a second looks like a machine.
+            if (q.m.tick + i.to_u32()) % 12 == 0 {
+                if q.go[i].dot(q.m.pad[i].go) < -0.3 { q.turns[i] += 1 }
+                q.go[i] = q.m.pad[i].go
+                let near: f32 = 1.0e9
+                for o in q.m.f { if o.alive() && o.team != f.team { near = fmin(near, o.p.sub(f.p).length()) } }
+                if near > 28.0 { q.lone[i] += 12 }
+            }
             if f.stun > 0 { q.n[i][6] += 1 }
             if f.grounded && f.v.len2() < 0.3 && f.act == A_NONE && f.stun == 0 { q.n[i][5] += 1 }
             if f.p.sub(q.at[i]).len2() > 4.0 || f.stun > 0 {
@@ -61,7 +71,10 @@ pub fn vm_bots_run(h: u64, n: u32, think: u32, mut o: [f32]) -> u32 {
                 q.still[i] = 0
             } else {
                 q.still[i] += 1
-                if q.still[i] > q.n[i][7] { q.n[i][7] = q.still[i] }
+                if q.still[i] > q.n[i][7] {
+                    q.n[i][7] = q.still[i]
+                    q.where[i] = q.m.t
+                }
             }
             let over = !f.grounded && f.state != S_RAIL && f.act != A_MANTLE && q.m.minds.nav.nav_at(f.p, 1.0, 16.0) == NOBODY
             if over {
@@ -88,7 +101,7 @@ pub fn vm_bots_peek(h: u64, i: u32, mut o: [f32]) -> u32 {
         let f = q.m.f[k]
         w = [
             f.p.x, f.p.y, f.p.z, f.v.x, f.v.y, f.v.z, f.pct, f.state.to_f32(), f.act.to_f32(), f.kind.to_f32(), f.team.to_f32(), f.tier.to_f32(), f.kos.to_f32(), f.falls.to_f32(), f.assists.to_f32(), f.dealt,
-            q.n[k][0].to_f32(), q.n[k][1].to_f32(), q.n[k][2].to_f32(), q.n[k][3].to_f32(), q.n[k][4].to_f32(), q.n[k][5].to_f32(), q.n[k][6].to_f32(), q.n[k][7].to_f32(), f.level.to_f32(), f.worn().to_f32(), if f.grounded { 1.0 } else { 0.0 }, f.stun.to_f32(),
+            q.n[k][0].to_f32(), q.n[k][1].to_f32(), q.n[k][2].to_f32(), q.n[k][3].to_f32(), q.n[k][4].to_f32(), q.n[k][5].to_f32(), q.where[k], q.n[k][7].to_f32(), f.level.to_f32(), f.worn().to_f32(), if f.grounded { 1.0 } else { 0.0 }, f.stun.to_f32(),
         ]
     } else if i == 100 {
         w[0] = q.m.t
@@ -101,12 +114,17 @@ pub fn vm_bots_peek(h: u64, i: u32, mut o: [f32]) -> u32 {
         w[7] = q.m.minds.nav.rim.len().to_f32()
         w[8] = q.m.f.len().to_f32()
         w[9] = q.m.rules.act.to_f32()
+        for i in 0..18 {
+            w[10] += q.turns[i].to_f32()
+            w[11] += q.lone[i].to_f32()
+            w[12] += q.jerk[i].to_f32()
+        }
     } else if i >= 200 && (i - 200).to_u64() < q.m.minds.b.len() {
         let b = q.m.minds.b[(i - 200).to_u64()]
         let p = q.m.pad[(i - 200).to_u64()]
         w = [
             b.foe.to_f32(), b.far, b.spot.x, b.spot.y, b.spot.z, if b.walk { 1.0 } else { 0.0 }, b.path_n.to_f32(), b.path_k.to_f32(), b.link_t.to_f32(), if b.off { 1.0 } else { 0.0 }, if b.sure { 1.0 } else { 0.0 }, b.to.x, b.to.y, b.to.z,
-            b.plan[0].to_f32(), b.plan[1].to_f32(), b.plan[2].to_f32(), b.cast.to_f32(), p.go.x, p.go.z, p.held.to_f32(), b.home_t.to_f32(), b.path_age.to_f32(), b.brink, b.catch.to_f32(), b.free_t.to_f32(), if b.see { 1.0 } else { 0.0 }, if b.fire { 1.0 } else { 0.0 },
+            b.plan[0].to_f32(), b.plan[1].to_f32(), b.plan[2].to_f32(), b.cast.to_f32(), p.go.x, p.go.z, p.held.to_f32(), b.home_t.to_f32(), b.path_age.to_f32(), b.brink, b.catch.to_f32(), b.free_t.to_f32(), if b.see { 1.0 } else { 0.0 }, if b.path_k > 0 && b.path_k < b.path_n { q.m.bt_link((i - 200).to_u64(), b).kind.to_f32() } else { -1.0 },
         ]
     }
     for k in 0..28 { o[k] = w[k] }

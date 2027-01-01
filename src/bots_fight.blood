@@ -6,6 +6,7 @@ const BT_RANGE: [f32; 4] = [11.0, 2.0, 12.5, 1.7]
 
 fn Match.bt_goal(m: Match, i: u64, b: Brain) -> Goal {
     if b.goal.kind != GL_NONE { return b.goal }
+    if b.errand.kind != GL_NONE { return b.errand }
     let t = m.f[i].team.to_u64()
     if t < 16 { m.minds.goal[t] } else { Goal {} }
 }
@@ -87,7 +88,7 @@ fn Match.bt_tactics(mut m: Match, i: u64, mut b: Brain) {
         if mine < 3.0 && here != NOBODY && !melee { b.spot = f.p.mad(m.minds.nav.out[here.to_u64()], -4.0) }
     }
     let rest = nav_rest(m.a, f.isle, f.p)
-    let run = absf(d.y) < 2.6 && b.far < 30.0 && m.minds.nav.nav_run(rest, nav_rest(m.a, o.isle, b.spot))
+    let run = absf(d.y) < 2.6 && b.far < 30.0 && m.minds.nav.nav_run(rest, nav_rest(m.a, o.isle, b.spot)) && m.a.clear(f.p.up(0.9), b.spot.up(0.9))
     b.walk = !run && !(b.see && !melee && b.far < 24.0 && mine > 1.5)
     if b.walk {
         let q = base
@@ -153,7 +154,7 @@ fn Match.bt_errand(mut m: Match, i: u64, mut b: Brain, g: Goal) {
     let l = d.flat().length()
     b.slack = r
     b.spot = to
-    b.walk = l > r && !(absf(d.y) < 2.6 && l < 30.0 && m.minds.nav.nav_run(nav_rest(m.a, f.isle, f.p), to))
+    b.walk = l > r && !(absf(d.y) < 2.6 && l < 30.0 && m.minds.nav.nav_run(nav_rest(m.a, f.isle, f.p), to) && m.a.clear(f.p.up(0.9), to.up(0.9)))
     if b.walk { m.bt_ask(i, mut b, to) }
     if l < fmax(g.r, 2.0) && absf(d.y) < 3.5 {
         if (g.kind == GL_USE || g.press) && (m.tick + i.to_u32()) % 24 < 4 { let _ = b.tap(B_USE, 3) }
@@ -252,13 +253,13 @@ fn Match.bt_moves(mut m: Match, i: u64, mut b: Brain, s: Snap, tier: u64, mine: 
     if b.rest > 0 && !down && !b.over { return }
     match f.kind {
         0 => {
-            if r && hero && b.see && d > 3.0 && d < 15.0 && absf(up) < 5.0 && ripe > 105.0 && (down || ripe > 135.0) && (e || b.brink > 10.0) {
+            if r && hero && b.see && d > 3.0 && d < 15.0 && absf(up) < 5.0 && ripe > 105.0 && (down || ripe > 135.0) && (e && f.pct < 130.0 || m.bt_firm(f.p, s.p.sub(f.p), d, d + 9.0)) {
                 b.bt_mean(B_R, who, V3 {}, 45.0, 0.16, pause)
                 b.cast_t = 20
             } else if q && b.see && d > 3.0 && d < 20.0 { b.bt_mean(B_Q, who, V3 {}, 40.0, 0.07, pause) } else if w && hero && s.ground && b.brink < 7.0 && d > 5.0 && d < 13.0 && level { b.bt_mean(B_W, NOBODY, s.p.add(s.v.scale(0.5)).up(d * 0.16 - 0.4), 0.0, 0.10, pause) } else if e && hero && d < 3.6 && !down && mine > 7.0 && m.minds.rng.f() < 0.35 {
                 // Out of arm's reach.
                 let away = f.p.sub(s.p).flat().norm().mad(v3(b.out.z, 0.0, -b.out.x), b.side * 0.7).norm()
-                if m.a.under(f.p.mad(away, 13.0), 3.0, 9.0).hit {
+                if m.bt_firm(f.p, away, 8.0, 17.0) {
                     b.free = away
                     b.free_t = 10
                     let _ = b.tap(B_E, 3)
@@ -269,7 +270,7 @@ fn Match.bt_moves(mut m: Match, i: u64, mut b: Brain, s: Snap, tier: u64, mine: 
         1 => {
             let n = m.bt_count(f.team, f.p, 11.0)
             let flying = m.bt_over(f.team, f.p, 13.0)
-            if r && (flying > 0 || n >= 2 && ripe > 80.0) { b.bt_mean(B_R, NOBODY, s.p.up(1.0), 0.0, 3.0, pause) } else if w && hero && down && d < 3.4 && level && o.pct > o.shatter_at - 32.0 && b.brink > 5.0 { b.bt_mean(B_W, who, V3 {}, 300.0, 0.25, 8) } else if q && b.see && d > 5.5 && d < 18.5 && hero { b.bt_mean(B_Q, who, V3 {}, 48.0, 0.06, pause) } else if e && level && d > 5.0 && d < 12.0 && b.see && !down && (m.a.under(f.p.mad(s.p.sub(f.p).flat().norm(), 13.0), 3.0, 9.0).hit || b.over) && mine > 2.0 {
+            if r && (flying > 0 || n >= 2 && ripe > 80.0) { b.bt_mean(B_R, NOBODY, s.p.up(1.0), 0.0, 3.0, pause) } else if w && hero && down && d < 3.4 && level && o.pct > o.shatter_at - 32.0 && b.brink > 5.0 { b.bt_mean(B_W, who, V3 {}, 300.0, 0.25, 8) } else if q && b.see && d > 5.5 && d < 18.5 && hero { b.bt_mean(B_Q, who, V3 {}, 48.0, 0.06, pause) } else if e && level && d > 5.0 && d < 12.0 && b.see && !down && m.bt_firm(f.p, s.p.sub(f.p), 7.0, 19.0) && mine > 2.0 {
                 b.free = s.p.sub(f.p).flat().norm()
                 b.free_t = 6
                 let _ = b.tap(B_E, 3)
@@ -294,7 +295,7 @@ fn Match.bt_moves(mut m: Match, i: u64, mut b: Brain, s: Snap, tier: u64, mine: 
         },
         _ => {
             let air = !s.ground && (o.p.y > f.p.y + 1.0 || b.over)
-            if r && hero && d < 13.0 && (b.over && up < 6.0 || air && down && ripe > 110.0 || ripe > 165.0 && d < 7.0) && (mine > 3.0 || b.over) { b.bt_mean(B_R, who, V3 {}, 300.0, 1.2, pause) } else if q && s.ground && level && d > 2.0 && d < 13.0 && f.grounded { b.bt_mean(B_Q, who, V3 {}, 38.0, 0.10, pause) } else if air && down && d < 4.5 && f.grounded && f.act != A_Q {
+            if r && hero && up < 5.0 && (b.over && d < 7.0 && up < 2.0 && up > -12.0 || !b.over && d < 8.0 && (air && down && ripe > 110.0 || ripe > 165.0 && down) && m.bt_firm(f.p, s.p.sub(f.p), 3.0, d + 4.0)) { b.bt_mean(B_R, who, V3 {}, 300.0, 1.2, pause) } else if q && s.ground && level && d > 2.0 && d < 13.0 && f.grounded { b.bt_mean(B_Q, who, V3 {}, 38.0, 0.10, pause) } else if air && down && d < 4.5 && f.grounded && f.act != A_Q {
                 // After whoever the fissure has popped.
                 let _ = b.tap(B_JUMP, 12)
                 b.rest = 10
@@ -358,8 +359,30 @@ fn Match.bt_hands(mut m: Match, i: u64, mut b: Brain) {
         if !s.ground { q.y += clampf(v.y * t - 0.5 * GRAVITY * 0.7 * t * t, -7.0, 7.0) }
         b.look = q.up(TALL[o.kind.to_u64()] * (if f.kind == H_KAEL && f.act == A_R { 0.3 } else { 0.55 }))
         // Close in, a shaking hand costs less.
-        if far < 5.0 { b.sharp = 1.6 }
+        if far < 5.0 { b.sharp = 1.6 } else if f.kind == H_VANE { b.sharp = 0.75 }
         if b.walk && !b.see && b.cast == 0 && f.act == A_NONE && b.path_k < b.path_n && b.far > 9.0 { b.look = m.minds.nav.nav_place(m.a, m.minds.path[i * BT_PATH + b.path_k.to_u64()]).up(1.7).mad(f.v, 0.4) }
+    }
+    if f.act == A_R && f.kind == H_KAEL {
+        // A comet falls no flatter than thirty degrees: on them if they are under it, else on the nearest floor.
+        b.cast = 0
+        let o = if b.foe.to_u64() < m.f.len() { m.bt_past(b.foe.to_u64(), BT_REACT[tier] / 2) } else { Snap { p: f.p.up(-5.0) } }
+        let d = o.p.mad(o.v.flat(), 0.2).up(0.4).sub(f.p)
+        let l = d.flat().length()
+        let most = fmax(-d.y, 0.5) * 1.7
+        b.look = f.p.add(d)
+        b.sharp = 0.5
+        if l > most || b.foe == NOBODY { b.look = f.p.add(d.flat().scale(most / fmax(l, 0.1))).up(-fmax(-d.y, 0.5)) }
+        if f.act_t < 18 {
+            b.free = d.flat().norm()
+            b.free_t = 2
+            if !m.a.under(b.look, 2.0, 14.0).hit && (b.foe == NOBODY || l > most || l > 4.0) {
+                // Nothing to land on there: straight down if that is floor, else the closest lip, a step inland.
+                b.look = f.p.up(-10.0)
+                let e = m.bt_lip(f.p)
+                if e != NOBODY && !m.a.under(f.p, 1.0, 40.0).hit { b.look = m.minds.nav.nav_place(m.a, e).mad(m.minds.nav.out[e.to_u64()], -1.5) }
+            }
+        }
+        return
     }
     if steer { return }
     if m.bt_answer(i, mut b, tier) { return }

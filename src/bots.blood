@@ -33,7 +33,7 @@ pub struct Goal {
 }
 /// Sets what a whole team is after, until told otherwise. Teams 0..15. `GL_NONE` hands the choice back to the squad.
 pub fn Match.order(mut m: Match, team: u32, g: Goal) { if team < 16 { m.minds.goal[team.to_u64()] = g } }
-/// Sets one fighter's own errand, which goes before the team's. `GL_NONE` takes it away.
+/// Sets one fighter's own errand, which goes before the team's and before anything it would slip off to do by itself. `GL_NONE` takes it away.
 pub fn Match.order_one(mut m: Match, i: u32, g: Goal) {
     m.bt_room()
     if i.to_u64() < m.minds.b.len() { m.minds.b[i.to_u64()].goal = g }
@@ -79,7 +79,9 @@ const BT_PAST: u64 = 32
 
 @derive(Copy)
 struct Brain {
-    live: bool = false, goal: Goal = Goal {}, home: V3 = V3 {},
+    live: bool = false,
+    /// An order from the rules, and a chore of its own.
+    goal: Goal = Goal {}, errand: Goal = Goal {},
     /// Who it fights, and how many ticks since it last thought that over.
     foe: u32 = 0xffff, see: bool = false, line: bool = false, far: f32 = 999.0,
     /// Where it wants to be, and whether to walk the path there.
@@ -89,7 +91,7 @@ struct Brain {
     /// Ticks spent on the link being crossed.
     link_t: u32 = 0, leg: V3 = V3 {}, jumped: bool = false,
     // Feet.
-    side: f32 = 1.0, side_t: u32 = 0, hop_t: u32 = 60, low_t: u32 = 0, stuck: u32 = 0, was: V3 = V3 {}, free_t: u32 = 0, free: V3 = V3 {},
+    stick: V3 = V3 {}, side: f32 = 1.0, side_t: u32 = 0, hop_t: u32 = 60, low_t: u32 = 0, stuck: u32 = 0, was: V3 = V3 {}, free_t: u32 = 0, free: V3 = V3 {},
     // Eyes: where it looks, how fast that turns, and the wandering of the hand.
     yaw: f32 = 0.0, pitch: f32 = 0.0, wy: f32 = 0.0, wp: f32 = 0.0, ey: f32 = 0.0, ep: f32 = 0.0, look: V3 = V3 {}, sharp: f32 = 1.0,
     // Hands: ticks left on each button, and what was down last tick.
@@ -98,7 +100,7 @@ struct Brain {
     cast: u32 = 0, mark: V3 = V3 {}, speed: f32 = 0.0, tol: f32 = 0.1, cast_t: u32 = 0, rest: u32 = 30, fire: bool = false,
     // In flight.
     hurt: bool = false, tech: bool = false, tech_t: u32 = 0, di: V3 = V3 {}, di_up: f32 = 0.0,
-    home_t: u32 = 0, plan: [u32; 3] = [999; 3], to: V3 = V3 {}, sure: bool = false, catch: u32 = 0, off: bool = false, lost: bool = false,
+    home_t: u32 = 0, plan: [u32; 3] = [999; 3], to: V3 = V3 {}, sure: bool = false, catch: u32 = 0, off: bool = false, lost: bool = false, slip: f32 = 0.0,
     /// The last enemy move it has made up its mind about.
     read: u32 = 0,
     /// Whom an ability is meant for, ticks until its mood may change, whether its foe is out over the clouds, and the foe's own distance to an edge.
@@ -148,7 +150,7 @@ pub fn Match.think(mut m: Match) {
         let f = m.f[i]
         m.minds.snap[i * BT_PAST + (m.tick % 32).to_u64()] = Snap { p: f.p, v: f.v, dir: f.dir, act: f.act, act_t: f.act_t, state: f.state, stun: f.stun + f.stop, ground: f.grounded, up: f.alive() && f.safe == 0 }
     }
-    if m.tick % 30 == 0 { m.bt_direct() }
+    if m.tick % 30 == 0 { m.bt_counsel() }
     m.bt_route()
     for i in 0..m.f.len() {
         let f = m.f[i]
@@ -157,8 +159,7 @@ pub fn Match.think(mut m: Match) {
         if !f.alive() {
             if m.minds.b[i].live {
                 let keep = m.minds.b[i].goal
-                let home = m.minds.b[i].home
-                m.minds.b[i] = Brain { goal: keep, home }
+                m.minds.b[i] = Brain { goal: keep }
                 if m.minds.turn == i.to_u32() { m.minds.turn = NOBODY }
             }
             m.pad[i] = Pad { aim: f.aim, at: f.at }
@@ -211,7 +212,6 @@ fn Match.bt_mind(mut m: Match, i: u64) {
     let tier = bt_tier(f)
     if !b.live {
         b.live = true
-        b.home = f.p
         b.was = f.p
         b.yaw = f.yaw
         b.side = if m.minds.rng.f() < 0.5 { 1.0 } else { -1.0 }

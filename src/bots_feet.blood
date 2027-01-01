@@ -3,6 +3,7 @@ namespace shatterdrift
 
 fn Match.bt_link(m: Match, i: u64, b: Brain) -> Link {
     let o = i * BT_PATH + b.path_k.to_u64()
+    if b.path_k == 0 { return Link { to: m.minds.path[o] } }
     let at = m.minds.path[o - 1].to_u64()
     let to = m.minds.path[o]
     for e in m.minds.nav.first[at]..m.minds.nav.first[at + 1] { if m.minds.nav.link[e.to_u64()].to == to { return m.minds.nav.link[e.to_u64()] } }
@@ -16,6 +17,8 @@ fn Match.bt_walk(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
     let go = V3 {}
     let sure = false
     let straight = false
+    // How much of a new wish the thumb takes up each tick.
+    let quick: f32 = 0.24
     if b.free_t > 0 { go = b.free } else if b.walk && b.path_n > 1 && b.path_k < b.path_n {
         let (d, q, r) = m.bt_follow(i, mut b)
         go = d
@@ -32,7 +35,7 @@ fn Match.bt_walk(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
             let to = m.f[b.foe.to_u64()].p.sub(f.p).flat().norm()
             if b.side_t == 0 {
                 b.side = -b.side
-                b.side_t = 22 + m.minds.rng.pick(60)
+                b.side_t = 34 + m.minds.rng.pick(70)
             }
             let w: f32 = if f.kind == H_BASTION || f.kind == H_KAEL { if b.far < 4.5 { 0.55 } else { 0.35 } } else { 0.9 }
             go = go.add(v3(to.z, 0.0, -to.x).scale(b.side * w))
@@ -60,6 +63,7 @@ fn Match.bt_walk(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
             go = go.mad(out, -n).mad(out, -0.55)
             if h.dot(out) > 3.0 { go = h.norm().scale(-1.0) }
             go = go.norm()
+            quick = 1.0
             b.low_t = 0
             b.side = if v3(out.z, 0.0, -out.x).dot(go) > 0.0 { b.side } else { -b.side }
             b.hop_t = b.hop_t + 1
@@ -71,9 +75,10 @@ fn Match.bt_walk(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
         b.air_t += 1
         // Steering a jump: straight on, and a second jump now and then for height.
         if b.hold[5] == 0 && b.far < 20.0 && b.air_t == 24 && m.minds.rng.f() < 0.12 { let _ = b.tap(B_JUMP, 10) }
-        if f.kind == H_SERA && f.v.y < -4.0 && f.jump_t > 12 && b.walk { b.keep(B_JUMP) }
     }
-    p.go = go
+    if sure || b.free_t > 0 { quick = fmax(quick, 0.6) }
+    b.stick = b.stick.lerp(go, quick)
+    p.go = b.stick
     // Wedged against something: back off another way.
     b.stuck += 1
     if b.stuck >= 40 {
@@ -131,7 +136,8 @@ fn Match.bt_follow(mut m: Match, i: u64, mut b: Brain) -> (V3, bool, bool) {
     }
     // Next?
     let on = f.grounded && absf(d.y) < 1.4 && r < (if l.kind == LK_WALK { 1.5 } else { 1.2 })
-    if on || !f.grounded && l.kind == LK_WALK && r < 1.5 && absf(d.y) < 3.5 {
+    // In the air whatever lies below on the way is as good as passed.
+    if on || !f.grounded && l.kind < LK_RAIL && r < 3.0 && d.y < 0.5 && b.path_k + 1 < b.path_n {
         b.path_k += 1
         b.link_t = 0
         b.jumped = false

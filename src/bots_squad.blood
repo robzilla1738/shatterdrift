@@ -1,0 +1,58 @@
+/// What the squads and their fighters settle by themselves, twice a second. Breach's own orders come from director.blood.
+namespace shatterdrift
+
+fn Match.bt_counsel(mut m: Match) {
+    m.bt_direct()
+    for i in 0..m.minds.b.len() { m.minds.b[i].errand = if m.mode == MODE_BREACH && m.f[i].bot && m.f[i].hero() && m.f[i].alive() { m.bt_chores(i) } else { Goal {} } }
+}
+/// What one fighter slips off to do: run from a dying isle, forge, pick up what glitters.
+fn Match.bt_chores(m: Match, i: u64) -> Goal {
+    let f = m.f[i]
+    if m.rules.drop[i] { return Goal {} }
+    let isle = f.isle.to_u64()
+    let lost = isle < m.a.isles.len() && (m.a.isles[isle].state > 0 || m.rules.doom == f.isle)
+    if lost || f.p.sub(m.a.mid).flat().length() > m.a.blast_r - 16.0 {
+        // The nearest anvil that will still be there.
+        let to = m.a.mid
+        let near: f32 = 1.0e9
+        for g in m.rules.goals {
+            if g.kind != TK_ANVIL || g.state != GS_OPEN || g.isle == m.rules.doom || g.isle == f.isle || g.p.sub(m.a.mid).flat().length() > m.a.blast_r - 24.0 { continue }
+            let d = g.p.sub(f.p).length()
+            if d < near {
+                near = d
+                to = g.p
+            }
+        }
+        return Goal { kind: GL_GROUP, p: to, r: 6.0 }
+    }
+    if f.carry { return Goal {} }
+    let foe: f32 = 1.0e9
+    for o in m.f { if o.alive() && o.team != f.team && (o.hero() || o.p.sub(f.p).len2() < 140.0) { foe = fmin(foe, o.p.sub(f.p).length()) } }
+    if foe < 16.0 { return Goal {} }
+    let w = f.worn()
+    let flush = w < 3 && f.shards >= FORGE_COST[(w + 1).to_u64()] || w == 3 && f.shards >= QUENCH_COST && f.pct > 65.0
+    if flush {
+        let near: f32 = if m.rules.act == 1 { 170.0 } else { 95.0 }
+        let at = Goal {}
+        for g in m.rules.goals {
+            if g.kind != TK_ANVIL || g.state != GS_OPEN || g.isle == m.rules.doom { continue }
+            let d = g.p.sub(f.p).length() + (if g.isle != f.isle { 30.0 } else { 0.0 })
+            if d < near {
+                near = d
+                at = Goal { kind: GL_USE, p: g.p, r: 3.4 }
+            }
+        }
+        if at.kind != GL_NONE { return at }
+    }
+    let near: f32 = 15.0
+    let at = Goal {}
+    for q in m.proj {
+        if q.kind != P_SHARD || q.dead || absf(q.p.y - f.p.y) > 3.0 { continue }
+        let d = q.p.sub(f.p).length()
+        if d < near {
+            near = d
+            at = Goal { kind: GL_GROUP, p: q.p, r: 1.2 }
+        }
+    }
+    at
+}
