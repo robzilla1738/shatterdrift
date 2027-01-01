@@ -185,3 +185,36 @@ test "a fight takes no memory once under way" {
     tst_ticks(mut m, mut r, 2000)
     assert m.tick == 2003
 }
+test "a recoil mantle throws the one who struck" {
+    let m = lab_match(2, H_BASTION, 3)
+    m.f[1].relic = [7, 0, 0]
+    m.refit(1)
+    let _ = m.strike(0, 1, Hit { dmg: 16.0, base: 10.0, scale: 11.0, dir: v3(0.0, 0.5, 1.0) })
+    assert m.f[0].pct > 5.0 && m.f[0].launch.z < -3.0
+}
+test "blows on someone held in the eye only pile up" {
+    let m = lab_match(2, H_KAEL, 3)
+    m.f[1].state = S_HELD
+    m.f[1].stun = 60
+    let _ = m.strike(0, 1, Hit { dmg: 12.0, base: 10.0, scale: 11.0, dir: v3(0.0, 0.5, 1.0) })
+    assert m.f[1].state == S_HELD && m.f[1].pct == 12.0 && m.f[1].launch.len2() == 0.0
+}
+test "a friend off the edge is reeled home" {
+    let m = lab_match(2, H_BASTION, 3)
+    m.f[0].p = v3(0.0, 0.0, 37.0)
+    m.f[1] = Fighter { kind: H_VANE, team: 0, p: v3(0.0, -4.0, 49.0), v: v3(0.0, -6.0, 6.0), flying: true, stun: 30, state: S_TUMBLE }
+    let d = m.f[1].p.up(0.4).sub(m.f[0].p.up(1.8)).norm()
+    m.pad[0] = Pad { aim: d, at: m.f[1].p.up(0.4), hit: B_Q }
+    let saved = false
+    for _ in 0..200 {
+        m.ev.clear()
+        // Keeps aiming at the falling friend until the claw is away.
+        m.pad[0].aim = m.f[1].mid().sub(m.f[0].p.up(1.8)).norm()
+        m.pad[0].at = m.f[1].mid()
+        m.tick()
+        m.pad[0].hit = 0
+        for e in m.ev { if e.kind == E_RESCUE { saved = true } }
+    }
+    assert saved
+    assert m.f[1].grounded && m.f[1].alive()
+}

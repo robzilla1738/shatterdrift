@@ -450,7 +450,8 @@ fn Match.sim_ground(mut m: Match, i: u64, mut f: Fighter, go: V3, low: bool, fre
     }
     f.flying = false
     f.spiked = false
-    let start = fmin(7.5, RUN[f.kind.to_u64()] * 0.88)
+    // A slope underfoot and a little way on it is enough; on the flat it takes a run.
+    let start = if f.n.y < 0.985 && h.dot(f.n) > 0.15 { 2.5 } else { fmin(7.5, RUN[f.kind.to_u64()] * 0.88) }
     if f.state != S_SLIDE && low && s >= start && f.hero() && f.act != A_DODGE {
         f.pose(S_SLIDE)
         if f.slide_cd <= 0.0 {
@@ -1107,8 +1108,10 @@ pub fn Match.strike(mut m: Match, att: u32, vic: u32, h: Hit) -> f32 {
     // Armour: takes the percent, keeps its feet.
     let planted = f.kind == H_BASTION && f.grounded && f.state == S_CROUCH
     let armour = f.armor_t > 0.0 || planted && mag < 16.0 || f.heavy_t > 0.0 && mag < 24.0
-    if h.quiet || armour {
-        if !armour { f.v = f.v.add(push.flat().scale(0.35)) } else { f.stop = fmax(f.stop.to_f32(), 2.0).to_u32() }
+    // Held in a tempest's eye: blows pile up percent without tearing anyone loose.
+    let held = f.state == S_HELD
+    if h.quiet || armour || held {
+        if held { f.combo_t = 0.0 } else if !armour { f.v = f.v.add(push.flat().scale(0.35)) } else { f.stop = fmax(f.stop.to_f32(), 2.0).to_u32() }
         m.f[v] = f
         m.tell(Ev { kind: E_HIT, p: f.mid(), d: way, who: att, other: vic, mag: if armour { mag * 0.3 } else { mag }, x: f.pct, what: h.what })
         return mag
