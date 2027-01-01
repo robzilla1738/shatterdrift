@@ -130,3 +130,11 @@ pub fn vm_bots_peek(h: u64, i: u32, mut o: [f32]) -> u32 {
     for k in 0..28 { o[k] = w[k] }
     q.m.f.len().to_u32()
 }
+/// What a ray meets in a trial's arena: `o` holds from and way; gets back how far (100 if nothing).
+@export("vm_bots_ray")
+pub fn vm_bots_ray(h: u64, mut o: [f32]) -> f32 {
+    let .Some(q) = std.hot.try_box_take<Trial>(h) else { return 0.0 }
+    defer { std.hot.box_put<Trial>(h, move q) }
+    let t = q.m.a.ray(v3(o[0], o[1], o[2]), v3(o[3], o[4], o[5]), 100.0)
+    if t.hit { t.t } else { 100.0 }
+}

@@ -240,6 +240,8 @@ fn Match.bt_moves(mut m: Match, i: u64, mut b: Brain, s: Snap, tier: u64, mine: 
     let up = s.p.y - f.p.y
     let level = absf(up) < 2.4
     let pause = BT_PAUSE[tier] + m.minds.rng.pick(BT_PAUSE[tier])
+    // Vane lives by her hands being quick.
+    if f.kind == H_VANE { pause = pause * 2 / 3 }
     let awake = m.minds.rng.f() < BT_COMBO[tier] * 0.5
     // How close this one is to being finished, edges counted as percent.
     let ripe = if hero { o.pct + fmax(15.0 - b.brink, 0.0) * 4.0 } else { 90.0 }
@@ -254,7 +256,7 @@ fn Match.bt_moves(mut m: Match, i: u64, mut b: Brain, s: Snap, tier: u64, mine: 
     if b.rest > 0 && !down && !b.over { return }
     match f.kind {
         0 => {
-            if r && hero && b.see && d > 3.0 && d < 15.0 && absf(up) < 5.0 && ripe > 105.0 && (down || ripe > 135.0) && (e && f.pct < 130.0 || m.bt_firm(f.p, s.p.sub(f.p), d, d + 9.0)) {
+            if r && hero && b.see && d > 3.0 && d < 17.0 && absf(up) < 5.0 && ripe > 95.0 && (down || ripe > 120.0) && (e && f.pct < 130.0 || m.bt_firm(f.p, s.p.sub(f.p), d, d + 9.0)) {
                 b.bt_mean(B_R, who, V3 {}, 45.0, 0.16, pause)
                 b.cast_t = 20
             } else if q && b.see && d > 3.0 && d < 20.0 { b.bt_mean(B_Q, who, V3 {}, 40.0, 0.07, pause) } else if w && hero && s.ground && b.brink < 7.0 && d > 5.0 && d < 13.0 && level { b.bt_mean(B_W, NOBODY, s.p.add(s.v.scale(0.5)).up(d * 0.16 - 0.4), 0.0, 0.10, pause) } else if e && hero && d < 3.6 && !down && mine > 7.0 && m.minds.rng.f() < 0.35 {
@@ -360,7 +362,7 @@ fn Match.bt_hands(mut m: Match, i: u64, mut b: Brain) {
         if !s.ground { q.y += clampf(v.y * t - 0.5 * GRAVITY * 0.7 * t * t, -7.0, 7.0) }
         b.look = q.up(TALL[o.kind.to_u64()] * (if f.kind == H_KAEL && f.act == A_R { 0.3 } else { 0.55 }))
         // Close in, a shaking hand costs less.
-        if far < 5.0 { b.sharp = 1.6 } else if f.kind == H_VANE { b.sharp = 0.55 }
+        if far < 5.0 { b.sharp = 1.6 } else if f.kind == H_VANE { b.sharp = 0.4 }
         if b.walk && !b.see && b.cast == 0 && f.act == A_NONE && b.path_k < b.path_n && b.far > 9.0 { b.look = m.minds.nav.nav_place(m.a, m.minds.path[i * BT_PATH + b.path_k.to_u64()]).up(1.7).mad(f.v, 0.4) }
     }
     if f.act == A_R && f.kind == H_KAEL {

@@ -8,7 +8,7 @@ const open = (args) => {
   const e = new WebAssembly.Instance(mod, {}).exports; if (e.__wasm_call_ctors) e.__wasm_call_ctors();
   const N = 65536, q = e.blood_alloc(N * 4, 16) >>> 0, mem = () => new Float32Array(e.memory.buffer, q, N); mem().set(args);
   const t = P.now(), h = e.vm_bots_open(q, args.length), born = P.now() - t;
-  return { e, born, run: (n, think = 1) => { const t = e.vm_bots_run(h, n, think, q, N), m = mem(), a = []; for (let k = 0; k < m[0]; k++) a.push([...m.slice(1 + k * 7, 8 + k * 7)]); return [t, a]; }, peek: (i) => { e.vm_bots_peek(h, i, q, 28); return [...mem().slice(0, 28)]; } };
+  return { e, born, run: (n, think = 1) => { const t = e.vm_bots_run(h, n, think, q, N), m = mem(), a = []; for (let k = 0; k < m[0]; k++) a.push([...m.slice(1 + k * 7, 8 + k * 7)]); return [t, a]; }, ray: (...a) => { mem().set(a); return e.vm_bots_ray(h, q, 6); }, peek: (i) => { e.vm_bots_peek(h, i, q, 28); return [...mem().slice(0, 28)]; } };
 };
 module.exports = { open };
 if (require.main !== module) return;

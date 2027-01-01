@@ -116,6 +116,20 @@ fn Match.bt_lands(m: Match, f: Fighter) -> bool {
     false
 }
 
+/// Whether a leap under way will still make the far side.
+fn Match.bt_crosses(m: Match, i: u64, b: Brain) -> bool {
+    if !b.walk || b.path_k == 0 || b.path_k >= b.path_n { return false }
+    let f = m.f[i]
+    let q = m.minds.nav.nav_place(m.a, m.minds.path[i * BT_PATH + b.path_k.to_u64()])
+    let t = Perch { p: q, out: f.p.sub(q).flat().norm(), kind: 0 }
+    let w = Wing { p: f.p, v: f.v, jumps: f.jumps, glide: f.glide }
+    for j in [999u32, 12u32, 30u32] {
+        if j < 999 && f.jumps == 0 { break }
+        if bt_try(f, w, t, [j, 999, 999]) > 0.0 { return true }
+    }
+    false
+}
+
 /// A body in the air as the solver imagines it.
 @derive(Copy)
 struct Wing { p: V3 = V3 {}, v: V3 = V3 {}, jumps: u32 = 0, dodges: u32 = 0, e: bool = false, glide: f32 = 0.0 }
@@ -145,7 +159,8 @@ fn bt_try(f: Fighter, w0: Wing, t: Perch, ask: [u32; 3]) -> f32 {
         if t.kind == 0 {
             if d < 1.5 || past < 0.5 && d < 3.5 {
                 let over = w.p.y - (t.p.y - reach)
-                if over > 0.0 && w.v.y < 4.0 || over > reach { return 60.0 - s.to_f32() * 0.35 - used * 4.0 + fmin(over, 3.0) * 1.5 }
+                // Passing over it on the way out again is not arriving.
+                if w.v.dot(t.out) < 4.5 && (over > 0.0 && w.v.y < 4.0 || over > reach) { return 60.0 - s.to_f32() * 0.35 - used * 4.0 + fmin(over, 3.0) * 1.5 }
                 if w.v.y <= 0.0 { return -fmax(-over, 0.1) }
             }
         } else if t.kind == 1 {
@@ -221,6 +236,9 @@ fn Match.bt_solve(mut m: Match, i: u64, mut b: Brain) {
     let ahead = f.p.mad(f.v.flat(), 0.35)
     for k in m.minds.nav.rim {
         let e = k.to_u64()
+        // An isle on its way down is no home.
+        let isle = m.minds.nav.isle[e].to_u64()
+        if m.a.isles[isle].state > 1 || m.a.isles[isle].state == 1 && m.a.isles[isle].t > 76.0 { continue }
         let q = m.minds.nav.nav_place(m.a, k)
         let d = q.sub(ahead)
         if d.x * d.x + d.z * d.z > 2500.0 { continue }
@@ -344,7 +362,9 @@ fn Match.bt_home(mut m: Match, i: u64, mut b: Brain, mut p: Pad) -> bool {
     if f.state == S_RAIL || f.drive && f.act == A_R { return false }
     if (m.tick + i.to_u32()) % 3 == 0 || b.home_t == 0 {
         let was = b.off
-        b.off = if f.arc > 0.2 || b.jumped && b.link_t < 40 { false } else { !m.bt_lands(f) }
+        b.off = if f.arc > 0.2 || b.jumped && m.bt_crosses(i, b) { false } else { !m.bt_lands(f) }
+        // A leap that has gone wrong is given up for good, or it would be taken up and dropped by turns all the way down.
+        if b.off { b.jumped = false }
         if !b.off { b.home_t = 0 } else if !was { b.home_t = 0 }
     }
     if !b.off { return false }

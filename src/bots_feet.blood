@@ -229,6 +229,7 @@ fn Match.bt_follow(mut m: Match, i: u64, mut b: Brain) -> (V3, bool, bool) {
         b.jumped = true
         return (q.sub(f.p).flat().norm(), false, false)
     }
+    if !f.grounded && f.v.y < -1.0 && f.jumps > 0 && r > 2.0 && d.y > -3.0 && !b.tap(B_JUMP, 15) { b.drop(B_JUMP) }
     (u, true, false)
 }
 
