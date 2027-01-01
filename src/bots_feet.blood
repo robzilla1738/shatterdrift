@@ -73,6 +73,13 @@ fn Match.bt_walk(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
         if b.low_t > 0 { b.keep(B_CROUCH) }
     } else {
         b.air_t += 1
+        if b.trap > 3 && b.free_t > 0 {
+            if b.air_t == 24 && f.jumps > 0 && !b.tap(B_JUMP, 14) { b.drop(B_JUMP) }
+            if b.air_t > 40 && b.air_t < 48 {
+                b.keep(B_JUMP)
+                let _ = b.tap(if f.cd[2] <= 0.0 && f.kind != H_KAEL { B_E } else { B_DODGE }, 2)
+            }
+        }
         // Steering a jump: straight on, and a second jump now and then for height.
         if b.hold[5] == 0 && b.far < 20.0 && b.air_t == 24 && m.minds.rng.f() < 0.12 { let _ = b.tap(B_JUMP, 10) }
     }
@@ -83,9 +90,20 @@ fn Match.bt_walk(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
     b.stuck += 1
     if b.stuck >= 40 {
         b.stuck = 0
-        if b.was.sub(f.p).len2() < 0.5 && go.len2() > 0.3 && f.act == A_NONE && b.free_t == 0 && (b.walk || b.spot.sub(f.p).flat().len2() > 9.0) {
-            b.free = heading(yaw_of(go) + (if m.minds.rng.f() < 0.5 { 1.9 } else { -1.9 }), 0.0)
+        if b.was.sub(f.p).len2() < 0.5 && go.len2() > 0.3 && (f.act == A_NONE || f.act == A_BASIC && b.foe.to_u64() < m.f.len() && b.far > BT_RANGE[f.kind.to_u64()] + GIRTH[m.f[b.foe.to_u64()].kind.to_u64()] + 1.0) && b.free_t == 0 && (b.walk || b.spot.sub(f.p).flat().len2() > 1.7) {
+            // Over it, or round it.
+            let r = m.minds.rng.f()
+            b.free = heading(yaw_of(go) + (if r < 0.4 { 0.0 } else if r < 0.7 { 1.9 } else { -1.9 }), 0.0)
             b.free_t = 22
+            if b.den.sub(f.p).len2() < 16.0 { b.trap += 1 } else {
+                b.trap = 0
+                b.den = f.p
+            }
+            if b.trap > 3 {
+                // A hole among rocks. Out of it with everything there is, a new way each time.
+                b.free = heading(m.minds.rng.range(-PI, PI), 0.0)
+                b.free_t = 75
+            }
             b.path_age = 999
             b.path_n = 0
             let _ = b.tap(B_JUMP, 12)
@@ -109,7 +127,9 @@ fn Match.bt_flow(mut m: Match, i: u64, mut b: Brain, go: V3, s: f32, straight: b
     }
     if s < 7.2 && !(fall > 0.4 && s > 3.0) { return }
     if go.dot(h) < s * 0.75 { return }
-    if fall > 0.5 { b.low_t = 8 } else if straight && f.slide_cd <= 0.0 && m.minds.rng.f() < 0.05 { b.low_t = 26 + m.minds.rng.pick(20) } else if b.hop_t == 0 && (straight || b.far < 22.0) && m.minds.rng.f() < 0.02 && m.bt_clear_ahead(f, 9.0) {
+    if fall > 0.5 { b.low_t = 8 } else if (straight || f.kind == H_VANE && b.far < 24.0 && f.charge < 0.3 && b.free_t == 0) && f.slide_cd <= 0.0 && m.minds.rng.f() < 0.05 {
+        // Vane's pistols drink up a slide, so she takes one whenever there is room in a fight.
+        b.low_t = 26 + m.minds.rng.pick(20) } else if b.hop_t == 0 && (straight || b.far < 22.0) && m.minds.rng.f() < 0.02 && m.bt_clear_ahead(f, 9.0) {
         let _ = b.tap(B_JUMP, 4 + m.minds.rng.pick(12))
         b.hop_t = 90 + m.minds.rng.pick(140)
     }

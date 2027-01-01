@@ -374,6 +374,18 @@ fn Match.bt_home(mut m: Match, i: u64, mut b: Brain, mut p: Pad) -> bool {
     p.go = if b.catch == 0 && past < 0.5 && f.p.y < b.to.y - reach { b.leg } else if d > 0.2 { to.flat().scale(1.0 / d) } else { b.leg.scale(-1.0) }
     b.look = if f.kind == H_KAEL { b.to.mad(b.leg, 0.1).up(-0.4) } else { b.to.up(1.0 + d * (if to.y > -1.0 { 0.6 } else { 0.0 })) }
     if b.home_t < late { return true }
+    // Caught on a corner, neither falling nor standing: kick loose.
+    b.stuck += 1
+    if b.stuck >= 30 {
+        b.stuck = 0
+        let held = b.was.sub(f.p).len2() < 0.4
+        b.was = f.p
+        if held {
+            b.home_t = 0
+            let _ = b.tap(B_JUMP, 12)
+            return true
+        }
+    }
     let low = f.p.y < b.to.y - reach
     // Against the cliff under the lip: kick off it and come back.
     if b.catch == 0 && low && f.wall_t < 5 && f.hops < 5 && f.v.y < 4.0 && f.jump_t > 12 { if !b.tap(B_JUMP, 8) { b.drop(B_JUMP) } } else if b.plan[0] == 0 {

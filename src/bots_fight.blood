@@ -2,7 +2,7 @@
 namespace shatterdrift
 
 /// Where each hero likes to fight from.
-const BT_RANGE: [f32; 4] = [11.0, 2.0, 12.5, 1.7]
+const BT_RANGE: [f32; 4] = [9.0, 2.0, 12.5, 1.7]
 
 fn Match.bt_goal(m: Match, i: u64, b: Brain) -> Goal {
     if b.goal.kind != GL_NONE { return b.goal }
@@ -46,7 +46,7 @@ fn Match.bt_tactics(mut m: Match, i: u64, mut b: Brain) {
     // Errands come before blows unless someone is in the way.
     if busy {
         let at = f.p.sub(g.p).flat().length()
-        let close: f32 = if g.kind == GL_CARRY && g.who == i.to_u32() { 4.0 } else if g.kind == GL_USE || g.kind == GL_SMASH { 9.0 } else { 15.0 }
+        let close: f32 = if g.kind == GL_CARRY && g.who == i.to_u32() { 4.0 } else if g.kind == GL_USE || g.kind == GL_SMASH { 9.0 } else if g.kind == GL_GROUP { 7.0 } else { 13.0 }
         if b.far > close && at > fmax(g.r * 0.7, 1.2) || g.kind == GL_CARRY && g.who == i.to_u32() {
             m.bt_errand(i, mut b, g)
             m.bt_moves(i, mut b, s, tier, mine)
@@ -244,7 +244,8 @@ fn Match.bt_moves(mut m: Match, i: u64, mut b: Brain, s: Snap, tier: u64, mine: 
     // How close this one is to being finished, edges counted as percent.
     let ripe = if hero { o.pct + fmax(15.0 - b.brink, 0.0) * 4.0 } else { 90.0 }
     let down = s.stun > 8
-    b.fire = b.see && s.up && !(f.kind == H_BASTION && d > 4.6 || f.kind == H_KAEL && d > 4.2) && d < 34.0 && absf(up) < (if f.kind == H_VANE || f.kind == H_SERA { 20.0 } else { 3.0 })
+    let arm = GIRTH[o.kind.to_u64()] - 0.4
+    b.fire = b.see && s.up && !(f.kind == H_BASTION && d > 4.6 + arm || f.kind == H_KAEL && d > 4.2 + arm) && d < 34.0 && absf(up) < (if f.kind == H_VANE || f.kind == H_SERA { 20.0 } else { 3.0 })
     // Zero-point discharge: crowded and ripe.
     if f.mods.vent && f.cd[4] <= 0.0 && f.pct > 70.0 && (d < 5.0 || f.pct > 120.0) && awake { let _ = b.tap(B_RELIC, 3) }
     if f.kind == H_BASTION && q && m.bt_rescue(i, mut b, tier) { return }
@@ -359,7 +360,7 @@ fn Match.bt_hands(mut m: Match, i: u64, mut b: Brain) {
         if !s.ground { q.y += clampf(v.y * t - 0.5 * GRAVITY * 0.7 * t * t, -7.0, 7.0) }
         b.look = q.up(TALL[o.kind.to_u64()] * (if f.kind == H_KAEL && f.act == A_R { 0.3 } else { 0.55 }))
         // Close in, a shaking hand costs less.
-        if far < 5.0 { b.sharp = 1.6 } else if f.kind == H_VANE { b.sharp = 0.75 }
+        if far < 5.0 { b.sharp = 1.6 } else if f.kind == H_VANE { b.sharp = 0.55 }
         if b.walk && !b.see && b.cast == 0 && f.act == A_NONE && b.path_k < b.path_n && b.far > 9.0 { b.look = m.minds.nav.nav_place(m.a, m.minds.path[i * BT_PATH + b.path_k.to_u64()]).up(1.7).mad(f.v, 0.4) }
     }
     if f.act == A_R && f.kind == H_KAEL {

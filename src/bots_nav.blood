@@ -183,48 +183,48 @@ fn Nav.nav_links(mut n: Nav, a: Arena) {
         let open: u32 = 0
         // Close by first. Only where walking ends somewhere is it worth asking what can be climbed or dropped to.
         for o in 0i32..2 {
-          if o == 1 && open >= 8 { break }
-          for dz in -2i32..3 {
-            for dx in -2i32..3 {
-                if (dx * dx < 2 && dz * dz < 2) == (o == 1) { continue }
-                if dx == 0 && dz == 0 || x + dx < 0 || z + dz < 0 || x + dx >= n.nx.to_i32() || z + dz >= n.nz.to_i32() { continue }
-                let g = ((z + dz).to_u32() * n.nx + (x + dx).to_u32()).to_u64()
-                let near = dx * dx < 2 && dz * dz < 2
-                for j in n.cell[g]..n.cell[g + 1] {
-                    let q = n.rest[j.to_u64()]
-                    let dy = q.y - p.y
-                    let l = q.sub(p).flat().length()
-                    if absf(dy) < 0.6 + 0.55 * l && absf(dy) < 2.2 {
-                        if !near { continue }
-                        // The way back was looked at already if that node came first. Else: level enough all the way, and nothing standing between.
-                        let plain = false
-                        if j.to_u64() < k {
-                            for e in n.first[j.to_u64()]..n.first[j.to_u64() + 1] { if n.link[e.to_u64()].to.to_u64() == k && n.link[e.to_u64()].kind == LK_WALK { plain = true } }
-                        } else {
-                            let flat = absf(dy) < 0.12 && n.edge[k] > 3.2
-                            if !flat {
-                                let m = a.under(p.lerp(q, 0.5), 1.1, 1.1)
-                                flat = m.hit && absf(m.p.y - (p.y + q.y) * 0.5) < 0.55
+            if o == 1 && open >= 8 { break }
+            for dz in -2i32..3 {
+                for dx in -2i32..3 {
+                    if (dx * dx < 2 && dz * dz < 2) == (o == 1) { continue }
+                    if dx == 0 && dz == 0 || x + dx < 0 || z + dz < 0 || x + dx >= n.nx.to_i32() || z + dz >= n.nz.to_i32() { continue }
+                    let g = ((z + dz).to_u32() * n.nx + (x + dx).to_u32()).to_u64()
+                    let near = dx * dx < 2 && dz * dz < 2
+                    for j in n.cell[g]..n.cell[g + 1] {
+                        let q = n.rest[j.to_u64()]
+                        let dy = q.y - p.y
+                        let l = q.sub(p).flat().length()
+                        if absf(dy) < 0.6 + 0.55 * l && absf(dy) < 2.2 {
+                            if !near { continue }
+                            // The way back was looked at already if that node came first. Else: level enough all the way, and nothing standing between.
+                            let plain = false
+                            if j.to_u64() < k {
+                                for e in n.first[j.to_u64()]..n.first[j.to_u64() + 1] { if n.link[e.to_u64()].to.to_u64() == k && n.link[e.to_u64()].kind == LK_WALK { plain = true } }
+                            } else {
+                                let flat = absf(dy) < 0.12 && n.edge[k] > 3.2
+                                if !flat {
+                                    let m = a.under(p.lerp(q, 0.5), 1.1, 1.1)
+                                    flat = m.hit && absf(m.p.y - (p.y + q.y) * 0.5) < 0.55
+                                }
+                                plain = flat && a.clear(p.up(0.85), q.up(0.85)) && a.clear(p.up(1.6), q.up(1.6))
                             }
-                            plain = flat && a.clear(p.up(0.85), q.up(0.85)) && a.clear(p.up(1.6), q.up(1.6))
+                            if plain {
+                                open += 1
+                                n.link.push(Link { to: j, kind: LK_WALK, cost: l / 8.6 + (if n.edge[j.to_u64()] < 2.2 { 0.35 } else if n.edge[j.to_u64()] < 4.0 { 0.10 } else { 0.0 }) })
+                            } else if near && dy > -0.6 && a.clear(p.up(2.6), q.up(2.6)) && a.clear(p.up(0.9), p.up(2.6)) {
+                                // A kerb, a balustrade, a stream: over it.
+                                n.link.push(Link { to: j, kind: LK_CLIMB, cost: 0.9 })
+                            }
+                        } else if dy > 0.0 && dy < 5.2 {
+                            let over = p.up(dy + 1.2)
+                            if a.clear(p.up(0.9), over) && a.clear(over, q.up(1.2)) { n.link.push(Link { to: j, kind: LK_CLIMB, cost: 0.7 + dy * 0.22 }) }
+                        } else if dy < 0.0 && dy > -13.0 {
+                            let over = v3(q.x, p.y + 1.2, q.z)
+                            if a.clear(p.up(1.2), over) && a.clear(over, q.up(0.9)) { n.link.push(Link { to: j, kind: LK_DROP, cost: 0.35 + (-dy / 12.0).sqrt() }) }
                         }
-                        if plain {
-                            open += 1
-                            n.link.push(Link { to: j, kind: LK_WALK, cost: l / 8.6 + (if n.edge[j.to_u64()] < 2.2 { 0.35 } else if n.edge[j.to_u64()] < 4.0 { 0.10 } else { 0.0 }) })
-                        } else if near && dy > -0.6 && a.clear(p.up(2.6), q.up(2.6)) && a.clear(p.up(0.9), p.up(2.6)) {
-                            // A kerb, a balustrade, a stream: over it.
-                            n.link.push(Link { to: j, kind: LK_CLIMB, cost: 0.9 })
-                        }
-                    } else if dy > 0.0 && dy < 5.2 {
-                        let over = p.up(dy + 1.2)
-                        if a.clear(p.up(0.9), over) && a.clear(over, q.up(1.2)) { n.link.push(Link { to: j, kind: LK_CLIMB, cost: 0.7 + dy * 0.22 }) }
-                    } else if dy < 0.0 && dy > -13.0 {
-                        let over = v3(q.x, p.y + 1.2, q.z)
-                        if a.clear(p.up(1.2), over) && a.clear(over, q.up(0.9)) { n.link.push(Link { to: j, kind: LK_DROP, cost: 0.35 + (-dy / 12.0).sqrt() }) }
                     }
                 }
             }
-          }
         }
         if open < 7 {
             // On an edge: what can be leapt to from here?

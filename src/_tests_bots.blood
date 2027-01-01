@@ -1,0 +1,70 @@
+/// The minds: the survey they stand on, and that they play on, alike from alike, without losing their heads.
+namespace shatterdrift
+
+fn bt_stage(seed: u32, tier: u32) -> Match { Match.new(MAP_COLISEUM, MODE_PRISM, Choice { mode: MODE_PRISM, hero: 0, tier, relic: 0 }, seed) }
+fn bt_ticks(mut m: Match, n: u32) {
+    for i in 0..m.f.len() { m.f[i].bot = true }
+    for _ in 0..n {
+        m.ev.clear()
+        m.think()
+        m.tick()
+        m.rule()
+        for k in 0..m.pad.len() { m.pad[k].hit = 0 }
+    }
+}
+
+test "every link joins two nodes, and every rim node is near its drop" {
+    let m = bt_stage(3, 1)
+    let n = m.minds.nav.rest.len()
+    assert n > 500
+    assert m.minds.nav.first.len() == n + 1
+    for l in m.minds.nav.link { assert l.to.to_u64() < n && l.cost > 0.0 }
+    for k in m.minds.nav.rim { assert m.minds.nav.edge[k.to_u64()] < 2.5 }
+}
+test "the same seed plays the same match" {
+    let a = bt_stage(11, 2)
+    let b = bt_stage(11, 2)
+    bt_ticks(mut a, 1500)
+    bt_ticks(mut b, 1500)
+    for i in 0..a.f.len() { assert a.f[i].p.sub(b.f[i].p).len2() == 0.0 && a.f[i].pct == b.f[i].pct }
+}
+test "minds aim with unit vectors, push no harder than a stick can, and keep to real numbers" {
+    let m = bt_stage(5, 0)
+    for _ in 0..40 {
+        bt_ticks(mut m, 30)
+        for i in 0..m.f.len() {
+            let p = m.pad[i]
+            assert p.go.len2() <= 1.02 && absf(p.aim.len2() - 1.0) < 0.01
+            assert m.f[i].p.len2() < 1.0e7
+        }
+    }
+}
+test "once warm, a second of thought asks for no more room" {
+    let m = bt_stage(7, 1)
+    bt_ticks(mut m, 600)
+    let was = (m.minds.b.cap(), m.minds.snap.cap(), m.minds.path.cap(), m.minds.nav.heap.cap())
+    bt_ticks(mut m, 900)
+    assert m.minds.b.cap() == was.0 && m.minds.snap.cap() == was.1 && m.minds.path.cap() == was.2 && m.minds.nav.heap.cap() == was.3
+}
+test "an order sends a squad where it is told, and nobody else" {
+    let m = bt_stage(9, 2)
+    bt_ticks(mut m, 400)
+    // A roomy place a fair way from where they are.
+    let to = V3 {}
+    let far: f32 = 0.0
+    for k in 0..m.minds.nav.rest.len() {
+        let d = m.minds.nav.rest[k].sub(m.f[0].p).length()
+        if m.minds.nav.edge[k] > 6.0 && d > far && d < 60.0 {
+            far = d
+            to = m.minds.nav.rest[k]
+        }
+    }
+    assert far > 20.0
+    m.order(0, Goal { kind: GL_GROUP, p: to, r: 6.0 })
+    let near: f32 = 1.0e9
+    for _ in 0..30 {
+        bt_ticks(mut m, 30)
+        for f in m.f { if f.team == 0 && f.alive() { near = fmin(near, f.p.sub(to).flat().length()) } }
+    }
+    assert near < 7.0
+}

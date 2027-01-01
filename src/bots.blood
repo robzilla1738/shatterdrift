@@ -48,8 +48,8 @@ const BT_REACT: [u32; 3] = [21, 14, 8]
 const BT_SHAKE: [f32; 3] = [0.085, 0.045, 0.024]
 /// Fastest turn, radians a second.
 const BT_TURN: [f32; 3] = [6.0, 9.0, 13.0]
-const BT_TECH: [f32; 3] = [0.12, 0.45, 0.72]
-const BT_DI: [f32; 3] = [0.25, 0.75, 0.95]
+const BT_TECH: [f32; 3] = [0.10, 0.38, 0.62]
+const BT_DI: [f32; 3] = [0.22, 0.62, 0.88]
 /// Chance of seeing each chance to follow up.
 const BT_COMBO: [f32; 3] = [0.30, 0.65, 0.90]
 /// Ticks between decisions to use an ability, at least.
@@ -92,6 +92,8 @@ struct Brain {
     link_t: u32 = 0, leg: V3 = V3 {}, jumped: bool = false,
     // Feet.
     stick: V3 = V3 {}, side: f32 = 1.0, side_t: u32 = 0, hop_t: u32 = 60, low_t: u32 = 0, stuck: u32 = 0, was: V3 = V3 {}, free_t: u32 = 0, free: V3 = V3 {},
+    /// How often it has come unstuck without getting away from `den`.
+    trap: u32 = 0, den: V3 = V3 {},
     // Eyes: where it looks, how fast that turns, and the wandering of the hand.
     yaw: f32 = 0.0, pitch: f32 = 0.0, wy: f32 = 0.0, wp: f32 = 0.0, ey: f32 = 0.0, ep: f32 = 0.0, look: V3 = V3 {}, sharp: f32 = 1.0,
     // Hands: ticks left on each button, and what was down last tick.
