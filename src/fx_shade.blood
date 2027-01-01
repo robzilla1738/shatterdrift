@@ -138,7 +138,7 @@ void main(){
  }
  else if(id==5){
   // Plasma: churning sheet hugging the ground.
-  float n=fb(vec2(u*1.9-uTime*5.,y*1.6+st.y*9.)),f=abs(fb(vec2(u*3.-uTime*7.,y*3.+st.y))-.47);float w=1.-ay;float fil=smoothstep(.07,.0,f)*w;a=(smoothstep(.3,.8,n+w*.5-.25-age*.3)*w*.7+fil*1.3)*c.a;O=hot(c.rgb,a,clamp(fil+smoothstep(.6,.1,ay)*(1.-age)*.5,0.,1.),.35)*m;
+  float n=fb(vec2(u*1.9-uTime*5.,y*1.6+st.y*9.)),f=abs(fb(vec2(u*3.-uTime*7.,y*3.+st.y))-.47);float w=1.-ay;float fil=smoothstep(.07,.0,f)*w;a=(smoothstep(.3,.8,n+w*.5-.25-age*.3)*w*.7+fil*1.3)*c.a;O=hot(c.rgb,a,clamp(fil*.8+smoothstep(.5,.0,ay)*(1.-age)*.35,0.,1.),.5)*m;
  }
  else if(id==6){
   float n=vn(vec2(u*.35-uTime*9.,y*3.+st.y));float h=smoothstep(.42,.1,ay+n*.12);a=pow(1.-ay,2.)*(.6+.5*n)+h;O=hot(c.rgb,a*c.a,h,.4)*m;
@@ -236,7 +236,7 @@ void main(){
 "#
 
 // ── shells ──────────────────────────────────────────────────────────────────────────────────────
-// A 64 by 16 skin bent into balls, columns, cones and funnels. Four texels: place and radius; axis and height; colour and strength;
+// A skin bent into balls (64 by 16), columns, cones and funnels (24 by 10). Four texels: place and radius; axis and height; colour and strength;
 // kind, progress, seed, spare.
 const FX_SHE_V: str = r#"
 out vec2 q;out vec3 wp;out vec3 nn;flat out vec4 c;flat out vec4 k;flat out vec4 a;flat out vec4 f;
@@ -253,7 +253,7 @@ vec3 shape(int id,vec2 u,float R,float H){
 }
 void main(){
  int b=int(D[0].x)+gl_InstanceID*4;a=inst(b);f=inst(b+1);c=inst(b+2);k=inst(b+3);int id=int(k.x+.5);
- int cell=gl_VertexID/6,v=gl_VertexID%6;vec2 u=(vec2(cell%64,cell/64)+vec2((50>>v)&1,(44>>v)&1))/vec2(64.,16.);
+ int cell=gl_VertexID/6,v=gl_VertexID%6;vec2 G=id<4?vec2(64.,16.):vec2(24.,10.);int gx=int(G.x);vec2 u=(vec2(cell%gx,cell/gx)+vec2((50>>v)&1,(44>>v)&1))/G;
  vec3 p=shape(id,u,a.w,f.w),pu=shape(id,u+vec2(.004,0),a.w,f.w)-shape(id,u-vec2(.004,0),a.w,f.w),pv=shape(id,u+vec2(0,.004),a.w,f.w)-shape(id,u-vec2(0,.004),a.w,f.w);
  vec3 n=cross(pv,pu);if(id<4)n=p;n=dot(n,n)>1e-12?normalize(n):vec3(0,1,0);
  vec3 y=normalize(f.xyz),x=abs(y.y)>.98?vec3(1,0,0):normalize(cross(vec3(0,1,0),y)),z=cross(x,y);

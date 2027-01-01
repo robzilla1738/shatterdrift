@@ -562,12 +562,15 @@ fn Fx.on_match(mut x: Fx, m: Match, e: Ev) {
     let up = v3(0.0, 1.0, 0.0)
     let k = e.x.to_u32()
     let mine = if e.who.to_u64() < m.f.len() { fx_team(m, m.f[e.who.to_u64()].team) } else { FX_CYAN }
-    if k == 3 || k == 4 {
+    if k == 14 {
+        // The edge of the world draws in.
+        for q in 0..5 { x.shape(Shape { on: 2, kind: DS_INK, p: m.a.mid.up(6.0 * q.to_f32()), n: up, c: v3(9.5, 1.2, 1.0), r0: 120.0, r1: 30.0, life: 2.6, t: -0.25 * q.to_f32(), fade: -1.0 }) }
+    } else if k == 3 || k == 4 {
         let i = fx_mark(m, MK_ANCHOR, e.p)
         if i < 64 { x.woke[i] = (k - 2).to_f32() }
         let c = if k == 3 { FX_CYAN } else { mine }
         let p = if i < 64 { m.a.place(m.a.marks[i]) } else { e.p }
-        x.shape(Shape { on: 1, kind: SH_PILLAR, p, c, len: 160.0, r0: 9.0, r1: 1.6, life: 1.8, fade: 1.2, a: 1.3 })
+        x.shape(Shape { on: 1, kind: SH_PILLAR, p, c, len: 160.0, r0: 5.0, r1: 1.0, life: 1.8, fade: 1.2, a: 0.8 })
         x.shape(Shape { on: 0, kind: DC_SEAL, p, c, r0: 5.0, r1: 8.0, life: 2.4, fade: 0.8, reach: 1.5 })
         for q in 0..3 { x.shape(Shape { on: 2, kind: DS_INK, p: p.up(0.6 + 2.0 * q.to_f32()), n: up, c, r0: 1.0, r1: 12.0 - 2.0 * q.to_f32(), life: 0.8, t: -0.14 * q.to_f32() }) }
         x.spray(Spray { n: 60, kind: BT_MOTE, p: p.up(2.0), jit: 3.0, d: up, cone: 0.5, v0: 2.0, v1: 14.0, c, s0: 0.03, s1: 0.09, l0: 1.0, l1: 2.6, drag: 1.0, swirl: 2.0 })

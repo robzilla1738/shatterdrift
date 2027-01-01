@@ -129,16 +129,16 @@ pub struct Fx {
     pub t: f32, pub rng: Rng, pub bits: Vec<Bit>, pub chips: Vec<Chip>, pub shapes: Vec<Shape>, pub arcs: Vec<Arc>, pub sweeps: Vec<Sweep>,
     trails: Vec<Trail>, nodes: Vec<Node>, glows: Vec<Glow>, bends: Vec<Bend>, turn: u64, pub echoes: Vec<Echo>,
     // This frame's instances, by program.
-    dec: Vec<f32>, she: Vec<f32>, dis: Vec<f32>, rib: Vec<f32>, haz: Vec<f32>, lum: Vec<f32>, chi: Vec<f32>, lit: Vec<Lamp>,
+    dec: Vec<f32>, she: Vec<f32>, dis: Vec<f32>, rib: Vec<f32>, haz: Vec<f32>, col: Vec<f32>, lum: Vec<f32>, chi: Vec<f32>, lit: Vec<Lamp>,
     /// Marks the modes have woken (1) or had claimed (2), in the order of the arena's list.
-    pub woke: [f32; 64], pub eye: V3, pub warm: bool,
+    pub woke: [f32; 64], pub flag: [V3; 64], pub eye: V3, pub warm: bool,
 }
 pub fn Fx.new() -> Fx {
     Fx {
         t: 0.0, rng: Rng { s: 90210 }, bits: Vec.with_capacity<Bit>(FX_BITS), chips: Vec.with_capacity<Chip>(FX_CHIPS), shapes: Vec.with_capacity<Shape>(FX_SHAPES), arcs: Vec.with_capacity<Arc>(FX_ARCS), sweeps: Vec.with_capacity<Sweep>(FX_SWEEPS),
         trails: Vec.filled<Trail>(FX_TRAILS, Trail {}), nodes: Vec.filled<Node>(FX_TRAILS * FX_NODES, Node {}), glows: Vec.with_capacity<Glow>(32), bends: Vec.with_capacity<Bend>(8), turn: 0, echoes: Vec.with_capacity<Echo>(8),
-        dec: Vec.with_capacity<f32>(4096), she: Vec.with_capacity<f32>(4096), dis: Vec.with_capacity<f32>(4096), rib: Vec.with_capacity<f32>(65536), haz: Vec.with_capacity<f32>(16384), lum: Vec.with_capacity<f32>(40000), chi: Vec.with_capacity<f32>(6000), lit: Vec.with_capacity<Lamp>(64),
-        woke: [0.0; 64], eye: V3 {}, warm: false,
+        dec: Vec.with_capacity<f32>(4096), she: Vec.with_capacity<f32>(4096), dis: Vec.with_capacity<f32>(4096), rib: Vec.with_capacity<f32>(65536), haz: Vec.with_capacity<f32>(16384), col: Vec.with_capacity<f32>(2048), lum: Vec.with_capacity<f32>(40000), chi: Vec.with_capacity<f32>(6000), lit: Vec.with_capacity<Lamp>(64),
+        woke: [0.0; 64], flag: [V3 {}; 64], eye: V3 {}, warm: false,
     }
 }
 

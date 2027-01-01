@@ -18,10 +18,18 @@ pub fn Fx.decal(mut x: Fx, kind: f32, p: V3, n: V3, f: V3, r: f32, len: f32, c: 
     four3(mut x.dec, n, 0.0)
 }
 pub fn Fx.shell(mut x: Fx, kind: f32, p: V3, ax: V3, r: f32, h: f32, c: V3, a: f32, t: f32, seed: f32) {
-    four3(mut x.she, p, r)
-    four3(mut x.she, ax, h)
-    four3(mut x.she, c, a)
-    four(mut x.she, kind, t, seed, 0.0)
+    // Balls show their outline and need a fine skin; the rest make do with a coarse one.
+    if kind < 3.5 {
+        four3(mut x.she, p, r)
+        four3(mut x.she, ax, h)
+        four3(mut x.she, c, a)
+        four(mut x.she, kind, t, seed, 0.0)
+    } else {
+        four3(mut x.col, p, r)
+        four3(mut x.col, ax, h)
+        four3(mut x.col, c, a)
+        four(mut x.col, kind, t, seed, 0.0)
+    }
 }
 pub fn Fx.disc(mut x: Fx, kind: f32, p: V3, n: V3, turn: f32, r: f32, c: V3, a: f32, t: f32, seed: f32) {
     four3(mut x.dis, p, r)
@@ -61,6 +69,7 @@ pub fn Fx.draw(mut x: Fx, m: Match, an: [Anim], mut r: Render, cam: Cam) {
     x.eye = cam.p
     x.dec.clear()
     x.she.clear()
+    x.col.clear()
     x.dis.clear()
     x.rib.clear()
     x.haz.clear()
@@ -70,6 +79,7 @@ pub fn Fx.draw(mut x: Fx, m: Match, an: [Anim], mut r: Render, cam: Cam) {
     for k in 0..m.f.len() { if m.f[k].alive() && k < an.len() { x.wear(m, an, k, mut r) } }
     for q in m.proj { if !q.dead { x.thrown(m, an, q, mut r) } }
     for z in m.zone { x.zone(m, z, mut r) }
+    x.goals(m, mut r)
     x.place_marks(m, mut r)
     x.far_life(m, mut r)
     x.pools(m)
@@ -83,6 +93,7 @@ pub fn Fx.draw(mut x: Fx, m: Match, an: [Anim], mut r: Render, cam: Cam) {
     send(mut r, x.dec, PR_FX_DECAL, 5, 36, 0)
     send(mut r, x.chi, PR_FX_CHIP, 3, 36, 0)
     send(mut r, x.haz, PR_FX_BIT, 3, 6, 0)
+    send(mut r, x.col, PR_FX_SHELL, 4, 1440, 0)
     send(mut r, x.she, PR_FX_SHELL, 4, 6144, 0)
     send(mut r, x.rib, PR_FX_RIBBON, 4, 6, 1)
     send(mut r, x.lum, PR_FX_BIT, 3, 6, 0)
@@ -264,10 +275,10 @@ fn Fx.smear(mut x: Fx, m: Match, s: Sweep) {
     }
 }
 /// A hanging or taut line between two places.
-fn Fx.cable(mut x: Fx, a: V3, b: V3, sag: f32, c: V3) {
+fn Fx.cable(mut x: Fx, a: V3, b: V3, sag: f32, c: V3, w: f32) {
     for i in 0..15 {
         let t = i.to_f32() / 14.0
-        x.node(a.lerp(b, t).up(-sag * 4.0 * t * (1.0 - t)), 0.030, c, 1.0, V3 {}, t * b.sub(a).length(), RB_CABLE, 0.0, 0.0, i == 0)
+        x.node(a.lerp(b, t).up(-sag * 4.0 * t * (1.0 - t)), w, c, 1.0, V3 {}, t * b.sub(a).length(), RB_CABLE, 0.0, 0.0, i == 0)
     }
 }
 
@@ -345,7 +356,7 @@ fn Fx.wear(mut x: Fx, m: Match, an: [Anim], k: u64, mut r: Render) {
     if f.state == S_GRAPPLE {
         let h = an[k].hand[0]
         let l = f.hook.sub(h).length()
-        x.cable(h, f.hook, fmax(f.hook_len - l, 0.0) * 0.4, c)
+        x.cable(h, f.hook, fmax(f.hook_len - l, 0.0) * 0.4, c, 0.036)
         x.place(mut r, PP_HOOK, M4.along(f.hook.sub(h).norm(), v3(0.0, 1.0, 0.0), f.hook), 0.5, [0.0; 4])
     }
     if f.kind == H_BASTION && f.hook_who != NOBODY && f.hook_who.to_u64() < m.f.len() {
@@ -361,12 +372,17 @@ fn Fx.wear(mut x: Fx, m: Match, an: [Anim], k: u64, mut r: Render) {
 }
 /// Bastion's line: a cable with current crawling over it.
 fn Fx.tether(mut x: Fx, a: V3, b: V3, sag: f32, c: V3) {
-    x.cable(a, b, sag, v3(1.0, 1.0, 1.0))
+    x.cable(a, b, sag, v3(1.0, 1.0, 1.0), 0.06)
+    // A live core that swells where the current runs.
+    for i in 0..21 {
+        let t = i.to_f32() / 20.0
+        x.node(a.lerp(b, t).up(0.05 - sag * 4.0 * t * (1.0 - t)), 0.11 + 0.04 * sinf(t * 14.0 - x.t * 40.0), c, 0.75, V3 {}, t * 6.0, RB_GLOW, 0.3, 0.0, i == 0)
+    }
     let s = (x.t * 22.0).to_u32()
-    for q in 0u32..3 {
+    for q in 0u32..4 {
         let u = h01(hash32(s / 2 + q * 91)) * 0.75
         let w = u + 0.16 + 0.1 * h01(hash32(s / 2 + q * 17))
-        x.zigzag(a.lerp(b, u).up(-sag * 4.0 * u * (1.0 - u)), a.lerp(b, w).up(-sag * 4.0 * w * (1.0 - w)), c, 0.022, 0.9, 0.34, s + q * 13)
+        x.zigzag(a.lerp(b, u).up(-sag * 4.0 * u * (1.0 - u)), a.lerp(b, w).up(-sag * 4.0 * w * (1.0 - w)), c, 0.05, 1.0, 0.45, s + q * 13)
     }
 }
 
@@ -402,7 +418,7 @@ fn Fx.thrown(mut x: Fx, m: Match, an: [Anim], q: Proj, mut r: Render) {
         x.glow(q.p, 6.0, c.scale(0.8))
     } else if q.kind == P_HOOK {
         x.place(mut r, PP_HOOK, M4.along(d, up, q.p), 0.5, [0.0; 4])
-        if w < an.len() { x.cable(an[w].hand[0], q.p, 0.03 * q.p.sub(an[w].hand[0]).length(), c) }
+        if w < an.len() { x.cable(an[w].hand[0], q.p, 0.03 * q.p.sub(an[w].hand[0]).length(), c, 0.036) }
     } else if q.kind == P_ROCK { x.place(mut r, PP_ROCK, M4.along(up.about(v3(1.0, 0.0, 0.0), q.t * 5.0), d, q.p), 1.0, [0.0; 4]) } else if q.kind == P_SHARD { x.prize(mut r, q.p, q.id.to_f32()) }
 }
 /// An aether shard waiting to be taken.
@@ -473,13 +489,60 @@ fn Fx.zone(mut x: Fx, m: Match, z: Zone, mut r: Render) {
         x.glow(z.p, z.r * 1.4, c.scale(1.8))
     } else if z.kind == Z_FISSURE {
         let d = z.dir.flat().norm()
-        x.decal(DC_FISSURE, z.p, up, d, 1.5, 16.0, c, smooth(0.0, 0.3, left), if z.t < 0.42 { z.t / 0.42 } else { 1.0 + 0.999 * sat((z.t - 0.42) / fmax(z.life - 0.42, 0.1)) }, fract(z.id.to_f32() * 0.317), 1.6)
+        x.decal(DC_FISSURE, z.p, up, d, 2.3, 16.0, c, smooth(0.0, 0.3, left), if z.t < 0.42 { z.t / 0.42 } else { 1.0 + 0.999 * sat((z.t - 0.42) / fmax(z.life - 0.42, 0.1)) }, fract(z.id.to_f32() * 0.317), 1.6)
         let run = fx_fissure_run(z)
         for k in 0..3 { x.glow(z.p.mad(d, run * (0.25 + 0.35 * k.to_f32())).up(0.6), 4.5, c.scale(1.1 * smooth(0.0, 0.5, left))) }
     } else if z.kind == Z_TELL {
         let t = if z.life > 0.0 { z.t / z.life } else { 0.0f32 }
         x.decal(DC_TELL, z.p, up, v3(0.0, 0.0, 1.0), z.r, 0.0, if ours { v3(0.6, 3.8, 7.5) } else { v3(10.0, 1.3, 0.45) }, smooth(0.0, 0.1, z.t + 0.03), t, 0.0, 1.4)
     } else if z.kind == Z_SHOCK { x.decal(DC_SHOCK, z.p, up, v3(0.0, 0.0, 1.0), fmax(z.r, 1.0), 0.0, c, 1.0, sat(z.t / fmax(z.life, 0.01)), 0.3, 1.0) }
+}
+
+/// What the modes have put up to be fought over.
+fn Fx.goals(mut x: Fx, m: Match, mut r: Render) {
+    let up = v3(0.0, 1.0, 0.0)
+    let z = v3(0.0, 0.0, 1.0)
+    for k in 0..m.rules.goals.len() {
+        let g = m.rules.goals[k]
+        if g.state == GS_LOST { continue }
+        let p = g.p
+        if g.kind == TK_ANCHOR {
+            let i = g.mark.to_u64()
+            if i < 64 {
+                x.woke[i] = if g.state == GS_DONE { 2.0 } else if g.state == GS_OPEN { 1.0 } else { 0.0 }
+                x.flag[i] = fx_team(m, g.owner)
+            }
+            if g.state == GS_OPEN {
+                let c = if g.by == NOBODY { FX_CYAN } else if g.contested { v3(9.5, 8.0, 6.5) } else { fx_team(m, g.by) }
+                x.decal(DC_CLAIM, p, up, z, ANCHOR_R, 0.0, c, if g.contested { 0.7 + 0.3 * sinf(x.t * 16.0) } else { 1.0 }, g.progress, 0.0, 1.6)
+            }
+        } else if g.kind == TK_HEART && g.state == GS_OPEN {
+            // It beats twice, then rests.
+            let b = fract(x.t * 0.95)
+            let beat = expf(-b * 9.0) + 0.7 * expf(-fract(b + 0.78) * 9.0)
+            let c = v3(10.0, 1.0, 2.0)
+            let held = g.who.to_u64() < m.f.len()
+            let q = if held { m.f[g.who.to_u64()].p.up(TALL[m.f[g.who.to_u64()].kind.to_u64()] + 0.75) } else { p.up(0.15 * sinf(x.t * 1.7)) }
+            x.place(mut r, PP_HEART, M4.yaw(q, x.t * 1.3).scaled((if held { 0.62 } else { 1.0 }) * (1.0 + 0.10 * beat)), 0.8, [beat, 0.0, 0.0, 0.0])
+            x.now(BT_GLOW, q, 1.1 + 0.9 * beat, 0.0, 0.0, 0.0, c, 0.65)
+            x.disc(DS_RAYS, q, V3 {}, x.t * 0.15, 2.0 + beat, c, 0.55, 0.0, 0.4)
+            x.shell(SH_PILLAR, q.up(0.8), up, 0.45, 150.0, c, 0.55, 0.0, 0.3)
+            x.glow(q, 9.0, c.scale(0.8 + beat))
+            if !held { x.decal(DC_SEAL, p.up(-1.0), up, z, 2.4, 0.0, c, 0.8, 1.0, 0.0, 1.2) }
+            let v = m.rules.goals[m.rules.vault.to_u64()]
+            if held && q.sub(v.p).length() < SIEGE_R && v.state == GS_OPEN {
+                // Red lightning drinks from the crystal.
+                let s = (x.t * 20.0).to_u32()
+                for n in 0u32..3 { x.zigzag(v.p.up(2.4 + n.to_f32()), q, c, 0.09, 1.0, 0.22, s * 7 + n) }
+            }
+        } else if g.kind == TK_ANVIL && p.sub(x.eye).len2() < 4900.0 { x.disc(DS_RAYS, p.up(1.5), V3 {}, x.t * 0.1, 1.8, FX_GOLD, 0.25, 0.0, fract(k.to_f32() * 0.31)) }
+    }
+    // An isle about to be cut loose burns along its whole rim.
+    if m.rules.doom.to_u64() < m.a.isles.len() {
+        let q = m.a.isles[m.rules.doom.to_u64()]
+        let w = 0.55 + 0.45 * sinf(x.t * (5.0 + 20.0 * smooth(12.0, 0.0, m.rules.doom_t)))
+        x.decal(DC_DOME, q.at, up, z, q.r, 0.0, v3(10.0, 1.6, 0.5), w, 0.0, 0.7, 9.0)
+    }
 }
 
 /// Monuments, anvils and cannons of the map.
@@ -494,7 +557,7 @@ fn Fx.place_marks(mut x: Fx, m: Match, mut r: Render) {
         let near = p.sub(x.eye).length()
         if q.kind == MK_ANCHOR {
             let w = if k < 64 { x.woke[k] } else { 0.0f32 }
-            let c = if w > 1.5 { fx_team(m, m.f[m.you.to_u64()].team) } else { FX_CYAN }
+            let c = if k < 64 && w > 1.5 { x.flag[k] } else { FX_CYAN }
             x.place(mut r, PP_ANCHOR, at, 7.0, [w, 0.0, 0.0, 0.0])
             x.place(mut r, PP_ANCHOR_GEM, M4.yaw(p.up(4.55 + 0.16 * sinf(x.t * 1.1)), x.t * (0.25 + 0.6 * w)), 2.0, [w, 0.0, 0.0, 0.0])
             x.shell(SH_PILLAR, p.up(4.0), up, 0.35 + 0.45 * w, 170.0, c, if w > 0.5 { 0.8 } else { 0.28 }, 0.0, 0.1)
