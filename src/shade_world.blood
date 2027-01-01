@@ -96,7 +96,7 @@ void main(){
    vec2 fw=abs(dFdx(p))+abs(dFdy(p))+1e-5;if(max(fw.x,fw.y)>2.)fw=vec2(length(fwidth(vO)));
    lay(N,p,T,B);float own=.5,least,joint=0.,px=max(fw.x,fw.y);vec2 tip=vec2(0),uv=p*.25;vec3 in3=vO;
    if(l>0){
-    bool pave=l==1;vec2 dir,w2=vec2(vn(p*.9+5.),vn(p*.9+41.))-.5,c=laid(p+w2*(pave?.085:.018)+(vn(p*6.3)-.5)*(pave?.014:.006),pave?vec2(1.75,1.20):vec2(1.55,.74),pave?.20:.12,dir,own,least);
+    bool pave=l==1;vec2 dir,w2=vec2(vn(p*.9+5.),vn(p*.9+41.))-.5,c=laid(p+w2*(pave?.085:.018)+(px<.03?vn(p*6.3)-.5:0.)*(pave?.014:.006),pave?vec2(1.75,1.20):vec2(1.55,.74),pave?.20:.12,dir,own,least);
     // Corners worn round, the odd one broken off.
     float R=min(.018+.030*h11(own*91.)+.09*step(.88,h11(own*57.)),least*.16),wj=pave?.0075:.005;vec2 o=max(R-c,0.);if(c.x<R&&c.y<R)c=vec2(R-length(o));
     vec2 k=clamp((wj-c)/fw+.5,0.,1.)*min(vec2(1.),2.*wj/fw);joint=max(k.x,k.y);
@@ -119,7 +119,7 @@ void main(){
    m.alb*=mix(vec3(.87,.865,.87),vec3(1.05,1.02,.97),smoothstep(.34,.64,A.b));
    if(l>0){m.alb*=(l==1?.86:.92)+(l==1?.24:.14)*h11(own*19.);m.alb*=mix(vec3(1.),vec3(1.0,.90,.74),h11(own*77.)*h11(own*5.));}
    // Fine cracks; in places an old mender has run gold into them.
-   float cr=l==0?d.z*smoothstep(.44,.54,vn(vec2(in3.x+in3.z*.7,in3.y+in3.z*.4)*.23+13.)):0.,au=smoothstep(.62,.66,A.a+(C.a-.5)*.2);
+   float cr=l==0&&d.z>.02?d.z*smoothstep(.44,.54,vn(vec2(in3.x+in3.z*.7,in3.y+in3.z*.4)*.23+13.)):0.,au=smoothstep(.62,.66,A.a+(C.a-.5)*.2);
    m.alb=mix(m.alb,mix(m.alb*vec3(.42,.35,.29),vec3(.80,.50,.15),au),cr*mix(.80,1.,au));m.metal=cr*au*.95;m.rough=mix(mix(m.rough,.9,cr),.28,cr*au);
    m.alb=mix(m.alb,m.alb*vec3(.52,.44,.34),joint);m.rough=mix(m.rough,.9,joint);m.alb*=tint;
    m.alb*=mix(vec3(.91,.90,.91),vec3(1.05,1.03,.98),smoothstep(.25,.75,big));
@@ -131,7 +131,7 @@ void main(){
    if(flat_){
     float wear=smoothstep(.50,.80,vn(q*.17+71.)*.7+mid*.3);m.alb=mix(m.alb,m.alb*vec3(.84,.76,.63),wear*.5);m.rough+=wear*.12;
     // Moss keeps to a few damp places and there to the joints first.
-    float damp=vn(q*.11+91.)*.75+mid*.25,fuzz=vn(q*3.3)*.6+vn(q*9.)*.4,ms=smoothstep(.0,.06,damp-.86+joint*.24+smoothstep(.09,.0,length(tip)>.0?.04:.09)*.07+(fuzz-.5)*.30);
+    float damp=vn(q*.11+91.)*.75+mid*.25,fuzz=damp+joint*.24>.64?vn(q*3.3)*.6+vn(q*9.)*.4:0.,ms=smoothstep(.0,.06,damp-.86+joint*.24+smoothstep(.09,.0,length(tip)>.0?.04:.09)*.07+(fuzz-.5)*.30);
     if(ms>.01){m.alb=mix(m.alb,mix(vec3(.085,.105,.022),vec3(.25,.27,.075),smoothstep(.25,.75,vn(q*13.)*.5+fuzz*.5)),ms*.9);m.rough=mix(m.rough,.95,ms);m.metal*=1.-ms;}
    }
   }else{
@@ -169,7 +169,7 @@ void main(){
    if(!flat_){float butt=vn(vec2(q.x*.30,q.y*.055)+13.),band=vn(vec2(q.x*.035+q.y*.02,q.y*.42)+61.);
     vec3 k=mix(vec3(.70,.66,.69),vec3(1.24,1.19,1.10),smoothstep(.3,.7,butt))*mix(vec3(.86,.83,.84),vec3(1.12,1.08,1.02),smoothstep(.3,.7,band));m.alb*=mix(k,vec3(1.),g);}
    // The underside of a floating isle gathers violet shade.
-   m.alb*=mix(vec3(1.),vec3(.84,.80,.88),smoothstep(0.,-.8,N.y));
+   m.alb*=mix(vec3(1.),vec3(.78,.81,.97),smoothstep(0.,-.8,N.y));
   }
   if(l==5)m.sss=.5;
   if(vI.y>.5&&vI.y<1.5){
@@ -181,7 +181,7 @@ void main(){
  else if(id==2){
   // Gold and bronze: one clear colour, scrollwork pressed into upright bands, brown only in its hollows and the lee.
   float wear=vM.y/255.,n=vn(vO.xy*.9+vO.z*.7),lee=smoothstep(.35,-.8,N.y);
-  float cut=SAT(1.-abs(N.y)*1.6)*(1.-smoothstep(.55,.9,wear));lay(N,vU,T,B);vec2 uv=vU*1.55;a=texture(s0,vec3(uv,2));d=texture(s1,vec3(uv,2));
+  float cut=SAT(1.-abs(N.y)*2.6)*(1.-smoothstep(.55,.9,wear));lay(N,vU,T,B);vec2 uv=vU*1.55;a=texture(s0,vec3(uv,2));d=texture(s1,vec3(uv,2));
   if(dot(fwidth(vU),vec2(1))<1e-7)cut=0.;
   m.n=bend(N,T,B,(d.xy*2.-1.)*cut*.75);float pit=(1.-a.r)*cut;
   float age=smoothstep(.45,.95,n*.7+wear*.4);
@@ -230,10 +230,10 @@ void main(){
    lay(N,vU,T,B);float v=vU.y,wide=vM.w>0.?vM.w/8.:clamp(length(B)/max(length(T),1e-4),.3,20.),u=vM.w>0.?vU.x:(vU.x-.5)*wide,end=vT.a*(vM.z>0.?SAT((vM.z-v)/max(vM.z*.45,1.)):1.);
    float side=SAT((wide*.5-abs(u))*3.+.15);
    // Falling water stretches as it gains speed, so the pattern runs on the root of the drop.
-   float s=sqrt(max(v,0.)+.6)*2.0,e=u+(vn(vec2(u*.9,s*.35-uTime*.5))-.5)*.35;vec2 p=vec2(e*1.7,s*.8-uTime*1.9);
+   float s=sqrt(max(v,0.)+.6)*3.6,e=u+(vn(vec2(u*.9,s*.5-uTime*.9))-.5)*.55;vec2 p=vec2(e*1.9,s*1.15-uTime*2.6);side=smoothstep(0.,.55,wide*.5-abs(u)-vn(vec2(s*.9-uTime*2.1,step(0.,u)*9.))*.45*smoothstep(.5,4.,v)+.12);
    // Long ropes of white over clear blue-green; they part and close, and the whole turns to white near the lip and the foot.
-   float rope=vn(vec2(e*2.3+11.,s*.22-uTime*.45)),n=vn(p*vec2(1.,.7))*.5+vn(p*vec2(2.6,1.)+9.)*.32+vn(p*vec2(5.6,1.9)+21.)*.18;
-   float white=n*.62+rope*.46,foam=smoothstep(.50,.62,white+.20*smoothstep(.7,0.,v)+.14*(1.-end)),body=smoothstep(.30,.52,white);
+   float rope=vn(vec2(e*2.3+11.,s*.55-uTime*1.2)),n=vn(p*vec2(1.,.7))*.5+vn(p*vec2(2.6,1.)+9.)*.32+vn(p*vec2(5.6,1.9)+21.)*.18;
+   float white=n*.62+rope*.46,foam=smoothstep(.44,.64,white+.20*smoothstep(.7,0.,v)+.14*(1.-end)),body=smoothstep(.30,.52,white);
    vec3 X=normalize(cross(vec3(0,1,0),N)+1e-4);m.n=normalize(N+X*(vn(p*vec2(2.6,.8)+3.)-.5)*.7);
    m.alb=mix(vec3(.20,.46,.50),vec3(.91,.95,.95),foam*.9+.1*body)*tint;m.rough=mix(.16,.8,foam);m.sss=.7;
    m.emi=mix(vec3(.045,.15,.17),vec3(.15,.19,.20),foam)*tint;
