@@ -281,7 +281,7 @@ void main(){
   vec2 h=vec2(q.x*16.,q.y*8.),hr=vec2(1.,1.732),ha=mod(h,hr)-hr*.5,hb=mod(h-hr*.5,hr)-hr*.5,g=abs(dot(ha,ha)<dot(hb,hb)?ha:hb);float e=smoothstep(.41,.48,max(g.x,dot(g,vec2(.5,.866))))*smoothstep(.06,.2,q.y)*smoothstep(.94,.8,q.y);float rim=pow(fr,2.);A=rim*.9+e*(.18+.6*rim);H=rim*e;A*=clamp(gap*3.,0.,1.);K=.3;
  }else if(id==4){
   // Pillar of light: brightest through its middle, strands racing up.
-  float hh=q.y*f.w;float s=vn(vec2(q.x*18.+sd*7.,hh*.22-uTime*7.))*.6+vn(vec2(q.x*41.,hh*.5-uTime*13.))*.4;float body=pow(nv,1.6);float core=pow(nv,16.);A=(body*(.34+.75*smoothstep(.42,.75,s))+core*.8)*smoothstep(1.,.35,q.y)*smoothstep(0.,1.5,hh)*clamp(gap*1.2,0.,1.);H=core*.85+smoothstep(.74,.92,s)*.2;K=.6;
+  float hh=q.y*f.w;float s=vn(vec2(q.x*18.+sd*7.,hh*.22-uTime*7.))*.6+vn(vec2(q.x*41.,hh*.5-uTime*13.))*.4;float body=pow(nv,1.6);float core=pow(nv,16.);A=(body*(.34+.75*smoothstep(.42,.75,s))+core*.8)*smoothstep(1.,.35,q.y)*smoothstep(0.,1.5,hh)*clamp(gap*1.2,0.,1.);H=core*.6+smoothstep(.74,.92,s)*.15;K=.78;
  }else if(id==5){
   // Shock cone: the nose at the root, rings peeling back.
   float g=fract(q.y*3.2-uTime*6.+sd);float s=vn(vec2(q.x*30.+sd,q.y*2.-uTime*9.));float ring=smoothstep(.72,1.,g);A=(pow(fr,1.3)*.8+ring*.5+smoothstep(.55,.85,s)*.5)*pow(1.-q.y,1.1)*1.1*clamp(gap*3.,0.,1.);H=smoothstep(.3,.0,q.y)*.8+ring*.2;K=.35;
@@ -302,6 +302,8 @@ const FX_DIS_V: str = r#"
 out vec2 q;out vec3 wp;flat out vec4 c;flat out vec4 k;
 void main(){
  int b=int(D[0].x)+gl_InstanceID*4;vec4 a=inst(b),n=inst(b+1);c=inst(b+2);k=inst(b+3);q=corner();vec3 x,y;
+ // A ring sweeping through the lens edge-on would cut the picture in two: it fades as the eye nears its plane.
+ vec3 ev=cam.xyz-a.xyz;float el=length(ev),eh=dot(n.xyz,n.xyz)<1e-6?el:abs(dot(ev,normalize(n.xyz)));c.a*=mix(smoothstep(.3,2.2,eh),1.,smoothstep(1.,1.7,el/max(a.w,.01)));
  if(dot(n.xyz,n.xyz)<1e-6){x=eyeR();y=eyeU();}else{vec3 z=normalize(n.xyz);x=abs(z.y)>.95?vec3(1,0,0):normalize(cross(vec3(0,1,0),z));y=cross(z,x);}
  float s=sin(n.w),o=cos(n.w);vec2 e=vec2(q.x*o-q.y*s,q.x*s+q.y*o);wp=a.xyz+(x*e.x+y*e.y)*a.w;gl_Position=VP*vec4(wp,1.);
 }

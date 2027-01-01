@@ -122,12 +122,12 @@ fn Fx.on_wall(mut x: Fx, m: Match, e: Ev, broke: bool) {
         return
     }
     // The wall gives way: glass, then two rings, then everything that was wall.
-    x.impact(e.p.mad(n, 0.4), n, v3(7.5, 8.0, 9.5), hot, 2.1)
+    x.impact(e.p.mad(n, 0.4), n, hot, v3(8.0, 8.0, 8.5), 1.9)
     x.shape(Shape { on: 2, kind: DS_GLASS, p: e.p.mad(n, 0.10), n, c: hot.lerp(v3(6.0, 8.0, 10.0), 0.45), r0: 3.9, r1: 4.3, life: 0.62, fade: 0.8 })
     x.shape(Shape { on: 0, kind: DC_CRATER, p: e.p, n, f: v3(0.0, 1.0, 0.0), c: hot, r0: 3.3, r1: 3.3, life: 9.0, fade: 0.4, reach: 1.4 })
     for k in 0..2 {
         let q = k.to_f32()
-        x.shape(Shape { on: 2, kind: DS_PRISM, p: e.p.mad(n, 0.6 + 1.3 * q), n, c: v3(7.0, 7.2, 8.0), r0: 0.9, r1: 7.2 - 2.0 * q, life: 0.5 + 0.12 * q, t: -0.10 * q, fade: 1.3 })
+        x.shape(Shape { on: 2, kind: DS_PRISM, p: e.p.mad(n, 0.6 + 1.3 * q), n, c: hot.lerp(v3(7.0, 7.2, 8.0), 0.35), r0: 0.9, r1: 6.4 - 1.8 * q, life: 0.5 + 0.12 * q, t: -0.10 * q, fade: 1.3 })
     }
     x.shape(Shape { on: 1, kind: SH_BLAST, p: e.p.mad(n, 0.3), c: hot, r0: 0.8, r1: 5.0, life: 0.34 })
     x.debris(64, e.p.mad(n, 0.5), n, 0.75, 17.0, 0.27, FX_MARBLE)
@@ -161,12 +161,12 @@ fn Fx.on_ko(mut x: Fx, m: Match, e: Ev) {
     let foot = e.p.mad(up, -6.0)
     let tall: f32 = if why == 2 { 46.0 } else { 90.0 }
     x.shape(Shape { on: 1, kind: SH_PILLAR, p: foot, n: up, c, len: tall, r0: 7.5, r1: 2.2, life: 1.15, fade: 1.3, a: 1.5 })
-    x.shape(Shape { on: 1, kind: SH_PILLAR, p: foot, n: up, c: v3(8.0, 8.5, 9.5), len: tall * 0.8, r0: 3.0, r1: 0.5, life: 0.5, a: 1.3 })
+    x.shape(Shape { on: 1, kind: SH_PILLAR, p: foot, n: up, c: c.lerp(v3(8.0, 8.5, 9.5), 0.5), len: tall * 0.8, r0: 2.2, r1: 0.4, life: 0.4, a: 0.9 })
     x.shape(Shape { on: 2, kind: DS_PRISM, p: e.p.mad(up, 2.0), n: up, c: v3(7.0, 7.0, 7.5), r0: 2.0, r1: 17.0, life: 0.75, fade: 1.3 })
     for k in 0..3 { x.shape(Shape { on: 2, kind: DS_INK, p: e.p.mad(up, 7.0 * k.to_f32()), n: up, c, r0: 1.0, r1: 12.0 - 2.5 * k.to_f32(), life: 0.6, t: -0.07 * k.to_f32() }) }
     let sd = x.rng.f()
     x.bit(Bit { p: e.p, kind: BT_STAR, c, size: 7.0, grow: 16.0, life: 0.2, seed: sd, rot: sd * 4.0 })
-    x.bit(Bit { p: e.p, kind: BT_GLOW, c, size: 20.0, life: 0.5 })
+    x.bit(Bit { p: e.p, kind: BT_GLOW, c, size: 12.0, life: 0.4 })
     x.spray(Spray { n: 46, kind: BT_SHARD, p: e.p, jit: 2.0, d: up, cone: 0.35, v0: 30.0, v1: 95.0, c, s0: 0.12, s1: 0.34, l0: 0.35, l1: 0.9, drag: 1.8, len: 0.06, least: 1.0 })
     x.spray(Spray { n: 60, kind: BT_MOTE, p: e.p, jit: 3.0, d: up, cone: 0.6, v0: 8.0, v1: 40.0, c, s0: 0.10, s1: 0.28, l0: 1.0, l1: 2.6, grav: 4.0, drag: 1.2, swirl: 0.6 })
     x.bend(e.p, 26.0, 4.0, 1.0, 0.8)

@@ -147,7 +147,10 @@ fn Fx.lights(mut x: Fx, mut r: Render) {
             if b.t >= b.life { continue }
             let u = b.t / b.life
             let g = 1.0 - (1.0 - u) * (1.0 - u)
-            let q = Ring { p: b.p, r: fmax(b.r * g, 0.05), wide: b.wide * 0.6, power: b.power * 0.55 * (1.0 - u) * smooth(0.0, 0.08, u + 0.03) }
+            let r1 = fmax(b.r * g, 0.05)
+            // Once the front has swept past the lens there is nothing left to bend.
+            let near = smooth(1.05, 1.7, b.p.sub(x.eye).length() / (r1 + b.wide * 0.3))
+            let q = Ring { p: b.p, r: r1, wide: b.wide * 0.6, power: b.power * 0.55 * (1.0 - u) * smooth(0.0, 0.08, u + 0.03) * near }
             let taken = false
             for o in r.rings { if o.p.sub(q.p).len2() < 0.0001 && absf(o.r - q.r) < 0.001 { taken = true } }
             if !taken && q.power > best {
