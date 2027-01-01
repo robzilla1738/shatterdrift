@@ -319,7 +319,7 @@ fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u3
             let far = d.flat().length()
             if walk {
                 // Runs over its planted foot; gives way only when the stride no longer fits.
-                let most = leg * 0.16
+                let most = leg * 0.24
                 if far > most { a.plant[k] = a.plant[k].mad(d.flat(), (far - most) / far) }
             } else {
                 // Standing: shifts one foot at a time, when it has been left too far behind.
