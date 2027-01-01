@@ -1,15 +1,291 @@
-/// Placeholder effects.
+/// Effects: pools of short-lived light, smoke, stone and ribbon, fed by what the sim says happened and by how bodies move.
+/// `hear` turns events into bursts, `step` keeps trails and weather going, `draw` writes instances for the programs in `fx_shade`.
+/// Every pool is fixed: when one is full the oldest thing makes room.
 namespace shatterdrift
 
-pub struct Fx { pub t: f32 }
-pub fn Fx.new() -> Fx { Fx { t: 0.0 } }
-/// Registers the effect programs (ids from PR_FX up).
-pub fn fx_programs(mut g: Gfx) {}
-/// Turns this tick's events into effects. Runs after every sim tick.
-pub fn Fx.hear(mut x: Fx, m: Match, an: [Anim]) {}
-/// Moves everything on by frame time.
-pub fn Fx.step(mut x: Fx, m: Match, an: [Anim], dt: f32) { x.t += dt }
-/// Writes effects, moving props, lamps and shock-rings into the frame.
-pub fn Fx.draw(mut x: Fx, m: Match, an: [Anim], mut r: Render, cam: Cam) {
-    for q in m.proj { r.draws.push(Draw { r: r.props[PP_ORB.to_u64()], vao: VA_PROPS, m: M4.yaw(q.p, 0.0), mid: q.p, size: 1.0 }) }
+// ── kinds the particle shader knows ─────────────────────────────────────────────────────────────
+pub const BT_GLOW: f32 = 0.0
+pub const BT_MOTE: f32 = 1.0
+pub const BT_SMOKE: f32 = 2.0
+pub const BT_LEAF: f32 = 3.0
+pub const BT_STAR: f32 = 4.0
+pub const BT_GLINT: f32 = 5.0
+pub const BT_FLAME: f32 = 6.0
+pub const BT_BIRD: f32 = 7.0
+pub const BT_HALO: f32 = 8.0
+pub const BT_SPARK: f32 = 10.0
+pub const BT_SHARD: f32 = 11.0
+pub const BT_LINE: f32 = 12.0
+pub const BT_SPRAY: f32 = 13.0
+
+// Decals.
+pub const DC_TELL: f32 = 0.0
+pub const DC_PULL: f32 = 1.0
+pub const DC_DOME: f32 = 2.0
+pub const DC_FISSURE: f32 = 3.0
+pub const DC_CRATER: f32 = 4.0
+pub const DC_SHOCK: f32 = 5.0
+pub const DC_BOOST: f32 = 6.0
+pub const DC_SEAL: f32 = 7.0
+pub const DC_AIM: f32 = 8.0
+pub const DC_STORM: f32 = 9.0
+pub const DC_BURN: f32 = 10.0
+pub const DC_TRACK: f32 = 11.0
+pub const DC_CLAIM: f32 = 12.0
+pub const DC_POOL: f32 = 13.0
+// Shells.
+pub const SH_DOME: f32 = 0.0
+pub const SH_BLAST: f32 = 1.0
+pub const SH_STORM: f32 = 2.0
+pub const SH_GUARD: f32 = 3.0
+pub const SH_PILLAR: f32 = 4.0
+pub const SH_CONE: f32 = 5.0
+pub const SH_FUNNEL: f32 = 6.0
+pub const SH_MIST: f32 = 7.0
+pub const SH_DRAFT: f32 = 8.0
+// Discs.
+pub const DS_PRISM: f32 = 0.0
+pub const DS_INK: f32 = 1.0
+pub const DS_GLASS: f32 = 2.0
+pub const DS_CLASH: f32 = 3.0
+pub const DS_WIND: f32 = 4.0
+pub const DS_BLUR: f32 = 5.0
+pub const DS_RAYS: f32 = 6.0
+// Ribbons.
+pub const RB_GLOW: f32 = 0.0
+pub const RB_WIND: f32 = 1.0
+pub const RB_BOLT: f32 = 2.0
+pub const RB_SLASH: f32 = 3.0
+pub const RB_CABLE: f32 = 4.0
+pub const RB_PLASMA: f32 = 5.0
+pub const RB_BEAM: f32 = 6.0
+pub const RB_FIRE: f32 = 7.0
+pub const RB_FLIGHT: f32 = 8.0
+pub const RB_HAZE: f32 = 9.0
+
+const FX_BITS: u64 = 3200
+const FX_CHIPS: u64 = 420
+const FX_SHAPES: u64 = 200
+const FX_ARCS: u64 = 40
+const FX_SWEEPS: u64 = 16
+const FX_TRAILS: u64 = 64
+/// Nodes a trail remembers.
+const FX_NODES: u64 = 26
+
+/// One particle.
+@derive(Copy)
+pub struct Bit {
+    pub p: V3 = V3 {}, pub v: V3 = V3 {}, pub c: V3 = V3 { x: 1.0, y: 1.0, z: 1.0 }, pub a: f32 = 1.0, pub size: f32 = 0.1, pub grow: f32 = 0.0, pub age: f32 = 0.0, pub life: f32 = 1.0,
+    pub drag: f32 = 0.0, pub grav: f32 = 0.0, pub kind: f32 = 0.0, pub seed: f32 = 0.0, pub rot: f32 = 0.0, pub spin: f32 = 0.0,
+    /// Seconds of travel a streak covers, and its least length.
+    pub len: f32 = 0.0, pub least: f32 = 0.0,
+    /// Fraction of life spent fading in, and how fast it circles upright.
+    pub rise: f32 = 0.0, pub swirl: f32 = 0.0,
 }
+/// A burst of particles.
+@derive(Copy)
+pub struct Spray {
+    pub n: u32 = 8, pub kind: f32 = 10.0, pub p: V3 = V3 {}, pub jit: f32 = 0.0, pub d: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 },
+    /// 0 straight along `d`, 1 a wide cone, 3 every way. `flat` squashes the cone against `d`'s plane.
+    pub cone: f32 = 1.0, pub v0: f32 = 2.0, pub v1: f32 = 8.0, pub c: V3 = V3 { x: 1.0, y: 1.0, z: 1.0 }, pub a: f32 = 1.0, pub s0: f32 = 0.02, pub s1: f32 = 0.05,
+    pub grow: f32 = 0.0, pub l0: f32 = 0.3, pub l1: f32 = 0.7, pub grav: f32 = 0.0, pub drag: f32 = 0.0, pub len: f32 = 0.03, pub least: f32 = 0.0, pub rise: f32 = 0.0, pub swirl: f32 = 0.0, pub add: V3 = V3 {},
+}
+/// A flying piece of stone.
+@derive(Copy)
+pub struct Chip {
+    pub p: V3 = V3 {}, pub v: V3 = V3 {}, pub w: V3 = V3 {}, pub spin: V3 = V3 {}, pub size: f32 = 0.1, pub c: V3 = V3 {}, pub glow: f32 = 0.0, pub age: f32 = 0.0, pub life: f32 = 1.0,
+    pub floor: f32 = -1.0e9, pub asked: bool = false, pub seed: f32 = 0.0, pub grav: f32 = 20.0,
+}
+/// A decal, shell or disc that lives on a clock. Negative `t` waits.
+@derive(Copy)
+pub struct Shape {
+    /// 0 decal, 1 shell, 2 disc.
+    pub on: u32 = 0, pub kind: f32 = 0.0, pub p: V3 = V3 {}, pub n: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, pub f: V3 = V3 { x: 0.0, y: 0.0, z: 1.0 }, pub c: V3 = V3 {}, pub a: f32 = 1.0,
+    pub r0: f32 = 1.0, pub r1: f32 = 1.0, pub len: f32 = 0.0, pub reach: f32 = 0.6, pub t: f32 = 0.0, pub life: f32 = 0.4, pub seed: f32 = 0.0, pub turn: f32 = 0.0,
+    /// How steeply it fades: 0 holds to the end.
+    pub fade: f32 = 1.0, pub who: u32 = 0xffff,
+}
+/// A lightning bolt between two places.
+@derive(Copy)
+pub struct Arc { pub a: V3 = V3 {}, pub b: V3 = V3 {}, pub c: V3 = V3 {}, pub w: f32 = 0.03, pub t: f32 = 0.0, pub life: f32 = 0.15, pub jag: f32 = 0.2, pub seed: u32 = 0 }
+/// A weapon's smear: part of a ring about a body, `o` from its feet.
+@derive(Copy)
+pub struct Sweep {
+    pub who: u32 = 0, pub o: V3 = V3 {}, pub x: V3 = V3 {}, pub y: V3 = V3 {}, pub r: f32 = 1.4, pub wide: f32 = 0.5, pub a0: f32 = 0.0, pub a1: f32 = 2.0, pub c: V3 = V3 {}, pub t: f32 = 0.0, pub life: f32 = 0.22, pub seed: f32 = 0.0,
+}
+/// A body's pose left hanging in the air.
+@derive(Copy)
+pub struct Echo { pub kind: u32 = 0, pub root: M4, pub bone: [M4; 32], pub c: V3 = V3 {}, pub t: f32 = 0.0, pub life: f32 = 0.3, pub seed: f32 = 0.0 }
+@derive(Copy)
+struct Trail { key: u32 = 0, n: u64 = 0, head: u64 = 0, style: f32 = 0.0, c: V3 = V3 {}, a: f32 = 1.0, life: f32 = 0.4, seed: f32 = 0.0, run: f32 = 0.0, taper: f32 = 1.0 }
+@derive(Copy)
+struct Node { p: V3 = V3 {}, side: V3 = V3 {}, w: f32 = 0.1, age: f32 = 0.0, u: f32 = 0.0 }
+@derive(Copy)
+struct Glow { p: V3 = V3 {}, r: f32 = 5.0, c: V3 = V3 {}, t: f32 = 0.0, life: f32 = 0.2 }
+@derive(Copy)
+struct Bend { p: V3 = V3 {}, r: f32 = 6.0, wide: f32 = 1.0, power: f32 = 1.0, t: f32 = 0.0, life: f32 = 0.5 }
+
+pub struct Fx {
+    pub t: f32, pub rng: Rng, pub bits: Vec<Bit>, pub chips: Vec<Chip>, pub shapes: Vec<Shape>, pub arcs: Vec<Arc>, pub sweeps: Vec<Sweep>,
+    trails: Vec<Trail>, nodes: Vec<Node>, glows: Vec<Glow>, bends: Vec<Bend>, turn: u64, pub echoes: Vec<Echo>,
+    // This frame's instances, by program.
+    dec: Vec<f32>, she: Vec<f32>, dis: Vec<f32>, rib: Vec<f32>, haz: Vec<f32>, lum: Vec<f32>, chi: Vec<f32>, lit: Vec<Lamp>,
+    /// Marks the modes have woken (1) or had claimed (2), in the order of the arena's list.
+    pub woke: [f32; 64], pub eye: V3, pub warm: bool,
+}
+pub fn Fx.new() -> Fx {
+    Fx {
+        t: 0.0, rng: Rng { s: 90210 }, bits: Vec.with_capacity<Bit>(FX_BITS), chips: Vec.with_capacity<Chip>(FX_CHIPS), shapes: Vec.with_capacity<Shape>(FX_SHAPES), arcs: Vec.with_capacity<Arc>(FX_ARCS), sweeps: Vec.with_capacity<Sweep>(FX_SWEEPS),
+        trails: Vec.filled<Trail>(FX_TRAILS, Trail {}), nodes: Vec.filled<Node>(FX_TRAILS * FX_NODES, Node {}), glows: Vec.with_capacity<Glow>(32), bends: Vec.with_capacity<Bend>(8), turn: 0, echoes: Vec.with_capacity<Echo>(8),
+        dec: Vec.with_capacity<f32>(4096), she: Vec.with_capacity<f32>(4096), dis: Vec.with_capacity<f32>(4096), rib: Vec.with_capacity<f32>(65536), haz: Vec.with_capacity<f32>(16384), lum: Vec.with_capacity<f32>(40000), chi: Vec.with_capacity<f32>(6000), lit: Vec.with_capacity<Lamp>(64),
+        woke: [0.0; 64], eye: V3 {}, warm: false,
+    }
+}
+
+// ── making things ───────────────────────────────────────────────────────────────────────────────
+pub fn Fx.bit(mut x: Fx, b: Bit) {
+    if x.bits.len() < FX_BITS { x.bits.push(b) } else {
+        x.turn = (x.turn + 1) % FX_BITS
+        x.bits[x.turn] = b
+    }
+}
+/// A direction anywhere on the ball.
+pub fn Fx.any(mut x: Fx) -> V3 {
+    let y = x.rng.range(-1.0, 1.0)
+    let a = x.rng.f() * TAU
+    let r = fmax(1.0 - y * y, 0.0).sqrt()
+    v3(r * cosf(a), y, r * sinf(a))
+}
+pub fn Fx.spray(mut x: Fx, s: Spray) {
+    for _ in 0..s.n {
+        let d = s.d.mad(x.any(), s.cone).norm()
+        let p = if s.jit > 0.0 { s.p.mad(x.any(), s.jit * x.rng.f()) } else { s.p }
+        let seed = x.rng.f()
+        let hue = x.rng.range(0.75, 1.15)
+        x.bit(Bit {
+            p, v: d.scale(x.rng.range(s.v0, s.v1)).add(s.add), c: s.c.scale(hue), a: s.a, size: x.rng.range(s.s0, s.s1), grow: s.grow, life: x.rng.range(s.l0, s.l1), drag: s.drag, grav: s.grav, kind: s.kind, seed,
+            rot: seed * TAU, spin: (seed - 0.5) * 2.0, len: s.len, least: s.least, rise: s.rise, swirl: s.swirl,
+        })
+    }
+}
+/// Throws `n` pieces of stone.
+pub fn Fx.debris(mut x: Fx, n: u32, p: V3, d: V3, cone: f32, speed: f32, size: f32, c: V3) {
+    for _ in 0..n {
+        let w = x.any().scale(3.0)
+        let k = x.rng.f()
+        let b = Chip {
+            p: p.mad(x.any(), size * 2.0), v: d.mad(x.any(), cone).norm().scale(speed * x.rng.range(0.3, 1.1)).up(speed * 0.18), w, spin: x.any().scale(x.rng.range(3.0, 14.0)), size: size * mix(0.28, 1.25, k * k * k), c: c.scale(x.rng.range(0.8, 1.1)),
+            life: x.rng.range(1.1, 2.6), seed: x.rng.f(),
+        }
+        if x.chips.len() < FX_CHIPS { x.chips.push(b) } else {
+            x.turn += 1
+            x.chips[x.turn % FX_CHIPS] = b
+        }
+    }
+}
+pub fn Fx.shape(mut x: Fx, s: Shape) {
+    let q = s
+    q.seed = x.rng.f()
+    if x.shapes.len() < FX_SHAPES { x.shapes.push(q) } else {
+        x.turn += 1
+        x.shapes[x.turn % FX_SHAPES] = q
+    }
+}
+pub fn Fx.lamp(mut x: Fx, p: V3, r: f32, c: V3, life: f32) {
+    let g = Glow { p, r, c, life }
+    if x.glows.len() < 32 { x.glows.push(g) } else {
+        x.turn += 1
+        x.glows[x.turn % 32] = g
+    }
+}
+/// A ring that bends the picture as it runs out to `r`.
+pub fn Fx.bend(mut x: Fx, p: V3, r: f32, wide: f32, power: f32, life: f32) {
+    let b = Bend { p, r, wide, power, life }
+    if x.bends.len() < 8 { x.bends.push(b) } else {
+        x.turn += 1
+        x.bends[x.turn % 8] = b
+    }
+}
+pub fn Fx.bolt(mut x: Fx, a: V3, b: V3, c: V3, w: f32, life: f32, jag: f32) {
+    let q = Arc { a, b, c, w, life, jag, seed: x.rng.next() & 0xffff }
+    if x.arcs.len() < FX_ARCS { x.arcs.push(q) } else {
+        x.turn += 1
+        x.arcs[x.turn % FX_ARCS] = q
+    }
+}
+/// `n` short bolts licking out from a point.
+pub fn Fx.crackle(mut x: Fx, p: V3, r: f32, n: u32, c: V3) {
+    for _ in 0..n {
+        let d = x.any()
+        let l = x.rng.range(0.45, 1.0) * r
+        x.bolt(p.mad(d, r * 0.15), p.mad(d, l), c, 0.022, x.rng.range(0.07, 0.18), 0.32)
+    }
+}
+pub fn Fx.sweep(mut x: Fx, s: Sweep) {
+    let q = s
+    q.seed = x.rng.f()
+    if x.sweeps.len() < FX_SWEEPS { x.sweeps.push(q) } else {
+        x.turn += 1
+        x.sweeps[x.turn % FX_SWEEPS] = q
+    }
+}
+
+/// Feeds the trail named `key`; made on first use, forgotten once it has faded. `side` fixes which way the band lies.
+fn Fx.lay(mut x: Fx, key: u32, p: V3, side: V3, w: f32, style: f32, c: V3, a: f32, life: f32, taper: f32) {
+    let at = FX_TRAILS
+    let free = FX_TRAILS
+    for k in 0..FX_TRAILS {
+        if x.trails[k].n > 0 { if x.trails[k].key == key { at = k } } else { free = k }
+    }
+    if at == FX_TRAILS {
+        if free == FX_TRAILS { return }
+        at = free
+        x.trails[at] = Trail { key, style, c, a, life, seed: x.rng.f(), taper }
+    }
+    let t = x.trails[at]
+    t.c = c
+    t.a = a
+    let last = at * FX_NODES + (t.head + FX_NODES - 1) % FX_NODES
+    let gone = if t.n > 0 { p.sub(x.nodes[last].p).length() } else { 0.0f32 }
+    // A jump across the map starts afresh.
+    if gone > 14.0 && t.n > 1 { t.n = 0 }
+    if t.n > 1 && x.nodes[last].age < 0.011 { x.nodes[last] = Node { p, side, w, age: x.nodes[last].age, u: x.nodes[last].u } } else {
+        t.run += gone
+        x.nodes[at * FX_NODES + t.head] = Node { p, side, w, u: t.run }
+        t.head = (t.head + 1) % FX_NODES
+        if t.n < FX_NODES { t.n += 1 }
+    }
+    x.trails[at] = t
+}
+
+// ── colours ─────────────────────────────────────────────────────────────────────────────────────
+/// The light of each kind's blows.
+pub fn fx_hue(kind: u32) -> V3 {
+    match kind { 0 => v3(0.7, 4.0, 9.5), 1 => v3(9.5, 4.3, 0.7), 2 => v3(0.5, 7.6, 4.9), 3 => v3(10.5, 2.5, 0.35), _ => v3(5.0, 1.1, 9.5) }
+}
+/// White, gold, crimson, violet as instability climbs.
+pub fn fx_heat(pct: f32) -> V3 {
+    let a = v3(5.2, 5.4, 6.0)
+    let b = v3(9.0, 5.0, 0.8)
+    let c = v3(10.0, 0.9, 0.55)
+    let d = v3(5.6, 0.9, 10.5)
+    if pct < 60.0 { a.lerp(b, sat(pct / 60.0)) } else if pct < 120.0 { b.lerp(c, (pct - 60.0) / 60.0) } else { c.lerp(d, sat((pct - 120.0) / 60.0)) }
+}
+/// Team light, as the player sees it: blue is ours.
+pub fn fx_team(m: Match, team: u32) -> V3 {
+    if m.f.len() > 0 && m.f[m.you.to_u64()].team == team { return v3(0.7, 3.8, 10.0) }
+    match team % 6 { 0 => v3(10.0, 3.2, 0.5), 1 => v3(10.0, 0.9, 0.6), 2 => v3(7.5, 0.9, 9.0), 3 => v3(2.5, 8.5, 0.9), 4 => v3(9.5, 6.0, 0.7), _ => v3(9.5, 1.0, 4.5) }
+}
+const FX_MARBLE: V3 = V3 { x: 0.78, y: 0.72, z: 0.63 }
+const FX_CYAN: V3 = V3 { x: 0.5, y: 5.2, z: 8.5 }
+const FX_GOLD: V3 = V3 { x: 10.0, y: 6.0, z: 1.2 }
+/// Dust by what was trodden on.
+fn fx_dust(surf: u32) -> V3 {
+    match surf { 1 => v3(0.55, 0.56, 0.34), 2 => v3(0.55, 0.50, 0.44), 3 => v3(0.72, 0.92, 1.0), 4 => v3(0.55, 0.46, 0.40), 5 => v3(0.50, 0.85, 0.95), _ => v3(0.86, 0.78, 0.68) }
+}
+/// Any two directions square to `n`.
+pub fn fx_square(n: V3) -> (V3, V3) {
+    let x = (if absf(n.y) > 0.95 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0).cross(n) }).norm()
+    (x, n.cross(x))
+}
+fn fx_who(m: Match, w: u32) -> Fighter { if w.to_u64() < m.f.len() { m.f[w.to_u64()] } else { Fighter {} } }

@@ -1,4 +1,5 @@
-/// Placeholder props: things that are placed, thrown, picked up or carried. One shared vertex array; `PP_*` picks a range.
+/// Props: things that are placed, thrown, picked up or carried. One shared vertex array; `PP_*` picks a range.
+/// Everything is built from a few hard-edged tools: turned profiles, bevelled blocks, hoops, cut crystals and tapered blades.
 namespace shatterdrift
 
 /// Sera's astrolabe orb, and the smaller ones that circle her.
@@ -25,13 +26,645 @@ pub const PP_AIRSHIP: u32 = 16
 pub const PP_PEBBLE: u32 = 17
 pub const N_PROPS: u32 = 18
 
+const PC_GOLD: u32 = 0xff48a6d8
+const PC_BRONZE: u32 = 0xff3a628f
+const PC_IRON: u32 = 0xff4a433f
+const PC_STEEL: u32 = 0xffb4aaa2
+const PC_TEAL: u32 = 0xffb4e02a
+const PC_CYAN: u32 = 0xffffd848
+const PC_VIOLET: u32 = 0xfff060a4
+const PC_ROSE: u32 = 0xff6a38ff
+const PC_WHITE: u32 = 0xffffffff
+
+// ── materials ───────────────────────────────────────────────────────────────────────────────────
+fn pr_gold(mut m: Mesh) { m.set(mat4b(M_METAL, 90, 70, 0), PC_GOLD) }
+fn pr_metal(mut m: Mesh, tint: u32, rough: u32) { m.set(mat4b(M_METAL, 130, rough, 0), tint) }
+fn pr_marble(mut m: Mesh) { m.set(mat4b(M_TRI, L_MARBLE, 5, 128), PC_WHITE) }
+fn pr_stone(mut m: Mesh, tint: u32) { m.set(mat4b(M_TRI, L_ROCK, 7, 128), tint) }
+fn pr_gem_mat(mut m: Mesh, tint: u32) { m.set(mat4b(M_CRYSTAL, 128, 0, 0), tint) }
+fn pr_light(mut m: Mesh, tint: u32, power: u32, pulse: u32) { m.set(mat4b(M_GLOW, power, pulse, 0), tint) }
+
+// ── tools ───────────────────────────────────────────────────────────────────────────────────────
+/// A flat polygon, counter-clockwise from outside; uv in metres.
+fn pr_face(mut m: Mesh, p: [V3]) {
+    let n = p[1].sub(p[0]).cross(p[2].sub(p[0]))
+    if n.len2() < 1.0e-12 && p.len() > 3 { n = p[2].sub(p[0]).cross(p[3].sub(p[0])) }
+    if n.len2() < 1.0e-12 { return }
+    n = n.norm()
+    let (u, w) = fx_square(n)
+    let i = m.count()
+    for q in p { let _ = m.vert(q, n, q.sub(p[0]).dot(u), q.sub(p[0]).dot(w)) }
+    for k in 2..p.len().to_u32() { m.tri(i, i + k - 1, i + k) }
+}
+/// Revolves (radius, height) pairs about the frame's Y. `hard` gives every band its own flat facets round the turn.
+fn pr_turn(mut m: Mesh, f: M4, prof: [(f32, f32)], seg: u32, hard: bool) {
+    for k in 1..prof.len() {
+        let a = prof[k - 1]
+        let b = prof[k]
+        let dy = b.1 - a.1
+        let dr = b.0 - a.0
+        let l = fmax((dy * dy + dr * dr).sqrt(), 0.00001)
+        if hard {
+            for i in 0..seg {
+                let t0 = i.to_f32() / seg.to_f32() * TAU
+                let t1 = (i + 1).to_f32() / seg.to_f32() * TAU
+                let d0 = v3(sinf(t0), 0.0, cosf(t0))
+                let d1 = v3(sinf(t1), 0.0, cosf(t1))
+                pr_face(mut m, [f.point(d0.scale(a.0).up(a.1)), f.point(d1.scale(a.0).up(a.1)), f.point(d1.scale(b.0).up(b.1)), f.point(d0.scale(b.0).up(b.1))])
+            }
+            continue
+        }
+        let base = m.count()
+        for i in 0..seg + 1 {
+            let t = i.to_f32() / seg.to_f32() * TAU
+            let d = v3(sinf(t), 0.0, cosf(t))
+            let n = f.dir(d.scale(dy / l).up(-dr / l)).norm()
+            let _ = m.vert(f.point(d.scale(a.0).up(a.1)), n, t * a.0, a.1)
+            let _ = m.vert(f.point(d.scale(b.0).up(b.1)), n, t * a.0, a.1 + l)
+        }
+        for i in 0..seg {
+            let q = base + i * 2
+            m.tri(q, q + 2, q + 3)
+            m.tri(q, q + 3, q + 1)
+        }
+    }
+}
+/// A corner of a bevelled block, drawn in on every axis but `k`.
+fn pr_corner(h: V3, b: f32, s: V3, k: u32) -> V3 { v3(s.x * (h.x - (if k == 0 { 0.0 } else { b })), s.y * (h.y - (if k == 1 { 0.0 } else { b })), s.z * (h.z - (if k == 2 { 0.0 } else { b }))) }
+/// A block with its edges taken off.
+fn pr_block(mut m: Mesh, f: M4, h: V3, b: f32) {
+    for k in 0u32..3 {
+        for e in 0..2 {
+            let s: f32 = if e == 0 { 1.0 } else { -1.0 }
+            let n = if k == 0 { v3(s, 0.0, 0.0) } else if k == 1 { v3(0.0, s, 0.0) } else { v3(0.0, 0.0, s) }
+            let u = if k == 0 { v3(0.0, s, 0.0) } else if k == 1 { v3(0.0, 0.0, s) } else { v3(s, 0.0, 0.0) }
+            let w = n.cross(u)
+            pr_face(mut m, [f.point(pr_corner(h, b, n.sub(u).sub(w), k)), f.point(pr_corner(h, b, n.add(u).sub(w), k)), f.point(pr_corner(h, b, n.add(u).add(w), k)), f.point(pr_corner(h, b, n.sub(u).add(w), k))])
+            // The two edges this face shares with the next axis round.
+            let j = (k + 1) % 3
+            for g in 0..2 {
+                let t: f32 = if g == 0 { 1.0 } else { -1.0 }
+                let o = if j == 0 { v3(t, 0.0, 0.0) } else if j == 1 { v3(0.0, t, 0.0) } else { v3(0.0, 0.0, t) }
+                let r = n.cross(o)
+                pr_face(mut m, [f.point(pr_corner(h, b, n.add(o).sub(r), k)), f.point(pr_corner(h, b, n.add(o).sub(r), j)), f.point(pr_corner(h, b, n.add(o).add(r), j)), f.point(pr_corner(h, b, n.add(o).add(r), k))])
+            }
+        }
+    }
+    for e in 0..8 {
+        let s = v3(if e & 1 == 0 { 1.0 } else { -1.0 }, if e & 2 == 0 { 1.0 } else { -1.0 }, if e & 4 == 0 { 1.0 } else { -1.0 })
+        let (p, q, r) = (f.point(pr_corner(h, b, s, 0)), f.point(pr_corner(h, b, s, 1)), f.point(pr_corner(h, b, s, 2)))
+        if s.x * s.y * s.z > 0.0 { pr_face(mut m, [p, q, r]) } else { pr_face(mut m, [p, r, q]) }
+    }
+}
+/// Part of a hoop about the frame's Y from angle a0 to a1, its section an oval `w` across and `h` tall.
+fn pr_hoop(mut m: Mesh, f: M4, rad: f32, w: f32, h: f32, a0: f32, a1: f32, seg: u32, sides: u32) {
+    let base = m.count()
+    for i in 0..seg + 1 {
+        let a = mix(a0, a1, i.to_f32() / seg.to_f32())
+        let d = v3(sinf(a), 0.0, cosf(a))
+        for k in 0..sides + 1 {
+            let t = (k.to_f32() + 0.5) / sides.to_f32() * TAU
+            let n = d.scale(cosf(t) / w).up(sinf(t) / h)
+            let _ = m.vert(f.point(d.scale(rad + cosf(t) * w).up(sinf(t) * h)), f.dir(n).norm(), a * rad, t * w)
+        }
+    }
+    for i in 0..seg {
+        for k in 0..sides {
+            let q = base + i * (sides + 1) + k
+            m.tri(q, q + sides + 1, q + sides + 2)
+            m.tri(q, q + sides + 2, q + 1)
+        }
+    }
+}
+/// A cut crystal standing at `p` along `up`: a waisted prism with a slanting point. `both` points it at the foot as well.
+fn pr_gem(mut m: Mesh, p: V3, up: V3, r: f32, h: f32, sides: u32, seed: u32, both: bool) {
+    let y = up.norm()
+    let (u, w) = fx_square(y)
+    let off = h01(hash32(seed)) * TAU
+    let tip = p.mad(y, h).add(u.scale((h01(hash32(seed + 1)) - 0.5) * r * 0.5)).add(w.scale((h01(hash32(seed + 2)) - 0.5) * r * 0.5))
+    let foot = if both { p } else { p.mad(y, -0.02 * h) }
+    let n = sides.to_u64()
+    let lo: [V3; 8] = [V3 {}; 8]
+    let hi: [V3; 8] = [V3 {}; 8]
+    for k in 0..n {
+        let a = off + k.to_f32() / sides.to_f32() * TAU
+        let q = h01(hash32(seed + 10 + k.to_u32()))
+        let d = u.scale(cosf(a)).add(w.scale(sinf(a))).scale(r * (0.86 + 0.26 * q))
+        lo[k] = p.mad(y, if both { h * (0.24 + 0.05 * q) } else { 0.0 }).add(d.scale(if both { 1.0 } else { 0.80 }))
+        hi[k] = p.mad(y, h * (0.60 + 0.16 * h01(hash32(seed + 30 + k.to_u32())))).add(d.scale(if both { 0.92 } else { 1.0 }))
+    }
+    for k in 0..n {
+        let j = (k + 1) % n
+        pr_face(mut m, [lo[k], lo[j], hi[j]])
+        pr_face(mut m, [lo[k], hi[j], hi[k]])
+        pr_face(mut m, [hi[k], hi[j], tip])
+        if both { pr_face(mut m, [foot, lo[j], lo[k]]) }
+    }
+}
+/// A tapering four-edged blade through `pts`; `wide` is its breadth along `side`, `thin` its thickness, both at the root of each length.
+fn pr_blade(mut m: Mesh, pts: [V3], wide: [f32], thin: f32, side: V3) {
+    let n = pts.len()
+    for k in 1..n {
+        let t = pts[k].sub(pts[k - 1]).norm()
+        let t0 = if k > 1 { pts[k].sub(pts[k - 2]).norm() } else { t }
+        let t1 = if k + 1 < n { pts[k + 1].sub(pts[k - 1]).norm() } else { t }
+        let s0 = side.sub(t0.scale(side.dot(t0))).norm()
+        let s1 = side.sub(t1.scale(side.dot(t1))).norm()
+        let q0 = t0.cross(s0)
+        let q1 = t1.cross(s1)
+        let h0 = thin * wide[k - 1] / fmax(wide[0], 0.001)
+        let h1 = thin * wide[k] / fmax(wide[0], 0.001)
+        let a = pts[k - 1]
+        let b = pts[k]
+        let ring0: [V3; 4] = [a.mad(s0, wide[k - 1]), a.mad(q0, h0), a.mad(s0, -wide[k - 1]), a.mad(q0, -h0)]
+        let ring1: [V3; 4] = [b.mad(s1, wide[k]), b.mad(q1, h1), b.mad(s1, -wide[k]), b.mad(q1, -h1)]
+        for e in 0..4 {
+            let j = (e + 1) % 4
+            pr_face(mut m, [ring0[e], ring0[j], ring1[j], ring1[e]])
+        }
+        if k == 1 { pr_face(mut m, [ring0[3], ring0[2], ring0[1], ring0[0]]) }
+    }
+}
+fn pr_rock_at(c: V3, r: V3, seed: u32, j: u32, i: u32) -> V3 {
+    let k = i % 7
+    let h = if j == 0 || j == 4 { seed + j * 50 } else { seed + j * 50 + k }
+    let t = (j.to_f32() + (if j > 0 && j < 4 { (h01(hash32(h + 3)) - 0.5) * 0.7 } else { 0.0f32 })) / 4.0 * PI
+    let a = (k.to_f32() + (h01(hash32(h + 5)) - 0.5) * 0.7 + 0.5 * (j % 2).to_f32()) / 7.0 * TAU
+    let q = 0.78 + 0.34 * h01(hash32(h))
+    v3(c.x + sinf(t) * sinf(a) * r.x * q, c.y + cosf(t) * r.y * q, c.z + sinf(t) * cosf(a) * r.z * q)
+}
+/// Broken stone: a ball of facets with its faces pushed about.
+fn pr_rock(mut m: Mesh, c: V3, r: V3, seed: u32) {
+    for j in 0u32..4 {
+        for i in 0u32..7 {
+            let (a, b, e, f) = (pr_rock_at(c, r, seed, j, i), pr_rock_at(c, r, seed, j, i + 1), pr_rock_at(c, r, seed, j + 1, i), pr_rock_at(c, r, seed, j + 1, i + 1))
+            if j < 3 { pr_face(mut m, [a, e, f]) }
+            if j > 0 { pr_face(mut m, [a, if j < 3 { f } else { e }, b]) }
+        }
+    }
+}
+fn pr_at(p: V3) -> M4 { M4.basis(v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0), p) }
+
+// ── the props ───────────────────────────────────────────────────────────────────────────────────
 pub fn build_props(mut m: Mesh) -> [Range; 48] {
     let out: [Range; 48] = [Range {}; 48]
-    for k in 0u64..N_PROPS.to_u64() {
+    for k in 0u32..N_PROPS {
         let a = m.mark()
-        m.set(mat4b(M_CRYSTAL, 0, 0, 0), 0xffffe070)
-        m.ball(v3(0.0, 0.3, 0.0), 0.3, 0.3, 0.3, 12)
-        out[k] = m.since(a)
+        match k {
+            PP_ORB => pr_orb(mut m),
+            PP_PYLON => pr_pylon(mut m),
+            PP_WALL => pr_wall(mut m),
+            PP_BOLAS => pr_bolas(mut m),
+            PP_CHAKRAM => pr_chakram(mut m),
+            PP_HARPOON => pr_harpoon(mut m),
+            PP_HOOK => pr_hook(mut m),
+            PP_ROCK => pr_boulder(mut m),
+            PP_SHARD => pr_shard(mut m),
+            PP_ANCHOR => pr_anchor(mut m),
+            PP_ANCHOR_GEM => pr_anchor_gem(mut m),
+            PP_ANVIL => pr_anvil(mut m),
+            PP_VAULT => pr_vault(mut m),
+            PP_HEART => pr_heart(mut m),
+            PP_CANNON => pr_cannon(mut m),
+            PP_RUBBLE => pr_rubble(mut m),
+            PP_AIRSHIP => pr_airship(mut m),
+            _ => {
+                pr_stone(mut m, 0xff8c98a4)
+                pr_rock(mut m, V3 {}, v3(0.24, 0.17, 0.20), 77)
+            },
+        }
+        out[k.to_u64()] = m.since(a)
     }
     out
+}
+
+/// A glass ball of weather held in two gold rings.
+fn pr_orb(mut m: Mesh) {
+    pr_gem_mat(mut m, PC_TEAL)
+    m.ball(V3 {}, 0.215, 0.215, 0.215, 16)
+    pr_gold(mut m)
+    pr_hoop(mut m, M4.along(v3(0.35, 1.0, 0.2), v3(0.0, 0.0, 1.0), V3 {}), 0.305, 0.020, 0.034, 0.0, TAU, 28, 6)
+    pr_hoop(mut m, M4.along(v3(1.0, 0.25, -0.4), v3(0.0, 0.0, 1.0), V3 {}), 0.345, 0.012, 0.018, 0.0, TAU, 28, 5)
+    for k in 0u32..4 {
+        let f = M4.along(v3(0.35, 1.0, 0.2), v3(0.0, 0.0, 1.0), V3 {})
+        let a = k.to_f32() * PI * 0.5
+        let d = f.dir(v3(sinf(a), 0.0, cosf(a)))
+        pr_gem(mut m, d.scale(0.26), d, 0.030, 0.13, 4, 3 + k, true)
+    }
+    pr_light(mut m, 0xfff4ffc8, 130, 1)
+    m.ball(V3 {}, 0.235, 0.010, 0.235, 16)
+}
+
+/// Vane's booster: a low machined disc with three swept fins and a caged spark.
+fn pr_pylon(mut m: Mesh) {
+    let o = M4.ident()
+    pr_metal(mut m, PC_IRON, 110)
+    pr_turn(mut m, o, [(0.92, 0.0), (0.88, 0.09), (0.74, 0.15), (0.50, 0.15)], 8, true)
+    pr_gold(mut m)
+    pr_turn(mut m, o, [(0.97, 0.0), (0.97, 0.05), (0.90, 0.075)], 8, true)
+    pr_turn(mut m, o, [(0.50, 0.15), (0.48, 0.19), (0.42, 0.19), (0.40, 0.12)], 20, false)
+    pr_light(mut m, PC_CYAN, 150, 1)
+    pr_turn(mut m, o, [(0.40, 0.12), (0.10, 0.14), (0.001, 0.15)], 20, false)
+    for k in 0u32..3 {
+        let a = k.to_f32() * TAU / 3.0 + PI
+        let d = v3(sinf(a), 0.0, cosf(a))
+        let t = v3(d.z, 0.0, -d.x)
+        pr_metal(mut m, PC_STEEL, 80)
+        pr_blade(mut m, [d.scale(0.78).up(0.06), d.scale(0.72).up(0.34), d.scale(0.50).up(0.62), d.scale(0.18).up(0.80)], [0.15, 0.13, 0.085, 0.012], 0.045, t)
+        pr_light(mut m, PC_CYAN, 150, 2)
+        pr_blade(mut m, [d.scale(0.84).up(0.12), d.scale(0.775).up(0.36), d.scale(0.54).up(0.645)], [0.028, 0.026, 0.010], 0.03, t)
+    }
+    pr_gem_mat(mut m, PC_CYAN)
+    pr_gem(mut m, v3(0.0, 0.20, 0.0), v3(0.0, 1.0, 0.0), 0.10, 0.44, 6, 21, true)
+}
+
+/// Bastion's monolith: seven columns of crystal locked shoulder to shoulder, rock thrown up at their feet, bronze clamps across.
+fn pr_wall(mut m: Mesh) {
+    for k in 0u32..8 {
+        let u = (k.to_f32() - 3.5) / 3.5
+        let q = h01(hash32(k + 400))
+        pr_gem_mat(mut m, if k % 3 == 1 { 0xfff0b848 } else if k == 5 { PC_VIOLET } else { 0xffe8d040 })
+        let h = 4.55 - 0.55 * u * u + 0.55 * (q - 0.5)
+        pr_gem(mut m, v3(u * 3.02, -0.2, (q - 0.5) * 0.22), v3(u * 0.05, 1.0, 0.0), 0.64, h + 0.2, 6, 500 + k * 41, false)
+    }
+    for k in 0u32..14 {
+        let q = h01(hash32(k + 900))
+        let s: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+        let x = (k.to_f32() + 0.5) / 14.0 * 7.0 - 3.5
+        pr_gem_mat(mut m, if k % 4 == 3 { PC_VIOLET } else { 0xffe8d040 })
+        pr_gem(mut m, v3(x, -0.1, s * 0.44), v3((q - 0.5) * 0.7, 1.0, s * (0.35 + 0.4 * q)), 0.13 + 0.09 * q, 0.8 + 1.1 * q, 5, 700 + k * 13, false)
+    }
+    pr_marble(mut m)
+    for k in 0u32..12 {
+        let q = h01(hash32(k + 60))
+        let s: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+        pr_rock(mut m, v3((k.to_f32() + 0.5) / 12.0 * 7.2 - 3.6, 0.05, s * (0.50 + 0.1 * q)), v3(0.42, 0.26 + 0.18 * q, 0.28), 40 + k * 7)
+    }
+    for k in 0..2 {
+        let y: f32 = if k == 0 { 1.15 } else { 2.75 }
+        pr_metal(mut m, PC_BRONZE, 105)
+        for s in 0..2 {
+            let z: f32 = if s == 0 { 0.66 } else { -0.66 }
+            pr_block(mut m, pr_at(v3(0.0, y, z)), v3(3.25, 0.10, 0.055), 0.03)
+            for b in 0..5 { pr_block(mut m, pr_at(v3((b.to_f32() - 2.0) * 1.5, y, z * 1.06)), v3(0.13, 0.17, 0.06), 0.035) }
+        }
+        for s in 0..2 { pr_block(mut m, pr_at(v3(if s == 0 { 3.28 } else { -3.28 }, y, 0.0)), v3(0.07, 0.12, 0.72), 0.03) }
+    }
+    pr_light(mut m, PC_CYAN, 140, 1)
+    for s in 0..2 { for b in 0..4 { pr_block(mut m, pr_at(v3((b.to_f32() - 1.5) * 1.5, 1.15, if s == 0 { 0.722 } else { -0.722 })), v3(0.34, 0.022, 0.006), 0.004) } }
+}
+
+fn pr_bolas(mut m: Mesh) {
+    let o = M4.ident()
+    pr_metal(mut m, PC_IRON, 90)
+    pr_turn(mut m, o, [(0.001, -0.05), (0.13, -0.045), (0.17, 0.0), (0.13, 0.045), (0.001, 0.05)], 12, true)
+    pr_gold(mut m)
+    pr_hoop(mut m, o, 0.17, 0.018, 0.03, 0.0, TAU, 20, 5)
+    pr_light(mut m, PC_CYAN, 170, 1)
+    pr_turn(mut m, o, [(0.001, 0.062), (0.06, 0.055), (0.07, 0.04)], 10, false)
+    for k in 0..2 {
+        let s: f32 = if k == 0 { 1.0 } else { -1.0 }
+        pr_light(mut m, PC_CYAN, 170, 3)
+        m.tube(v3(0.15 * s, 0.0, 0.0), v3(0.36 * s, 0.0, 0.04 * s), 0.012, 0.012, 5, false)
+        pr_metal(mut m, PC_STEEL, 70)
+        pr_gem(mut m, v3(0.30 * s, -0.01, 0.03 * s), v3(s, 0.0, 0.12), 0.085, 0.24, 6, 9 + k.to_u32(), true)
+    }
+}
+/// Rim, inner edge, and the ridges above and below.
+fn pr_moon_at(seg: u32, i: u32, k: u32) -> V3 {
+    let t = i.to_f32() / seg.to_f32() * 2.0 - 1.0
+    let a = t * 2.05
+    let w = 0.17 * (1.0 - t * t) + 0.004
+    let r = if k == 0 { 0.44f32 } else if k == 1 { 0.44 - w } else { 0.44 - w * 0.55 }
+    v3(sinf(a) * r, if k == 2 { 0.026 * (1.0 - t * t) } else if k == 3 { -0.026 * (1.0 - t * t) } else { 0.0 }, cosf(a) * r)
+}
+/// A crescent of hardened wind on a gold spine, flat in XZ with its horns trailing.
+fn pr_chakram(mut m: Mesh) {
+    let seg: u32 = 18
+    pr_gem_mat(mut m, PC_TEAL)
+    for i in 0..seg {
+        pr_face(mut m, [pr_moon_at(seg, i, 0), pr_moon_at(seg, i + 1, 0), pr_moon_at(seg, i + 1, 2), pr_moon_at(seg, i, 2)])
+        pr_face(mut m, [pr_moon_at(seg, i, 2), pr_moon_at(seg, i + 1, 2), pr_moon_at(seg, i + 1, 1), pr_moon_at(seg, i, 1)])
+        pr_face(mut m, [pr_moon_at(seg, i, 3), pr_moon_at(seg, i + 1, 3), pr_moon_at(seg, i + 1, 0), pr_moon_at(seg, i, 0)])
+        pr_face(mut m, [pr_moon_at(seg, i, 1), pr_moon_at(seg, i + 1, 1), pr_moon_at(seg, i + 1, 3), pr_moon_at(seg, i, 3)])
+    }
+    pr_gold(mut m)
+    pr_hoop(mut m, M4.ident(), 0.325, 0.016, 0.032, -1.25, 1.25, 16, 5)
+    pr_gem(mut m, v3(0.0, 0.0, 0.24), v3(0.0, 0.0, 1.0), 0.035, 0.16, 4, 5, true)
+}
+/// Bastion's claw, flying along +Y: a coil of captive lightning behind three steel blades.
+fn pr_harpoon(mut m: Mesh) {
+    let o = M4.ident()
+    pr_metal(mut m, PC_BRONZE, 100)
+    pr_turn(mut m, o, [(0.001, -0.62), (0.055, -0.60), (0.075, -0.50), (0.05, -0.46), (0.05, -0.34)], 10, false)
+    pr_turn(mut m, o, [(0.13, -0.36), (0.155, -0.33), (0.155, -0.27), (0.11, -0.24)], 10, true)
+    pr_turn(mut m, o, [(0.11, 0.06), (0.17, 0.09), (0.18, 0.19), (0.12, 0.26), (0.05, 0.32), (0.001, 0.33)], 10, true)
+    for k in 0..4 { pr_hoop(mut m, pr_at(v3(0.0, -0.20 + 0.075 * k.to_f32(), 0.0)), 0.115, 0.018, 0.018, 0.0, TAU, 14, 5) }
+    pr_light(mut m, 0xffffe2b0, 170, 3)
+    pr_turn(mut m, o, [(0.085, -0.25), (0.085, 0.07)], 12, false)
+    pr_light(mut m, PC_CYAN, 170, 1)
+    pr_turn(mut m, o, [(0.065, 0.31), (0.03, 0.42), (0.001, 0.50)], 8, false)
+    for k in 0u32..3 {
+        let a = k.to_f32() * TAU / 3.0
+        let d = v3(sinf(a), 0.0, cosf(a))
+        let t = v3(d.z, 0.0, -d.x)
+        pr_metal(mut m, PC_STEEL, 60)
+        pr_blade(mut m, [d.scale(0.12).up(0.10), d.scale(0.33).up(0.18), d.scale(0.37).up(0.42), d.scale(0.22).up(0.70), d.scale(0.07).up(0.88)], [0.05, 0.075, 0.095, 0.070, 0.004], 0.032, t)
+        // A barb that keeps what it catches.
+        pr_blade(mut m, [d.scale(0.36).up(0.40), d.scale(0.47).up(0.30), d.scale(0.50).up(0.16)], [0.055, 0.035, 0.003], 0.022, t)
+        pr_metal(mut m, PC_BRONZE, 95)
+        pr_block(mut m, M4.along(v3(0.0, 1.0, 0.0), d, d.scale(0.24).up(0.15)), v3(0.045, 0.055, 0.10), 0.018)
+        m.tube(d.scale(0.13).up(-0.30), d.scale(0.17).up(0.10), 0.016, 0.016, 6, false)
+    }
+}
+/// Kael's skyhook: its point at the origin, flying along +Y.
+fn pr_hook(mut m: Mesh) {
+    let o = M4.ident()
+    pr_metal(mut m, PC_IRON, 90)
+    pr_turn(mut m, o, [(0.001, -0.36), (0.03, -0.34), (0.045, -0.26), (0.045, -0.10), (0.02, 0.0), (0.001, 0.06)], 8, true)
+    pr_light(mut m, 0xff3090ff, 160, 1)
+    pr_hoop(mut m, pr_at(v3(0.0, -0.20, 0.0)), 0.046, 0.012, 0.022, 0.0, TAU, 12, 5)
+    pr_metal(mut m, PC_STEEL, 70)
+    for k in 0u32..4 {
+        let a = k.to_f32() * PI * 0.5
+        let d = v3(sinf(a), 0.0, cosf(a))
+        pr_blade(mut m, [d.scale(0.03).up(-0.05), d.scale(0.14).up(-0.03), d.scale(0.20).up(-0.12), d.scale(0.17).up(-0.25)], [0.030, 0.028, 0.024, 0.002], 0.020, v3(d.z, 0.0, -d.x))
+    }
+}
+fn pr_boulder(mut m: Mesh) {
+    pr_stone(mut m, 0xff8a8690)
+    pr_rock(mut m, V3 {}, v3(0.52, 0.44, 0.48), 11)
+    pr_rock(mut m, v3(0.22, 0.20, 0.12), v3(0.30, 0.26, 0.28), 31)
+    pr_gem_mat(mut m, PC_VIOLET)
+    for k in 0u32..5 {
+        let a = k.to_f32() * 1.4
+        let d = v3(sinf(a), 0.4 - 0.25 * k.to_f32(), cosf(a)).norm()
+        pr_gem(mut m, d.scale(0.28), d, 0.09, 0.42, 5, 80 + k, false)
+    }
+}
+fn pr_shard(mut m: Mesh) {
+    pr_gem_mat(mut m, PC_CYAN)
+    pr_gem(mut m, v3(0.0, -0.40, 0.0), v3(0.05, 1.0, 0.0), 0.17, 0.86, 6, 17, true)
+    pr_gem(mut m, v3(0.23, -0.18, 0.08), v3(0.15, 1.0, 0.0), 0.055, 0.30, 5, 19, true)
+    pr_gem(mut m, v3(-0.20, 0.02, -0.12), v3(-0.1, 1.0, 0.1), 0.045, 0.24, 5, 23, true)
+    pr_gold(mut m)
+    pr_hoop(mut m, M4.along(v3(0.2, 1.0, 0.1), v3(0.0, 0.0, 1.0), v3(0.0, 0.0, 0.0)), 0.27, 0.010, 0.016, 0.3, 5.6, 24, 5)
+}
+
+/// The Aether Anchor: a stepped drum, four marble horns leaning together, gold at every edge, and a ring where its crystal hangs.
+fn pr_anchor(mut m: Mesh) {
+    let o = M4.ident()
+    let up = v3(0.0, 1.0, 0.0)
+    pr_marble(mut m)
+    pr_turn(mut m, o, [(2.30, 0.0), (2.30, 0.18), (1.96, 0.20), (1.96, 0.40), (1.60, 0.42)], 24, false)
+    pr_turn(mut m, o, [(1.25, 0.42), (1.18, 0.86), (1.02, 0.92), (0.72, 0.92)], 8, true)
+    pr_gold(mut m)
+    pr_turn(mut m, o, [(2.34, 0.13), (2.36, 0.17), (2.34, 0.215), (2.26, 0.22)], 24, false)
+    pr_turn(mut m, o, [(2.00, 0.34), (2.02, 0.385), (2.00, 0.43), (1.92, 0.435)], 24, false)
+    pr_turn(mut m, o, [(1.24, 0.80), (1.27, 0.87), (1.22, 0.94), (1.04, 0.95)], 8, true)
+    pr_light(mut m, PC_CYAN, 130, 1)
+    pr_turn(mut m, o, [(1.60, 0.425), (1.46, 0.43)], 24, false)
+    pr_turn(mut m, o, [(0.72, 0.93), (0.001, 0.95)], 16, false)
+    for k in 0u32..4 {
+        let a = k.to_f32() * PI * 0.5 + PI * 0.25
+        let d = v3(sinf(a), 0.0, cosf(a))
+        let t = v3(d.z, 0.0, -d.x)
+        pr_marble(mut m)
+        pr_block(mut m, M4.along(up, d, d.scale(1.72).up(0.80)), v3(0.36, 0.44, 0.40), 0.05)
+        pr_blade(mut m, [d.scale(1.72).up(1.15), d.scale(2.02).up(2.40), d.scale(1.94).up(3.80), d.scale(1.50).up(5.00), d.scale(0.92).up(5.95)], [0.30, 0.29, 0.25, 0.17, 0.02], 0.26, t)
+        pr_gold(mut m)
+        pr_blade(mut m, [d.scale(1.93).up(1.15), d.scale(2.24).up(2.40), d.scale(2.14).up(3.83), d.scale(1.66).up(5.07), d.scale(0.98).up(6.05)], [0.10, 0.10, 0.085, 0.06, 0.01], 0.09, t)
+        pr_block(mut m, M4.along(up, d, d.scale(1.72).up(1.26)), v3(0.40, 0.06, 0.44), 0.025)
+        pr_block(mut m, M4.along(v3(0.0, 1.0, 0.0).mad(d, 0.1), d, d.scale(1.98).up(2.95)), v3(0.33, 0.05, 0.31), 0.02)
+        pr_light(mut m, PC_CYAN, 140, 2)
+        pr_blade(mut m, [d.scale(1.47).up(1.35), d.scale(1.755).up(2.40), d.scale(1.705).up(3.75), d.scale(1.33).up(4.90)], [0.05, 0.05, 0.04, 0.01], 0.03, t)
+        pr_block(mut m, M4.along(up, d, d.scale(2.115).up(0.82)), v3(0.07, 0.24, 0.015), 0.01)
+    }
+    pr_gold(mut m)
+    pr_hoop(mut m, M4.along(v3(0.18, 1.0, 0.1), v3(0.0, 0.0, 1.0), up.scale(4.55)), 1.24, 0.045, 0.085, 0.0, TAU, 40, 6)
+    for k in 0u32..3 {
+        let a = k.to_f32() * TAU / 3.0
+        let d = v3(sinf(a), 0.0, cosf(a))
+        pr_gem(mut m, d.scale(1.05).up(4.5 - 0.18 * d.x), d, 0.07, 0.42, 4, 60 + k, true)
+    }
+}
+fn pr_anchor_gem(mut m: Mesh) {
+    pr_gem_mat(mut m, PC_CYAN)
+    pr_gem(mut m, v3(0.0, -1.15, 0.0), v3(0.0, 1.0, 0.0), 0.50, 2.45, 6, 91, true)
+    for k in 0u32..5 {
+        let a = k.to_f32() * 1.2566
+        pr_gem_mat(mut m, if k % 2 == 0 { PC_VIOLET } else { PC_CYAN })
+        pr_gem(mut m, v3(sinf(a) * 0.72, -0.45 + 0.17 * k.to_f32(), cosf(a) * 0.72), v3(sinf(a) * 0.2, 1.0, cosf(a) * 0.2), 0.11, 0.62, 5, 95 + k, true)
+    }
+}
+
+/// A Sanctuary Anvil: dark iron on a marble step, a halo standing over it, coals at its heart.
+fn pr_anvil(mut m: Mesh) {
+    let o = M4.ident()
+    pr_marble(mut m)
+    pr_turn(mut m, o, [(1.50, 0.0), (1.50, 0.16), (1.18, 0.18), (1.18, 0.34), (0.001, 0.35)], 8, true)
+    pr_gold(mut m)
+    pr_turn(mut m, o, [(1.54, 0.10), (1.55, 0.17), (1.44, 0.185)], 8, true)
+    pr_turn(mut m, o, [(1.21, 0.28), (1.22, 0.35), (1.12, 0.36)], 8, true)
+    pr_metal(mut m, PC_IRON, 85)
+    pr_block(mut m, pr_at(v3(0.0, 0.45, 0.0)), v3(0.46, 0.11, 0.30), 0.04)
+    pr_block(mut m, pr_at(v3(0.0, 0.68, 0.0)), v3(0.24, 0.16, 0.19), 0.05)
+    pr_block(mut m, pr_at(v3(-0.04, 0.96, 0.0)), v3(0.58, 0.14, 0.26), 0.045)
+    pr_blade(mut m, [v3(0.50, 0.97, 0.0), v3(0.78, 1.01, 0.0), v3(1.08, 1.08, 0.0)], [0.22, 0.15, 0.01], 0.13, v3(0.0, 0.0, 1.0))
+    pr_gold(mut m)
+    pr_block(mut m, pr_at(v3(-0.04, 1.085, 0.0)), v3(0.61, 0.028, 0.285), 0.012)
+    pr_block(mut m, pr_at(v3(-0.58, 0.96, 0.0)), v3(0.05, 0.155, 0.28), 0.02)
+    pr_light(mut m, 0xff38a8ff, 150, 1)
+    for s in 0..2 { pr_block(mut m, pr_at(v3(0.0, 0.69, if s == 0 { 0.19 } else { -0.19 })), v3(0.11, 0.075, 0.012), 0.006) }
+    pr_block(mut m, pr_at(v3(-0.04, 1.115, 0.0)), v3(0.40, 0.006, 0.035), 0.003)
+    pr_gold(mut m)
+    let f = M4.along(v3(0.0, 0.0, 1.0), v3(0.0, 1.0, 0.0), v3(0.0, 1.45, -0.62))
+    pr_hoop(mut m, f, 0.92, 0.045, 0.06, -2.3, 2.3, 30, 6)
+    pr_hoop(mut m, f, 0.72, 0.018, 0.022, 0.0, TAU, 30, 5)
+    for k in 0u32..7 {
+        let a = (k.to_f32() - 3.0) * 0.52
+        let d = v3(sinf(a), cosf(a), 0.0)
+        pr_gem(mut m, v3(0.0, 1.45, -0.62).mad(d, 0.90), d, 0.055, 0.36 + (if k == 3 { 0.16f32 } else { 0.0f32 }), 4, 33 + k, true)
+    }
+    for s in 0..2 {
+        let x: f32 = if s == 0 { 0.98 } else { -0.98 }
+        pr_marble(mut m)
+        pr_turn(mut m, pr_at(v3(x, 0.17, -0.45)), [(0.19, 0.0), (0.15, 0.10), (0.12, 0.62), (0.17, 0.72)], 8, true)
+        pr_gold(mut m)
+        pr_turn(mut m, pr_at(v3(x, 0.87, -0.45)), [(0.16, 0.0), (0.25, 0.10), (0.25, 0.14), (0.18, 0.13), (0.001, 0.08)], 12, false)
+        pr_light(mut m, 0xff38a8ff, 170, 3)
+        pr_gem(mut m, v3(x, 0.94, -0.45), v3(0.0, 1.0, 0.0), 0.10, 0.34, 5, 50, false)
+    }
+}
+
+/// The Vault Crystal: seven metres of captive sky in a gold cage.
+fn pr_vault(mut m: Mesh) {
+    let o = M4.ident()
+    let up = v3(0.0, 1.0, 0.0)
+    pr_marble(mut m)
+    pr_turn(mut m, o, [(3.40, 0.0), (3.40, 0.26), (2.95, 0.28), (2.95, 0.54), (2.50, 0.56), (2.40, 0.86), (0.001, 0.88)], 12, true)
+    pr_gold(mut m)
+    pr_turn(mut m, o, [(3.45, 0.18), (3.47, 0.27), (3.32, 0.29)], 12, true)
+    pr_turn(mut m, o, [(2.99, 0.46), (3.00, 0.55), (2.88, 0.57)], 12, true)
+    pr_turn(mut m, o, [(2.46, 0.78), (2.48, 0.88), (2.30, 0.90)], 12, true)
+    pr_gem_mat(mut m, 0xffffc840)
+    pr_gem(mut m, v3(0.0, 0.7, 0.0), v3(0.03, 1.0, 0.02), 1.15, 6.6, 7, 201, false)
+    for k in 0u32..9 {
+        let a = k.to_f32() * 0.698
+        let q = h01(hash32(k + 210))
+        let d = v3(sinf(a), 0.0, cosf(a))
+        pr_gem_mat(mut m, if k % 3 == 0 { PC_VIOLET } else { 0xffffd060 })
+        pr_gem(mut m, d.scale(1.05 + 0.25 * q).up(0.75), up.mad(d, 0.35 + 0.3 * q), 0.42 + 0.2 * q, 2.3 + 1.9 * q, 6, 220 + k * 9, false)
+    }
+    pr_gold(mut m)
+    pr_hoop(mut m, M4.along(v3(0.10, 1.0, 0.0), v3(0.0, 0.0, 1.0), up.scale(3.1)), 1.95, 0.07, 0.14, 0.0, TAU, 44, 6)
+    pr_hoop(mut m, M4.along(v3(-0.16, 1.0, 0.12), v3(0.0, 0.0, 1.0), up.scale(4.9)), 1.50, 0.05, 0.10, 0.0, TAU, 40, 6)
+    for k in 0u32..4 {
+        let a = k.to_f32() * PI * 0.5 + 0.4
+        let d = v3(sinf(a), 0.0, cosf(a))
+        pr_blade(mut m, [d.scale(2.25).up(0.85), d.scale(2.45).up(2.0), d.scale(2.08).up(3.5), d.scale(1.62).up(5.0), d.scale(1.25).up(5.7)], [0.22, 0.20, 0.15, 0.10, 0.01], 0.13, v3(d.z, 0.0, -d.x))
+        pr_light(mut m, PC_CYAN, 150, 2)
+        pr_blade(mut m, [d.scale(2.40).up(1.0), d.scale(2.585).up(2.0), d.scale(2.20).up(3.5), d.scale(1.72).up(4.9)], [0.05, 0.05, 0.04, 0.01], 0.02, v3(d.z, 0.0, -d.x))
+        pr_gold(mut m)
+    }
+}
+/// The Breach Heart: a rose-red crystal beating in a broken gold shell.
+fn pr_heart(mut m: Mesh) {
+    pr_gem_mat(mut m, PC_ROSE)
+    pr_gem(mut m, v3(0.0, -0.42, 0.0), v3(0.0, 1.0, 0.0), 0.27, 0.88, 7, 301, true)
+    pr_light(mut m, 0xff90a0ff, 170, 1)
+    pr_gem(mut m, v3(0.0, -0.25, 0.0), v3(0.0, 1.0, 0.0), 0.285, 0.50, 4, 305, true)
+    pr_gold(mut m)
+    for k in 0u32..3 {
+        let a = k.to_f32() * TAU / 3.0
+        let d = v3(sinf(a), 0.0, cosf(a))
+        let t = v3(d.z, 0.0, -d.x)
+        pr_blade(mut m, [v3(0.0, -0.52, 0.0), d.scale(0.30).up(-0.30), d.scale(0.40).up(0.05), d.scale(0.26).up(0.34), d.scale(0.10).up(0.50)], [0.04, 0.10, 0.10, 0.06, 0.004], 0.035, t)
+    }
+    pr_hoop(mut m, M4.along(v3(0.3, 1.0, 0.0), v3(0.0, 0.0, 1.0), V3 {}), 0.46, 0.014, 0.026, 0.0, TAU, 28, 5)
+}
+
+/// A launch cannon: stand on its dish and three hoops throw you along +Z.
+fn pr_cannon(mut m: Mesh) {
+    let o = M4.ident()
+    pr_marble(mut m)
+    pr_turn(mut m, o, [(1.90, 0.0), (1.90, 0.12), (1.62, 0.14)], 12, true)
+    pr_metal(mut m, PC_BRONZE, 105)
+    pr_turn(mut m, o, [(1.62, 0.14), (1.54, 0.20), (1.30, 0.20), (1.24, 0.13)], 24, false)
+    pr_metal(mut m, PC_IRON, 110)
+    pr_turn(mut m, o, [(1.24, 0.13), (0.62, 0.12)], 24, false)
+    pr_light(mut m, PC_CYAN, 150, 1)
+    pr_turn(mut m, o, [(0.62, 0.125), (0.001, 0.13)], 20, false)
+    pr_turn(mut m, o, [(1.14, 0.136), (1.06, 0.136)], 24, false)
+    let way = v3(0.0, 0.78, 0.62).norm()
+    for k in 0u32..3 {
+        let s = k.to_f32()
+        let c = v3(0.0, 1.9, 0.75).mad(way, 1.35 * s)
+        let f = M4.along(way, v3(0.0, 0.0, 1.0), c)
+        let rad = 1.62 - 0.16 * s
+        pr_metal(mut m, PC_BRONZE, 95)
+        pr_hoop(mut m, f, rad, 0.085, 0.15, 0.0, TAU, 36, 6)
+        pr_light(mut m, PC_CYAN, 150, 2)
+        pr_hoop(mut m, f, rad - 0.085, 0.018, 0.06, 0.0, TAU, 36, 5)
+        pr_gold(mut m)
+        for q in 0u32..6 {
+            let a = q.to_f32() * TAU / 6.0
+            let d = f.dir(v3(sinf(a), 0.0, cosf(a)))
+            pr_block(mut m, M4.along(way, d, c.mad(d, rad + 0.05)), v3(0.13, 0.19, 0.08), 0.03)
+        }
+    }
+    for s in 0..2 {
+        let x: f32 = if s == 0 { 1.0 } else { -1.0 }
+        pr_metal(mut m, PC_BRONZE, 100)
+        pr_blade(mut m, [v3(1.62 * x, 0.1, 0.1), v3(1.86 * x, 1.5, 0.45), v3(1.74 * x, 2.9, 1.55), v3(1.46 * x, 4.1, 2.55)], [0.20, 0.17, 0.12, 0.05], 0.10, v3(0.0, 0.0, 1.0))
+        pr_block(mut m, pr_at(v3(1.66 * x, 0.3, 0.1)), v3(0.20, 0.26, 0.34), 0.05)
+    }
+}
+fn pr_rubble(mut m: Mesh) {
+    pr_marble(mut m)
+    pr_rock(mut m, V3 {}, v3(0.55, 0.40, 0.48), 141)
+    pr_gold(mut m)
+    pr_block(mut m, M4.along(v3(0.2, 1.0, 0.1), v3(0.0, 0.0, 1.0), v3(0.05, 0.27, 0.0)), v3(0.36, 0.035, 0.10), 0.014)
+}
+
+/// The hull's lines: gunwale, bilge, keel.
+fn pr_hull_at(x: f32, i: u64, row: u32) -> V3 {
+    let t = i.to_f32() / 8.0 * 2.0 - 1.0
+    let w = 1.05 * fmax(1.0 - t * t * (if t > 0.0 { 1.0 } else { 0.55 }), 0.0).sqrt()
+    let y = -0.55 + 0.45 * t * t
+    if row == 0 { v3(x * w, y + 0.05, t * 3.9) } else if row == 1 { v3(x * w * 0.82, y - 0.65, t * 3.6) } else { v3(0.0, y - 1.15 + 0.3 * t * t, t * 3.2) }
+}
+/// A merchant airship, sixteen metres, nose along +Z.
+fn pr_airship(mut m: Mesh) {
+    let f = M4.along(v3(0.0, 0.0, 1.0), v3(0.0, 1.0, 0.0), v3(0.0, 3.2, 0.0))
+    let prof: [(f32, f32); 13] = [(0.0, 0.0); 13]
+    for k in 0..13 {
+        let t = k.to_f32() / 12.0
+        prof[k] = (2.55 * fmax(sinf(PI * (0.03 + 0.94 * t)), 0.0).sqrt() * (1.0 - 0.12 * t), -7.4 + 14.8 * t)
+    }
+    m.set(mat4b(M_PLAIN, 190, 0, 0), 0xffb8d0e4)
+    pr_turn(mut m, f, prof, 16, false)
+    pr_gold(mut m)
+    for k in 0u32..8 {
+        let a = k.to_f32() / 8.0 * TAU
+        let d = v3(sinf(a), cosf(a), 0.0)
+        let pts: [V3; 7] = [V3 {}; 7]
+        for i in 0..7 {
+            let q = prof[i * 2]
+            pts[i] = v3(0.0, 3.2, q.1).mad(d, q.0 + 0.02)
+        }
+        pr_blade(mut m, pts, [0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09], 0.05, v3(d.y, -d.x, 0.0))
+    }
+    for k in 0..3 {
+        let z = -3.7 + 3.7 * k.to_f32()
+        pr_hoop(mut m, M4.along(v3(0.0, 0.0, 1.0), v3(0.0, 1.0, 0.0), v3(0.0, 3.2, z)), prof[3 + k * 3].0 + 0.02, 0.07, 0.13, 0.0, TAU, 20, 5)
+    }
+    pr_gem(mut m, v3(0.0, 3.2, 7.1), v3(0.0, 0.0, 1.0), 0.42, 1.4, 6, 8, false)
+    // Tail fins.
+    m.set(mat4b(M_PLAIN, 180, 0, 0), 0xff3a66b4)
+    for k in 0u32..4 {
+        let a = k.to_f32() * PI * 0.5
+        let d = v3(sinf(a), cosf(a), 0.0)
+        pr_blade(mut m, [v3(0.0, 3.2, -5.4).mad(d, 1.0), v3(0.0, 3.2, -6.6).mad(d, 2.6), v3(0.0, 3.2, -7.4).mad(d, 3.1)], [1.25, 0.95, 0.35], 0.09, v3(0.0, 0.0, 1.0))
+    }
+    // The hull: planked, gold at the gunwale.
+    m.set(mat4b(M_TRI, L_WOOD, 8, 128), 0xffc8d8e8)
+    for s in 0..2 {
+        let x: f32 = if s == 0 { 1.0 } else { -1.0 }
+        for k in 0..8 {
+            for row in 0u32..2 {
+                let (a, b, c, d) = (pr_hull_at(x, k, row), pr_hull_at(x, k + 1, row), pr_hull_at(x, k + 1, row + 1), pr_hull_at(x, k, row + 1))
+                if s == 0 { pr_face(mut m, [b, a, d, c]) } else { pr_face(mut m, [a, b, c, d]) }
+            }
+            if s == 0 {
+                let (a, b) = (pr_hull_at(x, k, 0), pr_hull_at(x, k + 1, 0))
+                pr_face(mut m, [a, b, v3(-b.x, b.y, b.z), v3(-a.x, a.y, a.z)])
+            }
+        }
+    }
+    pr_gold(mut m)
+    for s in 0..2 {
+        let x: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let pts: [V3; 9] = [V3 {}; 9]
+        for i in 0..9 {
+            let t = i.to_f32() / 8.0 * 2.0 - 1.0
+            pts[i] = v3(x * 1.08 * fmax(1.0 - t * t * (if t > 0.0 { 1.0 } else { 0.55 }), 0.0).sqrt(), -0.46 + 0.45 * t * t, t * 3.95)
+        }
+        pr_blade(mut m, pts, [0.10, 0.10, 0.10, 0.10, 0.10, 0.10, 0.10, 0.10, 0.10], 0.07, v3(0.0, 1.0, 0.0))
+        pr_metal(mut m, PC_IRON, 120)
+        for k in 0..4 { m.tube(v3(x * 0.85, -0.4, -2.3 + 1.5 * k.to_f32()), v3(x * 1.5, 1.35, -2.6 + 1.7 * k.to_f32()), 0.03, 0.03, 4, false) }
+        // Propeller pods.
+        pr_metal(mut m, PC_BRONZE, 110)
+        let p = v3(x * 1.55, -0.7, -2.4)
+        pr_turn(mut m, M4.along(v3(0.0, 0.0, 1.0), v3(0.0, 1.0, 0.0), p), [(0.001, -0.7), (0.26, -0.5), (0.30, 0.2), (0.001, 0.6)], 8, true)
+        for b in 0u32..3 {
+            let a = b.to_f32() * 2.094 + 0.3
+            let d = v3(sinf(a), cosf(a), 0.0)
+            pr_blade(mut m, [p.up(0.0).add(v3(0.0, 0.0, -0.62)), p.add(v3(0.0, 0.0, -0.66)).mad(d, 0.5), p.add(v3(0.0, 0.0, -0.62)).mad(d, 0.95)], [0.06, 0.14, 0.05], 0.02, v3(d.y, -d.x, 0.4))
+        }
+        m.tube(v3(x * 0.8, -0.8, -2.3), p, 0.07, 0.07, 5, false)
+        pr_gold(mut m)
+    }
+    pr_light(mut m, 0xff70c8ff, 150, 0)
+    for s in 0..2 { for k in 0..3 { m.ball(v3(if s == 0 { 1.02 } else { -1.02 }, -0.62, -1.6 + 1.5 * k.to_f32()), 0.10, 0.10, 0.10, 6) } }
 }

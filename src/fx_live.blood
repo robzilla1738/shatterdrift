@@ -1,0 +1,345 @@
+/// Effects that last: trails behind bodies and missiles, what zones give off, and the life of the air itself.
+namespace shatterdrift
+
+/// A chance that gives the same rate at any frame rate: `rate` a second.
+fn Fx.often(mut x: Fx, rate: f32, dt: f32) -> bool { x.rng.f() < rate * dt }
+/// How many to make this frame at `rate` a second.
+fn Fx.some(mut x: Fx, rate: f32, dt: f32) -> u32 { (rate * dt + x.rng.f()).to_u32() }
+
+/// Moves everything on by frame time.
+pub fn Fx.step(mut x: Fx, m: Match, an: [Anim], dt: f32) {
+    x.t += dt
+    if dt <= 0.0 { return }
+    x.age(m, dt)
+    for k in 0..m.f.len() {
+        if m.f[k].alive() && k < an.len() && m.f[k].p.sub(x.eye).len2() < 32400.0 { x.body(m, an, k, dt) }
+    }
+    for q in m.proj { if !q.dead { x.missile(m, q, dt) } }
+    for z in m.zone { x.ground(m, z, dt) }
+    x.weather(m, dt)
+}
+
+fn Fx.age(mut x: Fx, m: Match, dt: f32) {
+    let k: u64 = 0
+    while k < x.bits.len() {
+        let b = x.bits[k]
+        b.age += dt
+        if b.age >= b.life {
+            x.bits[k] = x.bits[x.bits.len() - 1]
+            let _ = x.bits.pop() catch { _ => Bit {} }
+            continue
+        }
+        let s = 1.0 / (1.0 + b.drag * dt)
+        b.v = b.v.scale(s)
+        b.v.y -= b.grav * dt
+        if b.swirl > 0.0 {
+            // Light things wander on small eddies.
+            let a = x.t * 2.1 + b.seed * 40.0
+            b.v = b.v.add(v3(sinf(a + b.p.y), sinf(a * 0.7 + b.p.x) * 0.5, cosf(a * 1.1 + b.p.z)).scale(b.swirl * dt * 2.4))
+        }
+        b.p = b.p.mad(b.v, dt)
+        b.size += b.grow * dt * (if b.kind == BT_SMOKE { 1.0 - b.age / b.life } else { 1.0 })
+        b.rot += b.spin * dt
+        x.bits[k] = b
+        k += 1
+    }
+    k = 0
+    while k < x.chips.len() {
+        let c = x.chips[k]
+        c.age += dt
+        if c.age >= c.life {
+            x.chips[k] = x.chips[x.chips.len() - 1]
+            let _ = x.chips.pop() catch { _ => Chip {} }
+            continue
+        }
+        c.v.y -= c.grav * dt
+        c.p = c.p.mad(c.v, dt)
+        c.w = c.w.mad(c.spin, dt)
+        // Each stone asks once, at the top of its arc, where the floor is.
+        if !c.asked && c.v.y < 0.0 {
+            c.asked = true
+            let g = m.a.under(c.p, 0.3, 24.0)
+            if g.hit { c.floor = g.p.y }
+        }
+        let low = c.floor + c.size * 0.45
+        if c.p.y < low && c.p.y > c.floor - 1.5 {
+            c.p.y = low
+            if c.v.y < -2.0 { c.v = v3(c.v.x * 0.62, -c.v.y * 0.36, c.v.z * 0.62) } else { c.v = v3(c.v.x * 0.8, 0.0, c.v.z * 0.8) }
+            c.spin = c.spin.scale(0.55)
+        }
+        x.chips[k] = c
+        k += 1
+    }
+    k = 0
+    while k < x.shapes.len() {
+        x.shapes[k].t += dt
+        if x.shapes[k].t >= x.shapes[k].life {
+            x.shapes[k] = x.shapes[x.shapes.len() - 1]
+            let _ = x.shapes.pop() catch { _ => Shape {} }
+        } else { k += 1 }
+    }
+    k = 0
+    while k < x.arcs.len() {
+        x.arcs[k].t += dt
+        if x.arcs[k].t >= x.arcs[k].life {
+            x.arcs[k] = x.arcs[x.arcs.len() - 1]
+            let _ = x.arcs.pop() catch { _ => Arc {} }
+        } else { k += 1 }
+    }
+    k = 0
+    while k < x.sweeps.len() {
+        x.sweeps[k].t += dt
+        if x.sweeps[k].t >= x.sweeps[k].life {
+            x.sweeps[k] = x.sweeps[x.sweeps.len() - 1]
+            let _ = x.sweeps.pop() catch { _ => Sweep {} }
+        } else { k += 1 }
+    }
+    k = 0
+    while k < x.echoes.len() {
+        x.echoes[k].t += dt
+        if x.echoes[k].t >= x.echoes[k].life {
+            x.echoes[k] = x.echoes[x.echoes.len() - 1]
+            x.echoes.truncate(x.echoes.len() - 1)
+        } else { k += 1 }
+    }
+    for q in 0..x.glows.len() { x.glows[q].t += dt }
+    for q in 0..x.bends.len() { x.bends[q].t += dt }
+    for t in 0..FX_TRAILS {
+        let n = x.trails[t].n
+        if n == 0 { continue }
+        let old = x.trails[t].life
+        for q in 1..n + 1 { x.nodes[t * FX_NODES + (x.trails[t].head + FX_NODES - q) % FX_NODES].age += dt }
+        while n > 0 && x.nodes[t * FX_NODES + (x.trails[t].head + FX_NODES - n) % FX_NODES].age > old { n -= 1 }
+        x.trails[t].n = n
+    }
+}
+
+/// Trail keys: thirty-two to a body.
+fn fx_key(k: u64, part: u32) -> u32 { k.to_u32() * 32 + part + 1 }
+
+/// What one fighter leaves behind it this frame.
+fn Fx.body(mut x: Fx, m: Match, an: [Anim], k: u64, dt: f32) {
+    let f = m.f[k]
+    let c = fx_hue(f.kind)
+    let mid = f.mid()
+    let sp = f.v.length()
+    let up = v3(0.0, 1.0, 0.0)
+    let way = if sp > 0.5 { f.v.scale(1.0 / sp) } else { f.look() }
+    let g = GIRTH[f.kind.to_u64()]
+    let held = f.stop > 0
+    // Thrown bodies draw their own arc across the sky, in the colour of the trouble they are in.
+    if (f.flying || f.state == S_TUMBLE) && sp > 8.0 && !held {
+        let hot = fx_heat(f.pct)
+        let s = smooth(8.0, 34.0, sp)
+        x.lay(fx_key(k, 0), mid, V3 {}, g * (0.55 + 0.6 * s), RB_FLIGHT, hot, 0.35 + 0.65 * s, 0.30 + 0.34 * s, 1.0)
+        if x.often(26.0 * s, dt) { x.spray(Spray { n: 1, kind: BT_SMOKE, p: mid, jit: g, d: way, cone: 0.3, v0: 1.0, v1: 4.0, c: v3(0.92, 0.88, 0.84).lerp(hot.scale(0.10), 0.35), a: 0.6, s0: 0.25, s1: 0.5, grow: 0.9, l0: 0.3, l1: 0.7, drag: 2.0 }) }
+        x.spray(Spray { n: x.some(70.0 * s, dt), kind: BT_SPARK, p: mid, jit: g, d: way, cone: 0.25, v0: sp * 0.2, v1: sp * 0.7, c: hot, s0: 0.012, s1: 0.032, l0: 0.2, l1: 0.55, grav: 6.0, drag: 1.0, len: 0.04, least: 0.06 })
+        if s > 0.5 { x.spray(Spray { n: x.some(36.0, dt), kind: BT_LINE, p: mid, jit: g * 1.9, d: way, cone: 0.02, v0: sp * 0.6, v1: sp * 0.9, c: v3(5.0, 5.5, 6.0), a: 0.5, s0: 0.012, s1: 0.022, l0: 0.1, l1: 0.2, len: 0.05, least: 0.5 }) }
+        if f.pct >= 180.0 && x.often(24.0, dt) { x.crackle(mid, 1.5, 2, v3(6.0, 1.3, 10.5)) }
+    }
+    if f.pct >= 150.0 && f.hero() && x.often(9.0, dt) { x.spray(Spray { n: 1, kind: BT_MOTE, p: mid, jit: 0.45, d: up, cone: 0.4, v0: 0.5, v1: 1.6, c: fx_heat(f.pct), s0: 0.014, s1: 0.03, l0: 0.4, l1: 0.9, drag: 0.6, swirl: 1.5 }) }
+
+    if f.state == S_SLIDE && sp > 3.0 {
+        let s = smooth(4.0, 18.0, sp)
+        let side = f.n.cross(way).norm()
+        let back = way.scale(-1.0)
+        if f.kind == H_VANE {
+            // His greaves burn: two sheets of plasma lying on the floor, and lightning that runs behind them.
+            for q in 0u32..2 {
+                let off = if q == 0 { 0.16f32 } else { -0.16f32 }
+                let p = f.p.mad(side, off).mad(f.n, 0.06)
+                x.lay(fx_key(k, 1 + q), p, side, 0.16 + 0.16 * s, RB_PLASMA, c, 0.6 + 0.5 * s, 0.34 + 0.22 * s, 0.5)
+                x.lay(fx_key(k, 3 + q), an[k].sole[q.to_u64()].mad(f.n, 0.04), V3 {}, 0.045, RB_GLOW, c, 0.9, 0.24, 0.0)
+            }
+            if x.often(20.0 * (0.3 + s), dt) {
+                let p = f.p.mad(f.n, 0.06).mad(side, x.rng.range(-0.2, 0.2))
+                x.bolt(p, p.mad(back, x.rng.range(1.0, 3.2)).mad(side, x.rng.range(-0.7, 0.7)).mad(f.n, x.rng.range(0.0, 0.35)), c, 0.028, 0.13, 0.22)
+            }
+            x.spray(Spray { n: x.some(60.0 * s + 10.0, dt), p: f.p.mad(f.n, 0.05), jit: 0.2, d: back.mad(f.n, 0.35), cone: 0.35, v0: 2.0, v1: 9.0, c, s0: 0.010, s1: 0.026, l0: 0.18, l1: 0.5, grav: 9.0, drag: 1.0, len: 0.035, least: 0.05 })
+        } else {
+            x.spray(Spray { n: x.some(46.0 * s + 8.0, dt), p: f.p.mad(f.n, 0.05), jit: 0.15 * g / 0.42, d: back.mad(f.n, 0.45), cone: 0.4, v0: 1.5, v1: 7.0, c: if f.kind == H_SERA { c } else { v3(9.5, 5.0, 1.5) }, s0: 0.009, s1: 0.022, l0: 0.15, l1: 0.42, grav: 13.0, drag: 1.0, len: 0.035, least: 0.04 })
+            if f.kind == H_KAEL && x.often(20.0, dt) { x.spray(Spray { n: 1, kind: BT_FLAME, p: f.p.mad(f.n, 0.08), jit: 0.15, d: back.mad(f.n, 0.5), cone: 0.3, v0: 1.0, v1: 3.0, c, s0: 0.10, s1: 0.2, grow: 0.3, l0: 0.16, l1: 0.32, grav: -2.0, drag: 2.0 }) }
+        }
+        if x.often(22.0, dt) { x.spray(Spray { n: 1, kind: BT_SMOKE, p: f.p.mad(f.n, 0.12).mad(back, 0.2), jit: 0.2, d: back.mad(f.n, 0.5), cone: 0.4, v0: 0.6, v1: 2.5, c: fx_dust(f.surf), a: 0.5, s0: 0.12, s1: 0.24, grow: 0.9, l0: 0.35, l1: 0.8, drag: 1.5 }) }
+    }
+    if f.state == S_RAIL {
+        for q in 0u32..3 {
+            let a = x.t * 9.0 + q.to_f32() * 2.094
+            let (u, w) = fx_square(way)
+            x.lay(fx_key(k, 5 + q), mid.add(u.scale(cosf(a) * 0.75)).add(w.scale(sinf(a) * 0.75)), V3 {}, 0.10, RB_WIND, FX_CYAN, 0.9, 0.42, 1.0)
+        }
+        x.spray(Spray { n: x.some(46.0, dt), kind: BT_LINE, p: mid.mad(way, 1.5), jit: 1.3, d: way, cone: 0.02, v0: -4.0, v1: sp * 0.4, c: FX_CYAN, a: 0.8, s0: 0.010, s1: 0.022, l0: 0.14, l1: 0.3, len: 0.03, least: 0.5 })
+    }
+    if f.state == S_GLIDE {
+        for q in 0u32..2 { x.lay(fx_key(k, 8 + q), an[k].hand[q.to_u64()], V3 {}, 0.13, RB_WIND, c, 0.8, 0.55, 1.0) }
+        if x.often(10.0, dt) { x.spray(Spray { n: 1, kind: BT_LINE, p: mid, jit: 1.0, d: way, cone: 0.05, v0: -5.0, v1: -2.0, c, a: 0.6, s0: 0.012, s1: 0.02, l0: 0.2, l1: 0.4, len: 0.05, least: 0.4 }) }
+    }
+    if f.state == S_GRAPPLE && sp > 10.0 { x.lay(fx_key(k, 10), mid, V3 {}, 0.22, RB_FIRE, c, 0.7, 0.34, 1.0) }
+
+    // Limbs that strike leave their own line; each hero's in its own manner.
+    if f.act != A_NONE && !held && (f.kind == H_KAEL || f.kind == H_BASTION || f.kind == H_VANE && f.act == A_R) && (f.act == A_BASIC || f.act == A_RIPOSTE || f.act == A_KNEE) {
+        for q in 0u32..2 {
+            let h = an[k].hand[q.to_u64()]
+            let out = h.sub(an[k].chest)
+            if out.length() > 0.3 { x.lay(fx_key(k, 11 + q), h, V3 {}, if f.kind == H_BASTION { 0.20 } else { 0.09 }, if f.kind == H_KAEL { RB_FIRE } else { RB_GLOW }, c, 0.8, 0.16, 1.0) }
+        }
+    }
+    if f.act == A_DODGE || f.act == A_E && f.kind == H_VANE || f.act == A_R && f.kind == H_VANE {
+        if sp > 5.0 { x.lay(fx_key(k, 13), mid, V3 {}, g * 1.5, RB_FLIGHT, c, if f.act == A_DODGE { 0.45 } else { 0.9 }, 0.22, 1.0) }
+        // Echoes of the body, spaced by distance.
+        let n = x.echoes.len()
+        let last = if n > 0 { x.echoes[n - 1].root } else { M4.ident() }
+        if f.hero() && n < 6 && v3(last.m[12], last.m[13], last.m[14]).sub(f.p).length() > 1.1 { x.echoes.push(Echo { kind: f.kind, root: an[k].root, bone: an[k].bone, c, life: 0.26, seed: 100.0 + x.rng.f() * 900.0 }) }
+    }
+    if f.act == A_R && f.kind == H_VANE {
+        x.spray(Spray { n: x.some(120.0, dt), kind: BT_SPARK, p: mid, jit: 0.5, d: way.scale(-1.0), cone: 0.5, v0: 4.0, v1: 18.0, c, s0: 0.014, s1: 0.04, l0: 0.2, l1: 0.55, grav: 4.0, drag: 1.0, len: 0.04, least: 0.1 })
+        if x.often(30.0, dt) { x.crackle(mid, 1.7, 2, c) }
+        x.lay(fx_key(k, 14), mid, V3 {}, 1.0, RB_PLASMA, c, 1.0, 0.45, 1.0)
+    }
+    if f.act == A_E && f.kind == H_BASTION {
+        for q in 0..2 {
+            let p = mid.mad(way, -0.5).add(way.cross(up).norm().scale(if q == 0 { 0.5 } else { -0.5 })).up(0.35)
+            x.spray(Spray { n: x.some(44.0, dt), kind: BT_FLAME, p, jit: 0.1, d: way.scale(-1.0), cone: 0.15, v0: 5.0, v1: 12.0, c, s0: 0.14, s1: 0.28, grow: 0.9, l0: 0.14, l1: 0.3, drag: 3.0 })
+        }
+        x.lay(fx_key(k, 15), mid, V3 {}, 0.9, RB_FLIGHT, c, 0.6, 0.28, 1.0)
+        if f.grounded && x.often(40.0, dt) { x.spray(Spray { n: 1, kind: BT_SMOKE, p: f.p.up(0.2), jit: 0.5, d: way.scale(-1.0).up(0.4), cone: 0.5, v0: 1.0, v1: 4.0, c: fx_dust(f.surf), a: 0.7, s0: 0.3, s1: 0.6, grow: 1.2, l0: 0.5, l1: 1.0, drag: 2.0 }) }
+    }
+    if f.kind == H_KAEL {
+        if f.act == A_R {
+            // A falling star: fire streams up off him.
+            let dive = f.v.y < -6.0
+            x.spray(Spray { n: x.some(if dive { 130.0 } else { 50.0 }, dt), kind: BT_FLAME, p: mid.mad(way, 0.3), jit: 0.5, d: way.scale(-1.0), cone: 0.35, v0: 2.0, v1: if dive { 12.0 } else { 3.0 }, c, s0: 0.3, s1: if dive { 0.75 } else { 0.4 }, grow: 0.6, l0: 0.2, l1: 0.5, grav: -2.0, drag: 1.0 })
+            x.spray(Spray { n: x.some(60.0, dt), p: mid, jit: 0.5, d: way.scale(-1.0), cone: 0.7, v0: 2.0, v1: 14.0, c, s0: 0.014, s1: 0.035, l0: 0.3, l1: 0.9, grav: 3.0, drag: 1.0, len: 0.035, least: 0.05 })
+            if dive { x.lay(fx_key(k, 16), mid, V3 {}, 1.15, RB_FIRE, c, 1.0, 0.42, 1.0) }
+        }
+        // Ignition: gauntlets that burn hotter with every blow in the air.
+        for q in 0..2 { if f.stacks > 0 && x.often(7.0 * f.stacks.to_f32(), dt) {
+            let h = an[k].hand[q]
+            x.spray(Spray { n: 1, kind: if f.stacks > 2 { BT_FLAME } else { BT_MOTE }, p: h, jit: 0.07, d: up, cone: 0.3, v0: 0.4, v1: 1.3, c, s0: if f.stacks > 2 { 0.07 } else { 0.014 }, s1: if f.stacks > 2 { 0.13 } else { 0.028 }, l0: 0.2, l1: 0.45, drag: 1.0, add: f.v.scale(0.7) })
+        } }
+    }
+    if f.haste_t > 0.0 && sp > 4.0 && x.often(18.0, dt) { x.spray(Spray { n: 1, kind: BT_LINE, p: mid, jit: 0.8, d: way, cone: 0.02, v0: 1.0, v1: 4.0, c: fx_hue(H_SERA), a: 0.8, s0: 0.012, s1: 0.024, l0: 0.16, l1: 0.3, len: 0.05, least: 0.4 }) }
+    if f.slow_t > 0.0 && x.often(10.0, dt) { x.spray(Spray { n: 1, kind: BT_MOTE, p: mid, jit: 0.5, d: up.scale(-1.0), cone: 0.2, v0: 0.5, v1: 1.5, c: v3(4.5, 1.2, 9.0), s0: 0.018, s1: 0.035, l0: 0.3, l1: 0.7 }) }
+    if f.kind == H_BASTION && x.often(1.6, dt) { x.spray(Spray { n: 1, kind: BT_SMOKE, p: f.p.up(2.45).mad(f.look(), -0.45), jit: 0.3, d: up, cone: 0.1, v0: 0.5, v1: 1.0, c: v3(0.9, 0.9, 0.95), a: 0.28, s0: 0.07, s1: 0.11, grow: 0.28, l0: 0.9, l1: 1.5, drag: 0.4, rise: 0.2 }) }
+    if f.state == S_DEAD || f.state != S_STUN { return }
+    if x.often(7.0, dt) { x.spray(Spray { n: 1, kind: BT_GLINT, p: an[k].head.up(0.25), jit: 0.35, cone: 3.0, v0: 0.1, v1: 0.5, c: FX_GOLD, s0: 0.10, s1: 0.2, l0: 0.2, l1: 0.4 }) }
+}
+
+fn Fx.missile(mut x: Fx, m: Match, q: Proj, dt: f32) {
+    let key = 20000 + q.id * 4
+    let c = fx_hue(fx_who(m, q.who).kind)
+    let d = q.v.norm()
+    if q.kind == P_BOLT {
+        x.lay(key, q.p, V3 {}, if q.power > 0.5 { 0.12 } else { 0.06 }, RB_BOLT, c, 1.0, 0.075, 1.0)
+        if x.often(20.0, dt) { x.crackle(q.p, 0.4, 1, c) }
+    } else if q.kind == P_BOLAS {
+        let (u, w) = fx_square(d)
+        for k in 0u32..2 {
+            let a = q.t * 26.0 + k.to_f32() * PI
+            x.lay(key + k, q.p.add(u.scale(cosf(a) * 0.34)).add(w.scale(sinf(a) * 0.34)), V3 {}, 0.05, RB_GLOW, c, 0.9, 0.2, 1.0)
+        }
+        if x.often(26.0, dt) { x.crackle(q.p, 0.75, 1, c) }
+    } else if q.kind == P_CHAKRAM {
+        x.lay(key, q.p, v3(0.0, 1.0, 0.0).cross(d).norm(), 0.42, RB_WIND, c, 0.8, 0.22, 1.0)
+        x.lay(key + 1, q.p, V3 {}, 0.07, RB_GLOW, c, 0.7, 0.16, 1.0)
+    } else if q.kind == P_ORB {
+        x.lay(key, q.p, V3 {}, 0.34, RB_WIND, c, 1.0, 0.4, 1.0)
+        x.lay(key + 1, q.p, V3 {}, 0.12, RB_GLOW, c, 0.7, 0.24, 1.0)
+        x.spray(Spray { n: x.some(34.0, dt), kind: BT_MOTE, p: q.p, jit: 0.3, cone: 3.0, v0: 0.3, v1: 1.5, c, s0: 0.014, s1: 0.035, l0: 0.3, l1: 0.7, drag: 2.0, swirl: 2.0 })
+    } else if q.kind == P_ROCK {
+        x.lay(key, q.p, V3 {}, 0.5, RB_HAZE, v3(3.2, 0.9, 6.0), 0.8, 0.35, 1.0)
+        if x.often(30.0, dt) { x.spray(Spray { n: 1, kind: BT_SMOKE, p: q.p, jit: 0.3, cone: 3.0, v0: 0.2, v1: 1.0, c: v3(0.45, 0.38, 0.5), a: 0.6, s0: 0.2, s1: 0.4, grow: 0.5, l0: 0.3, l1: 0.7 }) }
+    } else if q.kind == P_PYLON { x.lay(key, q.p, V3 {}, 0.14, RB_GLOW, c, 0.8, 0.25, 1.0) } else if q.kind == P_HARPOON || q.kind == P_HOOK {
+        x.spray(Spray { n: x.some(40.0, dt), p: q.p, d: d.scale(-1.0), cone: 0.4, v0: 1.0, v1: 6.0, c, s0: 0.010, s1: 0.024, l0: 0.12, l1: 0.3, grav: 6.0, len: 0.03, least: 0.04 })
+    } else if q.kind == P_SHARD && x.often(3.0, dt) { x.spray(Spray { n: 1, kind: BT_MOTE, p: q.p, jit: 0.35, cone: 1.0, v0: 0.2, v1: 0.6, c: FX_CYAN, s0: 0.012, s1: 0.024, l0: 0.6, l1: 1.2, swirl: 0.6 }) }
+}
+
+/// What standing zones breathe out.
+fn Fx.ground(mut x: Fx, m: Match, z: Zone, dt: f32) {
+    let c = fx_hue(fx_who(m, z.who).kind)
+    let up = v3(0.0, 1.0, 0.0)
+    if z.kind == Z_PYLON {
+        x.spray(Spray { n: x.some(14.0, dt), kind: BT_LINE, p: z.p.up(0.1), jit: 0.8, d: up, cone: 0.04, v0: 2.0, v1: 5.0, c, s0: 0.012, s1: 0.024, l0: 0.25, l1: 0.5, len: 0.05, least: 0.15 })
+    } else if z.kind == Z_DOME {
+        // Everything inside is falling.
+        for _ in 0..x.some(90.0, dt) {
+            let a = x.rng.f() * TAU
+            let r = z.r * x.rng.f().sqrt() * 0.95
+            let h = (z.r * z.r - r * r).sqrt() * x.rng.range(0.3, 0.95)
+            x.bit(Bit { p: z.p.add(v3(sinf(a) * r, h, cosf(a) * r)), v: v3(0.0, -x.rng.range(9.0, 22.0), 0.0), c: if x.rng.chance(0.3) { v3(9.5, 4.2, 0.9) } else { v3(4.6, 1.2, 9.0) }, size: x.rng.range(0.014, 0.032), life: fmin(h / 15.0, 0.6), kind: BT_LINE, len: 0.06, least: 0.3 })
+        }
+    } else if z.kind == Z_ORB {
+        for _ in 0..x.some(26.0, dt) {
+            let d = x.any()
+            let r = x.rng.range(1.0, fmax(z.r, 1.5))
+            x.bit(Bit { p: z.p.mad(d, r), v: d.scale(-r * 1.8), c, size: x.rng.range(0.012, 0.028), life: 0.5, kind: BT_MOTE, rise: 0.3, a: 0.9 })
+        }
+    } else if z.kind == Z_UPDRAFT {
+        x.spray(Spray { n: x.some(54.0, dt), kind: BT_LINE, p: z.p, jit: fmax(z.r, 1.2), d: up, cone: 0.03, v0: 10.0, v1: 24.0, c, s0: 0.014, s1: 0.036, l0: 0.3, l1: 0.7, len: 0.05, least: 0.4 })
+        x.spray(Spray { n: x.some(12.0, dt), kind: BT_LEAF, p: z.p, jit: 1.4, d: up, cone: 0.15, v0: 7.0, v1: 15.0, c: v3(0.26, 0.66, 0.30), s0: 0.05, s1: 0.10, l0: 0.7, l1: 1.4, drag: 0.5, swirl: 5.0 })
+    } else if z.kind == Z_TEMPEST {
+        for _ in 0..x.some(110.0, dt) {
+            // Streaks spiral in to the eye.
+            let a = x.rng.f() * TAU
+            let r = z.r * x.rng.range(0.35, 1.0)
+            let o = v3(sinf(a), x.rng.range(-0.25, 0.25), cosf(a))
+            let t = v3(o.z, 0.0, -o.x)
+            x.bit(Bit { p: z.p.mad(o, r), v: o.scale(-r * 1.9).add(t.scale(r * 1.8)), c, size: x.rng.range(0.014, 0.036), life: 0.42, kind: BT_SPARK, len: 0.06, least: 0.12 })
+        }
+        x.spray(Spray { n: x.some(16.0, dt), kind: BT_LEAF, p: z.p, jit: 5.0, cone: 3.0, v0: 1.0, v1: 4.0, c: v3(0.24, 0.66, 0.36), s0: 0.06, s1: 0.12, l0: 0.5, l1: 1.0, swirl: 10.0 })
+        if x.often(20.0, dt) { x.debris(1, z.p.add(x.any().scale(4.0)), up, 1.5, 4.0, 0.14, FX_MARBLE) }
+    } else if z.kind == Z_FISSURE {
+        let d = z.dir.flat().norm()
+        let run = fx_fissure_run(z)
+        // The head spits stone and fire; the cut behind it smokes.
+        if z.t < 0.45 {
+            let h = m.a.under(z.p.mad(d, run), 2.0, 5.0)
+            let p = if h.hit { h.p } else { z.p.mad(d, run) }
+            x.spray(Spray { n: x.some(150.0, dt), kind: BT_FLAME, p: p.up(0.2), jit: 0.5, d: up, cone: 0.35, v0: 3.0, v1: 9.0, c, s0: 0.25, s1: 0.6, grow: 0.7, l0: 0.2, l1: 0.5, grav: -1.0, drag: 2.0 })
+            x.debris(x.some(90.0, dt), p.up(0.1), up, 0.6, 7.0, 0.13, v3(0.50, 0.42, 0.36))
+            x.spray(Spray { n: x.some(120.0, dt), p: p.up(0.1), jit: 0.3, d: up, cone: 0.5, v0: 4.0, v1: 13.0, c, s0: 0.014, s1: 0.034, l0: 0.3, l1: 0.8, grav: 13.0, len: 0.03, least: 0.05 })
+        } else if x.often(30.0 * sat(1.5 - z.t), dt) {
+            let p = z.p.mad(d, x.rng.f() * run).up(0.1)
+            x.spray(Spray { n: 1, kind: BT_MOTE, p, jit: 0.3, d: up, cone: 0.3, v0: 0.8, v1: 2.5, c, s0: 0.014, s1: 0.03, l0: 0.6, l1: 1.3, swirl: 1.0 })
+        }
+    } else if z.kind == Z_TELL && z.life > 0.0 && z.t / z.life > 0.55 && x.often(20.0, dt) {
+        let a = x.rng.f() * TAU
+        x.spray(Spray { n: 1, kind: BT_MOTE, p: z.p.add(v3(sinf(a) * z.r, 0.1, cosf(a) * z.r)), d: up, cone: 0.1, v0: 0.5, v1: 2.0, c: v3(10.0, 2.0, 0.6), s0: 0.014, s1: 0.03, l0: 0.3, l1: 0.6 })
+    }
+}
+/// How far the fissure has split the ground, in metres.
+fn fx_fissure_run(z: Zone) -> f32 { 16.0 * sat(z.t / 0.42) }
+
+/// Motes, leaves and streams near the eye, mist over geysers.
+fn Fx.weather(mut x: Fx, m: Match, dt: f32) {
+    let eye = x.eye
+    let wind = v3(1.1, 0.0, 0.5)
+    // Pollen and aether dust where the sun can catch them.
+    for _ in 0..x.some(16.0, dt) {
+        let p = eye.add(v3(x.rng.range(-16.0, 16.0), x.rng.range(-5.0, 7.0), x.rng.range(-16.0, 16.0)))
+        let blue = x.rng.chance(0.35)
+        x.bit(Bit { p, v: wind.scale(x.rng.range(0.2, 0.7)).up(x.rng.range(-0.1, 0.25)), c: if blue { v3(0.4, 2.6, 3.8) } else { v3(3.2, 2.2, 0.9) }, a: 0.8, size: x.rng.range(0.010, 0.022), life: x.rng.range(3.0, 6.0), kind: BT_MOTE, rise: 0.25, swirl: 0.3, seed: x.rng.f() })
+    }
+    if x.often(1.5, dt) {
+        let p = eye.add(v3(x.rng.range(-18.0, 8.0), x.rng.range(2.0, 8.0), x.rng.range(-16.0, 16.0)))
+        let q = x.rng.f()
+        x.bit(Bit { p, v: wind.scale(1.5), c: if q < 0.6 { v3(0.34, 0.58, 0.16) } else { v3(0.85, 0.62, 0.20) }, size: x.rng.range(0.045, 0.085), life: x.rng.range(5.0, 8.0), grav: 0.35, drag: 0.35, kind: BT_LEAF, rise: 0.1, swirl: 0.9, seed: q, spin: x.rng.range(-1.5, 1.5) })
+    }
+    for k in 0..m.a.geysers.len() {
+        let g = m.a.geysers[k]
+        let p = g.p
+        if p.sub(eye).len2() > 8100.0 { continue }
+        let d = g.push.scale(0.06).up(1.0).norm()
+        x.spray(Spray { n: x.some(20.0, dt), kind: BT_MOTE, p: p.up(0.2), jit: g.r * 0.9, d, cone: 0.10, v0: 2.0, v1: 7.0, c: FX_CYAN, s0: 0.018, s1: 0.05, l0: 0.8, l1: 1.9, drag: 0.4, swirl: 1.6 })
+        x.spray(Spray { n: x.some(7.0, dt), kind: BT_LINE, p: p.up(0.2), jit: g.r * 0.7, d, cone: 0.03, v0: 6.0, v1: 12.0, c: FX_CYAN, a: 0.7, s0: 0.014, s1: 0.03, l0: 0.5, l1: 1.0, len: 0.06, least: 0.4 })
+        x.spray(Spray { n: x.some(4.0, dt), kind: BT_SMOKE, p: p.up(0.3), jit: g.r * 0.8, d, cone: 0.2, v0: 1.0, v1: 3.0, c: v3(0.72, 1.0, 1.15), a: 0.20, s0: 0.4, s1: 0.8, grow: 0.7, l0: 1.0, l1: 1.9, drag: 0.5, rise: 0.25 })
+    }
+    // Bright threads in the wind-rails.
+    if m.a.rails.len() > 0 { for _ in 0..x.some(50.0, dt) {
+        let r = (x.rng.next().to_u64()) % m.a.rails.len()
+        if !m.a.rails[r].live { continue }
+        let (p, d) = m.a.rails[r].at(x.rng.f() * m.a.rails[r].len)
+        if p.sub(eye).len2() > 6400.0 { continue }
+        x.bit(Bit { p: p.mad(x.any(), 0.7), v: d.scale(x.rng.range(9.0, 20.0)), c: FX_CYAN, a: 0.9, size: x.rng.range(0.015, 0.035), life: 0.6, kind: BT_LINE, len: 0.07, least: 0.5, rise: 0.3 })
+    } }
+}
