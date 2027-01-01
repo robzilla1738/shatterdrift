@@ -55,6 +55,27 @@ pub fn Pz.sub(a: Pz, b: Pz) -> Pz { a.mad(b, -1.0) }
 /// Keeps nothing of a pose but its size: `a * s`.
 pub fn Pz.times(a: Pz, s: f32) -> Pz { a.mad(a, s - 1.0) }
 pub fn Pz.lerp(a: Pz, b: Pz, t: f32) -> Pz { if t <= 0.0 { a } else if t >= 1.0 { b } else { a.mad(b.sub(a), t) } }
+/// Like `lerp`, but hands and what they hold swing round on arcs at the length they are meant to have, not straight through the body.
+pub fn Pz.swing(a: Pz, b: Pz, t: f32) -> Pz {
+    let r = a.lerp(b, t)
+    for k in 0u64..2 {
+        r.arm[k] = an_arc(a.arm[k], b.arm[k], r.arm[k], t)
+        r.wep[k] = an_arc(a.wep[k], b.wep[k], r.wep[k], t)
+    }
+    r
+}
+fn an_arc(a: V3, b: V3, p: V3, t: f32) -> V3 {
+    let l = p.length()
+    let want = mix(a.length(), b.length(), sat(t))
+    if l < 0.12 || want < 0.2 { p } else { p.scale(mix(1.0, fmin(want / l, 2.0), 0.85)) }
+}
+/// How far apart two poses are at the worst place.
+pub fn Pz.far(a: Pz, b: Pz) -> f32 {
+    let m = fmax(a.tor.sub(b.tor).len2(), a.pel.sub(b.pel).len2()) * 0.5
+    m = fmax(fmax(m, a.hed.sub(b.hed).len2() * 0.3), a.aim.sub(b.aim).len2())
+    for k in 0..2 { m = fmax(m, fmax(a.arm[k].sub(b.arm[k]).len2(), fmax(a.foot[k].sub(b.foot[k]).len2(), a.wep[k].sub(b.wep[k]).len2() * 0.15))) }
+    m.sqrt()
+}
 /// Takes the trunk and arms of `b` by `up`, and hips and legs by `low`.
 pub fn Pz.over(a: Pz, b: Pz, up: f32, low: f32) -> Pz {
     let r = a.lerp(b, up)
@@ -80,6 +101,13 @@ pub fn Qt.mul(a: Qt, b: Qt) -> Qt {
         x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
         z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
     }
+}
+/// The turn that carries one unit vector onto another.
+pub fn an_between(a: V3, b: V3) -> Qt {
+    let c = a.dot(b)
+    if c < -0.999 { return Qt.axis(AN_UP, PI) }
+    let x = a.cross(b)
+    Qt { x: x.x, y: x.y, z: x.z, w: 1.0 + c }.unit()
 }
 /// The short way from `a` to `b`.
 pub fn Qt.toward(a: Qt, b: Qt, t: f32) -> Qt {

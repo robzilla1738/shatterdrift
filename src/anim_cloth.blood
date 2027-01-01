@@ -67,7 +67,7 @@ pub fn Anim.cloth(mut a: Anim, kind: u32, r: Rig, turn: M4, floor: f32, fresh: b
         wind = wind.scale(lim)
         blow *= lim
         let spine = turn.point(a.bone[2].point(v3(0.0, r.shoulder.y, r.chest.z - th * 0.95)))
-        let rear = turn.dir(a.bone[2].dir(v3(0.0, 0.0, -1.0)))
+        let rear = turn.dir(a.bone[2].dir(v3(0.0, 0.0, -1.0)).lerp(a.bone[0].dir(v3(0.0, 0.0, -1.0)), if kind == H_KAEL { 0.6 } else { 0.0 })).norm()
         let tall = turn.dir(a.bone[2].dir(AN_UP))
         for s in 0..steps {
             for e in 0u64..13 {
@@ -78,6 +78,11 @@ pub fn Anim.cloth(mut a: Anim, kind: u32, r: Rig, turn: M4, floor: f32, fresh: b
                 let on = turn.mul(a.bone[par])
                 let base = on.point(r.ex[e])
                 let want = on.point(q.tip)
+                if kind == H_KAEL && e == 0 {
+                    // Hangs with the hips more than with the shoulders, so a twist does not wind it round him.
+                    let d = q.tip.sub(r.ex[e])
+                    want = base.add(on.dir(d).lerp(turn.dir(a.bone[0].dir(d)), 0.65))
+                }
                 let len = q.tip.sub(r.ex[e]).length()
                 if fresh && s == 0 {
                     a.tip[e] = want

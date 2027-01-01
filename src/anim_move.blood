@@ -13,7 +13,9 @@ pub struct Cx {
     pub da: f32 = 0.0, pub pitch: f32 = 0.0, pub aim: V3 = V3 { x: 0.0, y: 0.0, z: 1.0 },
     pub dir: V3 = V3 {}, pub wall: V3 = V3 {}, pub wall_s: f32 = 9.0, pub jump_s: f32 = 9.0, pub land_s: f32 = 9.0, pub rest_s: f32 = 9.0,
     /// Seconds of staying ready after an attack.
-    pub ready: f32 = 0.0, pub leg: f32 = 0.85, pub n: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, pub level: bool = true,
+    pub ready: f32 = 0.0, pub leg: f32 = 0.85, pub n: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, pub level: bool = true, pub walk: bool = false,
+    /// How much a hand should be on the wall at `wall`, and how hard the last landing was, 0..1.
+    pub wall_k: f32 = 0.0, pub thud: f32 = 0.0,
 }
 /// 0 before `a`, 1 after `b`, gently between.
 @inline pub fn an_in(x: f32, a: f32, b: f32) -> f32 { smooth(a, b, x) }
@@ -193,13 +195,13 @@ pub fn an_run(c: Cx, b: Pz) -> Pz {
     }
     let al = clampf((along[0] - along[1]) * (if c.back { -1.0f32 } else { 1.0f32 }), -1.3, 1.3)
     let beat = TAU * (c.ph - duty * 0.5)
-    let bob = mix(0.020, if heavy { -0.045 } else { -0.050 }, q) * cosf(beat * 2.0)
+    let bob = mix(0.020, if heavy { -0.050 } else { -0.066 }, q) * cosf(beat * 2.0)
     p.hip = v3(0.030 * cosf(beat), -mix(0.022, if heavy { 0.17 } else { 0.13 }, q) + bob, 0.0)
     let m: f32 = if heavy { 1.5 } else if c.kind == H_KAEL { 1.2 } else { 1.0 }
-    p.pel = v3(0.06 + 0.10 * q, c.hy - 0.15 * al, -0.05 * cosf(beat) * m)
+    p.pel = v3(0.06 + 0.13 * q + 0.05 * fast, c.hy - 0.23 * al, -0.05 * cosf(beat) * m)
     let fwd: f32 = if c.back { -0.35 } else { cosf(c.hy) }
-    p.tor = v3((0.07 + 0.30 * q + 0.12 * fast) * fwd + 0.03 * cosf(beat * 2.0 + 0.9), c.hy * 0.30 + 0.25 * al * mix(0.6, 1.0, q), 0.05 * cosf(beat - 0.5) * m)
-    p.hed = v3(0.02 + 0.02 * cosf(beat * 2.0 + 1.6), c.hy * 0.1, 0.0)
+    p.tor = v3((0.07 + 0.38 * q + 0.24 * fast) * fwd + 0.03 * cosf(beat * 2.0 + 0.9), c.hy * 0.30 + 0.38 * al * mix(0.6, 1.0, q), 0.05 * cosf(beat - 0.5) * m)
+    p.hed = v3(-0.02 * q + 0.03 * cosf(beat * 2.0 + 1.6), c.hy * 0.1, 0.0)
     // Arms answer the far leg.
     for k in 0u64..2 {
         let f = (if k == 0 { -al } else { al }) * 0.5 + 0.5
@@ -240,6 +242,33 @@ pub fn an_run(c: Cx, b: Pz) -> Pz {
         }
     }
     p
+}
+/// The floor met hard: folded deep over wide feet, arms flung out to catch the weight, then up again. Moving, it all goes into the next stride.
+fn an_landed(c: Cx, b: Pz) -> Pz {
+    let p = b
+    let k = c.thud * (1.0 - an_in(c.land_s, 0.10 + 0.10 * c.thud, 0.30 + 0.38 * c.thud))
+    let go = smooth(1.0, 5.0, c.sp)
+    let heavy = c.kind == H_BASTION || c.kind >= H_GOLEM
+    if c.kind != H_SERA {
+        p.hip = v3(0.02, (if heavy { -0.34f32 } else { -0.50f32 }) * mix(1.0, 0.55, go), mix(-0.10, 0.0, go))
+        p.tor = v3(mix(0.95, 0.80, go), -0.30, 0.08)
+        p.pel = v3(0.42, mix(-0.25, b.pel.y, go), b.pel.z)
+        p.hed = v3(0.02, 0.0, 0.0)
+        if !c.walk {
+            p.foot = [v3(0.24, 0.0, 0.26), v3(0.22, 0.04, -0.30)]
+            p.toe = [v3(0.0, 0.25, 0.45), v3(0.75, 0.35, 0.40)]
+        }
+        p.arm = [v3(0.80, -0.30, -0.28), v3(0.12, -0.80, 0.44)]
+        p.elb = [v3(0.4, -0.3, -0.8), v3(0.9, 0.0, -0.4)]
+        if c.thud > 0.55 && !c.walk { p.grab.y = 1.0 }
+    } else {
+        // She never quite meets it: sinks, sleeves rising, and lifts again.
+        p.tilt.y = b.tilt.y - 0.14
+        p.tor.x = b.tor.x + 0.34
+        p.foot = [v3(0.02, 0.34, 0.10), v3(0.0, 0.20, -0.16)]
+        p.arm = [v3(0.84, 0.14, 0.06), v3(0.84, 0.10, 0.02)]
+    }
+    b.lerp(p, k)
 }
 fn an_mix(a: V3, b: V3, t: f32) -> V3 { a.lerp(b, t) }
 
@@ -298,26 +327,28 @@ pub fn an_air(c: Cx) -> Pz {
     top.foot[1 - lead] = v3(0.03, 0.28, -0.22)
     top.toe[1 - lead] = v3(0.95, 0.05, 0.12)
     let fall = p
-    fall.pel = v3(0.02, 0.0, 0.0)
-    fall.tor = v3(0.14, 0.0, 0.04 * w)
-    fall.hed = v3(0.18, 0.0, 0.0)
-    fall.foot[lead] = v3(0.08, 0.16 + 0.02 * w, 0.14)
-    fall.toe[lead] = v3(0.20, 0.10, 0.24)
-    fall.foot[1 - lead] = v3(0.10, 0.10 - 0.02 * w, -0.14)
-    fall.toe[1 - lead] = v3(0.50, 0.14, 0.18)
+    // Falling: open to the wind, one knee up, the other leg trailing, both treading air as it gets long.
+    let w3 = sinf(c.t * 6.3) * f
+    fall.pel = v3(0.12, 0.20 * side, 0.05 * side)
+    fall.tor = v3(0.24, -0.16 * side, 0.06 * w - 0.06 * side)
+    fall.hed = v3(0.16, 0.0, 0.0)
+    fall.foot[lead] = v3(0.10, 0.36 + 0.05 * w3, 0.24)
+    fall.toe[lead] = v3(0.35, 0.12, 0.30)
+    fall.foot[1 - lead] = v3(0.12, 0.10 - 0.05 * w3, -0.36)
+    fall.toe[1 - lead] = v3(0.95, 0.14, 0.18)
     if c.kind == H_VANE {
         rise.arm = [v3(0.55, 0.10, 0.10), v3(0.36, -0.62, -0.40)]
         top.arm = [v3(0.62, -0.28, 0.20), v3(0.60, -0.36, -0.10)]
-        fall.arm = [v3(0.74, 0.30 + 0.05 * w, -0.06), v3(0.72, 0.36 - 0.05 * w, -0.10)]
+        fall.arm = [v3(0.80, 0.42 + 0.08 * w, -0.12), v3(0.84, 0.06 - 0.08 * w, -0.26)]
         for k in 0..2 {
             rise.wep[k] = v3(0.0, 0.1, 0.5)
             top.wep[k] = v3(0.0, -0.2, 0.7)
-            fall.wep[k] = v3(0.0, 0.2, 0.3)
+            fall.elb[k] = v3(0.1, -0.7, -0.7)
         }
     } else if c.kind == H_KAEL {
         rise.arm = [v3(0.10, 0.30, 0.50), v3(0.25, -0.50, -0.34)]
         top.arm = [v3(0.16, -0.10, 0.56), v3(0.30, -0.34, 0.30)]
-        fall.arm = [v3(0.66, 0.14 + 0.05 * w, 0.14), v3(0.66, 0.20 - 0.05 * w, 0.10)]
+        fall.arm = [v3(0.78, 0.10 + 0.08 * w, 0.10), v3(0.66, 0.50 - 0.08 * w, -0.14)]
     } else if c.kind == H_SERA {
         rise.arm = [v3(0.42, -0.72, -0.26), v3(0.42, -0.72, -0.26)]
         top.arm = [v3(0.82, -0.12, 0.10), v3(0.82, -0.12, 0.10)]
@@ -328,12 +359,12 @@ pub fn an_air(c: Cx) -> Pz {
             fall.hnd[k] = v3(-0.4, 0.2, 0.0)
         }
         rise.foot[lead] = v3(-0.02, 0.28, -0.04)
-        fall.foot = [v3(-0.02, 0.10, -0.10), v3(-0.02, 0.02, -0.20)]
+        fall.foot = [v3(-0.02, 0.18 + 0.03 * w3, -0.10), v3(-0.02, 0.02, -0.24)]
         fall.toe = [v3(1.0, 0.0, 0.05), v3(1.1, 0.0, 0.05)]
     } else {
         rise.arm = [v3(0.50, -0.50, 0.30), v3(0.50, -0.50, 0.30)]
         top.arm = [v3(0.60, -0.30, 0.30), v3(0.60, -0.30, 0.30)]
-        fall.arm = [v3(0.70, 0.12, 0.10), v3(0.70, 0.12, 0.10)]
+        fall.arm = [v3(0.76, 0.20 + 0.06 * w, 0.06), v3(0.74, 0.02 - 0.06 * w, 0.02)]
         for k in 0..2 {
             rise.foot[k] = rise.foot[k].scale(0.6)
             top.foot[k] = top.foot[k].scale(0.6)
@@ -349,10 +380,9 @@ pub fn an_air(c: Cx) -> Pz {
     let k: f32 = if heavy { 0.6 } else { 1.0 }
     p.tilt = v3(clampf(c.v.z * 0.018, -0.28, 0.34) * k * (1.0 - f * 0.6), 0.0, clampf(c.v.x * 0.016, -0.28, 0.28) * k)
     // A wall close by: a hand and a foot go out to it.
-    if c.wall_s < 0.12 && c.wall.len2() > 0.5 {
-        let w1 = 1.0 - c.wall_s / 0.12 * 0.5
+    if c.wall_k > 0.01 && c.wall.len2() > 0.5 {
         let d = c.wall.scale(-1.0)
-        let s = if d.x > 0.0 { 0u64 } else { 1u64 }
+        let s = if d.x > -0.1 { 0u64 } else { 1u64 }
         let sx: f32 = if s == 0 { 1.0 } else { -1.0 }
         let q = p
         q.arm[s] = v3(d.x * sx * 0.62 + 0.10, 0.34, d.z * 0.62)
@@ -361,7 +391,7 @@ pub fn an_air(c: Cx) -> Pz {
         q.toe[s] = v3(-0.5, d.x * sx * 0.7, 0.3)
         q.tilt.z = -d.x * 0.16
         q.tilt.x = -d.z * 0.16
-        p = p.lerp(q, w1)
+        p = p.lerp(q, c.wall_k)
     }
     p
 }
@@ -507,12 +537,61 @@ pub fn an_limp(c: Cx, spin: f32) -> Pz {
     p.pel = v3(0.20 - 0.35 * k, 0.15 * a, 0.10 * b)
     p.tor = v3(-0.10 - 0.25 * k + 0.10 * b, -0.18 * a, 0.12 * d)
     p.hed = v3(-0.30 + 0.18 * d, 0.25 * b, 0.20 * a)
-    p.arm = [v3(0.62 + 0.10 * a, 0.20 + 0.22 * b, 0.30 + 0.25 * d), v3(0.66 - 0.10 * b, 0.05 - 0.25 * d, 0.38 + 0.22 * a)]
+    p.arm = [v3(0.66 + 0.12 * a, 0.34 + 0.34 * b, 0.22 + 0.38 * d), v3(0.72 - 0.12 * b, 0.02 - 0.42 * d, 0.34 + 0.34 * a)]
     p.elb = [v3(0.3, -0.6, -0.7), v3(0.3, -0.6, -0.7)]
     p.hnd = [v3(0.5 + 0.3 * a, 0.7, 0.0), v3(0.5 - 0.3 * b, 0.7, 0.0)]
-    p.foot = [v3(0.14, 0.14 + 0.14 * b, 0.34 + 0.16 * a), v3(0.12, 0.30 + 0.16 * d, 0.14 - 0.22 * b)]
+    p.foot = [v3(0.22, 0.20 + 0.18 * b, 0.40 + 0.20 * a), v3(0.20, 0.34 + 0.20 * d, -0.12 - 0.34 * b)]
     p.toe = [v3(0.8, 0.1, 0.25), v3(0.9, 0.15, 0.30)]
     p.lock = V3 {}
+    p
+}
+
+/// Bent round a blow that went `d`: the middle goes with it, and head, hands and feet are left behind.
+pub fn an_reel(c: Cx, b: Pz, d: V3) -> Pz {
+    let p = b
+    let f = clampf(-d.z * 1.3, 0.0, 1.0)
+    let r = clampf(d.z * 1.3, 0.0, 1.0)
+    let up = smooth(0.45, 0.95, d.y)
+    let s = clampf(d.x * 1.2, -1.0, 1.0)
+    let m: f32 = if c.kind == H_BASTION { 0.7 } else { 1.0 }
+    // Taken in the belly: folds over it. In the back: arches. From below: head thrown up.
+    p.hip = v3(0.16 * s, 0.06, (-0.20 * f + 0.20 * r) * m)
+    p.pel = v3((-0.30 * f + 0.35 * r) * m, 0.25 * s, 0.25 * s * m)
+    p.tor = v3((0.62 * f - 0.62 * r - 0.45 * up) * m, 0.35 * s + 0.18, -0.50 * s * m)
+    p.hed = v3((0.85 * f - 0.95 * r - 1.10 * up) * m, -0.30 * s, -0.70 * s * m)
+    for k in 0u64..2 {
+        let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let odd: f32 = if k == 0 { 0.12 } else { -0.10 }
+        p.arm[k] = v3(0.42 - 0.55 * s * sx * 0.6, -0.20 + odd + 0.25 * r - 0.40 * up, 0.78 * f - 0.62 * r + 0.10)
+        p.elb[k] = v3(0.6, -0.5, -0.5)
+        p.hnd[k] = v3(0.6, 0.9, 0.0)
+        p.wep[k] = V3 {}
+        p.foot[k] = v3(0.10 - 0.30 * s * sx, 0.14 + odd * 0.9, 0.42 * f - 0.44 * r - odd * 0.9)
+        p.toe[k] = v3(-0.10 * f + 1.0 * r + 0.5 * up, 0.10, 0.16)
+    }
+    // In full flight it closes like a knife, everything streaming back to where the blow came from.
+    let fly = smooth(12.0, 34.0, c.v.length()) * (if c.air { 1.0f32 } else { 0.0f32 })
+    if fly > 0.0 {
+        p.pel.x -= 0.30 * f * fly
+        p.tor.x += (0.42 * f - 0.25 * r) * fly
+        p.hed.x += (0.35 * f - 0.20 * r) * fly
+        for k in 0u64..2 {
+            let odd: f32 = if k == 0 { 0.16 } else { -0.10 }
+            p.arm[k] = p.arm[k].lerp(v3(0.34, 0.10 + odd * 2.0, 0.92 * f - 0.85 * r), fly * fmax(f, r))
+            p.foot[k] = p.foot[k].lerp(v3(0.14, 0.44 + odd, 0.74 * f - 0.66 * r), fly * fmax(f, r))
+            p.toe[k].x = mix(p.toe[k].x, 0.9, fly)
+        }
+    }
+    p.aim = V3 {}
+    p.kick = V3 {}
+    p.grab = V3 {}
+    p.lock = if c.air { V3 {} } else { v3(b.lock.x, b.lock.y, 0.2) }
+    if !c.air {
+        // On the feet, the feet stay.
+        p.foot = b.foot
+        p.toe = b.toe
+        p.hip.y = -0.12
+    }
     p
 }
 
