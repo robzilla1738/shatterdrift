@@ -98,7 +98,7 @@ pub struct Ring { pub p: V3, pub r: f32, pub wide: f32, pub power: f32 }
 
 /// The light of the day.
 @derive(Copy)
-pub struct Sky { pub sun: V3, pub key: V3, pub zen: V3, pub hor: V3, pub amb: f32 = 1.0, pub exp: f32 = 1.0, pub fog: f32 = 0.0011, pub sea: f32 = -34.0 }
+pub struct Sky { pub sun: V3, pub key: V3, pub zen: V3, pub hor: V3, pub amb: f32 = 1.0, pub exp: f32 = 1.0, pub fog: f32 = 0.0008, pub sea: f32 = -34.0 }
 pub fn golden_hour() -> Sky {
     Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.845, 0.615).scale(3.7), zen: v3(0.060, 0.185, 0.500), hor: v3(0.470, 0.385, 0.330), amb: 1.30 }
 }
@@ -131,7 +131,7 @@ pub struct Person {
 pub struct FxRun { pub prog: u32, pub base: u32, pub n: u32, pub verts: u32, pub state: u32 }
 
 pub struct Render {
-    pub g: Gfx, pub mobile: bool, pub w: u32, pub h: u32, pub sw: u32, pub sh: u32, pub scale: f32, pub frame: u32, pub warm: u32, pub slow: f32, pub cut: bool,
+    pub g: Gfx, pub mobile: bool, pub w: u32, pub h: u32, pub sw: u32, pub sh: u32, pub scale: f32, pub frame: u32, pub warm: u32, pub slow: f32, pub cut: bool, calm: u32, wait: u32, tried: bool,
     pub inst: Vec<f32>, pub draws: Vec<Draw>, pub people: Vec<Person>, pub fx: Vec<FxRun>, pub lamps: Vec<Lamp>, pub rings: Vec<Ring>, pub hud: Vec<f32>,
     /// Where each model begins, filled in as the page's workers finish them.
     pub props: [Range; 48], pub body: [[Range; 3]; 6], pub isle: [IsleLook; 16],
@@ -143,7 +143,7 @@ pub struct Render {
 }
 pub fn Render.new(mobile: bool) -> Render {
     Render {
-        g: Gfx { c: [] }, mobile, w: 0, h: 0, sw: 0, sh: 0, scale: if mobile { 0.7 } else { 1.0 }, frame: 0, warm: 0, slow: 0.016, cut: true,
+        g: Gfx { c: [] }, mobile, w: 0, h: 0, sw: 0, sh: 0, scale: if mobile { 0.7 } else { 1.0 }, frame: 0, warm: 0, slow: 0.0167, cut: true, calm: 0, wait: 400, tried: false,
         inst: [], draws: [], people: [], fx: [], lamps: [], rings: [], hud: [], props: [Range {}; 48], body: [[Range {}; 3]; 6], isle: [IsleLook {}; 16],
         was_vp: M4.ident(), was_p: v3(0.0, -999.0, 0.0), was_f: v3(0.0, 0.0, 1.0), was: [], was_draw: [], moves: [], far_vp: M4.ident(), far_age: 99, sky_left: SKY_PARTS, sky_sun: V3 {},
     }
@@ -320,6 +320,8 @@ pub fn Render.canvas_targets(mut r: Render, w: u32, h: u32) {
     r.cut = true
     r.scene_targets()
 }
+/// Two samples a pixel while the device keeps up; phones and hard pressed cards draw straight into the picture and let time smooth the edges.
+fn Render.solid(r: Render) -> u32 { if r.mobile || r.scale < 0.85 { FB_HDR } else { FB_MS } }
 /// How much smaller the marched passes are than the scene.
 fn Render.half(r: Render) -> u32 { if r.mobile { 3 } else { 2 } }
 /// The low-discrepancy sequence behind sub-pixel camera jitter.
@@ -561,7 +563,7 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
 
     // 4. The solid scene.
     r.g.bind_ubo(1, UB_VIEW)
-    r.g.bind_target(FB_MS, r.sw, r.sh)
+    r.g.bind_target(r.solid(), r.sw, r.sh)
     r.g.clear(3)
     r.g.state(ST_DEPTH | ST_WRITE)
     r.g.use_program(PR_BODY)
@@ -605,7 +607,7 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
     r.g.state(ST_DEPTH | ST_LEQUAL)
     r.g.use_program(PR_SKY)
     r.g.fullscreen()
-    r.g.resolve(FB_MS, FB_HDR, r.sw, r.sh)
+    if r.solid() == FB_MS { r.g.resolve(FB_MS, FB_HDR, r.sw, r.sh) }
 
     // 5. Occlusion, sunlit air and the sea of cloud, marched small and laid over at full size.
     let (hw, hh) = (part(r.sw, r.half()), part(r.sh, r.half()))
@@ -613,7 +615,7 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
     r.g.bind_tex(11, TX_Z)
     r.g.bind_target(FB_AIR, hw, hh)
     r.g.use_program(PR_AIR)
-    r.g.d(0, if r.mobile { 6.0 } else { 10.0 }, if r.mobile { 6.0 } else { 10.0 }, 0.0011, 0.0)
+    r.g.d(0, if r.mobile { 6.0 } else { 10.0 }, if r.mobile { 6.0 } else { 10.0 }, 0.0007, 0.0)
     r.g.fullscreen()
     r.g.bind_target(FB_CLOUD, hw, hh)
     r.g.use_program(PR_SEA)
@@ -757,17 +759,29 @@ fn Render.moved(mut r: Render, k: u64, d: Draw) -> f32 {
     (31 + r.moves.len()).to_f32()
 }
 
-/// Trades pixels for smoothness when a device falls behind.
+/// Trades pixels for smoothness when a device falls behind, and tries for them again after a long calm stretch, each try that
+/// fails making the next one wait longer.
 pub fn Render.adapt(mut r: Render, dt: f32) {
-    if r.warm < 40 { return }
+    // One long frame is a hiccup of the page, not a slow card.
+    if r.warm < 60 || dt > 0.09 { return }
     r.slow = mix(r.slow, dt, 0.04)
-    let want: f32 = if r.slow > 0.0215 { r.scale * 0.88 } else if r.slow < 0.0095 && r.slow > 0.0 { r.scale * 1.06 } else { r.scale }
-    let next = clampf(want, 0.42, 1.0)
-    if absf(next - r.scale) > 0.03 && r.warm > 150 {
+    r.calm = if r.slow < 0.0183 { r.calm + 1 } else { 0 }
+    let least: f32 = if r.mobile { 0.45 } else { 0.55 }
+    let next = r.scale
+    if r.slow > 0.0215 {
+        next = fmax(r.scale * 0.86, least)
+        if r.tried { r.wait = if r.wait < 7200 { r.wait * 3 } else { r.wait } }
+        r.tried = false
+    } else if r.calm > r.wait && r.scale < 1.0 {
+        next = fmin(r.scale * 1.15, 1.0)
+        r.tried = true
+    }
+    if absf(next - r.scale) > 0.005 {
         r.scale = next
         r.scene_targets()
-        r.warm = 60
-        r.slow = 0.016
+        r.warm = 20
+        r.slow = 0.0167
+        r.calm = 0
     }
 }
 /// Forgets last frame's lists.
