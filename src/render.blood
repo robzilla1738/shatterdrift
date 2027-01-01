@@ -1,4 +1,9 @@
 /// Frame construction: what is drawn, into which target, in what order.
+///
+/// For effect programs (ids `PR_FX`..59, drawn by `r.fx` over the finished scene, clouds included, before smoothing and bloom):
+/// s2 instance data (512 wide, `D[0].x` is the first texel), s11 scene depth (`linz` turns it into metres), s16 noise (`vn`, `fb`).
+/// Blend with `MIX_KEEP` (premultiplied) or `ADD_KEEP`: both leave the alpha channel alone, which carries each body's motion tag.
+/// There is no depth buffer bound: compare with s11 yourself, and discard what lies behind.
 namespace shatterdrift
 
 pub const TX_ALB: u32 = 1

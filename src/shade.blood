@@ -34,6 +34,9 @@ vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yz
 uniform highp sampler2D s16;
 float vn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec4 k=texelFetch(s16,ivec2(i)&255,0);vec2 e=mix(k.xz,k.yw,f.x);return mix(e.x,e.y,f.y);}
 float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+17.1;a*=.5;}return s;}
+// Metres along the view axis for a depth-buffer value (near .1, far 6000). Effects soften against the scene with
+// clamp((linz(texelFetch(s11,ivec2(gl_FragCoord.xy),0).r)-linz(gl_FragCoord.z))/softness,0.,1.).
+float linz(float d){return 1200./(6000.1-(d*2.-1.)*5999.9);}
 float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 unoct(vec2 e){vec3 n=vec3(e,1.-abs(e.x)-abs(e.y));float t=max(-n.z,0.);n.x+=n.x>=0.?-t:t;n.y+=n.y>=0.?-t:t;return normalize(n);}
 "#
