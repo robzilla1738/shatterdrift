@@ -19,15 +19,18 @@ pub fn Fx.decal(mut x: Fx, kind: f32, p: V3, n: V3, f: V3, r: f32, len: f32, c: 
 }
 pub fn Fx.shell(mut x: Fx, kind: f32, p: V3, ax: V3, r: f32, h: f32, c: V3, a: f32, t: f32, seed: f32) {
     // Balls show their outline and need a fine skin; the rest make do with a coarse one.
+    // A pillar right beside the camera would wall off the fight.
+    let dim: f32 = 1.0
+    if kind == SH_PILLAR { dim = (0.25 + 0.75 * smooth(1.0, 3.5, p.sub(x.eye).sub(ax.scale(clampf(p.sub(x.eye).dot(ax), -h, 0.0))).length() / fmax(r, 0.1))) }
     if kind < 3.5 {
         four3(mut x.she, p, r)
         four3(mut x.she, ax, h)
-        four3(mut x.she, c, a)
+        four3(mut x.she, c, a * dim)
         four(mut x.she, kind, t, seed, 0.0)
     } else {
         four3(mut x.col, p, r)
         four3(mut x.col, ax, h)
-        four3(mut x.col, c, a)
+        four3(mut x.col, c, a * dim)
         four(mut x.col, kind, t, seed, 0.0)
     }
 }
@@ -137,7 +140,11 @@ fn Fx.lights(mut x: Fx, mut r: Render) {
         }
         if at == x.lit.len() || r.lamps.len() >= 16 { break }
         let l = x.lit[at]
-        r.lamps.push(Lamp { p: l.p, r: l.r, c: l.c.scale(FX_LAMP) })
+        // Lights piled on one another share out the brightness, and one that holds the camera inside it dims, so the ground keeps its own colour.
+        let crowd: f32 = 1.0
+        for o in r.lamps { crowd += 1.6 * smooth(1.0, 0.2, o.p.sub(l.p).length() / fmax(o.r, l.r)) }
+        let inside = 0.35 + 0.65 * smooth(0.25, 1.0, l.p.sub(x.eye).length() / l.r)
+        r.lamps.push(Lamp { p: l.p, r: l.r, c: l.c.scale(FX_LAMP * inside / crowd) })
         x.lit[at].r = 0.0
     }
     for _ in 0..4 {
@@ -484,12 +491,12 @@ fn Fx.zone(mut x: Fx, m: Match, z: Zone, mut r: Render) {
         let g = m.a.under(z.p, 0.2, 14.0)
         let y = if g.hit { g.p.y } else { z.p.y - 3.0 }
         x.place(mut r, PP_ORB, M4.yaw(z.p, x.t * 7.0).scaled(1.5), 1.0, [x.t, 0.0, 0.0, 0.0])
-        x.shell(SH_STORM, z.p, up, 2.9 * in_ + 0.12 * sinf(x.t * 23.0), 0.0, c, 0.95, 0.0, 0.0)
+        x.shell(SH_STORM, z.p, up, 2.9 * in_ + 0.12 * sinf(x.t * 23.0), 0.0, c, 0.72, 0.0, 0.0)
         x.shell(SH_FUNNEL, v3(z.p.x, y, z.p.z), up, 5.2 * in_, z.p.y - y + 6.5, c, 0.75, 0.0, 0.3)
         if g.hit { x.decal(DC_STORM, g.p, g.n, v3(0.0, 0.0, 1.0), z.r * in_, 0.0, c, 0.95, 0.0, 0.0, 1.2) }
-        x.now(BT_GLOW, z.p, 3.4, 0.0, 0.0, 0.0, c, 0.5)
+        x.now(BT_GLOW, z.p, 3.0, 0.0, 0.0, 0.0, c, 0.3)
         x.now(BT_STAR, z.p, 1.1 + 0.3 * sinf(x.t * 31.0), x.t * 3.0, 0.0, fract(floorf(x.t * 15.0) * 0.37), c, 0.7)
-        x.glow(z.p, z.r * 1.4, c.scale(1.8))
+        x.glow(z.p, z.r * 1.2, c.scale(0.9))
     } else if z.kind == Z_FISSURE {
         let d = z.dir.flat().norm()
         x.decal(DC_FISSURE, z.p, up, d, 2.3, 16.0, c, smooth(0.0, 0.3, left), if z.t < 0.42 { z.t / 0.42 } else { 1.0 + 0.999 * sat((z.t - 0.42) / fmax(z.life - 0.42, 0.1)) }, fract(z.id.to_f32() * 0.317), 1.6)
