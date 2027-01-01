@@ -106,9 +106,9 @@ test "the score adds up" {
         }
         assert end <= s.bars * 16
     }
-    for q in MENU_ORDER { assert q.0.to_u64() < b.song.len() }
-    for q in FIGHT_ORDER { assert q.0.to_u64() < b.song.len() }
-    for q in FINALE_ORDER { assert q.0.to_u64() < b.song.len() }
+    for q in MENU_ORDER { assert q.song.to_u64() < b.song.len() }
+    for q in FIGHT_ORDER { assert q.song.to_u64() < b.song.len() }
+    for q in FINALE_ORDER { assert q.song.to_u64() < b.song.len() }
 }
 /// Long notes that fall on a strong beat belong to the chord under them, or lean on it by a step that resolves.
 test "the tune agrees with the harmony" {
@@ -126,5 +126,125 @@ test "the tune agrees with the harmony" {
             if !inside { clash += 1 }
         }
         assert clash * 4 <= long
+    }
+}
+/// The notes that begin on one sixteenth of the score, read off the players without making a sound.
+@derive(Copy)
+struct Heard { of: u32, key: u32, at: u32, to: u32 }
+fn ta_read(mut s: Synth, mut out: Vec<Heard>, at: u32) -> u64 {
+    for k in 0..N_STR { s.band.v[k].live = false }
+    for k in 0..N_TONE { s.tones[k].live = false }
+    for k in 0..N_BAR { s.bars[k].live = false }
+    for k in 0..N_AIR { s.airs[k].live = false }
+    s.bar_step()
+    let sum: u64 = 7
+    for k in 0..N_STR {
+        let b = s.band.v[k]
+        if !b.live { continue }
+        let key = (69.0 + 12.0 * std.f32.log2(b.to / 440.0) + 0.5).to_u32()
+        let len = (b.gate / s.band.gap + 0.5).to_u32()
+        out.push(Heard { of: b.of, key, at, to: at + (if len > 0 { len } else { 1 }) })
+        sum += hash32(b.of * 200 + key).to_u64()
+    }
+    // Drums count by how deep they are struck.
+    for k in 0..N_TONE { if s.tones[k].live { sum += hash32((s.tones[k].f1 + 0.5).to_u32() + 5000).to_u64() } }
+    sum
+}
+test "more than three minutes of fight before anything comes back unchanged" {
+    let s = Synth.new(48000.0)
+    s.band.ask(MOOD_FIGHT, 0.6)
+    s.turn_to()
+    s.band.heat = 0.6
+    let all: Vec<Heard> = []
+    let bar: Vec<u64> = []
+    let clock: f32 = 0.0
+    let three: u64 = 0
+    for i in 0u32..23 * 8 * 16 * 2 {
+        if i % 16 == 0 { bar.push(0) }
+        let h = ta_read(mut s, mut all, i)
+        let n = bar.len() - 1
+        bar[n] = (bar[n] % 1000003) * 1009 + h % 1000000007
+        clock += s.band.gap
+        if clock < 180.0 { three = bar.len() }
+    }
+    // No four bars in a row are heard twice in those three minutes, nor does the second time round begin like the first.
+    let twice: u32 = 0
+    for a in 0u64..three - 4 { for b in a + 4..three - 4 { if bar[a] == bar[b] && bar[a + 1] == bar[b + 1] && bar[a + 2] == bar[b + 2] && bar[a + 3] == bar[b + 3] { twice += 1 } } }
+    assert twice == 0
+    let period: u64 = 0
+    for p in 8u64..bar.len() / 2 {
+        let same = true
+        for k in 0u64..bar.len() / 2 { same = same && bar[k] == bar[k + p] }
+        if same { period = p }
+    }
+    assert period == 0
+}
+/// Sets every pair of lines against each other, sixteenth by sixteenth.
+fn ta_clash(mood: u32, steps: u32) -> [f32; 6] {
+    let s = Synth.new(48000.0)
+    s.band.ask(mood, 0.8)
+    s.turn_to()
+    s.band.heat = 0.8
+    let all: Vec<Heard> = []
+    let move_: f32 = 0.0
+    let most: f32 = 0.0
+    let moves: f32 = 0.0
+    let par: f32 = 0.0
+    let was: [f32; 5] = [0.0; 5]
+    for i in 0..steps {
+        let _ = ta_read(mut s, mut all, i)
+        let now: [f32; 5] = s.band.held
+        let same = true
+        for k in 0..5 { same = same && now[k] == was[k] }
+        if !same && was[0] > 0.0 && now[0] > 0.0 {
+            for k in 0..5 {
+                move_ += absf(now[k] - was[k])
+                moves += 1.0
+                most = fmax(most, absf(now[k] - was[k]))
+                for j in 0..k {
+                    let d0 = (absf(was[k] - was[j]) + 0.5).to_u32() % 12
+                    let d1 = (absf(now[k] - now[j]) + 0.5).to_u32() % 12
+                    if now[k] != was[k] && d0 == d1 && (d1 == 7 || d1 == 0) && (now[k] - was[k]) * (now[j] - was[j]) > 0.0 { par += 1.0 }
+                }
+            }
+        }
+        was = now
+    }
+    // Long notes only: short ones may pass through anything.
+    let pairs: f32 = 0.0
+    let rub: f32 = 0.0
+    let on: f32 = 0.0
+    let off: f32 = 0.0
+    for i in 0..all.len() {
+        let a = all[i]
+        let tune_ = a.of == IN_HORN || a.of == IN_FLUTE
+        if !tune_ && a.of != IN_CELLO || a.to - a.at < 4 { continue }
+        for j in 0..all.len() {
+            let b = all[j]
+            if b.at > a.at + 40 { break }
+            if b.at + 40 < a.at || b.to - b.at < 3 { continue }
+            let from = if a.at > b.at { a.at } else { b.at }
+            let to = if a.to < b.to { a.to } else { b.to }
+            if to <= from + 1 { continue }
+            let d = if a.key > b.key { a.key - b.key } else { b.key - a.key }
+            let bad = d % 12 == 1 || d % 12 == 11
+            if tune_ && b.of == IN_CELLO {
+                pairs += 1.0
+                if bad { rub += 1.0 }
+            } else if b.of == IN_PAD {
+                on += 1.0
+                if bad { off += 1.0 }
+            }
+        }
+    }
+    [move_ / fmax(moves, 1.0), most, par / fmax(moves * 2.0, 1.0), rub / fmax(pairs, 1.0), off / fmax(on, 1.0), pairs]
+}
+test "voices move by steps and the lines do not grate" {
+    for mood in [MOOD_MENU, MOOD_FIGHT, MOOD_FINALE] {
+        let q = ta_clash(mood, 11 * 8 * 16)
+        // A third or so a move on average, never more than an octave; hardly any parallel fifths and octaves.
+        assert q[0] < 3.0 && q[1] <= 9.0
+        assert q[2] < 0.08
+        assert q[3] < 0.05 && q[4] < 0.1
     }
 }

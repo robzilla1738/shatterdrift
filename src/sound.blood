@@ -9,6 +9,10 @@ pub struct Sound {
     pub cue: [Cue; 25], pub n: u64,
     /// The fight as the orchestra should feel it, and what it has been told to play.
     pub heat: f32, pub mood: u32, pub stop: f32,
+    /// Excitement as it comes in, and what has been usual lately; how crowded the last quarter second was.
+    pub rush: f32, pub usual: f32, pub crowd: f32,
+    /// Warnings already given: the last few missiles, the next beat of a falling isle; and how far the anchor here had got.
+    pub shot: [u32; 8], pub shots: u64, pub doom_t: f32, pub eighth: u32, pub goal: u32, pub taker: u32,
     /// To notice a new match, a threshold passed, a cooldown over.
     pub tick: u32, pub pct: f32, pub ready: [bool; 5], pub growl: f32, pub rng: Rng, pub map: u32,
     /// Where water lies, one place an isle.
@@ -16,7 +20,7 @@ pub struct Sound {
     pub bed: [f32; 19], pub pan: [f32; 19],
 }
 pub fn Sound.new() -> Sound {
-    Sound { t: 0.0, cue: [Cue {}; 25], n: 0, heat: 0.0, mood: MOOD_MENU, stop: 0.0, tick: 0xffffffff, pct: 0.0, ready: [true; 5], growl: 3.0, rng: Rng { s: 77 }, map: 99, pool: [V3 {}; 8], wet: [0.0; 8], bed: [0.0; 19], pan: [0.0; 19] }
+    Sound { t: 0.0, cue: [Cue {}; 25], n: 0, heat: 0.0, mood: MOOD_MENU, stop: 0.0, rush: 0.0, usual: 0.5, crowd: 0.0, shot: [0xffffffff; 8], shots: 0, doom_t: 0.0, eighth: 0, goal: 99, taker: 0xffff, tick: 0xffffffff, pct: 0.0, ready: [true; 5], growl: 3.0, rng: Rng { s: 77 }, map: 99, pool: [V3 {}; 8], wet: [0.0; 8], bed: [0.0; 19], pan: [0.0; 19] }
 }
 /// Left to right, -1 to 1, as the eye sees it; close things sit nearer the middle.
 fn sd_pan(cam: Cam, p: V3) -> f32 {
@@ -28,17 +32,18 @@ fn sd_pan(cam: Cam, p: V3) -> f32 {
 /// How much of a sound made `d` metres away arrives.
 @inline fn sd_near(d: f32, reach: f32) -> f32 { (1.0 / (1.0 + sq(d / reach))) * smooth(SD_FAR, SD_FAR * 0.7, d) }
 
-/// Keeps the loudest when a frame holds more than the message can.
+/// Keeps the most important when a frame holds more than the message can: what belongs in front first, then the loudest.
+@inline fn sd_rank(c: Cue) -> f32 { c.g + (if c.far < 0.0 { 4.0 } else { 0.0 }) }
 fn Sound.put(mut s: Sound, c: Cue) {
-    if c.g < 0.012 { return }
+    if c.g < 0.02 { return }
     if s.n < MAX_CUES {
         s.cue[s.n] = c
         s.n += 1
         return
     }
     let k: u64 = 0
-    for i in 1..MAX_CUES { if s.cue[i].g < s.cue[k].g { k = i } }
-    if s.cue[k].g < c.g { s.cue[k] = c }
+    for i in 1..MAX_CUES { if sd_rank(s.cue[i]) < sd_rank(s.cue[k]) { k = i } }
+    if sd_rank(s.cue[k]) < sd_rank(c) { s.cue[k] = c }
 }
 /// A cue at a place in the world. `reach` is where it has lost half its strength.
 fn Sound.at(mut s: Sound, m: Match, cam: Cam, c: Cue, p: V3, who: u32, reach: f32) {
@@ -48,10 +53,17 @@ fn Sound.at(mut s: Sound, m: Match, cam: Cam, c: Cue, p: V3, who: u32, reach: f3
     if who == m.you {
         // Your own sounds sit in the middle, close and clear.
         q.pan = 0.0
-        q.far = 0.0
+        q.far = -1.0
     } else {
         if d > SD_FAR { return }
         q.g *= sd_near(d, reach)
+        // The ear takes in only so much: the more others have just done, the less each further thing of theirs is worth.
+        let big = c.id == Q_KO || c.id == Q_SHATTER || (c.id == Q_CAST || c.id == Q_FIRE) && c.p % 16 == A_R
+        if !big {
+            let g = q.g
+            q.g *= 1.0 / (1.0 + 0.9 * s.crowd)
+            s.crowd += g
+        }
         q.pan = sd_pan(cam, p)
         q.far = d
     }
@@ -62,6 +74,11 @@ fn sd_kind(m: Match, who: u32) -> u32 { if who.to_u64() < m.f.len() { m.f[who.to
 /// A new match: forget the last one.
 fn Sound.fresh(mut s: Sound, m: Match) {
     s.heat = 0.0
+    s.rush = 0.0
+    s.usual = 0.5
+    s.crowd = 0.0
+    s.eighth = 0
+    s.goal = 99
     s.mood = MOOD_FIGHT
     s.pct = 0.0
     s.ready = [true; 5]
@@ -90,47 +107,67 @@ pub fn Sound.hear(mut s: Sound, m: Match, cam: Cam) {
     s.tick = m.tick
     let you = m.you
     let me = m.f[you.to_u64()]
-    s.heat *= 0.9978
+    s.crowd *= 0.93
+    // Excitement fades in seconds; what counts as exciting drifts after it over half a minute, so a long brawl has its
+    // own quiet and its own storm.
+    s.rush *= 0.9955
+    s.usual += (s.rush - s.usual) * 0.0006
+    s.heat = sat(0.08 + 0.72 * s.rush / (s.rush + 0.75) + 0.3 * clampf(s.rush / fmax(s.usual, 0.3) - 1.0, -0.7, 1.0))
     for e in m.ev {
         let mine = e.who == you || e.other == you
         let kind = sd_kind(m, e.who)
-        let near = 1.0 / (1.0 + sq(e.p.sub(me.p).length() / 22.0))
+        let near = 1.0 / (1.0 + sq(e.p.sub(me.p).length() / 13.0))
         // Your own small noises stay under the big ones; others' are quieter still.
         let small: f32 = if e.who == you { 1.0 } else { 0.62 }
         if e.kind == E_HIT {
-            s.heat += (0.018 + 0.0016 * fmin(e.mag, 60.0)) * near * (if mine { 1.7 } else { 0.8 })
+            s.rush += (0.018 + 0.0016 * fmin(e.mag, 60.0)) * near * (if mine { 2.0 } else { 0.55 })
             s.at(m, cam, Cue { id: Q_HIT, g: if mine { 0.95 } else { 0.72 }, mag: e.mag, pct: e.x, p: kind * 16 + e.what % 16 }, e.p, if mine { you } else { NOBODY }, 15.0 + 0.25 * e.mag)
         } else if e.kind == E_WALL { s.at(m, cam, Cue { id: Q_WALL, g: 0.7 * small, mag: e.mag, pct: e.x }, e.p, e.who, 18.0) } else if e.kind == E_SHATTER {
-            s.heat += 0.2
+            s.rush += 0.2
             s.at(m, cam, Cue { id: Q_SHATTER, g: 1.0, mag: e.mag, pct: e.x }, e.p, if mine { you } else { NOBODY }, 55.0)
         } else if e.kind == E_KO {
-            s.heat += if mine { 0.3f32 } else { 0.14 }
+            let beast = sd_kind(m, e.other) >= H_GOLEM && sd_kind(m, e.other) != H_TITAN
+            s.rush += if mine { 0.35f32 } else { 0.05 + 0.15 * near }
             let far = e.p.sub(cam.p).length()
+            if beast {
+                // Stone falling apart is only news close by.
+                s.at(m, cam, Cue { id: Q_KO, g: 0.62, p: 4 }, e.p, NOBODY, 20.0)
+                continue
+            }
             // A knockout is news wherever it happens.
-            s.put(Cue { id: Q_KO, g: if mine { 1.0 } else { 0.55 + 0.25 * near }, pan: sd_pan(cam, e.p) * 0.7, far: fmin(far * 0.35, 40.0), p: e.x.to_u32() })
+            s.put(Cue { id: Q_KO, g: if mine { 1.0 } else if m.mode == MODE_BREACH { 0.24 + 0.5 * near } else { 0.5 + 0.25 * near }, pan: sd_pan(cam, e.p) * 0.7, far: if mine { -1.0 } else { fmin(far * 0.35, 40.0) }, p: e.x.to_u32() })
         } else if e.kind == E_JUMP { s.at(m, cam, Cue { id: Q_JUMP, g: 0.42 * small, p: me_surf(m, e.who) + 16 * kind }, e.p, e.who, 9.0) } else if e.kind == E_AIRJUMP { s.at(m, cam, Cue { id: Q_AIRJUMP, g: 0.5 * small, p: 16 * kind }, e.p, e.who, 11.0) } else if e.kind == E_LAND { s.at(m, cam, Cue { id: Q_LAND, g: 0.62 * small, mag: absf(e.mag), p: e.x.to_u32() % 16 + 16 * kind }, e.p, e.who, if kind >= H_GOLEM { 30.0 } else { 11.0 }) } else if e.kind == E_SLIDE { s.at(m, cam, Cue { id: Q_SLIDE, g: 0.5 * small }, e.p, e.who, 9.0) } else if e.kind == E_DODGE { s.at(m, cam, Cue { id: Q_DODGE, g: 0.6 * small }, e.p, e.who, 11.0) } else if e.kind == E_MANTLE { s.at(m, cam, Cue { id: Q_MANTLE, g: 0.5 * small }, e.p, e.who, 8.0) } else if e.kind == E_WALLJUMP { s.at(m, cam, Cue { id: Q_WALLJUMP, g: 0.6 * small }, e.p, e.who, 12.0) } else if e.kind == E_TECH { s.at(m, cam, Cue { id: Q_TECH, g: 0.75 * small }, e.p, e.who, 18.0) } else if e.kind == E_CAST || e.kind == E_FIRE {
             // Ultimates carry across the whole arena.
             let big = e.what == A_R || e.what == A_ROAR
             let reach: f32 = if big { 48.0 } else if kind == H_TITAN { 60.0 } else if kind == H_GOLEM { 26.0 } else { 15.0 }
-            let level: f32 = if e.kind == E_CAST { 0.5 } else if big { 1.0 } else if e.what == A_BASIC { 0.56 } else { 0.78 }
+            let foe = e.who != you && e.who.to_u64() < m.f.len() && m.f[e.who.to_u64()].team != me.team
+            let d = e.p.sub(me.p).length()
+            // A rival's ultimate is announced in front of everything else while there is still time to move.
+            if e.kind == E_CAST && e.what == A_R && foe && kind < H_GOLEM && d < 30.0 { s.put(Cue { id: Q_WARN, g: mix(0.85, 0.4, smooth(8.0, 30.0, d)), pan: sd_pan(cam, e.p), far: -1.0, p: 1, pct: kind.to_f32() }) }
+            let level: f32 = if e.kind == E_CAST && big { 0.8 } else if e.kind == E_CAST { 0.42 } else if big { 1.0 } else if e.what == A_BASIC { 0.56 } else { 0.78 }
             s.at(m, cam, Cue { id: if e.kind == E_CAST { Q_CAST } else { Q_FIRE }, g: level * (if e.who == you { 1.0 } else { 0.75 }), p: kind * 16 + e.what % 16, mag: if kind == H_VANE && e.what == A_BASIC { (e.mag - 1.0) * 0.25 } else { e.mag }, pct: e.x }, e.p, e.who, reach)
         } else if e.kind == E_BOUNCE { s.at(m, cam, Cue { id: Q_BOUNCE, g: if e.what == P_BOLT { 0.3 } else { 0.5 }, p: e.what }, e.p, NOBODY, 15.0) } else if e.kind == E_PARRY {
-            s.heat += 0.06 * near
+            s.rush += 0.06 * near
             s.at(m, cam, Cue { id: Q_PARRY, g: if mine { 1.0 } else { 0.7 } }, e.p, if mine { you } else { NOBODY }, 26.0)
         } else if e.kind == E_RAIL_ON || e.kind == E_RAIL_OFF { s.at(m, cam, Cue { id: if e.kind == E_RAIL_ON { Q_RAIL_ON } else { Q_RAIL_OFF }, g: 0.6 * small }, e.p, e.who, 14.0) } else if e.kind == E_GEYSER { s.at(m, cam, Cue { id: Q_GEYSER, g: 0.8 * small }, e.p, e.who, 24.0) } else if e.kind == E_SPAWN { s.at(m, cam, Cue { id: Q_SPAWN, g: 0.6 * small }, e.p, e.who, 14.0) } else if e.kind == E_STEP {
             let giant = kind >= H_GOLEM
             s.at(m, cam, Cue { id: Q_STEP, g: if giant { 0.8 } else if e.who == you { 0.3 } else { 0.22 }, mag: e.mag, p: e.x.to_u32() % 16 + 16 * kind }, e.p, e.who, if kind == H_TITAN { 60.0 } else if giant { 24.0 } else { 7.0 })
-        } else if e.kind == E_ZONE { s.at(m, cam, Cue { id: Q_ZONE, g: 0.55, p: e.what }, e.p, NOBODY, 20.0) } else if e.kind == E_ZONE_END { s.at(m, cam, Cue { id: Q_ZONE_END, g: if e.what == Z_TEMPEST { 1.0 } else { 0.6 }, p: e.what }, e.p, NOBODY, if e.what == Z_TEMPEST { 48.0 } else { 20.0 }) } else if e.kind == E_HOOK { s.at(m, cam, Cue { id: Q_HOOK, g: 0.7 * small, mag: e.x }, e.p, e.who, 18.0) } else if e.kind == E_DEFLECT { s.at(m, cam, Cue { id: Q_DEFLECT, g: 0.75 }, e.p, NOBODY, 22.0) } else if e.kind == E_RELIC || e.kind == E_LEVEL || e.kind == E_SHARD || e.kind == E_HEAL { if e.who == you { s.put(Cue { id: if e.kind == E_RELIC { Q_RELIC } else if e.kind == E_LEVEL { Q_LEVEL } else if e.kind == E_SHARD { Q_SHARD } else { Q_HEAL }, g: 0.62 }) } } else if e.kind == E_SPIKE { s.at(m, cam, Cue { id: Q_SPIKE, g: 0.95 }, e.p, if mine { you } else { NOBODY }, 40.0) } else if e.kind == E_RESCUE { s.at(m, cam, Cue { id: Q_RESCUE, g: 0.8 }, e.p, if mine { you } else { NOBODY }, 30.0) } else if e.kind == E_MATCH { s.news(e, m) }
+        } else if e.kind == E_ZONE && e.what == Z_TELL && e.p.sub(me.p).length() < e.mag + 5.0 && (e.who.to_u64() >= m.f.len() || m.f[e.who.to_u64()].team != me.team) {
+            // You are standing where it will land, or nearly.
+            s.put(Cue { id: Q_WARN, g: if e.p.sub(me.p).length() < e.mag + 1.0 { 0.85 } else { 0.5 }, pan: sd_pan(cam, e.p) * 0.6, far: -1.0, p: 0, mag: e.x })
+        } else if e.kind == E_ZONE { s.at(m, cam, Cue { id: Q_ZONE, g: 0.55, p: e.what }, e.p, NOBODY, 20.0) } else if e.kind == E_ZONE_END { s.at(m, cam, Cue { id: Q_ZONE_END, g: if e.what == Z_TEMPEST { 1.0 } else { 0.6 }, p: e.what }, e.p, NOBODY, if e.what == Z_TEMPEST { 48.0 } else { 20.0 }) } else if e.kind == E_HOOK { s.at(m, cam, Cue { id: Q_HOOK, g: 0.7 * small, mag: e.x }, e.p, e.who, 18.0) } else if e.kind == E_DEFLECT { s.at(m, cam, Cue { id: Q_DEFLECT, g: 0.75 }, e.p, NOBODY, 22.0) } else if e.kind == E_RELIC || e.kind == E_LEVEL || e.kind == E_SHARD || e.kind == E_HEAL { if e.who == you { s.put(Cue { id: if e.kind == E_RELIC { Q_RELIC } else if e.kind == E_LEVEL { Q_LEVEL } else if e.kind == E_SHARD { Q_SHARD } else { Q_HEAL }, g: 0.62, far: -1.0 }) } } else if e.kind == E_SPIKE { s.at(m, cam, Cue { id: Q_SPIKE, g: 0.95 }, e.p, if mine { you } else { NOBODY }, 40.0) } else if e.kind == E_RESCUE { s.at(m, cam, Cue { id: Q_RESCUE, g: 0.8 }, e.p, if mine { you } else { NOBODY }, 30.0) } else if e.kind == E_MATCH { s.news(e, m) }
     }
 }
 fn me_surf(m: Match, who: u32) -> u32 { if who.to_u64() < m.f.len() { m.f[who.to_u64()].surf % 16 } else { 0 } }
 fn Sound.news(mut s: Sound, e: Ev, m: Match) {
     let x = e.x.to_u32()
-    if x == 12 || x == 6 { s.mood = MOOD_FINALE }
+    if x == 12 || x == 6 || x == 14 { s.mood = MOOD_FINALE }
     if x == 10 { s.mood = MOOD_WON }
     if x == 11 { s.mood = MOOD_LOST }
-    s.heat += if x == 1 { 0.3f32 } else if x == 6 || x == 12 { 0.5 } else { 0.1 }
-    if x < 14 && x != 10 && x != 11 { s.put(Cue { id: Q_MATCH + x, g: if x == 0 { 0.7 } else { 0.9 } }) }
+    s.rush += if x == 1 { 0.3f32 } else if x == 6 || x == 12 || x == 14 { 0.8 } else { 0.15 }
+    // Whose news it is changes how it is sung.
+    let theirs = e.who.to_u64() < m.f.len() && m.f[e.who.to_u64()].team != m.f[m.you.to_u64()].team
+    if x < 15 && x != 10 && x != 11 { s.put(Cue { id: Q_MATCH + x, g: if x == 0 { 0.7 } else if theirs && x < 12 { 0.6 } else { 0.85 }, far: -1.0, mag: e.mag, p: if theirs { 1 } else { 0 } }) }
 }
 /// Writes the frame's message. `screen` is an SC_*; `press` a menu sound (0 none).
 pub fn Sound.tell(mut s: Sound, m: Match, cam: Cam, screen: u32, pick: Choice, press: u32, dt: f32, mut out: [f32]) {
@@ -148,15 +185,20 @@ pub fn Sound.tell(mut s: Sound, m: Match, cam: Cam, screen: u32, pick: Choice, p
     if play && me.alive() { s.body(m, me) }
     if screen != SC_PAUSE { s.place(m, cam, me, if play { 1.0 } else { 0.55 }, play) }
     if play { s.beasts(m, cam, dt) }
+    if play { s.danger(m, cam, me, dt) }
 
     out[SN_MASTER] = sd_knob(pick.volume, 7.0)
     out[SN_MUSIC] = sd_knob(pick.music, 6.0)
     out[SN_EFFECT] = 1.0
     out[SN_SCREEN] = screen.to_f32()
     // The orchestra also feels how close you are to being launched, and how fast you are going.
-    let edge = 0.16 * smooth(60.0, 150.0, me.pct) + 0.12 * smooth(10.0, 24.0, me.v.length())
-    out[SN_HEAT] = if play || screen == SC_PAUSE { sat(0.14 + s.heat * 0.9 + edge) } else { 0.3 }
-    let mood = if screen == SC_TITLE { MOOD_MENU } else if screen == SC_RESULT && s.mood < MOOD_WON { MOOD_MENU } else { s.mood }
+    let edge = 0.14 * smooth(70.0, 160.0, me.pct) + 0.05 * smooth(14.0, 28.0, me.v.length())
+    out[SN_HEAT] = if play || screen == SC_PAUSE { sat(s.heat + edge) } else { 0.3 }
+    // Before GO there is only the wind and the count, and the orchestra comes in on the word. The long fall into Breach
+    // belongs to the quiet music; the fight takes over when your feet are down.
+    let held = m.mode == MODE_PRISM && m.rules.phase == PH_COUNT
+    let falling = m.mode == MODE_BREACH && m.you.to_u64() < MD_MAX && m.rules.drop[m.you.to_u64()]
+    let mood = if (play || screen == SC_PAUSE) && s.mood == MOOD_FIGHT && held { MOOD_HUSH } else if play && s.mood == MOOD_FIGHT && falling { MOOD_MENU } else if screen == SC_TITLE { MOOD_MENU } else if screen == SC_RESULT && s.mood < MOOD_WON { MOOD_MENU } else { s.mood }
     out[SN_MOOD] = mood.to_f32()
     let frozen: f32 = if play && me.stop > 2 { 1.0 } else { 0.0 }
     s.stop = frozen
@@ -205,13 +247,13 @@ fn Sound.watch(mut s: Sound, m: Match, me: Fighter) {
     let was = s.pct
     for k in 0..3 {
         let edge: f32 = [60.0f32, 120.0, 180.0][k]
-        if was < edge && me.pct >= edge { s.put(Cue { id: Q_OVER, g: 0.6, pct: edge }) }
+        if was < edge && me.pct >= edge { s.put(Cue { id: Q_OVER, g: 0.6, pct: edge, far: -1.0 }) }
     }
     s.pct = me.pct
     for k in 0..4 {
         let r = me.cd[k] <= 0.0
         // Short cooldowns would only chatter.
-        if r && !s.ready[k] && me.alive() && me.cd_max[k] > 3.0 { s.put(Cue { id: Q_READY, g: 0.6, p: k.to_u32() }) }
+        if r && !s.ready[k] && me.alive() && me.cd_max[k] > 3.0 { s.put(Cue { id: Q_READY, g: 0.6, p: k.to_u32(), far: -1.0 }) }
         s.ready[k] = r
     }
 }
@@ -249,7 +291,66 @@ fn Sound.place(mut s: Sound, m: Match, cam: Cam, me: Fighter, level: f32, play: 
         let pan = sd_pan(cam, z.p)
         if z.kind == Z_DOME { s.hum(B_DOME, sd_near(z.p.sub(ear).length(), 24.0), pan) } else if z.kind == Z_ORB { s.hum(B_ORB, g, pan) } else if z.kind == Z_TEMPEST { s.hum(B_TEMPEST, sd_near(z.p.sub(ear).length(), 26.0), pan) } else if z.kind == Z_UPDRAFT { s.hum(B_GEYSER, g, pan) } else if z.kind == Z_FISSURE { s.hum(B_FIRE, g * 0.7, pan) }
     }
-    for k in m.a.marks { if k.kind == MK_ANCHOR { s.hum(B_ANCHOR, sd_near(k.p.sub(ear).length(), 11.0) * 0.8, sd_pan(cam, k.p)) } }
+    s.anchors(m, cam, me)
+}
+/// An anchor asleep only murmurs. Awake it calls across its isle, and while you stand by it you hear how far along it is.
+fn Sound.anchors(mut s: Sound, m: Match, cam: Cam, me: Fighter) {
+    let best: f32 = 0.0
+    let here: u32 = 99
+    for k in 0..m.rules.goals.len() {
+        let c = m.rules.goals[k]
+        if c.kind != TK_ANCHOR || c.state == GS_LOST { continue }
+        let d = c.p.sub(me.p).length()
+        let g = sd_near(d, if c.state == GS_OPEN { 15.0 } else { 9.0 }) * (if c.state == GS_OPEN { 0.85 } else if c.state == GS_DONE { 0.45 } else { 0.22 })
+        if g <= best { continue }
+        best = g
+        s.hum(B_ANCHOR, g, sd_pan(cam, c.p))
+        s.bed[B_CLAIM] = if c.state == GS_OPEN { sat(c.progress) } else { 0.0 }
+        s.pan[B_CLAIM] = if c.contested { 1.0 } else if c.by != me.team && c.progress > 0.0 { -1.0 } else { 0.0 }
+        if c.state == GS_OPEN && d < ANCHOR_R + 9.0 { here = k.to_u32() }
+    }
+    if here == 99 {
+        s.goal = 99
+        return
+    }
+    let c = m.rules.goals[here.to_u64()]
+    let n = (sat(c.progress) * 8.0).to_u32()
+    if s.goal == here && n > s.eighth && n < 8 { s.put(Cue { id: Q_CLAIM, g: 0.6, far: -1.0, mag: n.to_f32(), p: if c.by == me.team { 0 } else { 1 } }) }
+    let taker = if c.progress > 0.0 { c.by } else { NOBODY }
+    if s.goal == here && taker != s.taker && taker != NOBODY && taker != me.team { s.put(Cue { id: Q_WARN, g: 0.5, far: -1.0, p: 4 }) }
+    s.goal = here
+    s.taker = taker
+    s.eighth = n
+}
+/// What is on its way to you and makes no event of its own.
+fn Sound.danger(mut s: Sound, m: Match, cam: Cam, me: Fighter, dt: f32) {
+    if !me.alive() { return }
+    for q in m.proj {
+        // Pistol bolts and crescents come too thick to warn of.
+        if q.team == me.team || q.dead || q.kind != P_HARPOON && q.kind != P_BOLAS && q.kind != P_ROCK && q.kind != P_HOOK { continue }
+        let d = me.mid().sub(q.p)
+        let v = q.v.sub(me.v)
+        let vv = v.len2()
+        if vv < 25.0 { continue }
+        let t = d.dot(v) / vv
+        if t < 0.05 || t > 0.8 || d.mad(v, -t).length() > 2.2 { continue }
+        let told = false
+        for k in 0..8 { told = told || s.shot[k] == q.id }
+        if told { continue }
+        s.shot[s.shots] = q.id
+        s.shots = (s.shots + 1) % 8
+        s.put(Cue { id: Q_WARN, g: 0.55, pan: sd_pan(cam, q.p), far: -1.0, p: 2 })
+    }
+    // The isle under you is about to go: a bell that hurries.
+    if m.mode == MODE_BREACH && m.rules.doom != NOBODY && me.isle == m.rules.doom {
+        let left = m.rules.doom_t
+        s.hum(B_RUMBLE, 0.25 + 0.75 * smooth(14.0, 0.0, left), 0.0)
+        s.doom_t -= dt
+        if s.doom_t <= 0.0 || s.doom_t > 2.5 {
+            s.doom_t = mix(0.45, 2.0, smooth(1.0, 12.0, left))
+            s.put(Cue { id: Q_WARN, g: 0.6, far: -1.0, p: 3, mag: smooth(14.0, 0.0, left) })
+        }
+    } else { s.doom_t = 0.0 }
 }
 /// The rift's creatures are heard before they are seen.
 fn Sound.beasts(mut s: Sound, m: Match, cam: Cam, dt: f32) {

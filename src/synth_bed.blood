@@ -23,6 +23,7 @@ pub const B_TEMPEST: u64 = 6
 pub const B_GEYSER: u64 = 7
 pub const B_WATER: u64 = 8
 pub const B_ANCHOR: u64 = 9
+/// How far along, and in place of a pan whose: above nought contested, below nought another squad's.
 pub const B_CLAIM: u64 = 10
 pub const B_TITAN: u64 = 11
 pub const B_LASER: u64 = 12
@@ -39,8 +40,8 @@ pub const SN_CUES: u64 = 56
 pub const CUE_LEN: u64 = 8
 pub const MAX_CUES: u64 = 25
 
-pub struct Beds { pub want: [f32; 19], pub now: [f32; 19], pub pan: [f32; 19], pub wpan: [f32; 19], pub f: [Svf; 34], pub ph: [f32; 20], pub pink: [f32; 6], pub gust: f32, pub wander: f32, pub spark: f32, pub t: f32, pub quiet: f32 }
-pub fn Beds.new() -> Beds { Beds { want: [0.0; 19], now: [0.0; 19], pan: [0.0; 19], wpan: [0.0; 19], f: [Svf {}; 34], ph: [0.0; 20], pink: [0.0; 6], gust: 0.0, wander: 0.0, spark: 0.0, t: 0.0, quiet: 0.0 } }
+pub struct Beds { pub want: [f32; 19], pub now: [f32; 19], pub pan: [f32; 19], pub wpan: [f32; 19], pub f: [Svf; 34], pub ph: [f32; 20], pub pink: [f32; 6], pub gust: f32, pub wander: f32, pub spark: f32, pub t: f32, pub quiet: f32, pub beat: f32 }
+pub fn Beds.new() -> Beds { Beds { want: [0.0; 19], now: [0.0; 19], pan: [0.0; 19], wpan: [0.0; 19], f: [Svf {}; 34], ph: [0.0; 20], pink: [0.0; 6], gust: 0.0, wander: 0.0, spark: 0.0, t: 0.0, quiet: 0.0, beat: 0.0 } }
 
 /// Mixes one slice of a bed in, its level sliding from `a` to `b`.
 @inline fn Synth.lay_bed(mut s: Synth, x: [f32; 32], a: f32, b: f32, pan: f32, send: f32) {
@@ -239,21 +240,27 @@ pub fn Synth.beds(mut s: Synth) {
         }
         s.lay_wide(x, y, was[B_WATER] * 0.5, b[B_WATER] * 0.5, 0.2)
     }
-    // An anchor hums an open fifth; as it is claimed the third arrives.
+    // An anchor hums an open fifth. As it is claimed the whole chord climbs an octave, quickens, and finds its third:
+    // a major one for you, a minor one for them. Contested, it stands still and grinds.
     if b[B_ANCHOR] > 0.0 {
         let c = sat(b[B_CLAIM])
+        let side = pan[B_CLAIM]
+        let rise = std.f32.exp2(c) / sr
+        let hz: [f32; 4] = [73.42, 110.0, 146.83, if side < 0.0 { 174.61 } else { 185.0 }]
+        let am: [f32; 4] = [0.5 - 0.3 * c, 0.6, 0.5 + 0.3 * c, 0.85 * sat(c * 3.0)]
+        let bend = 0.15 + 0.55 * c
+        let grind = 0.5 * sat(side - 0.5)
         for k in 0..n {
-            let hz: [f32; 4] = [73.42, 110.3, 146.5, 185.0]
-            let am: [f32; 4] = [1.0, 0.7, 0.4 + 0.3 * c, 0.9 * c]
             let sum: f32 = 0.0
             for j in 0..4 {
-                s.bed.ph[11 + j] = sy_wrap(s.bed.ph[11 + j] + hz[j] / sr)
-                sum += am[j] * sy_sin(s.bed.ph[11 + j] + (0.15 + 0.2 * c) * sy_sin(s.bed.ph[11 + j] * 2.0))
+                s.bed.ph[11 + j] = sy_wrap(s.bed.ph[11 + j] + hz[j] * rise)
+                sum += am[j] * sy_sin(s.bed.ph[11 + j] + bend * sy_sin(s.bed.ph[11 + j] * 2.0) + grind * w[k])
             }
-            x[k] = sum * 0.22
+            x[k] = sum * 0.15
         }
-        let am = 0.8 + 0.2 * sy_sin(t * (0.5 + 2.5 * c))
-        s.lay_bed(x, was[B_ANCHOR] * 0.95 * am, b[B_ANCHOR] * 0.95 * am, pan[B_ANCHOR], 0.45)
+        s.bed.beat = fract(s.bed.beat + (0.5 + 6.5 * c) * dt)
+        let am2 = 0.8 + (0.2 + 0.25 * c) * sy_sin(s.bed.beat)
+        s.lay_bed(x, was[B_ANCHOR] * 0.95 * am2, b[B_ANCHOR] * 0.95 * am2, pan[B_ANCHOR], 0.45)
     }
     if b[B_TITAN] + b[B_RUMBLE] > 0.0 {
         let c0 = tune(70.0 + 22.0 * wave, 1.6, sr)

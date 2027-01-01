@@ -6,8 +6,10 @@ namespace shatterdrift
 pub const BUS_WORLD: u32 = 0
 pub const BUS_UI: u32 = 1
 pub const BUS_MUSIC: u32 = 2
+/// In front of everything: your own body, your own blows, and what is about to hurt you.
+pub const BUS_FRONT: u32 = 5
 
-/// A cue as it arrives: what, how loud, where, and how hard.
+/// A cue as it arrives: what, how loud, where, and how hard. A distance below zero means it belongs in front.
 @derive(Copy)
 pub struct Cue { pub id: u32 = 0, pub g: f32 = 1.0, pub pan: f32 = 0.0, pub far: f32 = 0.0, pub pitch: f32 = 1.0, pub mag: f32 = 0.0, pub pct: f32 = 0.0, pub p: u32 = 0, pub bus: u32 = 0 }
 
@@ -96,7 +98,7 @@ pub fn Synth.tone(mut s: Synth, q: Cue, d: Tone) {
     let best: u64 = 0
     let low: f32 = 1.0e9
     for i in 0..N_TONE {
-        let v = if s.tones[i].live { s.tones[i].env * s.tones[i].g + (if s.tones[i].t < 0.01 { 9.0 } else { 0.0 }) } else { -1.0 }
+        let v = if s.tones[i].live { s.tones[i].env * s.tones[i].g * (if s.tones[i].bus == BUS_FRONT { 3.0 } else { 1.0 }) + (if s.tones[i].t < 0.01 { 9.0 } else { 0.0 }) } else { -1.0 }
         if v < low {
             low = v
             best = i
@@ -123,7 +125,7 @@ pub fn Synth.air(mut s: Synth, q: Cue, d: Air) {
     let best: u64 = 0
     let low: f32 = 1.0e9
     for i in 0..N_AIR {
-        let v = if s.airs[i].live { s.airs[i].env * s.airs[i].g + (if s.airs[i].t < 0.01 { 9.0 } else { 0.0 }) } else { -1.0 }
+        let v = if s.airs[i].live { s.airs[i].env * s.airs[i].g * (if s.airs[i].bus == BUS_FRONT { 3.0 } else { 1.0 }) + (if s.airs[i].t < 0.01 { 9.0 } else { 0.0 }) } else { -1.0 }
         if v < low {
             low = v
             best = i
@@ -152,7 +154,7 @@ pub fn Synth.bar(mut s: Synth, q: Cue, d: Bar) {
     let best: u64 = 0
     let low: f32 = 1.0e9
     for i in 0..N_BAR {
-        let v = if s.bars[i].live { s.bars[i].g * (1.0 - s.bars[i].t / s.bars[i].end) } else { -1.0 }
+        let v = if s.bars[i].live { (if s.bars[i].bus == BUS_FRONT { 3.0f32 } else { 1.0 }) * s.bars[i].g * (1.0 - s.bars[i].t / s.bars[i].end) } else { -1.0 }
         if v < low {
             low = v
             best = i

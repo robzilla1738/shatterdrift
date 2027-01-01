@@ -17,6 +17,8 @@ const ST_GRAND: u32 = 2
 const ST_BREAK: u32 = 3
 const ST_FANFARE: u32 = 4
 const ST_LAMENT: u32 = 5
+/// Half the speed, a third of the players: the held breath inside a fight.
+const ST_GHOST: u32 = 6
 /// Which voice carries the tune.
 const TUNE_FLUTE: u32 = 0
 const TUNE_HORN: u32 = 1
@@ -46,6 +48,27 @@ const TITAN: str = "D4.6 E4.2 F4.8 | A4.6 G4.2 F4.8 | Bb4.6 A4.2 G4.4 F4.4 | E4.
 const TITAN_CH: str = "Dm Dm Bb A Dm F Eb A"
 const LAST: str = "D5.6 C5.2 Bb4.8 | E5.6 D5.2 C5.8 | F5.6 E5.2 D5.4 A4.4 | C5.12 A4.4 | D5.4 C5.4 D5.4 F5.4 | E5.6 D5.2 C5.4 E5.4 | D5.8 E5.8 | C#5.12 r.4"
 const LAST_CH: str = "Bb C Dm F Bb C Asus A"
+/// Hammered: three, three and two.
+const STEEL: str = "D5.3 D5.3 C5.2 A4.8 | r.4 F4.2 G4.2 A4.4 D5.4 | E5.3 E5.3 D5.2 C5.8 | r.4 G4.2 A4.2 C5.4 E5.4 | D5.3 D5.3 C5.2 Bb4.8 | r.4 F4.2 G4.2 Bb4.4 D5.4 | D5.6 C5.2 Bb4.4 G4.4 | A4.4 C#5.4 E5.8"
+const STEEL_CH: str = "Dm Dm C C Bb Bb Gm A"
+const GHOST: str = "A4.12 D5.4 | D5.8 F5.8 | C5.16 | r.8 E5.4 G5.4 | G5.6 F5.2 D5.8 | A4.12 F4.4 | G4.6 Bb4.2 Eb5.8 | C#5.12 r.4"
+const GHOST_CH: str = "Dm Bb F C Gm Dm Eb A"
+/// What the four swore before any of this: broad, and in the light.
+const VOW: str = "B4.8 D5.8 | A4.12 F#4.4 | E5.6 D5.2 C#5.4 E5.4 | D5.8 F#5.8 | G5.6 F#5.2 D5.4 B4.4 | A4.4 D5.4 F#5.8 | E5.6 F#5.2 G5.4 E5.4 | C#5.8 E5.8"
+const VOW_CH: str = "G D A Bm G D Em A"
+
+// Second voices, for the cellos and low horns: they move while the tune holds still, and hold while it moves.
+const THEME_2: str = "A3.8 F#3.4 D3.4 | E3.8 G3.4 E3.4 | D3.4 G3.4 B3.8 | C#4.4 B3.2 A3.2 C#4.4 E4.4 | F#3.8 B3.4 C#4.2 D4.2 | D4.8 B3.4 G3.4 | G3.4 B3.4 A3.4 C#4.4 | D4.4 A3.4 F#3.4 A3.4"
+const RISE_2: str = "F#3.8 D4.4 F#3.4 | C4.8 G3.4 E3.4 | D4.6 C4.2 B3.8 | A3.4 C#4.4 E4.8 | D4.4 F4.4 D4.4 Bb3.4 | G3.4 C4.4 E4.4 G4.4 | A4.4 F#4.4 D4.4 A3.4 | D4.4 E4.4 F#4.8"
+const WISH_2: str = "B3.8 D4.8 | C#4.8 A3.8 | B3.4 D4.4 G4.8 | F#4.4 D4.4 A3.8 | G3.8 B3.4 E4.4 | B3.4 D4.4 G4.8 | E4.8 A3.8 | E4.4 C#4.4 A3.8"
+const HUNT_2: str = "r.16 | A3.4 D4.4 F4.6 E4.2 | r.8 D4.4 F4.4 | G4.6 F4.2 E4.8 | F4.4 D4.4 A3.8 | A3.4 C4.4 A3.4 F3.4 | Bb3.8 D4.4 G3.4 | E4.4 C#4.4 A3.4 E4.4"
+const CHASE_2: str = "Bb3.8 D4.8 | F4.4 D4.4 A3.8 | Bb3.4 Eb4.4 G4.8 | F4.8 D4.8 | Bb3.8 G3.8 | C4.4 E4.4 G4.8 | A4.8 D4.8 | E4.4 A3.4 C#4.4 E4.4"
+const LULL_2: str = "F4.8 D4.8 | E4.8 G4.8 | C4.4 E4.4 A4.8 | F4.8 D4.8 | Bb3.8 F4.8 | E4.8 C4.8 | A3.8 D4.8 | C#4.8 E4.8"
+const TITAN_2: str = "A3.8 D3.4 A3.4 | F3.4 A3.4 D4.8 | D4.8 Bb3.4 D4.4 | C#4.4 A3.4 E3.4 C#4.4 | A3.8 D4.4 F4.4 | A4.8 F4.4 C4.4 | G3.4 Bb3.4 Eb4.8 | E4.4 C#4.4 A3.4 E4.4"
+const LAST_2: str = "F4.8 D4.4 Bb3.4 | G4.8 E4.4 C4.4 | A3.4 D4.4 F4.8 | A4.4 F4.4 C4.4 F4.4 | F4.8 Bb3.8 | C4.4 E4.4 G4.8 | A4.8 A3.8 | E4.4 A4.4 E4.4 C#4.4"
+const STEEL_2: str = "r.8 D4.4 F4.4 | D4.8 r.8 | r.8 E4.4 G4.4 | E4.8 r.8 | r.8 D4.4 F4.4 | D4.8 r.8 | Bb3.4 D4.4 G4.8 | E4.4 A3.4 C#4.8"
+const GHOST_2: str = "r.16 | r.16 | F4.4 A4.4 F4.8 | E4.16 | D4.8 Bb3.8 | F4.8 D4.8 | Eb4.8 G4.8 | E4.8 A4.8"
+const VOW_2: str = "G3.8 B3.8 | D4.4 A3.4 F#3.8 | A3.4 C#4.4 E4.4 C#4.4 | F#4.8 D4.4 B3.4 | D4.8 G4.4 D4.4 | F#4.4 D4.4 A3.8 | G3.4 B3.4 E4.8 | A3.4 C#4.4 A4.8"
 const WON: str = "D4.6 E4.2 A4.4 B4.4 | C#5.4 A4.4 C#5.4 E5.4 | D5.6 C5.2 Bb4.4 D5.4 | E5.6 D5.2 C5.4 E5.4 | F#5.16 | D5.16"
 const WON_CH: str = "D A Bb C D D"
 const LOST: str = "A4.6 G4.2 F4.8 | Bb4.6 A4.2 G4.8 | F4.6 E4.2 D4.8 | E4.8 C#4.8 | D4.16 | r.16"
@@ -56,7 +79,7 @@ struct Note { pub at: u32, pub len: u32, pub key: f32 }
 /// Root and the pitches above it, as semitones; `bass` is what the basses play.
 @derive(Copy)
 pub struct Chord { pub root: u32 = 2, pub of: [u32; 4] = [0, 4, 7, 12] }
-struct Song { pub bars: u32, pub note: Vec<Note>, pub chord: Vec<Chord>, pub style: u32, pub tune: u32 }
+struct Song { pub bars: u32, pub note: Vec<Note>, pub low: Vec<Note>, pub chord: Vec<Chord> }
 
 fn mu_letter(c: u8) -> u32 { match c { 'C' => 0, 'D' => 2, 'E' => 4, 'F' => 5, 'G' => 7, 'A' => 9, _ => 11 } }
 fn mu_notes(t: str) -> Vec<Note> {
@@ -122,15 +145,47 @@ fn mu_chords(t: str) -> Vec<Chord> {
     }
     out
 }
-fn mu_song(t: str, ch: str, style: u32, tune_: u32) -> Song {
+fn mu_song(t: str, low: str, ch: str) -> Song {
     let chord = mu_chords(ch)
-    Song { bars: (chord.len() / 2).to_u32(), note: move mu_notes(t), chord: move chord, style, tune: tune_ }
+    Song { bars: (chord.len() / 2).to_u32(), note: move mu_notes(t), low: move mu_notes(low), chord: move chord }
 }
 
-/// The running order: song, and how far the whole orchestra shifts key.
-const MENU_ORDER: [(u32, u32); 11] = [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (1, 0), (3, 3), (2, 3), (5, 3), (1, 3), (5, 0)]
-const FIGHT_ORDER: [(u32, u32); 17] = [(6, 0), (7, 0), (8, 0), (9, 0), (10, 0), (11, 0), (7, 2), (10, 2), (8, 2), (9, 2), (11, 2), (6, 11), (7, 11), (8, 11), (10, 11), (9, 11), (11, 0)]
-const FINALE_ORDER: [(u32, u32); 7] = [(12, 0), (13, 0), (14, 0), (12, 2), (14, 2), (13, 2), (15, 0)]
+const SO_DAWN: u32 = 0
+const SO_THEME: u32 = 1
+const SO_RISE: u32 = 2
+const SO_WISH: u32 = 3
+const SO_HAZE: u32 = 4
+const SO_DRUMS: u32 = 5
+const SO_HUNT: u32 = 6
+const SO_CHASE: u32 = 7
+const SO_LULL: u32 = 8
+const SO_TITAN: u32 = 9
+const SO_LAST: u32 = 10
+const SO_STEEL: u32 = 11
+const SO_GHOST: u32 = 12
+const SO_VOW: u32 = 13
+const SO_WON: u32 = 14
+const SO_LOST: u32 = 15
+/// One section of a running order: which song, how it is scored, who sings, how far everything shifts key, which set of
+/// patterns (they move on by one each time the order comes round), and how much hotter or cooler than the fight it is played.
+@derive(Copy)
+pub struct Part { pub song: u32, pub style: u32 = 1, pub tune: u32 = 1, pub key: u32 = 0, pub form: u32 = 0, pub lift: f32 = 0.0 }
+const MENU_ORDER: [Part; 12] = [
+    Part { song: 0, style: 0, tune: 0 }, Part { song: 1, style: 0, tune: 0 }, Part { song: 2, style: 0 }, Part { song: 3, style: 0, tune: 0, form: 1 }, Part { song: 4, style: 0, tune: 2 }, Part { song: 1, style: 0, form: 1 },
+    Part { song: 13, style: 0, tune: 0, form: 2 }, Part { song: 3, style: 0, tune: 0, key: 3 }, Part { song: 2, style: 0, key: 3, form: 1 }, Part { song: 4, style: 0, tune: 2, key: 3, form: 1 }, Part { song: 1, style: 0, tune: 0, key: 3, form: 2 }, Part { song: 13, style: 0, form: 1 },
+]
+/// About six minutes: two climbs, each broken in its middle by something quiet, the second a tone higher, then home from below.
+const FIGHT_ORDER: [Part; 23] = [
+    Part { song: 5, lift: -0.22 }, Part { song: 6, lift: -0.16 }, Part { song: 1, form: 1, lift: -0.04 }, Part { song: 11, form: 2, lift: 0.06 }, Part { song: 2, form: 3, lift: 0.18 },
+    Part { song: 12, style: 6, tune: 0, lift: -0.3 }, Part { song: 7, form: 1, lift: 0.0 }, Part { song: 13, form: 2, lift: 0.12 }, Part { song: 8, style: 3, tune: 2, lift: -0.2 },
+    Part { song: 6, form: 2, key: 2, lift: -0.06 }, Part { song: 11, form: 0, key: 2, lift: 0.04 }, Part { song: 1, form: 3, key: 2, lift: 0.1 }, Part { song: 2, form: 1, key: 2, lift: 0.22 },
+    Part { song: 12, style: 6, tune: 2, key: 2, form: 1, lift: -0.3 }, Part { song: 5, form: 2, key: 11, lift: -0.18 }, Part { song: 7, form: 3, key: 11, lift: -0.04 }, Part { song: 1, form: 0, key: 11, lift: 0.04 }, Part { song: 13, form: 1, key: 11, lift: 0.16 },
+    Part { song: 8, style: 3, tune: 0, key: 11, form: 1, lift: -0.2 }, Part { song: 6, form: 3, lift: -0.04 }, Part { song: 7, form: 2, lift: 0.06 }, Part { song: 11, form: 1, lift: 0.12 }, Part { song: 2, form: 0, lift: 0.22 },
+]
+const FINALE_ORDER: [Part; 12] = [
+    Part { song: 9, style: 2 }, Part { song: 2, style: 2, form: 1 }, Part { song: 10, style: 2, form: 2 }, Part { song: 11, style: 2, form: 3 }, Part { song: 12, style: 6, tune: 1, lift: -0.15 }, Part { song: 9, style: 2, key: 2, form: 2 },
+    Part { song: 13, style: 2, key: 2, form: 1 }, Part { song: 10, style: 2, key: 2, form: 3 }, Part { song: 5, style: 2, form: 1 }, Part { song: 7, style: 2, form: 2 }, Part { song: 2, style: 2, form: 3 }, Part { song: 8, style: 3, tune: 1, lift: -0.1 },
+]
 
 const N_STR: u64 = 44
 const N_PLUCK: u64 = 14
@@ -141,7 +196,10 @@ pub struct Band {
     pub sr: f32, pub song: Vec<Song>,
     pub mood: u32, pub next: u32, pub asked: u32, pub heat: f32, pub want_heat: f32,
     /// Where we are: place in the running order, sixteenth within the song, and time since the last one.
-    pub slot: u64, pub step: u32, pub clock: f32, pub gap: f32, pub on: bool, pub at: u64, pub key: u32, pub bpm: f32, pub beat: u32, pub resting: f32, pub still: f32,
+    pub slot: u64, pub step: u32, pub now: Part, pub form: u32, pub low_at: u64,
+    /// News waiting for the beat.
+    pub news: [Cue; 4], pub n_news: u64,
+    pub clock: f32, pub gap: f32, pub on: bool, pub at: u64, pub key: u32, pub bpm: f32, pub beat: u32, pub resting: f32, pub still: f32,
     pub ch: Chord, pub held: [f32; 5], pub h: Hiss,
     pub v: [Bow; 44], pub bus: [[f32; 32]; 12],
     pub pl: [Pluck; 14], pub wire: Vec<f32>,
@@ -152,26 +210,24 @@ pub struct Band {
 }
 pub fn Band.new(sr: f32) -> Band {
     let song: Vec<Song> = []
-    song.push(mu_song(DAWN, DAWN_CH, ST_CALM, TUNE_FLUTE))
-    song.push(mu_song(THEME, THEME_CH, ST_CALM, TUNE_FLUTE))
-    song.push(mu_song(RISE, RISE_CH, ST_CALM, TUNE_HORN))
-    song.push(mu_song(WISH, WISH_CH, ST_CALM, TUNE_FLUTE))
-    song.push(mu_song(HAZE, HAZE_CH, ST_CALM, TUNE_BELL))
-    song.push(mu_song(HAZE, HAZE_CH, ST_CALM, TUNE_BELL))
-    song.push(mu_song(DRUMS, DRUMS_CH, ST_DRIVE, TUNE_HORN))
-    song.push(mu_song(HUNT, HUNT_CH, ST_DRIVE, TUNE_HORN))
-    song.push(mu_song(THEME, THEME_CH, ST_DRIVE, TUNE_HORN))
-    song.push(mu_song(RISE, RISE_CH, ST_DRIVE, TUNE_HORN))
-    song.push(mu_song(CHASE, CHASE_CH, ST_DRIVE, TUNE_HORN))
-    song.push(mu_song(LULL, LULL_CH, ST_BREAK, TUNE_BELL))
-    song.push(mu_song(TITAN, TITAN_CH, ST_GRAND, TUNE_HORN))
-    song.push(mu_song(RISE, RISE_CH, ST_GRAND, TUNE_HORN))
-    song.push(mu_song(LAST, LAST_CH, ST_GRAND, TUNE_HORN))
-    song.push(mu_song(DRUMS, DRUMS_CH, ST_GRAND, TUNE_HORN))
-    song.push(mu_song(WON, WON_CH, ST_FANFARE, TUNE_HORN))
-    song.push(mu_song(LOST, LOST_CH, ST_LAMENT, TUNE_HORN))
+    song.push(mu_song(DAWN, "", DAWN_CH))
+    song.push(mu_song(THEME, THEME_2, THEME_CH))
+    song.push(mu_song(RISE, RISE_2, RISE_CH))
+    song.push(mu_song(WISH, WISH_2, WISH_CH))
+    song.push(mu_song(HAZE, "", HAZE_CH))
+    song.push(mu_song(DRUMS, "", DRUMS_CH))
+    song.push(mu_song(HUNT, HUNT_2, HUNT_CH))
+    song.push(mu_song(CHASE, CHASE_2, CHASE_CH))
+    song.push(mu_song(LULL, LULL_2, LULL_CH))
+    song.push(mu_song(TITAN, TITAN_2, TITAN_CH))
+    song.push(mu_song(LAST, LAST_2, LAST_CH))
+    song.push(mu_song(STEEL, STEEL_2, STEEL_CH))
+    song.push(mu_song(GHOST, GHOST_2, GHOST_CH))
+    song.push(mu_song(VOW, VOW_2, VOW_CH))
+    song.push(mu_song(WON, "", WON_CH))
+    song.push(mu_song(LOST, "", LOST_CH))
     Band {
-        sr, song: move song, mood: MOOD_HUSH, next: MOOD_HUSH, asked: MOOD_HUSH, heat: 0.0, want_heat: 0.0, slot: 0, step: 0, clock: 0.0, gap: 0.0, on: false, at: 0, key: 0, bpm: 92.0, beat: 0, resting: 0.0, still: 9.0,
+        sr, song: move song, mood: MOOD_HUSH, next: MOOD_HUSH, asked: MOOD_HUSH, heat: 0.0, want_heat: 0.0, slot: 0, step: 0, now: Part { song: 0 }, form: 0, low_at: 0, news: [Cue {}; 4], n_news: 0, clock: 0.0, gap: 0.0, on: false, at: 0, key: 0, bpm: 92.0, beat: 0, resting: 0.0, still: 9.0,
         ch: Chord {}, held: [0.0; 5], h: Hiss { s: 99 }, v: [Bow {}; 44], bus: [[0.0; 32]; 12], pl: [Pluck {}; 14], wire: Vec.filled<f32>(N_PLUCK * PLUCK_N, 0.0), hl: [0.0; 32], hr: [0.0; 32],
         cho: Vec.filled<f32>(8192, 0.0), ci: 0, cph: 0.0, ct: [300.0; 4], echo: Vec.filled<f32>(ECHO_N * 2, 0.0), ei: 0, elen: sr * 0.4, ef: [Svf {}; 2], mouth: [Svf {}; 8], body: [Svf {}; 6],
     }
@@ -184,10 +240,12 @@ pub fn Band.ask(mut b: Band, mood: u32, heat: f32) {
     b.asked = mood
     b.next = mood
 }
-fn Band.order(b: Band) -> (u32, u32) {
-    if b.mood == MOOD_MENU { MENU_ORDER[b.slot % 11] } else if b.mood == MOOD_FIGHT { FIGHT_ORDER[b.slot % 17] } else if b.mood == MOOD_FINALE { FINALE_ORDER[b.slot % 7] } else if b.mood == MOOD_WON { (16, 0) } else { (17, 0) }
+fn Band.order(b: Band) -> Part {
+    if b.mood == MOOD_MENU { MENU_ORDER[b.slot % 12] } else if b.mood == MOOD_FIGHT { FIGHT_ORDER[b.slot % 23] } else if b.mood == MOOD_FINALE { FINALE_ORDER[b.slot % 12] } else if b.mood == MOOD_WON { Part { song: SO_WON, style: ST_FANFARE } } else { Part { song: SO_LOST, style: ST_LAMENT } }
 }
-fn mu_tempo(style: u32) -> f32 { match style { 0 => 92.0, 1 => 122.0, 2 => 128.0, 3 => 122.0, 4 => 112.0, _ => 76.0 } }
+/// How often the running order has come round: every pass is played with the next set of patterns.
+fn Band.pass(b: Band) -> u32 { (b.slot / (if b.mood == MOOD_FIGHT { 23 } else { 12 })).to_u32() }
+fn mu_tempo(style: u32) -> f32 { match style { 0 => 92.0, 1 => 122.0, 2 => 128.0, 3 => 122.0, 4 => 112.0, 6 => 122.0, _ => 76.0 } }
 
 /// Advances the score by one slice and plays what falls in it.
 pub fn Synth.play_band(mut s: Synth) {
@@ -236,28 +294,34 @@ fn Synth.turn_to(mut s: Synth) {
     }
 }
 fn Synth.begin(mut s: Synth, step: u32) {
-    let (song, key) = s.band.order()
-    s.band.key = key
+    let p = s.band.order()
+    s.band.now = p
+    s.band.key = p.key
+    s.band.form = (p.form + s.band.pass()) % 4
     s.band.step = step
     s.band.at = 0
+    s.band.low_at = 0
     s.band.clock = 0.0
     s.band.gap = 0.0
     s.band.on = true
-    s.band.bpm = mu_tempo(s.band.song[song.to_u64()].style)
+    s.band.bpm = mu_tempo(p.style)
     for k in 0..5 { s.band.held[k] = 0.0 }
 }
 /// A little early, a little late.
 @inline fn Synth.human(mut s: Synth, most: f32) -> f32 { s.hiss.f() * most }
 
 fn Synth.bar_step(mut s: Synth) {
-    let (song, key) = s.band.order()
-    let id = song.to_u64()
+    let p = s.band.now
+    let id = p.song.to_u64()
     let st = s.band.step
     let bars = s.band.song[id].bars
-    let style = s.band.song[id].style
+    let style = p.style
     let sub = st % 16
     let bar = st / 16
-    let heat = s.band.heat
+    let form = s.band.form
+    // The fight sets the heat, the section leans on it, and every section grows toward its end: even a brawl that never
+    // lets up is not played at one level.
+    let heat = sat(s.band.heat * 0.85 + p.lift + 0.14 * (st.to_f32() / (bars * 16).to_f32() - 0.5))
     let hot = style != ST_CALM && style != ST_LAMENT
     // Bar line: a new mood may come in here.
     if sub == 0 && s.band.next != s.band.mood {
@@ -267,15 +331,26 @@ fn Synth.bar_step(mut s: Synth) {
     // Phrases breathe: the last bar of a calm one slows by a few hundredths.
     let bend: f32 = if style == ST_CALM && bar + 1 == bars { 1.0 + 0.05 * sub.to_f32() / 16.0 } else { 1.0 }
     s.band.gap = 15.0 / s.band.bpm * bend
-    if sub % 8 == 0 { s.harmony(s.band.song[id].chord[(bar * 2 + sub / 8).to_u64()], style, sub == 0, heat) }
-    s.pulse(style, bar, bars, sub, heat)
+    // Now and then everyone stops for half a bar before the turn, and only the hall is left.
+    let cut = hot && form == 3 && bar + 1 == bars && sub < 8 && style == ST_DRIVE
+    if sub % 8 == 0 && !cut { s.harmony(s.band.song[id].chord[(bar * 2 + sub / 8).to_u64()], style, sub == 0, heat) }
+    if sub % 4 == 0 { s.tell_news(sub == 0) }
+    if !cut || sub == 0 { s.pulse(style, bar, bars, sub, heat) }
+    let shift = p.key.to_f32() - (if p.key > 6 { 12.0 } else { 0.0 })
     // The tune.
     while s.band.at < s.band.song[id].note.len() && s.band.song[id].note[s.band.at].at <= st {
         let q = s.band.song[id].note[s.band.at]
         s.band.at += 1
-        s.sing(q.key + key.to_f32() - (if key > 6 { 12.0 } else { 0.0 }), q.len.to_f32() * s.band.gap, s.band.song[id].tune, style, sub, heat, bar)
+        s.sing(q.key + shift, q.len.to_f32() * s.band.gap, p.tune, style, sub, heat, bar)
     }
-    if hot { s.taiko(style, bar, bars, sub, heat) }
+    // Its answer underneath: always when everyone plays, otherwise in every second setting, and from the middle on.
+    while s.band.low_at < s.band.song[id].low.len() && s.band.song[id].low[s.band.low_at].at <= st {
+        let q = s.band.song[id].low[s.band.low_at]
+        s.band.low_at += 1
+        let v: f32 = if style == ST_GRAND { 0.8 } else if style == ST_GHOST || style == ST_BREAK { 0.5 } else if form & 1 == 1 || heat > 0.66 { 0.5 + 0.3 * heat } else if bar >= 4 && form == 2 { 0.5 } else { 0.0 }
+        if v > 0.0 { s.bow(IN_CELLO, q.key + shift, q.len.to_f32() * s.band.gap * 0.97, v, -0.34, s.human(0.012)) }
+    }
+    if hot && !cut { s.taiko(style, bar, bars, sub, heat) }
     s.band.step += 1
     if s.band.step >= bars * 16 {
         if s.band.mood >= MOOD_WON {
@@ -291,6 +366,18 @@ fn Synth.bar_step(mut s: Synth) {
         if s.band.mood == MOOD_FIGHT { s.band.bpm = fmax(s.band.bpm, was) }
     }
 }
+/// News of the match is told on the beat and in the chord that is sounding; what changes the music itself waits for the bar.
+fn Synth.tell_news(mut s: Synth, bar: bool) {
+    let left: u64 = 0
+    for i in 0..s.band.n_news {
+        let c = s.band.news[i]
+        if (c.id == Q_MATCH + 12 || c.id == Q_MATCH + 6) && !bar {
+            s.band.news[left] = c
+            left += 1
+        } else { s.c_news(c, c.id - Q_MATCH) }
+    }
+    s.band.n_news = left
+}
 /// Gives each held part its nearest note of the new chord, so the harmony moves by steps and not by blocks.
 fn Synth.harmony(mut s: Synth, c: Chord, style: u32, first: bool, heat: f32) {
     let same = !first && c.root == s.band.ch.root && c.of[1] == s.band.ch.of[1]
@@ -300,6 +387,7 @@ fn Synth.harmony(mut s: Synth, c: Chord, style: u32, first: bool, heat: f32) {
     let half = s.band.gap * (if first { 16.0 } else { 8.0 })
     let low: [f32; 5] = [50.0, 57.0, 62.0, 66.0, 71.0]
     let took: [u32; 5] = [99; 5]
+    let was: [f32; 5] = s.band.held
     for k in 0..5 {
         let from = if s.band.held[k] > 0.0 { s.band.held[k] * 0.6 + low[k] * 0.4 } else { low[k] }
         let best: f32 = 0.0
@@ -309,7 +397,13 @@ fn Synth.harmony(mut s: Synth, c: Chord, style: u32, first: bool, heat: f32) {
             let n = pc.to_f32() + 12.0 * sy_floor((from - pc.to_f32()) / 12.0 + 0.5)
             let d = absf(n - from) + (if j == 0 && k > 1 { 0.6 } else { 0.0 })
             for q in 0..k { if took[q] == pc { d += 2.6 } }
-            for q in 0..k { if s.band.held[q] == n { d += 20.0 } }
+            for q in 0..k {
+                if s.band.held[q] == n { d += 20.0 }
+                // Two parts that climb or sink together a fifth or an octave apart melt into one.
+                let gap = absf(n - s.band.held[q])
+                let pure = absf(gap - 7.0) < 0.1 || absf(gap - 12.0) < 0.1 || absf(gap - 19.0) < 0.1
+                if pure && was[k] > 0.0 && (n - was[k]) * (s.band.held[q] - was[q]) > 0.0 && absf(absf(was[k] - was[q]) - gap) < 0.1 { d += 3.0 }
+            }
             if d < cost {
                 cost = d
                 best = n
@@ -318,14 +412,14 @@ fn Synth.harmony(mut s: Synth, c: Chord, style: u32, first: bool, heat: f32) {
         took[k] = (best + 0.5).to_u32() % 12
         s.band.held[k] = best
     }
-    let soft: f32 = if style == ST_CALM { 0.5 } else if style == ST_LAMENT { 0.72 } else if style == ST_BREAK { 0.6 } else { 0.5 + 0.12 * heat }
+    let soft: f32 = if style == ST_CALM || style == ST_GHOST { 0.5 } else if style == ST_LAMENT { 0.72 } else if style == ST_BREAK { 0.6 } else { 0.5 + 0.12 * heat }
     for k in 0..5 { s.bow(IN_PAD, s.band.held[k], half * 1.02, soft * (if k == 0 { 1.1 } else { 1.0 }), -0.6 + 0.3 * k.to_f32(), s.human(0.03)) }
     // Choir from the finale up, or when the fight is at its hottest.
     if style == ST_GRAND || style == ST_FANFARE || style == ST_DRIVE && heat > 0.72 {
         for k in 1..5 { s.bow(IN_CHOIR, s.band.held[k], half * 0.98, 0.7, -0.45 + 0.25 * k.to_f32(), 0.02 + s.human(0.03)) }
     }
     let root = mu_low(c.root + key, 38.0)
-    if style == ST_CALM || style == ST_LAMENT || style == ST_BREAK { s.bow(IN_BASS, root, half * 0.97, 0.55, 0.0, 0.0) }
+    if style == ST_CALM || style == ST_LAMENT || style == ST_BREAK || style == ST_GHOST { s.bow(IN_BASS, root, half * 0.97, 0.55, 0.0, 0.0) }
     // Brass plants the chord under the big tunes.
     if style == ST_GRAND || style == ST_FANFARE || style == ST_DRIVE && heat > 0.55 {
         let p: f32 = if style == ST_DRIVE { 0.5 + 0.3 * heat } else { 0.85 }
@@ -349,10 +443,15 @@ const HARP_UP: [u32; 16] = [0, 2, 3, 4, 5, 7, 6, 5, 3, 4, 5, 6, 8, 7, 5, 4]
 const HARP_WIDE: [u32; 16] = [0, 3, 5, 7, 4, 6, 8, 6, 2, 5, 7, 9, 8, 6, 5, 3]
 const OSTI_A: [u32; 16] = [0, 3, 2, 3, 4, 3, 2, 3, 0, 3, 2, 3, 5, 4, 3, 2]
 const OSTI_B: [u32; 16] = [3, 2, 0, 3, 2, 0, 3, 2, 4, 3, 2, 4, 3, 2, 5, 4]
+/// Gallop, and the hammer: one note with the octave thrown in.
+const OSTI_C: [u32; 16] = [0, 2, 3, 0, 2, 3, 0, 4, 0, 2, 3, 0, 2, 5, 4, 3]
+const OSTI_D: [u32; 16] = [0, 0, 3, 0, 0, 3, 0, 3, 0, 0, 3, 0, 5, 3, 4, 2]
+const HIT_332: [f32; 16] = [1.0, 0.42, 0.5, 0.95, 0.42, 0.5, 0.9, 0.5, 1.0, 0.42, 0.5, 0.95, 0.42, 0.55, 0.9, 0.6]
 const OSTI_HIT: [f32; 16] = [1.0, 0.42, 0.55, 0.78, 0.42, 0.5, 0.86, 0.42, 0.8, 0.42, 0.55, 0.9, 0.42, 0.6, 0.72, 0.5]
 /// Everything that keeps time without being a drum: harp, strings, bass.
 fn Synth.pulse(mut s: Synth, style: u32, bar: u32, bars: u32, sub: u32, heat: f32) {
     let k = sub.to_u64()
+    let form = s.band.form
     let lean: f32 = if sub == 0 { 1.0 } else if sub % 4 == 0 { 0.8 } else { 0.62 }
     if style == ST_CALM || style == ST_BREAK || style == ST_LAMENT {
         let every: u32 = if style == ST_LAMENT { 4 } else { 2 }
@@ -372,6 +471,13 @@ fn Synth.pulse(mut s: Synth, style: u32, bar: u32, bars: u32, sub: u32, heat: f3
         }
         return
     }
+    if style == ST_GHOST {
+        // Plucked eighths over a long bass; the strings only breathe in again for the last two bars.
+        if sub % 2 == 0 && (form & 1 == 0 || sub % 8 != 6) { s.pluck(s.rung(if bar & 1 == 0 { HARP_UP[k / 2] } else { HARP_WIDE[k / 2] }, 50.0), lean * 0.66, -0.35 + 0.1 * (k / 2).to_f32(), 0.3, s.human(0.01)) }
+        if sub == 8 && bar & 1 == 1 { s.bar(Cue { g: 0.5, bus: BUS_MUSIC }, Bar { g: 0.16, f: sy_hz(s.rung(7, 62.0)), of: T_BELL, dec: 3.0, damp: 0.5, pan: 0.4, send: 0.9 }) }
+        if bar + 2 >= bars { s.bow(IN_OSTI, s.rung(OSTI_A[k], 50.0), s.band.gap * 0.7, OSTI_HIT[k] * (0.25 + 0.5 * ((bar + 2 - bars) * 16 + sub).to_f32() / 32.0), -0.3, s.human(0.006)) }
+        return
+    }
     if style == ST_FANFARE {
         if sub % 2 == 0 && bar < 4 { s.bow(IN_OSTI, s.rung(OSTI_A[k], 57.0), s.band.gap * 1.3, OSTI_HIT[k], -0.3, s.human(0.006)) }
         if sub % 4 == 0 && bar < 4 || sub == 0 { s.bow(IN_BASS, mu_low(s.band.ch.root + s.band.key, 38.0), s.band.gap * (if bar < 4 { 3.0 } else { 15.0 }), 0.9, 0.0, 0.0) }
@@ -379,12 +485,12 @@ fn Synth.pulse(mut s: Synth, style: u32, bar: u32, bars: u32, sub: u32, heat: f3
         return
     }
     // Strings: low desk always, upper desk an octave above once it heats up.
-    let f = if bar & 1 == 0 { OSTI_A[k] } else if bar % 4 == 3 { OSTI_B[k] } else { OSTI_A[(k + 8) & 15] }
-    let hit = OSTI_HIT[k] * (0.9 + 0.2 * s.hiss.f())
+    let f = if form == 2 { OSTI_C[k] } else if form == 3 && bar % 4 != 3 { OSTI_D[k] } else if form == 1 && bar & 1 == 0 { OSTI_B[k] } else if bar & 1 == 0 { OSTI_A[k] } else if bar % 4 == 3 { OSTI_B[k] } else { OSTI_A[(k + 8) & 15] }
+    let hit = (if form >= 2 { HIT_332[k] } else { OSTI_HIT[k] }) * (0.9 + 0.2 * s.hiss.f())
     if heat > 0.12 || sub % 2 == 0 { s.bow(IN_OSTI, s.rung(f, 50.0), s.band.gap * 0.7, hit * (0.62 + 0.38 * heat), -0.42, s.human(0.007)) }
     if heat > 0.45 || style == ST_GRAND { s.bow(IN_OSTI, s.rung(f, 62.0), s.band.gap * 0.6, hit * (0.35 + 0.4 * heat), 0.42, s.human(0.007)) }
     // Basses dig in on the same accents as the big drums.
-    let dig = sub == 0 || sub == 3 || sub == 6 || sub == 8 || sub == 11 || sub == 14
+    let dig = if form & 1 == 0 { sub == 0 || sub == 3 || sub == 6 || sub == 8 || sub == 11 || sub == 14 } else { sub == 0 || sub == 3 || sub == 6 || sub == 10 || sub == 12 }
     if dig || heat > 0.5 && sub % 2 == 0 {
         let up: f32 = if sub == 14 && bar & 1 == 1 { 7.0 } else { 0.0 }
         s.bow(IN_BASS, mu_low(s.band.ch.root + s.band.key, 36.0) + up, s.band.gap * 1.7, (if dig { 0.85 } else { 0.55 }) * (0.75 + 0.25 * heat), 0.0, 0.0)
@@ -404,7 +510,7 @@ fn Synth.sing(mut s: Synth, key: f32, len: f32, who: u32, style: u32, sub: u32, 
     if who == TUNE_FLUTE {
         s.bow(IN_FLUTE, key + 12.0, len * 0.97, v, 0.12, late)
         // Violas join underneath on the second half of the phrase.
-        if bar >= 4 { s.bow(IN_HORN, key, len * 0.97, 0.42 * v, -0.2, late + 0.01) }
+        if bar >= 4 && style != ST_GHOST { s.bow(IN_HORN, key, len * 0.97, 0.42 * v, -0.2, late + 0.01) }
         return
     }
     if style == ST_CALM {
@@ -412,11 +518,18 @@ fn Synth.sing(mut s: Synth, key: f32, len: f32, who: u32, style: u32, sub: u32, 
         s.bow(IN_FLUTE, key + 12.0, len * 0.97, 0.5 * v, 0.2, late + 0.012)
         return
     }
-    if style == ST_LAMENT {
+    if style == ST_LAMENT || style == ST_GHOST || style == ST_BREAK {
         s.bow(IN_HORN, key, len * 0.98, 0.8 * v, 0.0, late)
         return
     }
     let full = style == ST_GRAND || style == ST_FANFARE
+    // In its third setting the tune starts far away, struck on glass, and the horns take it over half way.
+    if style == ST_DRIVE && s.band.form == 2 && bar < 4 {
+        s.bar(Cue { g: 1.0, bus: BUS_MUSIC }, Bar { g: 0.24 * v, f: sy_hz(key + 12.0), of: T_GLASS, dec: 1.4, damp: 0.7, bright: 0.7, pan: 0.2, send: 0.7, wait: late })
+        s.bow(IN_FLUTE, key + 12.0, len * 0.97, v * (0.6 + 0.3 * heat), 0.15, late)
+        s.pluck(key, 0.8 * v, -0.2, 0.7, late)
+        return
+    }
     s.bow(IN_HORN, key, len * 0.97, v * (0.78 + 0.3 * heat), 0.0, late)
     if full || heat > 0.5 { s.bow(IN_HORN, key + 12.0, len * 0.97, v * (if full { 0.62 } else { 0.2 + 0.4 * heat }), 0.25, late + 0.008) }
     if full || heat > 0.62 {
@@ -452,12 +565,16 @@ fn Synth.dr_crash(mut s: Synth, c: Cue, v: f32) {
 /// Cymbals rolled from nothing into the next downbeat.
 fn Synth.dr_swell(mut s: Synth, c: Cue, v: f32, len: f32) { s.air(c, Air { g: 0.26 * v, f0: 2600.0, f1: 7200.0, ft: len * 0.6, q: 0.6, att: len, dec: 0.12, shape: AIR_HIGH, trem: 15.0, tdep: 0.25, send: 0.4, pan: -0.15 }) }
 
-const BEAT_BIG: [[f32; 16]; 4] = [
+const BEAT_BIG: [[f32; 16]; 8] = [
     [1.0, 0.0, 0.0, 0.62, 0.0, 0.0, 0.8, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.62, 0.0, 0.0, 0.8, 0.0, 0.0, 0.0, 0.7, 0.0, 0.75, 0.0, 0.5, 0.0],
     [1.0, 0.0, 0.0, 0.6, 0.0, 0.0, 0.85, 0.0, 0.9, 0.0, 0.0, 0.7, 0.0, 0.0, 0.8, 0.0], [1.0, 0.0, 0.55, 0.0, 0.8, 0.0, 0.0, 0.8, 0.0, 0.0, 0.9, 0.0, 0.8, 0.0, 0.9, 0.0],
+    // Three, three, two; and a walk that leaves the second half of the bar open.
+    [1.0, 0.0, 0.0, 0.85, 0.0, 0.0, 0.8, 0.0, 1.0, 0.0, 0.0, 0.85, 0.0, 0.0, 0.8, 0.0], [1.0, 0.0, 0.0, 0.85, 0.0, 0.0, 0.8, 0.0, 0.9, 0.0, 0.7, 0.0, 0.8, 0.0, 0.9, 0.6],
+    [1.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.5, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.5, 0.9, 0.0, 0.0, 0.6, 0.7, 0.0, 0.8, 0.0],
 ]
-const BEAT_MID: [[f32; 16]; 2] = [
+const BEAT_MID: [[f32; 16]; 4] = [
     [0.0, 0.0, 0.5, 0.0, 0.85, 0.3, 0.0, 0.4, 0.0, 0.5, 0.0, 0.3, 0.9, 0.0, 0.45, 0.55], [0.0, 0.35, 0.5, 0.0, 0.85, 0.3, 0.0, 0.6, 0.4, 0.0, 0.55, 0.3, 0.9, 0.5, 0.65, 0.8],
+    [0.0, 0.3, 0.4, 0.0, 0.9, 0.0, 0.3, 0.3, 0.0, 0.3, 0.4, 0.0, 0.95, 0.0, 0.4, 0.5], [0.0, 0.0, 0.0, 0.5, 0.0, 0.6, 0.6, 0.0, 0.0, 0.5, 0.6, 0.7, 0.0, 0.7, 0.8, 0.9],
 ]
 fn Synth.taiko(mut s: Synth, style: u32, bar: u32, bars: u32, sub: u32, heat: f32) {
     let c = Cue { g: 0.84, bus: BUS_MUSIC }
@@ -474,6 +591,15 @@ fn Synth.taiko(mut s: Synth, style: u32, bar: u32, bars: u32, sub: u32, heat: f3
             s.dr_big(c, 1.1)
         }
         if bar == 5 && sub == 0 { s.dr_big(c, 0.6) }
+        return
+    }
+    if style == ST_GHOST {
+        // Half time: one step, one answer, and a climb at the end.
+        if sub == 0 || sub == 10 && bar & 1 == 1 { s.dr_big(c, if sub == 0 { 0.66 } else { 0.4 }) }
+        if sub == 8 { s.dr_mid(c, 0.5, 1.0) }
+        if sub % 4 == 2 && bar >= 4 { s.dr_shake(c, 0.3) }
+        if last && sub >= 8 { s.dr_mid(c, 0.25 + 0.06 * (sub - 8).to_f32(), if sub % 4 < 2 { 1.0 } else { 1.5 }) }
+        if last && sub == 0 { s.dr_swell(c, 0.9, s.band.gap * 16.0) }
         return
     }
     if style == ST_BREAK {
@@ -495,11 +621,12 @@ fn Synth.taiko(mut s: Synth, style: u32, bar: u32, bars: u32, sub: u32, heat: f3
         if sub >= 12 && sub % 2 == 0 { s.dr_big(c, 0.9) }
         return
     }
-    let row = if grand { 2 + (bar & 1).to_u64() } else if heat > 0.6 { 1 + (bar & 1).to_u64() } else { (bar & 1).to_u64() }
+    let form = s.band.form
+    let row = if form >= 2 { (if form == 2 { 4 } else { 6 }) + (bar & 1).to_u64() } else if grand { 2 + (bar & 1).to_u64() } else if heat > 0.6 { 1 + (bar & 1).to_u64() } else { (bar & 1).to_u64() }
     let v = BEAT_BIG[row][k]
     if v > 0.0 { s.dr_big(c, v * (0.72 + 0.28 * heat) * (if heat < 0.15 && sub > 0 { 0.5 } else { 1.0 })) }
     if heat > 0.22 || grand {
-        let m = BEAT_MID[(bar & 1).to_u64()][k]
+        let m = BEAT_MID[(bar & 1).to_u64() + (form & 1).to_u64() * 2][k]
         if m > 0.0 { s.dr_mid(c, m * (0.5 + 0.5 * heat), if k & 3 == 0 { 1.0 } else if k & 1 == 0 { 1.3 } else { 1.6 }) }
     }
     if heat > 0.4 || grand { s.dr_shake(c, OSTI_HIT[k] * (0.4 + 0.6 * heat)) }

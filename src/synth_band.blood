@@ -9,12 +9,14 @@ pub const IN_CHOIR: u32 = 3
 pub const IN_BASS: u32 = 4
 pub const IN_HORN: u32 = 5
 pub const IN_FLUTE: u32 = 6
+/// Cellos and low horns together, for the line under the tune.
+pub const IN_CELLO: u32 = 7
 
 /// How an instrument speaks: attack, settle, held level, release; filter at rest and how far a note opens it;
 /// spread between its three waves in cents, vibrato, breath, and its level and share of the hall.
 @derive(Copy)
 struct Patch { pub att: f32, pub dec: f32, pub sus: f32, pub rel: f32, pub cut: f32, pub open: f32, pub q: f32, pub det: f32, pub vib: f32, pub breath: f32, pub g: f32, pub send: f32, pub glide: f32 }
-const PATCH: [Patch; 7] = [
+const PATCH: [Patch; 8] = [
     Patch { att: 0.55, dec: 1.5, sus: 0.86, rel: 0.95, cut: 700.0, open: 1700.0, q: 0.7, det: 9.0, vib: 0.0016, breath: 0.0, g: 0.125, send: 0.4, glide: 0.0 },
     Patch { att: 0.012, dec: 0.16, sus: 0.18, rel: 0.09, cut: 620.0, open: 5200.0, q: 0.8, det: 7.0, vib: 0.0, breath: 0.07, g: 0.34, send: 0.26, glide: 0.0 },
     Patch { att: 0.065, dec: 0.5, sus: 0.72, rel: 0.2, cut: 260.0, open: 3600.0, q: 0.8, det: 6.0, vib: 0.0022, breath: 0.014, g: 0.175, send: 0.4, glide: 0.0 },
@@ -22,6 +24,7 @@ const PATCH: [Patch; 7] = [
     Patch { att: 0.014, dec: 0.5, sus: 0.66, rel: 0.1, cut: 210.0, open: 640.0, q: 0.9, det: 3.0, vib: 0.0, breath: 0.0, g: 0.21, send: 0.06, glide: 0.0 },
     Patch { att: 0.11, dec: 0.9, sus: 0.86, rel: 0.3, cut: 820.0, open: 3400.0, q: 0.85, det: 6.0, vib: 0.0058, breath: 0.018, g: 0.31, send: 0.42, glide: 0.05 },
     Patch { att: 0.085, dec: 0.6, sus: 0.88, rel: 0.24, cut: 2600.0, open: 1800.0, q: 0.7, det: 0.0, vib: 0.0052, breath: 0.1, g: 0.17, send: 0.5, glide: 0.035 },
+    Patch { att: 0.07, dec: 0.7, sus: 0.8, rel: 0.2, cut: 420.0, open: 2300.0, q: 0.8, det: 8.0, vib: 0.0048, breath: 0.02, g: 0.3, send: 0.36, glide: 0.045 },
 ]
 @derive(Copy)
 pub struct Bow {
@@ -113,8 +116,8 @@ fn Synth.strings(mut s: Synth) {
     let dt = nf / sr
     for q in 0..12 { for k in 0..SLICE { s.band.bus[q][k] = 0.0 } }
     let any = false
-    let quick: [[f32; 4]; 7] = [[0.0; 4]; 7]
-    for q in 0..7 { quick[q] = [sy_rate(PATCH[q].rel, nf, sr), sy_rate(PATCH[q].att * 1.25, nf, sr), sy_rate(PATCH[q].dec, nf, sr), sy_rate(fmax(PATCH[q].glide, 0.001), nf, sr)] }
+    let quick: [[f32; 4]; 8] = [[0.0; 4]; 8]
+    for q in 0..8 { quick[q] = [sy_rate(PATCH[q].rel, nf, sr), sy_rate(PATCH[q].att * 1.25, nf, sr), sy_rate(PATCH[q].dec, nf, sr), sy_rate(fmax(PATCH[q].glide, 0.001), nf, sr)] }
     for i in 0..N_STR {
         if !s.band.v[i].live { continue }
         any = true
@@ -258,7 +261,7 @@ fn Synth.strings(mut s: Synth) {
 @inline(never) fn Synth.room(mut s: Synth) {
     let n = SLICE
     // Measuring hook: a screen of 100 and more asks for one desk alone (strings, brass, choir, harp, soloist, bass, drums).
-    if s.want[SN_SCREEN] >= 100.0 {
+    if s.want[SN_SCREEN] >= 100.0 && s.want[SN_SCREEN] < 200.0 {
         let only = (s.want[SN_SCREEN] - 100.0).to_u64()
         for q in 0..12 { if q / 2 != only { for k in 0..n { s.band.bus[q][k] = 0.0 } } }
         if only != 6 {

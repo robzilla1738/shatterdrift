@@ -16,6 +16,8 @@ pub struct Synth {
     pub want: [f32; 8], pub now: [f32; 8],
     /// How hard the world was just struck, and how deep: music and wind step back from it.
     pub punch: f32, pub deep: f32,
+    /// How far everyone else steps back for a blow of yours, and how far the music does for a warning.
+    pub shade: f32, pub alert: f32,
     pub done: [f32; 64], pub spare: u64,
     pub veil: [Svf; 4], pub veil_hz: f32,
     /// Master: crossovers, band levels, the blocker of standing offset, and the limiter.
@@ -28,7 +30,7 @@ pub fn Synth.new(sr: f32) -> Synth {
     for k in 0..STRIP_N { strip[k] = h.next() }
     Synth {
         sr: rate, hiss: Hiss {}, tones: [Tone {}; 56], airs: [Air {}; 48], bars: [Bar {}; 56], rains: [Rain {}; 14], strip: move strip, reel: 0, turn: 0, b: [[0.0; 32]; 12], bed: Beds.new(), band: Band.new(rate), hall: Hall.new(rate, 2.9),
-        want: [0.0; 8], now: [0.0; 8], punch: 0.0, deep: 0.0, done: [0.0; 64], spare: 32, veil: [Svf {}; 4], veil_hz: 18000.0,
+        want: [0.0; 8], now: [0.0; 8], punch: 0.0, deep: 0.0, shade: 0.0, alert: 0.0, done: [0.0; 64], spare: 32, veil: [Svf {}; 4], veil_hz: 18000.0,
         x1: [Svf {}; 2], x2: [0.0; 4], lev: [0.0; 3], dc: [0.0; 4], ring: Vec.filled<f32>(LOOK * 2, 0.0), ri: 0, hold: 1.0, held: 0, gain: 1.0,
     }
 }
@@ -46,7 +48,7 @@ pub fn Synth.listen(mut s: Synth, p: [f32]) {
     let n = clampf(fine(p[SN_COUNT]), 0.0, MAX_CUES.to_f32()).to_u64()
     for k in 0..n {
         let o = SN_CUES + k * CUE_LEN
-        s.cue(Cue { id: fmax(fine(p[o]), 0.0).to_u32(), g: clampf(fine(p[o + 1]), 0.0, 2.0), pan: clampf(fine(p[o + 2]), -1.0, 1.0), far: clampf(fine(p[o + 3]), 0.0, 400.0), pitch: clampf(fine(p[o + 4]), 0.25, 4.0), mag: clampf(fine(p[o + 5]), 0.0, 400.0), pct: clampf(fine(p[o + 6]), 0.0, 999.0), p: fmax(fine(p[o + 7]), 0.0).to_u32() })
+        s.cue(Cue { id: fmax(fine(p[o]), 0.0).to_u32(), g: clampf(fine(p[o + 1]), 0.0, 2.0), pan: clampf(fine(p[o + 2]), -1.0, 1.0), far: clampf(fine(p[o + 3]), -1.0, 400.0), pitch: clampf(fine(p[o + 4]), 0.25, 4.0), mag: clampf(fine(p[o + 5]), 0.0, 400.0), pct: clampf(fine(p[o + 6]), 0.0, 999.0), p: fmax(fine(p[o + 7]), 0.0).to_u32() })
     }
 }
 /// Fills interleaved stereo.
@@ -76,7 +78,10 @@ fn Synth.slice(mut s: Synth) {
     // they are heard through a wall.
     s.punch *= expf(-nf / (0.13 * s.sr))
     s.deep *= expf(-nf / (0.3 * s.sr))
-    let dip = 1.0 - 0.45 * sat(s.punch) - 0.22 * sat(s.deep)
+    s.shade *= expf(-nf / (0.14 * s.sr))
+    s.alert *= expf(-nf / (0.4 * s.sr))
+    let dip = (1.0 - 0.55 * sat(s.punch) - 0.2 * sat(s.deep)) * (1.0 - 0.3 * sat(s.alert))
+    let crowd = 0.62 * (1.0 - 0.62 * sat(s.shade)) * (1.0 - 0.3 * sat(s.alert))
     let stop = sat(s.now[SN_STOP])
     let far = sat(s.now[SN_MUFFLE])
     let hz = 18000.0 * std.f32.exp2(-4.2 * far) * std.f32.exp2(-3.6 * stop * (0.4 + 0.6 * sat(s.deep + s.punch)))
@@ -84,7 +89,7 @@ fn Synth.slice(mut s: Synth) {
     let vt = tune(s.veil_hz, 0.75, s.sr)
     let g0 = s.gate(old)
     let g1 = s.gate(s.now)
-    let mus = s.now[SN_MUSIC] * dip * (if s.band.mood == MOOD_MENU { 1.0 } else { 0.72 })
+    let mus = s.now[SN_MUSIC] * dip * (if s.band.mood == MOOD_MENU { 1.0 } else { 0.54 })
     let eff = s.now[SN_EFFECT]
     let bedg = 0.44 * eff * (1.0 - 0.6 * stop) * (0.4 + 0.6 * dip)
     let l: [f32; 32] = [0.0; 32]
@@ -100,10 +105,26 @@ fn Synth.slice(mut s: Synth) {
         hl[k] = s.b[6][k] * eff + s.band.hl[k] * mus
         hr[k] = s.b[7][k] * eff + s.band.hr[k] * mus
     }
+    // Measuring hook: a screen of 210 asks for the front alone, 211 for everything else.
+    if s.want[SN_SCREEN] >= 200.0 {
+        let front = s.want[SN_SCREEN] < 210.5
+        for k in 0..n {
+            if front {
+                for q in 0..4 { s.b[q][k] = 0.0 }
+                l[k] = 0.0
+                r[k] = 0.0
+                hl[k] = 0.0
+                hr[k] = 0.0
+            } else {
+                s.b[10][k] = 0.0
+                s.b[11][k] = 0.0
+            }
+        }
+    }
     s.hall.run(hl, hr, mut l, mut r, s.sr)
     for k in 0..n {
-        l[k] += sy_soft(s.b[0][k] * 0.62) * 0.86 * eff + s.b[2][k] * eff
-        r[k] += sy_soft(s.b[1][k] * 0.62) * 0.86 * eff + s.b[3][k] * eff
+        l[k] += (sy_soft(s.b[0][k] * 0.62) * crowd + sy_soft(s.b[10][k] * 0.62) * 0.9 + s.b[2][k]) * eff
+        r[k] += (sy_soft(s.b[1][k] * 0.62) * crowd + sy_soft(s.b[11][k] * 0.62) * 0.9 + s.b[3][k]) * eff
     }
     for k in 0..4 { s.veil[k].rest() }
     s.master(l, r, g0, g1)
