@@ -43,6 +43,21 @@ fn Forge.cs_deck(mut b: Forge, r0: f32, r1: f32, lo: f32, hi: f32, d0: f32, d1: 
             b.m.mk_flat(d.scale(r0).up(lo), d.scale(r1).up(lo), d.scale(r1).up(hi), d.scale(r0).up(hi), v3(d.z, 0.0, -d.x).scale(if s == 0 { -1.0 } else { 1.0 }))
         }
     }
+    // The cut ends of the top tier are walls too: cornice, key and a sun.
+    if hi == CS_Y2 { for s in 0..2 {
+        let deg = if s == 0 { d0 } else { d1 }
+        if absf(absf(deg) - 96.0) > 1.0 && absf(deg - 141.0) > 1.0 && absf(deg - 219.0) > 1.0 { continue }
+        let d = heading(cs_a(deg), 0.0)
+        let n = v3(d.z, 0.0, -d.x).scale(if s == 0 { -1.0 } else { 1.0 })
+        let l = mk_line(d.scale(r0).up(hi), d.scale(r1).up(hi), n)
+        b.of(L_MARBLE, 4, MK_STONE)
+        b.m.mould(l.p, l.o, l.u, [(0.0, 0.0), (0.24, 0.0), (0.27, -0.15), (0.13, -0.30), (0.05, -0.56), (0.0, -0.58)], true)
+        b.m.mould(l.p, l.o, l.u, [(0.0, 0.9 - hi + CS_Y1), (0.14, 0.7 - hi + CS_Y1), (0.16, CS_Y1 - hi)], true)
+        b.gold()
+        b.m.mould(l.p, l.o, l.u, [(0.25, -0.03), (0.32, -0.08), (0.25, -0.15)], true)
+        b.mk_key(r1 - r0, hi - 1.22, 0.48, |x| (d.scale(r0 + x), n))
+        for k in 0..3 { b.mk_sun(M4.yaw(d.scale(mix(r0, r1, (k.to_f32() + 0.5) / 3.0)).up(hi - 2.35), yaw_of(n)), 0.92) }
+    } }
     b.cs_inlay(r0 + 0.95, 0.07, hi, d0, d1)
     b.cs_inlay(r0 + 1.25, 0.03, hi, d0, d1)
     b.cs_inlay(r1 - 0.95, 0.07, hi, d0, d1)
