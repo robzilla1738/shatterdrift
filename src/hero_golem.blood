@@ -24,16 +24,18 @@ void skin_golem(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
   float a=hbf(o*1.9,on),b=hbf(o*8.,on),c=hb3(o*42.,on);
   // Pale stone with smoky veins, weathered and stained from its seams.
   vec3 w=o+(texture(s4,o*.55).rgb-.5)*.55;float ve=abs(texture(s4,w*.42+.31).b-.5);float vein=smoothstep(.030,.0,ve)*.75+smoothstep(.12,.0,ve)*.25;
-  m.alb=mix(vec3(.27,.215,.165),vec3(.62,.520,.380),smoothstep(.22,.72,a*.7+b*.22+c*.08));m.alb=mix(m.alb,vec3(.135,.12,.145),vein*.75);m.rough=.70+.18*b;
-  float dirt=smoothstep(.28,.80,(1.-m.ao)*1.25+b*.38);m.alb=mix(m.alb,vec3(.075,.052,.060),dirt*.85);
-  float moss=smoothstep(.60,.72,a*.6+b*.4+on.y*.16-.06)*smoothstep(.35,.85,on.y);m.alb=mix(m.alb,vec3(.085,.13,.030)*(.6+.9*c),moss*.85);m.rough=mix(m.rough,.9,moss);
-  m.alb=mix(m.alb,vec3(.76,.65,.48),smoothstep(.48,.66,k.r+b*.35-.20)*.6*(1.-moss));
+  float nr=hbNear(.005*s,.016*s);m.alb=mix(vec3(.60,.555,.50),vec3(.90,.86,.78),smoothstep(.20,.66,a*.78+b*.22));m.alb*=.95+.1*mix(.5,c,nr);m.alb=mix(m.alb,vec3(.40,.37,.42),vein*.42);m.rough=.58+.16*b;
+  float dirt=smoothstep(.45,1.05,(1.-m.ao)*1.25+b*.30);m.alb=mix(m.alb,vec3(.17,.12,.15),dirt*.80);
+  float moss=smoothstep(.66,.78,a*.6+b*.4+on.y*.12-.05)*smoothstep(.45,.90,on.y)*.8;m.alb=mix(m.alb,vec3(.085,.13,.030)*(.6+.9*c),moss*.85);m.rough=mix(m.rough,.9,moss);
+  m.alb=mix(m.alb,vec3(.98,.95,.88),smoothstep(.48,.66,k.r+b*.35-.20)*.6*(1.-moss));
   // Cracks run everywhere, and those near the heart and the joints burn.
   float q=abs(texture(s4,w*.80+.17).a-.5),q2=min(abs(texture(s4,w*1.7+.63).b-.5),abs(texture(s4,w*.9+.05).a-.38));float heart=exp(-length((o-vec3(0.,1.8,.35))*vec3(1.,.9,.8))*2.5);
-  float lit=(part==5?.25:1.)*clamp(heart*1.35+.34*smoothstep(.56,.78,texture(s4,o*.33+uTime*.008).a)+rage*.25,0.,1.);
-  float w1=.013+.011*lit,ln=smoothstep(w1,w1*.35,q),l2=smoothstep(.016,.006,q2)*smoothstep(.45,.75,a+heart*.5),ha=smoothstep(.10,.0,q);
+  float lit=(part==5?.25:1.)*clamp(heart*1.5+.26*smoothstep(.60,.80,texture(s4,o*.33+uTime*.008).a)+rage*.25,0.,1.);
+  float w1=.011+.014*lit,ln=smoothstep(w1,w1*.35,q)*max(smoothstep(.04,.22,lit),.45*nr),l2=smoothstep(.016,.006,q2)*smoothstep(.55,.80,a+heart*.5)*nr,ha=smoothstep(.10,.0,q);
   m.alb*=1.-.85*max(ln,l2*.6);m.alb=mix(m.alb,m.alb*vec3(.55,.34,.70),ha*lit*.8);hbBump(m,(-max(ln,l2*.6)*.018+b*.007+c*.0016)*s);
-  m.emi=(mix(vio,mag,.35+.4*sin(o.y*5.+uTime))*ha*ha*.30+mix(mag,vec3(1.,.55,1.),.22)*ln*2.7)*lit*beat;
+  m.emi=(mix(vio,mag,.35+.4*sin(o.y*5.+uTime))*ha*ha*.30+mix(mag,vec3(1.,.55,1.),.22)*ln*2.9)*lit*beat;
+  // The heart lights the hole it sits in.
+  if(part==0){vec3 hd=vec3(0.,1.8,.62)-o;float hl=length(hd);m.emi+=m.alb*mix(vio,mag,.45)*(.35+.65*max(dot(on,hd/hl),0.))*exp(-hl*4.6)*2.6*beat;}
   // Gold let into the stone: a key round the ribs, a border on each limb.
   float g=9.,ax=abs(o.x);
   if(part==0){
@@ -50,8 +52,8 @@ void skin_golem(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
   // Crystal: dark outside, lit within, with flat faces that flash and a bright spine.
   float f=max(dot(m.n,v),0.),fr=pow(1.-f,3.);vec3 r=refract(-v,m.n,.72);float in1=texture(s4,(o+r*.16)*1.3).b,in2=texture(s4,(o+r*.34)*2.6+.4).g;
   float fl=pow(clamp(in1*1.5-.25,0.,1.),2.)+.7*smoothstep(.45,.75,in2);vec3 c=mix(vec3(.10,.012,.32),mix(vec3(.42,.05,1.),vec3(.95,.07,.72),clamp(k.y*.8+.25*sin(o.y*3.),0.,1.)),fl);
-  m.alb=vec3(.10,.015,.16);m.rough=.06;m.metal=0.;float hb=part==3?2.6:1.;
-  float ft=.35+.65*fract(dot(floor(on*3.5+.5),vec3(.37,.61,.23)));m.emi=c*(.08+.85*fl*fl)*ft*beat*hb*mix(.45,1.35,k.y)+mix(vio,vec3(1.,.7,1.),.35)*(fr*.25+.55*pow(k.r,3.))*beat*(part==3?2.:.8);
+  m.alb=vec3(.20,.025,.40);m.rough=.06;m.metal=0.;float hb=part==3?2.0:1.25;
+  float ft=.35+.65*fract(dot(floor(on*3.5+.5),vec3(.37,.61,.23)));m.emi=c*(.20+.85*fl*fl)*ft*beat*hb*mix(.45,1.35,k.y)+mix(vio,vec3(1.,.7,1.),.35)*(fr*.25+.55*pow(k.r,3.))*beat*(part==3?1.5:.9);if(part==3)m.emi+=vec3(1.5,.22,1.9)*pow(f,3.)*beat;
  }else{
   // The raw current between the pieces.
   float f=max(dot(m.n,v),0.);float n=texture(s4,o*1.6-vec3(0.,uTime*.16,0.)).b,n2=texture(s4,o*3.7+vec3(uTime*.11,0.,0.)).b;float l=smoothstep(.045,.0,abs(n-.5))+.5*smoothstep(.04,.0,abs(n2-.5));
@@ -86,7 +88,7 @@ fn gl_torso(p: V3) -> f32 {
     // Where the heart broke out.
     let h = p.sub(v3(0.0, 1.800, 0.560))
     let a = atan2f(h.y, h.x)
-    d = smax(d, 0.235 + 0.035 * sinf(a * 5.0 + 1.0) + 0.022 * sinf(a * 11.0) - h.length(), 0.030)
+    d = smax(d, 0.295 + 0.035 * sinf(a * 5.0 + 1.0) + 0.022 * sinf(a * 11.0) - h.length(), 0.030)
     // Faults that let the light through.
     d = gl_split(d, p, v3(0.18, 2.10, 0.0), v3(0.80, 0.52, 0.30).norm(), 0.016)
     d = gl_split(d, p, v3(-0.22, 1.72, 0.0), v3(-0.55, 0.80, 0.22).norm(), 0.018)
@@ -215,7 +217,8 @@ fn Mesh.gl_facet(mut m: Mesh, q: [V3; 4], mid: V3, v: [f32; 4]) {
     }
 }
 /// A broken block: an oval of half sizes `h` about `c` cut by a dozen planes. Exact flat faces, lit as if their edges were worn.
-fn Mesh.gl_block(mut m: Mesh, c: V3, h: V3, seed: u32) {
+fn Mesh.gl_block(mut m: Mesh, c: V3, h: V3, seed: u32, lod: u32) {
+    let plain = lod > 0 || h.x < 0.072
     let n: [V3; 13] = [V3 {}; 13]
     let d: [f32; 13] = [0.0; 13]
     for k in 0..13 {
@@ -252,6 +255,12 @@ fn Mesh.gl_block(mut m: Mesh, c: V3, h: V3, seed: u32) {
         let nn = v3(n[k].x / h.x, n[k].y / h.y, n[k].z / h.z).norm()
         let base = m.count()
         let w = g.len().to_u32()
+        if plain {
+            let hub = m.hb_put(boxed(c, h, mid), nn, 0.1, 0.0, 0.0, 1.0)
+            for p in g { let _ = m.hb_put(boxed(c, h, p), nn.add(p.sub(mid).norm().scale(0.30)).norm(), 0.7, 0.0, 0.0, 1.0) }
+            for i in 0..w { m.tri(hub, hub + 1 + i, hub + 1 + (i + 1) % w) }
+            continue
+        }
         for p in g { let q = mid.lerp(p, 0.80); let _ = m.hb_put(boxed(c, h, q), nn, 0.15, 0.0, 0.0, 1.0) }
         for p in g { let _ = m.hb_put(boxed(c, h, p), nn.add(p.sub(mid).norm().scale(0.55)).norm(), 0.95, 0.0, 0.0, 1.0) }
         let hub = m.hb_put(boxed(c, h, mid), nn, 0.0, 0.0, 0.0, 1.0)
@@ -265,16 +274,21 @@ fn Mesh.gl_block(mut m: Mesh, c: V3, h: V3, seed: u32) {
 }
 fn gl_paint(p: V3, n: V3, free: f32, f: |V3| -> f32) -> u32 { hb_clay(p, n, 0.045, free, |x| f(x)) }
 
+/// As `bs_tol` and `bs_long`, for broken stone.
+fn gl_tol(lod: u32) -> f32 { [0.0034f32, 0.0125, 0.036][lod.to_u64()] }
+fn gl_long(lod: u32) -> f32 { [0.14f32, 0.24, 0.45][lod.to_u64()] }
 pub fn build_golem(mut m: Mesh, lod: u32) {
     let r = rig_of(H_GOLEM)
-    let cell: f32 = [0.0385f32, 0.060, 0.092][lod.to_u64()]
+    let cell: f32 = [0.0390f32, 0.068, 0.100][lod.to_u64()]
     let seg = hb_q(18, lod, 7)
     // Trunk.
     let a = m.v.len()
     m.clay(v3(-0.76, 1.33, -0.52), v3(0.76, 2.78, 0.58), cell, 0.0, |p| gl_torso(p), |p, n| gl_paint(p, n, 0.0, |x| gl_torso(x)))
+    m.hb_thin(a, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.bs_on(a, GP_MARBLE, 2)
     let b = m.v.len()
     m.clay(v3(-0.40, 0.78, -0.30), v3(0.40, 1.25, 0.32), cell, 0.0, |p| gl_hips(p), |p, n| gl_paint(p, n, 0.0, |x| gl_hips(x)))
+    m.hb_thin(b, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.bs_on(b, GP_MARBLE, 0)
     // What fills the gaps: a body of light a little smaller than the stone.
     let c = m.v.len()
@@ -285,7 +299,7 @@ pub fn build_golem(mut m: Mesh, lod: u32) {
     for k in 0u32..(if lod < 2 { 9 } else { 4 }) {
         let t = k.to_f32() / (if lod < 2 { 9.0f32 } else { 4.0 }) * TAU
         let s = 0.070 + 0.035 * h01(hash32(k + 7))
-        m.gl_block(v3(sinf(t) * 0.285, 1.290 + 0.035 * sinf(t * 3.0), cosf(t) * 0.230), v3(s * 1.15, s * 0.80, s), 40 + k)
+        m.gl_block(v3(sinf(t) * 0.285, 1.290 + 0.035 * sinf(t * 3.0), cosf(t) * 0.230), v3(s * 1.15, s * 0.80, s), 40 + k, lod)
     }
     m.bs_on(d, GP_MARBLE, 1)
     gl_build_heart(mut m, lod)
@@ -296,11 +310,11 @@ pub fn build_golem(mut m: Mesh, lod: u32) {
     gl_build_arm(mut m, lod, cell)
     gl_build_leg(mut m, lod, cell)
     let g = m.v.len()
-    m.gl_block(r.ex[0], v3(0.130, 0.215, 0.105), 71)
-    m.gl_block(r.ex[0].add(v3(0.150, -0.160, 0.020)), v3(0.070, 0.095, 0.060), 72)
+    m.gl_block(r.ex[0], v3(0.130, 0.215, 0.105), 71, lod)
+    m.gl_block(r.ex[0].add(v3(0.150, -0.160, 0.020)), v3(0.070, 0.095, 0.060), 72, lod)
     m.bs_on(g, GP_MARBLE, 19)
     let h = m.v.len()
-    m.gl_block(r.ex[2], v3(0.095, 0.160, 0.080), 73)
+    m.gl_block(r.ex[2], v3(0.095, 0.160, 0.080), 73, lod)
     m.bs_on(h, GP_MARBLE, 21)
     let i = m.v.len()
     m.gl_spike(r.ex[0].add(v3(-0.03, -0.14, 0.0)), v3(0.25, -1.0, 0.25), 0.045, 0.24, 5)
@@ -319,23 +333,23 @@ pub fn build_golem(mut m: Mesh, lod: u32) {
     gl_build_growths(mut m, lod)
 }
 fn gl_build_heart(mut m: Mesh, lod: u32) {
-    let o = v3(0.0, 1.800, 0.520)
+    let o = v3(0.0, 1.800, 0.540)
     let a = m.v.len()
     for k in 0u32..(if lod < 2 { 9 } else { 5 }) {
         let t = k.to_f32() * 2.39996
         let y = 1.0 - (k.to_f32() + 0.5) / 4.5
         let s = (fmax(1.0 - y * y, 0.0)).sqrt()
         let d = v3(cosf(t) * s, y * 1.25, sinf(t) * s * 0.9)
-        m.gl_spike(o, d, 0.062, 0.165 + 0.055 * h01(hash32(k + 3)), 20 + k)
+        m.gl_spike(o, d, 0.082, 0.225 + 0.070 * h01(hash32(k + 3)), 20 + k)
     }
     m.bs_on(a, GP_HEART, 23)
     // Splinters of stone blown out around it.
     let b = m.v.len()
     for k in 0u32..(if lod < 2 { 8 } else { 0 }) {
         let t = k.to_f32() / 8.0 * TAU + 0.3
-        let e = 0.275 + 0.05 * h01(hash32(k + 55))
+        let e = 0.335 + 0.05 * h01(hash32(k + 55))
         let s = 0.026 + 0.026 * h01(hash32(k + 66))
-        m.gl_block(v3(cosf(t) * e, 1.80 + sinf(t) * e, 0.545 + 0.05 * h01(hash32(k + 77))), v3(s, s * 1.5, s * 0.8), 100 + k)
+        m.gl_block(v3(cosf(t) * e, 1.80 + sinf(t) * e, 0.545 + 0.05 * h01(hash32(k + 77))), v3(s, s * 1.5, s * 0.8), 100 + k, lod)
     }
     m.bs_on(b, GP_MARBLE, 23)
 }
@@ -343,6 +357,7 @@ fn gl_build_head(mut m: Mesh, lod: u32, cell: f32) {
     let fine: f32 = [0.0125f32, 0.024, 0.046][lod.to_u64()]
     let a = m.v.len()
     m.clay(v3(-0.205, 2.22, 0.36), v3(0.205, 2.77, 0.68), fine, 0.0, |p| gl_mask(p), |p, n| hb_clay(p, n, 0.022, 0.0, |x| gl_mask(x)))
+    m.hb_thin(a, gl_tol(lod) * 0.30, 0.10, hb_alike(lod))
     m.bs_on(a, GP_MASK, 4)
     // Behind the mask, a skull of crystal that shows through the break and stands up as a crown.
     let b = m.v.len()
@@ -379,18 +394,22 @@ fn gl_build_arm(mut m: Mesh, lod: u32, cell: f32) {
     let n = hb_q(28, lod, 9)
     let a = m.v.len()
     m.clay(v3(-0.46, -0.36, -0.42), v3(0.36, 0.29, 0.42), cell, 0.0, |p| gl_boulder(p), |p, k| gl_paint(p, k, 0.0, |x| gl_boulder(x)))
+    m.hb_thin(a, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.hb_move(a, arm)
     m.bind(a, GP_MARBLE, |_| (5u32, 6u32, 0.65f32))
     let b = m.v.len()
     m.clay(v3(-0.24, 0.28, -0.25), v3(0.24, 0.70, 0.25), cell, 0.0, |p| gl_upper(p), |p, k| gl_paint(p, k, 0.0, |x| gl_upper(x)))
+    m.hb_thin(b, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.hb_move(b, arm)
     m.bs_on(b, GP_MARBLE, 6)
     let c = m.v.len()
     m.clay(v3(-0.33, 0.86, -0.33), v3(0.33, 1.43, 0.33), cell, 0.0, |p| gl_fore(p), |p, k| gl_paint(p, k, 1.0, |x| gl_fore(x)))
+    m.hb_thin(c, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.hb_move(c, arm)
     m.bs_on(c, GP_MARBLE, 7)
     let e = m.v.len()
     m.clay(v3(-0.21, -0.06, -0.30), v3(0.26, 0.35, 0.30), cell * 0.85, 0.0, |p| gl_fist(p), |p, k| gl_paint(p, k, 0.0, |x| gl_fist(x)))
+    m.hb_thin(e, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.hb_move(e, M4.basis(v3(-HALF, -HALF, 0.0), d, z, r.wrist()))
     m.bs_on(e, GP_MARBLE, 8)
     // Light between the stones.
@@ -411,12 +430,12 @@ fn gl_build_arm(mut m: Mesh, lod: u32, cell: f32) {
     for k in 0u32..(if lod < 2 { 5 } else { 2 }) {
         let t = k.to_f32() * 2.1 + 0.6
         let w = 0.055 + 0.03 * h01(hash32(k + 31))
-        m.gl_block(s.mad(d, 0.775 + 0.03 * sinf(t * 2.0)).add(v3(HALF, HALF, 0.0).scale(cosf(t) * 0.175)).add(z.scale(sinf(t) * 0.175)), v3(w, w * 0.8, w), 140 + k)
+        m.gl_block(s.mad(d, 0.775 + 0.03 * sinf(t * 2.0)).add(v3(HALF, HALF, 0.0).scale(cosf(t) * 0.175)).add(z.scale(sinf(t) * 0.175)), v3(w, w * 0.8, w), 140 + k, lod)
     }
     for k in 0u32..(if lod < 2 { 4 } else { 0 }) {
         let t = k.to_f32() * 1.65 + 0.2
         let w = 0.045 + 0.02 * h01(hash32(k + 41))
-        m.gl_block(s.mad(d, 1.520).add(v3(HALF, HALF, 0.0).scale(cosf(t) * 0.225)).add(z.scale(sinf(t) * 0.225)), v3(w, w * 1.2, w), 150 + k)
+        m.gl_block(s.mad(d, 1.520).add(v3(HALF, HALF, 0.0).scale(cosf(t) * 0.225)).add(z.scale(sinf(t) * 0.225)), v3(w, w * 1.2, w), 150 + k, lod)
     }
     m.bs_on(i, GP_MARBLE, 7)
 }
@@ -425,12 +444,15 @@ fn gl_build_leg(mut m: Mesh, lod: u32, cell: f32) {
     let n = hb_q(26, lod, 9)
     let a = m.v.len()
     m.clay(v3(0.13, 0.59, -0.24), v3(0.62, 1.12, 0.28), cell, 0.0, |p| gl_thigh(p), |p, k| gl_paint(p, k, 0.0, |x| gl_thigh(x)))
+    m.hb_thin(a, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.bs_on(a, GP_MARBLE, 13)
     let b = m.v.len()
     m.clay(v3(0.17, 0.12, -0.25), v3(0.67, 0.67, 0.28), cell, 0.0, |p| gl_shin(p), |p, k| gl_paint(p, k, 0.0, |x| gl_shin(x)))
+    m.hb_thin(b, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.bs_on(b, GP_MARBLE, 14)
     let c = m.v.len()
     m.clay(v3(0.19, -0.03, -0.27), v3(0.70, 0.21, 0.44), cell * 0.9, 0.0, |p| gl_foot(p), |p, k| gl_paint(p, k, 0.0, |x| gl_foot(x)))
+    m.hb_thin(c, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.bs_on(c, GP_MARBLE, 15)
     let d = m.v.len()
     m.hb_rope([v3(0.300, 1.040, 0.0), v3(0.370, 0.800, 0.020), v3(0.400, 0.560, 0.040), v3(0.420, 0.340, 0.020), v3(0.430, 0.080, 0.000)], seg_of(lod), hb_q(10, lod, 5), 0.0, |v| (0.150, 0.150), |_| v3(0.0, 0.0, 1.0))
