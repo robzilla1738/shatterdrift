@@ -1,0 +1,117 @@
+/// Whole matches without a picture, for tools/modes.cjs.
+namespace shatterdrift
+
+/// Every seat a bot. `mode` as in Choice; a mode above 2 is that mode less 10 with the player's seat left to nobody.
+@export("vm_rules_open")
+pub fn vm_rules_open(mode: u32, hero: u32, tier: u32, seed: u32) -> u64 {
+    let m = Match.new(if mode % 10 == MODE_BREACH { MAP_RIFT } else { MAP_COLISEUM }, mode % 10, Choice { mode: mode % 10, hero, tier }, seed)
+    if mode >= 10 { m.f[0].bot = false }
+    std.hot.box_new<Match>(move m)
+}
+/// Runs up to `n` ticks and stops early when the match is over. Writes each KO, match event and level as five numbers (kind, who, other, x, time)
+/// after a count. Returns ticks run.
+@export("vm_rules_run")
+pub fn vm_rules_run(h: u64, n: u32, mut o: [f32]) -> u32 {
+    let .Some(m) = std.hot.try_box_take<Match>(h) else { return 0 }
+    defer { std.hot.box_put<Match>(h, move m) }
+    let c: u64 = 0
+    let done: u32 = 0
+    while done < n && !m.rules.over {
+        m.ev.clear()
+        m.think()
+        m.tick()
+        m.rule()
+        for k in 0..m.pad.len() { m.pad[k].hit = 0 }
+        done += 1
+        for e in m.ev {
+            if e.kind != E_KO && e.kind != E_MATCH && e.kind != E_LEVEL && e.kind != E_RELIC { continue }
+            let at = 1 + c * 5
+            if at + 5 > o.len() { continue }
+            o[at] = e.kind.to_f32()
+            o[at + 1] = e.who.to_f32()
+            o[at + 2] = e.other.to_f32()
+            o[at + 3] = e.x
+            o[at + 4] = m.t
+            c += 1
+        }
+    }
+    o[0] = c.to_f32()
+    done
+}
+/// 0..999 fighter; 1000 the match; 1100+ squads; 1200+ goals.
+@export("vm_rules_peek")
+pub fn vm_rules_peek(h: u64, i: u32, mut o: [f32]) -> u32 {
+    let .Some(m) = std.hot.try_box_take<Match>(h) else { return 0 }
+    defer { std.hot.box_put<Match>(h, move m) }
+    let q: [f32; 24] = [0.0; 24]
+    let n: u64 = 0
+    if i < 1000 {
+        n = m.f.len()
+        if i.to_u64() >= n { return n.to_u32() }
+        let f = m.f[i.to_u64()]
+        q = [
+            f.p.x, f.p.y, f.p.z, f.pct, f.state.to_f32(), f.kind.to_f32(), f.team.to_f32(), f.level.to_f32(), f.kos.to_f32(), f.falls.to_f32(), f.assists.to_f32(), f.dealt,
+            f.shards.to_f32(), f.worn().to_f32(), f.back_t, if f.out { 1.0 } else { 0.0 }, f.hp, f.hp_max, if f.grounded { 1.0 } else { 0.0 }, f.isle.to_f32(), f.v.length(), f.relic[0].to_f32(), f.relic[1].to_f32(), f.relic[2].to_f32(),
+        ]
+    } else if i < 1100 {
+        let r = m.rules.goals.len()
+        q = [
+            m.t, m.rules.act.to_f32(), m.rules.act_t, m.rules.phase.to_f32(), if m.rules.over { 1.0 } else { 0.0 }, m.rules.winner.to_f32(), m.rules.mvp.to_f32(), m.rules.claimed.to_f32(),
+            m.rules.vault_hp, m.rules.doom.to_f32(), if m.rules.collapse { 1.0 } else { 0.0 }, r.to_f32(), m.proj.len().to_f32(), m.zone.len().to_f32(), m.a.blast_r, m.rules.titan.to_f32(),
+            m.rules.offer[0].to_f32(), m.rules.offer[1].to_f32(), m.rules.offer[2].to_f32(), m.pace, 0.0, 0.0, 0.0, 0.0,
+        ]
+    } else if i < 1200 {
+        let k = (i - 1100).to_u64()
+        if k >= 6 { return 6 }
+        let s = m.rules.squad[k]
+        q[0] = m.rules.score[k].to_f32()
+        q[1] = s.charges.to_f32()
+        q[2] = s.anchors.to_f32()
+        q[3] = if s.out { 1.0 } else { 0.0 }
+        q[4] = s.place.to_f32()
+        q[5] = s.style.to_f32()
+        q[6] = s.home.to_f32()
+        q[7] = s.up.to_f32()
+    } else {
+        let k = (i - 1200).to_u64()
+        n = m.rules.goals.len()
+        if k >= n { return n.to_u32() }
+        let g = m.rules.goals[k]
+        q[0] = g.kind.to_f32()
+        q[1] = g.p.x
+        q[2] = g.p.y
+        q[3] = g.p.z
+        q[4] = g.isle.to_f32()
+        q[5] = g.state.to_f32()
+        q[6] = g.owner.to_f32()
+        q[7] = g.by.to_f32()
+        q[8] = g.progress
+        q[9] = if g.contested { 1.0 } else { 0.0 }
+        q[10] = g.who.to_f32()
+        q[11] = g.t
+    }
+    for k in 0..24 { o[k] = q[k] }
+    n.to_u32()
+}
+/// The line the interface would show, as bytes.
+@export("vm_rules_text")
+pub fn vm_rules_text(h: u64, mut o: [u8]) -> u32 {
+    let .Some(m) = std.hot.try_box_take<Match>(h) else { return 0 }
+    defer { std.hot.box_put<Match>(h, move m) }
+    let b = std.bytes.of_str(m.goal_text())
+    let n: u64 = if b.len() < o.len() { b.len() } else { o.len() }
+    for k in 0..n { o[k] = b[k] }
+    n.to_u32()
+}
+/// Test hands on seat 0: go x z, aim xyz, held, hit. Or choose a relic when the first number is above 9: 10 + id.
+@export("vm_rules_pad")
+pub fn vm_rules_pad(h: u64, a: [f32]) {
+    let .Some(m) = std.hot.try_box_take<Match>(h) else { return }
+    defer { std.hot.box_put<Match>(h, move m) }
+    if a[0] > 9.0 {
+        let _ = m.choose(m.you, a[0].to_u32() - 10)
+        return
+    }
+    let d = v3(a[2], a[3], a[4]).norm()
+    m.pad[0] = Pad { go: v3(a[0], 0.0, a[1]), aim: d, at: m.f[0].mid().mad(d, 20.0), held: a[5].to_u32(), hit: a[6].to_u32() }
+}

@@ -1,0 +1,175 @@
+/// Minds of the wild: golems that keep their camps and the Core Titan in its pit. They press pads like anyone else,
+/// so the sim treats them as it treats heroes. Runs after the tick, so presses go straight to `want`.
+namespace shatterdrift
+
+@derive(Copy)
+pub struct Beast {
+    pub goal: u32 = 0, pub home: V3 = V3 {}, pub mark: u32 = 0, pub target: u32 = 0xffff, pub look_t: f32 = 0.0, pub rest: f32 = 0.0, pub back: f32 = 0.0,
+    /// The titan's part of the fight, 1..3; what it did last.
+    pub part: u32 = 1, pub last: u32 = 0, pub angry: bool = false,
+}
+
+/// Nearest living hero within `r` of `p` whom nothing hides.
+fn Match.cr_prey(m: Match, i: u64, p: V3, r: f32) -> u32 {
+    let best = NOBODY
+    let near = r
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if !o.hero() || !o.alive() || o.safe > 0 { continue }
+        let d = o.p.sub(p).length()
+        if d < near && m.open(m.f[i].mid(), o.mid()) {
+            near = d
+            best = j.to_u32()
+        }
+    }
+    best
+}
+fn Match.cr_press(mut m: Match, i: u64, b: u32) {
+    m.f[i].want = b
+    m.f[i].want_t = 0
+}
+fn Match.cr_think(mut m: Match) {
+    let first = (m.f.len() - m.rules.beasts.len())
+    for b in 0..m.rules.beasts.len() {
+        let i = first + b
+        let w = m.rules.beasts[b]
+        if m.f[i].out { continue }
+        if m.f[i].kind == H_TITAN { m.cr_titan(i, mut w) } else { m.cr_golem(i, mut w) }
+        m.rules.beasts[b] = w
+    }
+}
+fn Match.cr_golem(mut m: Match, i: u64, mut w: Beast) {
+    let k = w.mark.to_u64()
+    let c = m.a.marks[k]
+    let gone = c.isle.to_u64() < m.a.isles.len() && m.a.isles[c.isle.to_u64()].state > 0
+    let home = m.a.place(c).add(w.home)
+    let f = m.f[i]
+    if f.state == S_DEAD {
+        w.back -= TICK
+        if gone {
+            m.f[i].out = true
+            return
+        }
+        if w.back > 0.0 || m.rules.act > 2 && m.t > 1200.0 { return }
+        // Waits until nobody is standing on its bed.
+        for o in m.f { if o.hero() && o.alive() && o.p.sub(home).len2() < 64.0 { return } }
+        let hp = cr_golem_hp(m.t)
+        m.f[i].hp_max = hp
+        m.f[i].level = 1 + clampf(m.t / 150.0, 0.0, 9.0).to_u32()
+        m.revive(i.to_u32(), home.up(0.1), c.yaw)
+        w = Beast { goal: w.goal, home: w.home, mark: w.mark }
+        return
+    }
+    w.look_t -= TICK
+    w.rest = fmax(w.rest - TICK, 0.0)
+    if w.look_t <= 0.0 {
+        w.look_t = 0.4 + 0.02 * (i % 8).to_f32()
+        let near: f32 = 1.0e9
+        for o in m.f { if o.hero() && o.alive() { near = fmin(near, o.p.sub(f.p).len2()) } }
+        // Far from anyone it sleeps: the sim skips a body held still, so a quiet isle costs nothing.
+        w.angry = near < 6400.0
+        let far = f.p.sub(home).flat().length()
+        let hurt = f.by_t < 4.0 && f.by.to_u64() < m.f.len() && m.f[f.by.to_u64()].hero() && m.f[f.by.to_u64()].alive()
+        w.target = if far > 15.0 { NOBODY } else if hurt && m.f[f.by.to_u64()].p.sub(f.p).len2() < 400.0 { f.by } else { m.cr_prey(i, f.p, 11.0) }
+        if w.target == NOBODY && f.by_t > 5.0 && f.hp < f.hp_max {
+            m.f[i].hp = fmin(f.hp + f.hp_max * 0.05, f.hp_max)
+            m.f[i].pct = 100.0 * (1.0 - m.f[i].hp / f.hp_max)
+        }
+    }
+    if !w.angry && f.grounded && !gone {
+        m.f[i].stop = 2
+        m.pad[i] = Pad {}
+        return
+    }
+    let p = Pad { aim: f.look(), at: f.p.mad(f.look(), 4.0) }
+    let way = V3 {}
+    if w.target.to_u64() < m.f.len() && m.f[w.target.to_u64()].alive() {
+        let o = m.f[w.target.to_u64()]
+        let to = o.p.sub(f.p)
+        let d = to.flat().length()
+        p.aim = o.mid().sub(f.mid()).norm()
+        p.at = o.p
+        if d > 2.4 { way = to.flat().norm() }
+        if w.rest <= 0.0 && f.act == A_NONE && absf(to.y) < 3.2 {
+            let b = if d < 3.4 && w.last != B_ATTACK { B_ATTACK } else if d < 5.6 { B_Q } else { 0u32 }
+            if b != 0 {
+                m.cr_press(i, b)
+                w.last = b
+                w.rest = fmax(2.3 - m.t / 900.0, 1.5)
+            }
+        }
+    } else {
+        w.last = 0
+        let to = home.sub(f.p).flat()
+        if to.len2() > 1.0 { way = to.norm().scale(0.6) }
+    }
+    // Too heavy to jump, it does not walk off its isle either.
+    if way.len2() > 0.0 {
+        let q = m.below(f.p.mad(way.norm(), 1.5), 1.0, 2.2)
+        if !q.hit { way = V3 {} }
+    }
+    p.go = way
+    m.pad[i] = p
+}
+pub fn cr_golem_hp(t: f32) -> f32 { 130.0 + 14.0 * fmin(t / 60.0, 15.0) }
+
+/// Keeps to its pit. One blow in three is the slam; the beam comes with the second part of the fight, falling stone with the third.
+fn Match.cr_titan(mut m: Match, i: u64, mut w: Beast) {
+    let f = m.f[i]
+    if f.state == S_DEAD { return }
+    w.look_t -= TICK
+    w.rest = fmax(w.rest - TICK, 0.0)
+    let part: u32 = if f.hp < f.hp_max * 0.34 { 3 } else if f.hp < f.hp_max * 0.67 { 2 } else { 1 }
+    if part > w.part && f.act == A_NONE {
+        w.part = part
+        m.cr_press(i, B_R)
+        w.rest = 1.6
+        w.last = B_R
+    }
+    if w.look_t <= 0.0 {
+        w.look_t = 1.2
+        w.target = m.cr_prey(i, w.home, 44.0)
+    }
+    if w.part == 3 { m.cr_rain(i, mut w) }
+    // Nothing moves it from its pit for good.
+    let off = f.p.sub(w.home)
+    if off.flat().length() > 15.5 || f.p.y < w.home.y - 3.0 || f.p.y > w.home.y + 6.0 { m.f[i].p = w.home.up(0.1).add(off.flat().norm().scale(fmin(off.flat().length(), 12.0))) }
+    let p = Pad { aim: f.look(), at: f.p.mad(f.look(), 8.0) }
+    if w.target.to_u64() < m.f.len() && m.f[w.target.to_u64()].alive() {
+        let o = m.f[w.target.to_u64()]
+        let to = o.p.sub(f.p)
+        let d = to.flat().length()
+        p.aim = o.mid().sub(f.p.up(TALL[5] * 0.78)).norm()
+        p.at = o.mid()
+        let next = f.p.mad(to.flat().norm(), 1.0)
+        if d > 6.0 && next.sub(w.home).flat().length() < 11.5 { p.go = to.flat().norm() }
+        if w.rest <= 0.0 && f.act == A_NONE {
+            let level = absf(to.y) < 5.0
+            let b = if w.part > 1 && (d > 13.0 || !level || w.last != B_W && m.rng.chance(0.35)) { B_W } else if d < 9.0 && level && w.last != B_ATTACK { B_ATTACK } else if d < 15.0 && level { B_Q } else { 0u32 }
+            if b != 0 {
+                m.cr_press(i, b)
+                w.last = b
+                w.rest = (if b == B_W { 3.2f32 } else { 2.5f32 }) - 0.35 * w.part.to_f32()
+            }
+        }
+    }
+    m.pad[i] = p
+}
+/// Stones shaken loose over whoever is near, each with a ring on the floor before it lands.
+fn Match.cr_rain(mut m: Match, i: u64, mut w: Beast) {
+    m.rules.rain_t -= TICK
+    if m.rules.rain_t > 0.0 { return }
+    m.rules.rain_t = 4.5
+    let n: u32 = 0
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if !o.hero() || !o.alive() || n >= 4 || o.p.sub(w.home).flat().length() > 21.0 { continue }
+        let p = o.p.mad(o.v.flat(), 0.5)
+        let q = m.a.under(p, 2.0, 12.0)
+        if !q.hit || !m.a.clear(q.p.up(0.6), q.p.up(23.0)) { continue }
+        n += 1
+        // From 24 m at 6 m/s it takes 1.19 s to land.
+        m.kit_put(Zone { kind: Z_TELL, who: i.to_u32(), team: WILD, p: q.p, r: 2.8, life: 1.2 })
+        m.kit_throw(Proj { kind: P_ROCK, who: i.to_u32(), team: WILD, p: q.p.up(24.0), v: v3(0.0, -6.0, 0.0), life: 2.5, r: 0.7 })
+    }
+}

@@ -1,15 +1,534 @@
-/// Placeholder rules.
+/// The rules: who stands where, what counts, what each squad may still do, and when it is over.
+/// Prism and the range live here; the long mode is in breach.blood and its creatures in creatures.blood.
+///
+/// Everything the interface and the minds may want is a plain field of `Rules`. Squads are numbered by team; 0 is the player's.
 namespace shatterdrift
-pub struct Rules { pub over: bool, pub score: [u32; 6] }
+
+// ── what can be fought over ─────────────────────────────────────────────────────────────────────
+pub const GL_CAMP: u32 = 0
+pub const GL_ANCHOR: u32 = 1
+pub const GL_ANVIL: u32 = 2
+pub const GL_TITAN: u32 = 3
+/// The Breach Heart. `who` is its carrier, or NOBODY while it lies about.
+pub const GL_HEART: u32 = 4
+pub const GL_VAULT: u32 = 5
+/// Not yet: an anchor asleep, a camp cleared and growing back, a heart inside its titan.
+pub const GS_ASLEEP: u32 = 0
+pub const GS_OPEN: u32 = 1
+/// Claimed, broken or spent.
+pub const GS_DONE: u32 = 2
+/// Gone with its isle.
+pub const GS_LOST: u32 = 3
+
+@derive(Copy)
+pub struct Goal {
+    pub kind: u32 = 0, pub p: V3 = V3 {}, pub isle: u32 = 0, pub state: u32 = 0,
+    /// The squad that owns it, the squad whose progress this is, and how far along that is, 0..1 (health left for the titan, damage for the vault).
+    pub owner: u32 = 0xffff, pub by: u32 = 0xffff, pub progress: f32 = 0.0,
+    /// Rival squads stand on it together, so nothing moves.
+    pub contested: bool = false,
+    /// The creature of a camp, the titan, or the heart's carrier; and the mark it came from.
+    pub who: u32 = 0xffff, pub mark: u32 = 0, pub t: f32 = 0.0,
+}
+
+/// How a squad likes to win: waits by ledges, runs the objectives, or strikes from the side.
+pub const SQ_EDGE: u32 = 0
+pub const SQ_MACRO: u32 = 1
+pub const SQ_FLANK: u32 = 2
+pub fn squad_name(team: u32) -> str {
+    match team { 0 => "DAWNSTRIDERS", 1 => "GILDED HAND", 2 => "ASHEN CHOIR", 3 => "NIGHT HERONS", 4 => "STORMBREAK", 5 => "PALE LANTERNS", _ => "THE WILD" }
+}
+@derive(Copy)
+pub struct Squad {
+    pub score: u32 = 0, pub charges: u32 = 0, pub anchors: u32 = 0, pub style: u32 = 0,
+    /// Spent, and the place it finished in (1 is best; 0 while still playing).
+    pub out: bool = false, pub place: u32 = 0,
+    /// The isle it first came down on, its highest relic tier earned (Prism), and how many of it stand.
+    pub home: u32 = 0, pub tier: u32 = 1, pub up: u32 = 0,
+}
+/// One knock-out, for the feed. `t` is its age in seconds; `x` how (see E_KO), `what` the action.
+@derive(Copy)
+pub struct Felled { pub who: u32 = 0xffff, pub vic: u32 = 0xffff, pub x: u32 = 0, pub what: u32 = 0, pub t: f32 = 99.0 }
+
+pub const PH_COUNT: u32 = 0
+pub const PH_PLAY: u32 = 1
+/// Decided; time runs slow for a moment, then `over` is set.
+pub const PH_END: u32 = 2
+
+pub const MD_MAX: u64 = 18
+pub const PRISM_GOAL: u32 = 25
+/// Shards a forge asks for, by tier, and for quenching your instability once all three relics are made.
+pub const FORGE_COST: [u32; 4] = [0, 4, 12, 24]
+pub const QUENCH_COST: u32 = 5
+pub const OFFER_TIME: f32 = 12.0
+pub const ANCHOR_R: f32 = 7.0
+pub const ANVIL_R: f32 = 4.5
+pub const MAX_LEVEL: u32 = 12
+
+pub struct Rules {
+    pub over: bool,
+    /// What each squad has scored: eliminations.
+    pub score: [u32; 6],
+    pub phase: u32, pub phase_t: f32,
+    /// Prism: what ends it. Winner's squad once decided, whether that is yours, and the best fighter.
+    pub goal: u32, pub winner: u32, pub won: bool, pub mvp: u32,
+    pub squad: [Squad; 6], pub squads: u32,
+    /// Newest first.
+    pub feed: [Felled; 8],
+    /// Relics the player may choose from now (0 where there is none), seconds left to choose, their tier and price in shards.
+    pub offer: [u32; 3], pub offer_t: f32, pub offer_tier: u32, pub offer_cost: u32,
+    /// Where each fighter will come back; worth showing once `back_t` is short.
+    pub back: [V3; 18],
+    // Breach.
+    pub goals: Vec<Goal>,
+    /// 1 drop and skirmish, 2 anchors, 3 titan and vault; seconds in it.
+    pub act: u32, pub act_t: f32,
+    /// Gliding down from the sky: no blows yet, steering only. Bots are flown to `back`.
+    pub drop: [bool; 18],
+    /// Isle about to be severed (NOBODY if none) and seconds until it goes.
+    pub doom: u32, pub doom_t: f32,
+    pub claimed: u32, pub wave: u32, pub wave_t: f32,
+    /// Index of the titan among the fighters, NOBODY where there is none; the goals of the heart and the vault.
+    pub titan: u32, pub heart: u32, pub vault: u32, pub vault_hp: f32,
+    /// No more coming back, and the world closes in.
+    pub collapse: bool, pub collapse_t: f32,
+    /// Practice: what the dummies come back to.
+    pub dummy_pct: f32,
+    // Kept by the rules.
+    pub point: [bool; 6], pub beasts: Vec<Beast>, pub seen_dead: [bool; 64], pub lock: [f32; 18], pub shard_t: f32, pub wake_t: f32, pub rain: [V3; 4], pub rain_t: f32,
+}
+fn Rules.new() -> Rules {
+    Rules {
+        over: false, score: [0; 6], phase: PH_COUNT, phase_t: 0.0, goal: PRISM_GOAL, winner: NOBODY, won: false, mvp: 0, squad: [Squad {}; 6], squads: 2, feed: [Felled {}; 8],
+        offer: [0; 3], offer_t: 0.0, offer_tier: 0, offer_cost: 0, back: [V3 {}; 18], goals: [], act: 0, act_t: 0.0, drop: [false; 18], doom: NOBODY, doom_t: 0.0,
+        claimed: 0, wave: 0, wave_t: 0.0, titan: NOBODY, heart: NOBODY, vault: NOBODY, vault_hp: 0.0, collapse: false, collapse_t: 0.0, dummy_pct: 0.0,
+        point: [false; 6], beasts: [], seen_dead: [false; 64], lock: [0.0; 18], shard_t: 0.0, wake_t: 0.0, rain: [V3 {}; 4], rain_t: 0.0,
+    }
+}
 
 pub fn Match.new(map: u32, mode: u32, pick: Choice, seed: u32) -> Match {
-    let m = Match { f: [], pad: [], proj: [], zone: [], ev: [], a: move map_arena(map), rng: Rng { s: seed }, tick: 0, t: 0.0, you: 0, next_id: 1, pace: 1.0, pace_t: 0.0, mode, rules: Rules { over: false, score: [0; 6] }, minds: Minds { n: 0 } }
-    for k in 0u32..6 {
-        let p = m.a.marks[k.to_u64() % m.a.marks.len()]
-        m.f.push(Fighter { kind: (pick.hero + k) % 4, team: k / 3, slot: k % 3, p: p.p, yaw: p.yaw, tier: pick.tier })
-        m.pad.push(Pad {})
+    let m = Match {
+        f: [], pad: [], proj: [], zone: [], ev: [], a: move map_arena(map), rng: Rng { s: hash32(seed + 77) | 1 }, tick: 0, t: 0.0, you: 0, next_id: 1, pace: 1.0, pace_t: 0.0,
+        mode, rules: move Rules.new(), minds: Minds { n: 0 },
+    }
+    let squads: u32 = if mode == MODE_BREACH { 6 } else if mode == MODE_PRISM { 2 } else { 1 }
+    m.rules.squads = squads
+    let size: u32 = if mode == MODE_RANGE { 1 } else { 3 }
+    for s in 0..squads {
+        // Three different heroes to a squad; the first of yours is the one you chose.
+        let hero = if s == 0 { pick.hero % 4 } else { m.rng.pick(4) }
+        let step = 1 + m.rng.pick(3)
+        for k in 0..size {
+            let kind = if k == 0 { hero } else { md_other(hero, step, k) }
+            m.f.push(Fighter { kind, team: s, slot: k, tier: pick.tier })
+            m.pad.push(Pad {})
+        }
+    }
+    // Everyone owns a first relic. Yours is the one from the menu.
+    for i in 0..m.f.len() {
+        let first = if i == 0 { 1 + pick.relic % 4 } else { m.md_taste(i.to_u32(), 1) }
+        m.f[i].relic[0] = first
+        m.refit(i.to_u32())
+    }
+    if mode == MODE_BREACH { m.br_open() } else if mode == MODE_RANGE { m.md_range_open() } else {
+        for i in 0..m.f.len() {
+            let (p, yaw) = m.md_side(m.f[i].team, m.f[i].slot)
+            m.f[i].p = p
+            m.f[i].yaw = yaw
+            m.f[i].aim = heading(yaw, 0.0)
+            m.f[i].at = p.mad(m.f[i].aim, 20.0)
+        }
     }
     m
 }
+/// The `k`th companion of a hero: walks round the other three from a random one.
+fn md_other(hero: u32, step: u32, k: u32) -> u32 { (hero + 1 + (step + k) % 3) % 4 }
+/// A starting place on a team's own side.
+fn Match.md_side(m: Match, team: u32, slot: u32) -> (V3, f32) {
+    let n: u32 = 0
+    for k in m.a.marks {
+        if k.kind == MK_SPAWN && k.team == team {
+            if n == slot { return (k.p, k.yaw) }
+            n += 1
+        }
+    }
+    n = 0
+    for k in m.a.marks {
+        if k.kind == MK_SPAWN {
+            if n == team * 3 + slot { return (k.p, k.yaw) }
+            n += 1
+        }
+    }
+    let a = (team * 3 + slot).to_f32()
+    (m.a.mid.add(v3(sinf(a) * 8.0, 2.0, cosf(a) * 8.0)), a + PI)
+}
+
+// ── the referee ─────────────────────────────────────────────────────────────────────────────────
+
 /// Referees one tick: after `tick`, decides spawns, scores and the end.
-pub fn Match.rule(mut m: Match) {}
+pub fn Match.rule(mut m: Match) {
+    if m.rules.over { return }
+    m.rules.phase_t += TICK
+    for k in 0..8 { m.rules.feed[k].t += TICK }
+    if m.rules.phase == PH_COUNT { m.md_countdown() }
+    m.md_deaths()
+    m.md_returns()
+    m.md_offers()
+    if m.mode == MODE_BREACH { m.br_rule() } else if m.mode == MODE_RANGE { m.md_range() } else { m.md_prism() }
+    if m.rules.beasts.len() > 0 { m.cr_think() }
+    m.md_standing()
+    if m.rules.phase == PH_END {
+        // Slow at first, so the last blow is seen; then the page turns.
+        if m.rules.phase_t > 1.5 { m.rules.over = true }
+    }
+}
+/// Three, two, one. Bodies may look about but not act.
+fn Match.md_countdown(mut m: Match) {
+    if m.mode != MODE_PRISM {
+        m.rules.phase = PH_PLAY
+        m.rules.phase_t = 0.0
+        return
+    }
+    let t = m.rules.phase_t
+    let n = 4 - floorf(t).to_u32()
+    if floorf(t - TICK) != floorf(t) && n >= 1 && n <= 3 { m.tell(Ev { kind: E_MATCH, mag: n.to_f32(), x: 0.0 }) }
+    if t >= 4.0 {
+        m.rules.phase = PH_PLAY
+        m.rules.phase_t = 0.0
+        m.tell(Ev { kind: E_MATCH, x: 1.0 })
+        for i in 0..m.f.len() { m.f[i].stun = 0 }
+    } else { for i in 0..m.f.len() { m.md_hold(i) } }
+}
+/// Keeps a body from acting for the next tick and forgets what it pressed.
+fn Match.md_hold(mut m: Match, i: u64) {
+    m.f[i].stun = 2
+    m.f[i].want_t = 99
+    m.f[i].press_t = 99
+}
+/// Whoever fell since the last look: score, feed, loot, and how long until they are back.
+fn Match.md_deaths(mut m: Match) {
+    for i in 0..m.f.len() {
+        let f = m.f[i]
+        if f.state != S_DEAD || f.out {
+            m.rules.seen_dead[i] = false
+            continue
+        }
+        if m.rules.seen_dead[i] { continue }
+        m.rules.seen_dead[i] = true
+        let who = if f.by_t < 8.0 && f.by.to_u64() < m.f.len() && f.by.to_u64() != i { f.by } else { NOBODY }
+        let x: u32 = 0
+        let what: u32 = 0
+        for e in m.ev {
+            if e.kind == E_KO && e.other == i.to_u32() {
+                x = e.x.to_u32()
+                what = e.what
+            }
+        }
+        if !f.hero() {
+            m.br_beast_fell(i, who)
+            continue
+        }
+        let n: u64 = 7
+        while n > 0 {
+            m.rules.feed[n] = m.rules.feed[n - 1]
+            n -= 1
+        }
+        m.rules.feed[0] = Felled { who, vic: i.to_u32(), x, what, t: 0.0 }
+        if m.mode == MODE_RANGE {
+            m.f[i].back_t = 1.2
+            continue
+        }
+        m.f[i].back_t = 4.0
+        if m.rules.phase == PH_END { continue }
+        if m.mode == MODE_PRISM {
+            // A fall with nobody to thank still counts for the other side.
+            m.rules.score[(1 - f.team % 2).to_u64()] += 1
+        } else {
+            if who != NOBODY && m.f[who.to_u64()].hero() { m.rules.score[m.f[who.to_u64()].team.to_u64()] += 1 }
+            m.br_hero_fell(i, who)
+        }
+    }
+}
+/// Counts down and brings back.
+fn Match.md_returns(mut m: Match) {
+    for i in 0..m.f.len() {
+        let f = m.f[i]
+        if f.state != S_DEAD || f.out || !f.hero() || f.back_t <= 0.0 { continue }
+        let was = f.back_t
+        m.f[i].back_t = was - TICK
+        // The place is settled a second ahead, so a beam can mark it.
+        if was > 1.0 && was - TICK <= 1.0 || was == 1.0 {
+            let (p, yaw) = if m.mode == MODE_BREACH { m.br_landing(i) } else if m.mode == MODE_RANGE { m.md_range_place(i) } else { m.md_far_spawn(i) }
+            m.rules.back[i] = p
+            m.f[i].yaw = yaw
+        }
+        if was - TICK > 0.0 { continue }
+        m.f[i].back_t = 0.0
+        let to = m.rules.back[i]
+        let yaw = m.f[i].yaw
+        if m.mode == MODE_BREACH { m.br_return(i, to, yaw) } else {
+            let high = if m.a.clear(to.up(1.0), to.up(8.0)) { 5.0f32 } else { 0.1f32 }
+            m.revive(i.to_u32(), to.up(high), yaw)
+            m.f[i].v = v3(0.0, -4.0, 0.0)
+        }
+        if m.mode == MODE_RANGE && i > 0 { m.f[i].pct = m.rules.dummy_pct }
+    }
+}
+/// The spawn farthest from any rival, leaning toward where friends are.
+fn Match.md_far_spawn(mut m: Match, i: u64) -> (V3, f32) {
+    let team = m.f[i].team
+    let best = (m.a.mid.up(4.0), 0.0f32)
+    let top: f32 = -1.0e9
+    for k in 0..m.a.marks.len() {
+        let c = m.a.marks[k]
+        if c.kind != MK_SPAWN { continue }
+        let p = m.a.place(c)
+        let foe: f32 = 60.0
+        let pal: f32 = 40.0
+        for j in 0..m.f.len() {
+            if j == i || !m.f[j].hero() { continue }
+            // Also keep clear of places already promised to someone.
+            if !m.f[j].alive() {
+                if m.f[j].back_t > 0.0 && m.f[j].back_t < 1.2 && m.rules.back[j].sub(p).len2() < 4.0 { foe = fmin(foe, 1.0) }
+                continue
+            }
+            let d = m.f[j].p.sub(p).length()
+            if m.f[j].team == team { pal = fmin(pal, d) } else { foe = fmin(foe, d) }
+        }
+        let s = foe - 0.25 * pal + m.rng.f() * 3.0
+        if s > top {
+            top = s
+            best = (p, c.yaw)
+        }
+    }
+    best
+}
+/// Who still stands in each squad.
+fn Match.md_standing(mut m: Match) {
+    let up: [u32; 6] = [0; 6]
+    for f in m.f { if f.hero() && f.alive() && f.team < 6 { up[f.team.to_u64()] += 1 } }
+    for k in 0..6 {
+        m.rules.squad[k].up = up[k]
+        m.rules.squad[k].score = m.rules.score[k]
+    }
+}
+/// A member of the squad to name in an event: standing if any is.
+fn Match.md_voice(m: Match, team: u32) -> u32 {
+    let any = NOBODY
+    for i in 0..m.f.len() {
+        if m.f[i].team != team || !m.f[i].hero() { continue }
+        if m.f[i].alive() { return i.to_u32() }
+        any = i.to_u32()
+    }
+    any
+}
+/// What a fighter was worth, for the podium.
+pub fn Match.worth(m: Match, i: u32) -> f32 {
+    let f = m.f[i.to_u64()]
+    f.kos.to_f32() * 3.0 + f.assists.to_f32() * 1.5 - f.falls.to_f32() * 1.2 + f.dealt / 140.0
+}
+/// Decides the match for a squad.
+fn Match.md_finish(mut m: Match, team: u32) {
+    if m.rules.phase == PH_END { return }
+    m.rules.phase = PH_END
+    m.rules.phase_t = 0.0
+    m.rules.winner = team
+    let mine = m.f[m.you.to_u64()].team
+    m.rules.won = team == mine
+    if team < 6 { m.rules.squad[team.to_u64()].place = 1 }
+    let best: f32 = -1.0e9
+    for i in 0..m.f.len() {
+        if !m.f[i].hero() || m.f[i].team != team { continue }
+        let w = m.worth(i.to_u32())
+        if w > best {
+            best = w
+            m.rules.mvp = i.to_u32()
+        }
+    }
+    m.rules.offer = [0; 3]
+    m.sim_slow(0.25, 2.6)
+    m.tell(Ev { kind: E_MATCH, who: m.md_voice(team), x: if team == mine { 10.0 } else { 11.0 } })
+}
+
+// ── relics ──────────────────────────────────────────────────────────────────────────────────────
+
+/// What a bot would forge. Mostly what suits its hero, sometimes a whim.
+fn Match.md_taste(mut m: Match, i: u32, tier: u32) -> u32 {
+    let like: [[u32; 3]; 4] = [[1, 6, 12], [2, 7, 11], [4, 8, 10], [3, 5, 9]]
+    let t = (if tier < 1 { 1 } else if tier > 3 { 3 } else { tier }) - 1
+    if m.rng.chance(0.3) { return t * 4 + 1 + m.rng.pick(4) }
+    like[(m.f[i.to_u64()].kind % 4).to_u64()][t.to_u64()]
+}
+/// How many relics a fighter wears.
+pub fn Fighter.worn(f: Fighter) -> u32 { (if f.relic[0] != 0 { 1u32 } else { 0 }) + (if f.relic[1] != 0 { 1u32 } else { 0 }) + (if f.relic[2] != 0 { 1u32 } else { 0 }) }
+fn Match.md_wear(mut m: Match, i: u32, relic: u32) {
+    let (_, _, tier) = relic_info(relic)
+    if tier == 0 { return }
+    m.f[i.to_u64()].relic[(tier - 1).to_u64()] = relic
+    m.md_fit(i)
+    m.tell(Ev { kind: E_RELIC, p: m.f[i.to_u64()].mid(), who: i, x: relic.to_f32() })
+}
+/// `refit`, then what the squad has won from anchors.
+pub fn Match.md_fit(mut m: Match, i: u32) {
+    m.refit(i)
+    let k = i.to_u64()
+    let f = m.f[k]
+    if f.team > 5 { return }
+    let n = m.rules.squad[f.team.to_u64()].anchors.to_f32()
+    f.mods.speed = 1.0 + 0.04 * n
+    f.mods.launch *= 1.0 + 0.04 * n
+    f.mods.guard *= 1.0 - 0.04 * n
+    m.f[k] = f
+}
+/// Three of the tier's four relics are laid out for the player.
+fn Match.md_lay_out(mut m: Match, tier: u32, cost: u32) {
+    let skip = m.rng.pick(4)
+    let n: u64 = 0
+    for k in 0u32..4 {
+        if k == skip { continue }
+        m.rules.offer[n] = (tier - 1) * 4 + 1 + k
+        n += 1
+    }
+    m.rules.offer_tier = tier
+    m.rules.offer_cost = cost
+    m.rules.offer_t = OFFER_TIME
+}
+/// Takes one of the relics on offer: fighter `i` (only the player is ever offered any) and its id. Returns whether it was taken.
+pub fn Match.choose(mut m: Match, i: u32, relic: u32) -> bool {
+    if i != m.you || relic == 0 { return false }
+    let on = false
+    for k in m.rules.offer { if k == relic { on = true } }
+    if !on || m.f[i.to_u64()].shards < m.rules.offer_cost { return false }
+    m.f[i.to_u64()].shards -= m.rules.offer_cost
+    m.rules.offer = [0; 3]
+    m.rules.offer_t = 0.0
+    m.md_wear(i, relic)
+    true
+}
+/// Whether the player has something to choose now.
+pub fn Match.offered(m: Match) -> bool { m.rules.offer[0] != 0 }
+fn Match.md_offers(mut m: Match) {
+    if m.mode == MODE_PRISM {
+        // A new tier at a third and at two thirds of the goal.
+        for s in 0u64..2 {
+            let n = m.rules.score[s]
+            let tier: u32 = if n >= 16 { 3 } else if n >= 8 { 2 } else { 1 }
+            if tier <= m.rules.squad[s].tier || m.rules.phase == PH_END { continue }
+            m.rules.squad[s].tier = tier
+            for i in 0..m.f.len() {
+                if m.f[i].team.to_u64() == s && (i.to_u32() != m.you || m.f[i].bot) {
+                    let r = m.md_taste(i.to_u32(), tier)
+                    m.md_wear(i.to_u32(), r)
+                }
+            }
+            if m.f[m.you.to_u64()].team.to_u64() == s { m.tell(Ev { kind: E_MATCH, who: m.you, mag: tier.to_f32(), x: 2.0 }) }
+        }
+        let y = m.you.to_u64()
+        let have = m.f[y].worn()
+        if !m.f[y].bot && m.rules.offer[0] == 0 && have < m.rules.squad[m.f[y].team.to_u64()].tier && m.rules.phase == PH_PLAY { m.md_lay_out(have + 1, 0) }
+    }
+    if m.rules.offer[0] == 0 { return }
+    m.rules.offer_t -= TICK
+    if m.rules.offer_t > 0.0 { return }
+    // Nobody waits for ever: free ones are picked for you, paid ones put away.
+    let r = m.rules.offer[m.rng.pick(3).to_u64()]
+    if m.rules.offer_cost == 0 { let _ = m.choose(m.you, r) } else { m.rules.offer = [0; 3] }
+}
+
+// ── prism ───────────────────────────────────────────────────────────────────────────────────────
+
+fn Match.md_prism(mut m: Match) {
+    if m.rules.phase != PH_PLAY { return }
+    for s in 0u64..2 {
+        let n = m.rules.score[s]
+        if n + 1 == m.rules.goal && !m.rules.point[s] {
+            m.rules.point[s] = true
+            m.tell(Ev { kind: E_MATCH, who: m.md_voice(s.to_u32()), x: 12.0 })
+        }
+        if n >= m.rules.goal {
+            m.md_finish(s.to_u32())
+            return
+        }
+    }
+}
+
+// ── practice ────────────────────────────────────────────────────────────────────────────────────
+
+/// A heavy one that stands, a light one that walks, and one that will not stop jumping.
+fn Match.md_range_open(mut m: Match) {
+    for k in 0u32..3 {
+        m.f.push(Fighter { kind: if k == 0 { H_BASTION } else if k == 1 { H_KAEL } else { H_VANE }, team: 1, slot: k, bot: false })
+        m.pad.push(Pad {})
+    }
+    for i in 0..m.f.len() {
+        let (p, yaw) = m.md_range_place(i)
+        m.f[i].p = p
+        m.f[i].yaw = yaw
+        m.f[i].aim = heading(yaw, 0.0)
+        m.rules.back[i] = p
+    }
+}
+fn Match.md_range_place(m: Match, i: u64) -> (V3, f32) {
+    let (p, yaw) = m.md_side(0, 0)
+    if i == 0 { return (p, yaw) }
+    // In a fan before the player, wherever there is floor.
+    let side = v3(cosf(yaw), 0.0, -sinf(yaw))
+    for far in [9.0f32, 6.5, 12.0, 4.5] {
+        let q = p.mad(heading(yaw, 0.0), far).mad(side, (i.to_f32() - 2.0) * 4.2)
+        let t = m.a.under(q, 4.0, 6.0)
+        if t.hit && t.n.y > 0.9 { return (t.p.up(0.05), wrap_pi(yaw + PI)) }
+    }
+    (p.up(0.05), yaw)
+}
+/// Sets what percent the dummies stand at from now on.
+pub fn Match.set_dummies(mut m: Match, pct: f32) {
+    m.rules.dummy_pct = clampf(pct, 0.0, 300.0)
+    for i in 1..m.f.len() { m.f[i].pct = m.rules.dummy_pct }
+}
+fn Match.md_range(mut m: Match) {
+    for k in 0..5 {
+        // Everything returns four times as fast, the ultimate in six seconds.
+        let c = m.f[0].cd[k] - TICK * 3.0
+        m.f[0].cd[k] = clampf(c, 0.0, 6.0)
+    }
+    for i in 1..m.f.len() {
+        let f = m.f[i]
+        if !f.alive() { continue }
+        let home = m.rules.back[i]
+        let p = Pad { aim: m.f[0].mid().sub(f.mid()).norm(), at: m.f[0].mid() }
+        let to = home.sub(f.p).flat()
+        if f.slot == 1 {
+            // Back and forth over four metres.
+            let side = v3(cosf(f.slot.to_f32()), 0.0, sinf(f.slot.to_f32()))
+            let goal = home.mad(side, sinf(m.t * 0.9) * 2.2)
+            p.go = goal.sub(f.p).flat()
+            if p.go.len2() > 1.0 { p.go = p.go.norm() }
+            p.go = p.go.scale(0.55)
+        } else if to.len2() > 2.0 { p.go = to.norm().scale(0.7) }
+        if f.slot == 2 {
+            p.held = B_JUMP
+            if f.grounded && f.land_t > 24 { m.f[i].press_t = 0 }
+        }
+        m.pad[i] = p
+        // Left alone for a while, a dummy mends, and one knocked far from its place is fetched.
+        if f.by_t > 3.0 && f.pct > m.rules.dummy_pct { m.f[i].pct = fmax(f.pct - 60.0 * TICK, m.rules.dummy_pct) }
+        if f.by_t > 4.0 && f.grounded && (to.len2() > 400.0 || absf(f.p.y - home.y) > 3.0) {
+            m.revive(i.to_u32(), home, m.f[i].yaw)
+            m.f[i].pct = m.rules.dummy_pct
+        }
+    }
+}
+
+// ── in words ────────────────────────────────────────────────────────────────────────────────────
+
+/// One line: what the player ought to be doing now.
+pub fn Match.goal_text(m: Match) -> str {
+    if m.mode == MODE_RANGE { return "Learn your hands. Nothing here can end you." }
+    if m.rules.phase == PH_END { return if m.rules.won { "Yours." } else { "Lost." } }
+    if m.mode == MODE_PRISM {
+        if m.rules.phase == PH_COUNT { return "Ready" }
+        let mine = (m.f[m.you.to_u64()].team % 2).to_u64()
+        return if m.rules.point[mine] && m.rules.point[1 - mine] { "Next knock-out wins" } else if m.rules.point[mine] { "One more knock-out" } else if m.rules.point[1 - mine] { "They need one more. Stay on the stage." } else { "First squad to 25 knock-outs" }
+    }
+    m.br_text()
+}

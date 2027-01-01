@@ -1,0 +1,792 @@
+/// Skyfall Breach: six squads, seven isles, three acts. Drop and grow; claim the anchors while the rift comes apart;
+/// then the Core Titan, its heart, and the vault. There is no clock on the wall, but every stage has a way of ending itself.
+namespace shatterdrift
+
+pub const SQUAD_CHARGES: u32 = 10
+/// Abilities open at these levels: Q, W, E, R.
+pub const UNLOCK: [u32; 4] = [1, 2, 1, 5]
+const BR_CAPTURE: f32 = 12.0
+const BR_ALTITUDE: f32 = 84.0
+pub const TITAN_HP: f32 = 2600.0
+pub const VAULT_HP: f32 = 900.0
+/// How near the vault the heart must be before its squad can hurt it, and where it begins to eat at it by itself.
+pub const SIEGE_R: f32 = 30.0
+const BR_BLEED_R: f32 = 13.0
+
+/// Experience from this level to the next.
+pub fn xp_need(level: u32) -> f32 { 40.0 + 20.0 * level.to_f32() }
+/// Whether ability `k` (0 Q, 1 W, 2 E, 3 R) is still to be earned.
+pub fn Match.locked(m: Match, i: u32, k: u32) -> bool { m.mode == MODE_BREACH && k < 4 && m.f[i.to_u64()].level < UNLOCK[k.to_u64()] }
+
+// ── setting out ─────────────────────────────────────────────────────────────────────────────────
+
+fn Match.br_open(mut m: Match) {
+    m.rules.act = 1
+    // Each squad takes one outer isle, in a new order every time.
+    let order: [u32; 6] = [1, 2, 3, 4, 5, 6]
+    for k in 0u64..5 {
+        let j = k + m.rng.pick(6 - k.to_u32()).to_u64()
+        let t = order[k]
+        order[k] = order[j]
+        order[j] = t
+    }
+    for s in 0u64..6 {
+        m.rules.squad[s] = Squad { charges: SQUAD_CHARGES, home: order[s], style: (s.to_u32() + m.rng.pick(3)) % 3 }
+    }
+    for i in 0..m.f.len() {
+        let f = m.f[i]
+        let (p, _) = m.br_spot(m.rules.squad[f.team.to_u64()].home, f.slot)
+        let d = p.sub(m.a.mid).flat().norm()
+        let side = v3(d.z, 0.0, -d.x)
+        m.f[i].p = m.a.mid.mad(d, 26.0).mad(side, (f.slot.to_f32() - 1.0) * 4.0).up(BR_ALTITUDE + 2.0 * f.slot.to_f32())
+        m.f[i].yaw = yaw_of(d)
+        m.f[i].aim = d
+        m.f[i].at = m.f[i].p.mad(d, 20.0)
+        m.f[i].v = d.scale(16.0)
+        m.f[i].safe = 60
+        m.rules.back[i] = p
+        m.rules.drop[i] = true
+    }
+    for k in 0..m.a.marks.len() {
+        let c = m.a.marks[k]
+        let kind: u32 = match c.kind { 1 => GL_CAMP, 2 => GL_ANCHOR, 3 => GL_ANVIL, _ => NOBODY }
+        if kind == NOBODY { continue }
+        m.rules.goals.push(Goal { kind, p: c.p, isle: c.isle, mark: k.to_u32(), state: if kind == GL_ANCHOR { GS_ASLEEP } else { GS_OPEN } })
+    }
+    let pit = m.br_mark(MK_TITAN)
+    let vault = m.br_mark(MK_VAULT)
+    m.rules.goals.push(Goal { kind: GL_TITAN, p: pit })
+    m.rules.heart = m.rules.goals.len().to_u32()
+    m.rules.goals.push(Goal { kind: GL_HEART, p: pit.up(1.0) })
+    m.rules.vault = m.rules.goals.len().to_u32()
+    m.rules.goals.push(Goal { kind: GL_VAULT, p: vault })
+    m.rules.vault_hp = VAULT_HP
+    // A golem to a camp, and a second where an isle's first camp lies.
+    let isles: u32 = 0
+    for g in 0..m.rules.goals.len() {
+        let c = m.rules.goals[g]
+        if c.kind != GL_CAMP { continue }
+        m.rules.goals[g].who = m.f.len().to_u32()
+        m.br_golem(c, g.to_u32(), V3 {})
+        if (isles >> c.isle) & 1 == 0 && c.isle > 0 {
+            isles = isles | (1 << c.isle)
+            let in = m.a.isles[c.isle.to_u64()].at.sub(c.p).flat().norm()
+            m.br_golem(c, g.to_u32(), in.scale(3.0))
+        }
+    }
+    m.rules.titan = m.f.len().to_u32()
+    let g = m.rules.heart - 1
+    m.rules.goals[g.to_u64()].who = m.rules.titan
+    m.f.push(Fighter { kind: H_TITAN, team: WILD, bot: false, p: pit, hp: TITAN_HP, hp_max: TITAN_HP, out: true, level: 1 })
+    m.pad.push(Pad {})
+    m.rules.beasts.push(Beast { goal: g, home: pit })
+    for _ in 0..60 { m.br_shard_grow() }
+}
+fn Match.br_golem(mut m: Match, c: Goal, g: u32, off: V3) {
+    let hp = cr_golem_hp(0.0)
+    let yaw = m.a.marks[c.mark.to_u64()].yaw
+    m.f.push(Fighter { kind: H_GOLEM, team: WILD, bot: false, p: c.p.add(off).up(0.1), yaw, hp, hp_max: hp, level: 1, slot: m.rules.beasts.len().to_u32() })
+    m.pad.push(Pad {})
+    m.rules.beasts.push(Beast { goal: g, home: off, mark: c.mark })
+}
+fn Match.br_mark(m: Match, kind: u32) -> V3 {
+    for k in m.a.marks { if k.kind == kind { return k.p } }
+    m.a.mid
+}
+/// The `slot`th landing place of an isle.
+fn Match.br_spot(m: Match, isle: u32, slot: u32) -> (V3, f32) {
+    let n: u32 = 0
+    for k in m.a.marks {
+        if k.kind != MK_SPAWN || k.isle != isle { continue }
+        if n == slot % 3 { return (m.a.place(k), k.yaw + m.a.isles[isle.to_u64() % m.a.isles.len()].turn) }
+        n += 1
+    }
+    m.md_side(0, slot)
+}
+
+// ── the rules, tick by tick ─────────────────────────────────────────────────────────────────────
+
+fn Match.br_rule(mut m: Match) {
+    m.rules.act_t += TICK
+    m.br_drops()
+    for i in 0..m.f.len() {
+        let f = m.f[i]
+        if !f.hero() { continue }
+        m.rules.lock[i] = fmax(m.rules.lock[i] - TICK, 0.0)
+        // Abilities not yet earned stay out of reach.
+        for k in 0u64..4 { if f.level < UNLOCK[k] { m.f[i].cd[k] = f.cd_max[k] } }
+        if !f.alive() { continue }
+        let want = 1.0 + 0.04 * m.rules.squad[f.team.to_u64()].anchors.to_f32()
+        if f.mods.speed != want { m.md_fit(i.to_u32()) }
+        m.br_gain(i.to_u32(), 0.8 * TICK)
+    }
+    for g in 0..m.rules.goals.len() {
+        let c = m.rules.goals[g]
+        if c.kind > GL_ANVIL { continue }
+        m.rules.goals[g].p = m.a.place(m.a.marks[c.mark.to_u64()])
+        if c.state != GS_LOST && m.a.isles[c.isle.to_u64()].state > 0 { m.rules.goals[g].state = GS_LOST } else if c.kind == GL_CAMP && c.state != GS_LOST {
+            m.rules.goals[g].state = if m.f[c.who.to_u64()].alive() { GS_OPEN } else { GS_ASLEEP }
+        }
+    }
+    m.br_shards()
+    m.br_forge()
+    if m.rules.phase != PH_PLAY { return }
+    m.br_anchors()
+    m.br_doom()
+    if m.rules.act == 1 { m.br_first() } else if m.rules.act == 2 { m.br_second() } else { m.br_third() }
+    m.br_last_ones()
+    m.br_collapse()
+}
+
+/// Falling slowly with arms out: everyone steers, nobody fights.
+fn Match.br_drops(mut m: Match) {
+    for i in 0..MD_MAX {
+        if i >= m.f.len() { return }
+        if !m.rules.drop[i] { continue }
+        let f = m.f[i]
+        if !f.alive() {
+            m.rules.drop[i] = false
+            continue
+        }
+        if f.grounded {
+            m.rules.drop[i] = false
+            m.f[i].stun = 0
+            m.f[i].safe = 60
+            m.f[i].state = S_GROUND
+            m.f[i].state_t = 0
+            m.f[i].land_t = 0
+            m.f[i].refresh()
+            m.tell(Ev { kind: E_LAND, p: f.p, d: f.n, who: i.to_u32(), mag: 9.0, x: f.surf.to_f32() })
+            continue
+        }
+        let h = f.v.flat()
+        let down: f32 = 8.0
+        let want = V3 {}
+        if f.bot {
+            let to = m.rules.back[i]
+            let y = m.m_lead(i)
+            if y != NOBODY {
+                // Companions keep to your shoulder until you are down.
+                let o = m.f[y.to_u64()]
+                let side = v3(cosf(o.yaw), 0.0, -sinf(o.yaw)).scale(if f.slot == 1 { 4.0 } else { -4.0 })
+                let at = o.p.add(side)
+                want = o.v.flat().add(at.sub(f.p).flat().scale(0.9))
+                down = clampf(8.0 + (f.p.y - at.y) * 1.2, 2.0, 24.0)
+            } else {
+                let d = to.sub(f.p).flat()
+                let l = d.length()
+                want = d.scale(fmin(27.0, l * 1.4) / fmax(l, 0.1))
+                down = clampf((f.p.y - to.y) / fmax(l / 25.0, 0.5), 3.0, 22.0)
+            }
+        } else {
+            let go = m.pad[i].go
+            want = if go.len2() > 0.02 { go.scale(27.0) } else { f.aim.flat().norm().scale(10.0) }
+            if m.pad[i].held & B_CROUCH != 0 { down = 24.0 } else if m.pad[i].held & B_JUMP != 0 { down = 5.5 }
+        }
+        // Flares before the ground.
+        if down > 9.0 && m.a.under(f.p, 0.0, 7.0).hit { down = 9.0 }
+        let w = want.length()
+        if w > 28.0 { want = want.scale(28.0 / w) }
+        h = h.toward(want, 34.0 * TICK)
+        m.f[i].v = v3(h.x, toward(f.v.y, -down, 50.0 * TICK), h.z)
+        m.f[i].state = S_GLIDE
+        m.f[i].safe = 20
+        m.f[i].yaw = wrap_pi(f.yaw + wrap_pi((if h.len2() > 1.0 { yaw_of(h) } else { f.yaw }) - f.yaw) * 0.08)
+        m.md_hold(i)
+    }
+}
+/// The player, if he leads this bot down and is still in the air.
+fn Match.m_lead(m: Match, i: u64) -> u32 {
+    let y = m.you.to_u64()
+    if i == y || m.f[y].bot || m.f[y].team != m.f[i].team || !m.rules.drop[y] || m.f[i].p.sub(m.f[y].p).len2() > 3600.0 { NOBODY } else { m.you }
+}
+
+pub fn Match.br_gain(mut m: Match, i: u32, x: f32) {
+    let k = i.to_u64()
+    if m.f[k].level >= MAX_LEVEL { return }
+    m.f[k].xp += x
+    while m.f[k].level < MAX_LEVEL && m.f[k].xp >= xp_need(m.f[k].level) {
+        m.f[k].xp -= xp_need(m.f[k].level)
+        m.f[k].level += 1
+        m.md_fit(i)
+        for a in 0u64..4 { if UNLOCK[a] == m.f[k].level { m.f[k].cd[a] = 0.0 } }
+        m.tell(Ev { kind: E_LEVEL, p: m.f[k].mid(), who: i, x: m.f[k].level.to_f32() })
+    }
+}
+/// To a whole squad; those far from where it happened get half.
+fn Match.br_gain_all(mut m: Match, team: u32, p: V3, x: f32) {
+    for i in 0..m.f.len() { if m.f[i].hero() && m.f[i].team == team && !m.f[i].out { m.br_gain(i.to_u32(), if m.f[i].p.sub(p).len2() < 3600.0 { x } else { x * 0.5 }) } }
+}
+fn Match.br_loot(mut m: Match, p: V3, n: u32) {
+    for k in 0..n {
+        let a = m.rng.range(-PI, PI)
+        m.kit_throw(Proj { kind: P_SHARD, who: NOBODY, team: NOBODY, p: p.up(0.5), v: v3(sinf(a) * 3.2, 6.0 + m.rng.f() * 2.0, cosf(a) * 3.2), life: 60.0, r: 0.3 })
+    }
+}
+
+fn Match.br_beast_fell(mut m: Match, i: u64, who: u32) {
+    let f = m.f[i]
+    let team = if who != NOBODY { m.f[who.to_u64()].team } else { NOBODY }
+    let b = i - (m.f.len() - m.rules.beasts.len())
+    if f.kind == H_GOLEM {
+        m.rules.beasts[b].back = 48.0
+        if team < 6 { m.br_gain_all(team, f.p, 34.0 + 3.0 * f.level.to_f32()) }
+        m.br_loot(f.p, 4)
+        return
+    }
+    // The titan: everyone who stood in its pit has earned something, and the heart lies where it fell.
+    for j in 0..m.f.len() { if m.f[j].hero() && m.f[j].alive() && m.f[j].p.sub(f.p).len2() < 900.0 { m.br_gain(j.to_u32(), 120.0) } }
+    if team < 6 { m.br_gain_all(team, f.p, 120.0) }
+    m.br_loot(f.p, 12)
+    let h = m.rules.heart.to_u64()
+    m.rules.goals[h - 1].state = GS_DONE
+    m.rules.goals[h - 1].owner = team
+    m.rules.goals[h - 1].progress = 0.0
+    m.rules.goals[h].state = GS_OPEN
+    m.rules.goals[h].p = f.p.up(1.0)
+    m.rules.goals[h].t = 0.0
+    m.rules.goals[m.rules.vault.to_u64()].state = GS_OPEN
+    m.f[i].out = true
+    m.tell(Ev { kind: E_MATCH, p: f.p, who, x: 7.0 })
+}
+fn Match.br_hero_fell(mut m: Match, i: u64, who: u32) {
+    let f = m.f[i]
+    let s = f.team.to_u64()
+    if who != NOBODY && m.f[who.to_u64()].hero() {
+        let x = 60.0 + 8.0 * f.level.to_f32()
+        m.br_gain_all(m.f[who.to_u64()].team, m.f[who.to_u64()].p, x * 0.6)
+        m.br_gain(who, x * 0.4)
+        m.f[who.to_u64()].shards += 2
+    }
+    m.rules.drop[i] = false
+    m.f[i].back_t = clampf(5.0 + 0.5 * f.level.to_f32() + (if m.rules.act == 3 { 3.0 } else { 0.0 }), 5.0, 14.0)
+    if m.rules.squad[s].charges == 0 || m.rules.collapse { m.f[i].out = true } else { m.rules.squad[s].charges -= 1 }
+}
+
+/// Where the next life of fighter `i` comes down: a live isle near friends and the work at hand, away from rivals.
+fn Match.br_landing(mut m: Match, i: u64) -> (V3, f32) {
+    let f = m.f[i]
+    let best: u32 = 0
+    let top: f32 = -1.0e9
+    for k in 1u32..7 {
+        if k.to_u64() >= m.a.isles.len() || m.a.isles[k.to_u64()].state > 0 || m.rules.doom == k { continue }
+        let (p, _) = m.br_spot(k, f.slot)
+        let foe: f32 = 90.0
+        let s = m.rng.f() * 12.0
+        for o in m.f {
+            if !o.hero() || !o.alive() { continue }
+            let d = o.p.sub(p).length()
+            if o.team == f.team { s += fmax(50.0 - d, 0.0) * 0.5 } else { foe = fmin(foe, d) }
+        }
+        let goal: f32 = 200.0
+        for g in m.rules.goals { if g.kind != GL_CAMP && g.kind != GL_ANVIL && g.state == GS_OPEN { goal = fmin(goal, g.p.sub(p).length()) } }
+        s += foe * 0.7 - goal * 0.35
+        if s > top {
+            top = s
+            best = k
+        }
+    }
+    if best == 0 {
+        // Nothing left but the citadel.
+        let a = m.rng.range(-PI, PI)
+        return (m.a.mid.add(v3(sinf(a) * 32.0, 0.3, cosf(a) * 32.0)), wrap_pi(a + PI))
+    }
+    let (p, yaw) = m.br_spot(best, f.slot)
+    (p, wrap_pi(yaw))
+}
+fn Match.br_return(mut m: Match, i: u64, p: V3, yaw: f32) {
+    let open = m.a.clear(p.up(1.5), p.up(34.0))
+    m.revive(i.to_u32(), if open { p.up(34.0) } else { p.up(1.0) }, wrap_pi(yaw))
+    m.rules.drop[i] = open
+}
+
+// ── shards and anvils ───────────────────────────────────────────────────────────────────────────
+
+fn Match.br_shard_grow(mut m: Match) {
+    let n = m.a.marks.len().to_u32()
+    if n == 0 || m.proj.len() > 90 { return }
+    for _ in 0..12 {
+        let c = m.a.marks[m.rng.pick(n).to_u64()]
+        if c.kind != MK_SHARD || m.a.isles[c.isle.to_u64()].state > 0 || c.isle == m.rules.doom { continue }
+        let p = c.p.up(0.5)
+        let taken = false
+        for q in m.proj { if q.kind == P_SHARD && q.p.sub(p).len2() < 1.0 { taken = true } }
+        if taken { continue }
+        m.kit_throw(Proj { kind: P_SHARD, who: NOBODY, team: NOBODY, p, life: 1.0e6, r: 0.3, bounce: 1, hitmask: 1 << c.isle })
+        return
+    }
+}
+/// Shards come to whoever walks near them.
+fn Match.br_shards(mut m: Match) {
+    m.rules.shard_t += TICK
+    if m.rules.shard_t > 1.2 {
+        m.rules.shard_t = 0.0
+        m.br_shard_grow()
+    }
+    for k in 0..m.proj.len() {
+        let q = m.proj[k]
+        if q.kind != P_SHARD || q.dead || q.t < 0.5 { continue }
+        for i in 0..m.f.len() {
+            let f = m.f[i]
+            if !f.hero() || !f.alive() || m.rules.drop[i] { continue }
+            let to = f.mid().sub(q.p)
+            let d = to.len2()
+            if d > 20.0 { continue }
+            if d < 1.6 {
+                m.f[i].shards += 1
+                m.proj[k].dead = true
+                m.proj[k].life = 0.0
+                m.br_gain(i.to_u32(), 2.0)
+                m.tell(Ev { kind: E_SHARD, p: q.p, who: i.to_u32(), x: m.f[i].shards.to_f32() })
+                break
+            }
+            m.proj[k].bounce = 1
+            m.proj[k].p = q.p.add(to.norm().scale((15.0 - d * 0.4) * TICK))
+            break
+        }
+    }
+}
+/// The anvil within reach of a fighter, as an index into `goals`.
+pub fn Match.anvil_near(m: Match, i: u32) -> u32 {
+    let p = m.f[i.to_u64()].p
+    for g in 0..m.rules.goals.len() { if m.rules.goals[g].kind == GL_ANVIL && m.rules.goals[g].state == GS_OPEN && m.rules.goals[g].p.sub(p).len2() < ANVIL_R * ANVIL_R { return g.to_u32() } }
+    NOBODY
+}
+fn Match.br_forge(mut m: Match) {
+    for i in 0..MD_MAX {
+        if i >= m.f.len() { return }
+        let f = m.f[i]
+        if !f.alive() || m.rules.drop[i] { continue }
+        let who = i.to_u32()
+        let paid = who == m.you && m.rules.offer[0] != 0
+        if f.bot && (m.tick + who) % 16 != 0 || !f.bot && !paid && m.pad[i].hit & B_USE == 0 { continue }
+        let at = m.anvil_near(who)
+        if paid {
+            // Walking away puts the relics back.
+            if at == NOBODY { m.rules.offer = [0; 3] }
+            continue
+        }
+        if at == NOBODY { continue }
+        let tier = f.worn() + 1
+        if tier > 3 {
+            if f.shards >= QUENCH_COST && f.pct > (if f.bot { 60.0 } else { 1.0 }) {
+                m.f[i].shards -= QUENCH_COST
+                m.f[i].pct = 0.0
+                m.tell(Ev { kind: E_HEAL, p: f.mid(), who, mag: f.pct })
+            }
+            continue
+        }
+        let cost = FORGE_COST[tier.to_u64()]
+        if f.shards < cost { continue }
+        if f.bot {
+            m.f[i].shards -= cost
+            let r = m.md_taste(who, tier)
+            m.md_wear(who, r)
+        } else { m.md_lay_out(tier, cost) }
+    }
+}
+
+// ── act one: drop, camps, levels ────────────────────────────────────────────────────────────────
+
+fn Match.br_first(mut m: Match) {
+    let sum: f32 = 0.0
+    let n: f32 = 0.0
+    for f in m.f {
+        if f.hero() {
+            sum += f.level.to_f32()
+            n += 1.0
+        }
+    }
+    // The anchors wake once the squads have grown, or when they have had long enough to.
+    if m.rules.act_t > 150.0 && sum / fmax(n, 1.0) >= 5.0 || m.rules.act_t > 240.0 {
+        m.rules.act = 2
+        m.rules.act_t = 0.0
+        m.rules.wave_t = 0.0
+    }
+}
+
+// ── act two: anchors, and the isles that are lost ───────────────────────────────────────────────
+
+fn Match.br_second(mut m: Match) {
+    m.rules.wave_t -= TICK
+    let awake = 0u32
+    let left = 0u32
+    for g in m.rules.goals {
+        if g.kind != GL_ANCHOR { continue }
+        if g.state == GS_OPEN { awake += 1 }
+        if g.state == GS_ASLEEP && m.rules.doom != g.isle { left += 1 }
+    }
+    if m.rules.claimed >= 3 || awake + left == 0 {
+        m.rules.act = 3
+        m.rules.act_t = 0.0
+        m.rules.wake_t = 22.0
+        return
+    }
+    if m.rules.wave_t > 0.0 || awake > 0 { return }
+    // Two at first, so the field parts; then one that everybody wants.
+    m.rules.wave += 1
+    let n: u32 = if m.rules.wave == 1 { 2 } else { 1 }
+    for _ in 0..n { m.br_wake_anchor() }
+    m.rules.wave_t = 1.0e6
+}
+fn Match.br_wake_anchor(mut m: Match) {
+    let best = NOBODY
+    let top: f32 = -1.0
+    for g in 0..m.rules.goals.len() {
+        let c = m.rules.goals[g]
+        if c.kind != GL_ANCHOR || c.state != GS_ASLEEP || c.isle == m.rules.doom { continue }
+        let s = m.rng.f()
+        // Apart from one that is awake already.
+        for o in m.rules.goals { if o.kind == GL_ANCHOR && o.state == GS_OPEN { s += 0.006 * fmin(o.p.sub(c.p).length(), 250.0) } }
+        if s > top {
+            top = s
+            best = g.to_u32()
+        }
+    }
+    if best == NOBODY { return }
+    let g = best.to_u64()
+    m.rules.goals[g].state = GS_OPEN
+    m.rules.goals[g].t = 0.0
+    m.tell(Ev { kind: E_MATCH, p: m.rules.goals[g].p, other: m.rules.goals[g].isle, x: 3.0 })
+}
+fn Match.br_anchors(mut m: Match) {
+    for g in 0..m.rules.goals.len() {
+        let c = m.rules.goals[g]
+        if c.kind != GL_ANCHOR || c.state != GS_OPEN { continue }
+        c.t += TICK
+        let n: [u32; 6] = [0; 6]
+        for f in m.f {
+            if !f.hero() || !f.alive() || f.team > 5 || f.safe > 0 { continue }
+            let d = f.p.sub(c.p)
+            if absf(d.y) < 4.0 && d.flat().len2() < ANCHOR_R * ANCHOR_R { n[f.team.to_u64()] += 1 }
+        }
+        let most: u64 = 0
+        let sides: u32 = 0
+        let tie = false
+        for s in 0u64..6 {
+            if n[s] == 0 { continue }
+            sides += 1
+            if sides == 1 || n[s] > n[most] {
+                most = s
+                tie = false
+            } else if n[s] == n[most] { tie = true }
+        }
+        c.contested = sides > 1
+        // The longer one stays unclaimed the less it cares who else is there.
+        let late = c.t > 100.0
+        let rate: f32 = if sides == 0 { 0.0 } else if sides == 1 { 1.0 + 0.3 * (n[most] - 1).to_f32() } else if late && !tie { 0.6 } else { 0.0 }
+        if late { rate *= 1.5 }
+        if rate > 0.0 {
+            let d = rate * TICK / BR_CAPTURE
+            if c.by == most.to_u32() || c.progress <= 0.0 {
+                c.by = most.to_u32()
+                c.progress += d
+            } else { c.progress = fmax(c.progress - 2.0 * d, 0.0) }
+        } else if sides == 0 { c.progress = fmax(c.progress - 0.02 * TICK, 0.0) }
+        let owner = if c.progress >= 1.0 { c.by } else { NOBODY }
+        if c.t > 200.0 && owner == NOBODY {
+            // It will not wait for ever: it goes to whoever has done most, or is nearest.
+            owner = c.by
+            if c.progress <= 0.0 || owner > 5 {
+                let near: f32 = 1.0e9
+                for f in m.f {
+                    if !f.hero() || !f.alive() || f.team > 5 { continue }
+                    let d = f.p.sub(c.p).len2()
+                    if d < near {
+                        near = d
+                        owner = f.team
+                    }
+                }
+            }
+        }
+        m.rules.goals[g] = c
+        if owner < 6 { m.br_claim(g, owner) }
+    }
+}
+fn Match.br_claim(mut m: Match, g: u64, team: u32) {
+    m.rules.goals[g].state = GS_DONE
+    m.rules.goals[g].owner = team
+    m.rules.goals[g].by = team
+    m.rules.goals[g].progress = 1.0
+    m.rules.goals[g].contested = false
+    m.rules.claimed += 1
+    m.rules.squad[team.to_u64()].anchors += 1
+    let c = m.rules.goals[g]
+    for i in 0..m.f.len() {
+        if m.f[i].hero() && m.f[i].team == team && !m.f[i].out {
+            m.md_fit(i.to_u32())
+            m.f[i].shards += 5
+            m.br_gain(i.to_u32(), 110.0)
+        }
+    }
+    m.tell(Ev { kind: E_MATCH, p: c.p, who: m.md_voice(team), other: c.isle, x: 4.0 })
+    let open = false
+    for o in m.rules.goals { if o.kind == GL_ANCHOR && o.state == GS_OPEN { open = true } }
+    if !open { m.rules.wave_t = 32.0 }
+    m.br_choose_doom()
+}
+/// An isle nobody holds and no anchor is awake on: the emptiest, more or less.
+fn Match.br_choose_doom(mut m: Match) {
+    if m.rules.doom != NOBODY { m.br_sever() }
+    let best = NOBODY
+    let low: f32 = 1.0e9
+    for c in m.rules.goals {
+        if c.kind != GL_ANCHOR || c.state != GS_ASLEEP || m.a.isles[c.isle.to_u64()].state > 0 { continue }
+        let s = m.rng.f() * 2.5
+        for f in m.f { if f.hero() && f.alive() && f.p.sub(m.a.isles[c.isle.to_u64()].at).flat().len2() < 1600.0 { s += 1.0 } }
+        if s < low {
+            low = s
+            best = c.isle
+        }
+    }
+    m.rules.doom = best
+    m.rules.doom_t = 14.0
+}
+fn Match.br_doom(mut m: Match) {
+    if m.rules.doom != NOBODY {
+        m.rules.doom_t -= TICK
+        if m.rules.doom_t <= 0.0 { m.br_sever() }
+    }
+    // The wind holds a few seconds longer than the stone, for those who run.
+    for r in 0..m.a.rails.len() {
+        if !m.a.rails[r].live { continue }
+        for e in [m.a.rails[r].a, m.a.rails[r].b] {
+            let k = e.to_u64()
+            if k < m.a.isles.len() && m.a.isles[k].state > 0 && m.a.isles[k].t > 7.0 { m.a.rails[r].live = false }
+        }
+    }
+}
+fn Match.br_sever(mut m: Match) {
+    let k = m.rules.doom.to_u64()
+    m.rules.doom = NOBODY
+    if k >= m.a.isles.len() || m.a.isles[k].state > 0 { return }
+    m.a.isles[k].state = 1
+    m.a.isles[k].t = 0.0
+    m.a.isles[k].lean = m.a.isles[k].at.sub(m.a.mid).flat().norm()
+    for q in 0..m.proj.len() { if m.proj[q].kind == P_SHARD && m.proj[q].hitmask == 1 << k.to_u32() { m.proj[q].life = 0.0 } }
+    m.tell(Ev { kind: E_MATCH, p: m.a.isles[k].at, other: k.to_u32(), x: 5.0 })
+}
+
+// ── act three: the titan, its heart, the vault ──────────────────────────────────────────────────
+
+fn Match.br_third(mut m: Match) {
+    let t = m.rules.titan.to_u64()
+    let h = m.rules.heart.to_u64()
+    if m.rules.wake_t > 0.0 {
+        m.rules.wake_t -= TICK
+        if m.rules.wake_t > 0.0 { return }
+        let home = m.rules.goals[h - 1].p
+        m.f[t].out = false
+        m.f[t].hp_max = TITAN_HP
+        m.f[t].level = 1
+        m.revive(t.to_u32(), home.up(0.1), 0.0)
+        m.cr_press(t, B_R)
+        m.rules.goals[h - 1].state = GS_OPEN
+        m.rules.goals[h - 1].progress = 1.0
+        m.tell(Ev { kind: E_MATCH, p: home, who: t.to_u32(), x: 6.0 })
+        return
+    }
+    if m.rules.goals[h - 1].state == GS_OPEN {
+        // After four minutes its core begins to burn out.
+        if m.rules.act_t > 260.0 { m.f[t].hp = fmax(m.f[t].hp - 12.0 * TICK, 1.0) }
+        m.rules.goals[h - 1].progress = sat(m.f[t].hp / m.f[t].hp_max)
+        m.rules.goals[h - 1].p = m.f[t].p
+        return
+    }
+    m.br_heart()
+    if m.rules.phase == PH_PLAY { m.br_vault() }
+}
+fn Match.br_let_go(mut m: Match, p: V3) {
+    let h = m.rules.heart.to_u64()
+    let who = m.rules.goals[h].who
+    if who.to_u64() < m.f.len() {
+        m.f[who.to_u64()].carry = false
+        m.rules.lock[who.to_u64()] = 1.6
+    }
+    m.rules.goals[h].who = NOBODY
+    m.rules.goals[h].owner = NOBODY
+    m.rules.goals[h].t = 0.0
+    // It lies where it fell if there is a floor, else the pit draws it home.
+    let q = m.a.under(p.up(1.0), 0.5, 14.0)
+    let safe = q.hit && q.isle.to_u64() < m.a.isles.len() && m.a.isles[q.isle.to_u64()].state == 0
+    m.rules.goals[h].p = if safe { q.p.up(1.0) } else { m.br_mark(MK_TITAN).up(1.0) }
+}
+fn Match.br_heart(mut m: Match) {
+    let h = m.rules.heart.to_u64()
+    let g = m.rules.goals[h]
+    if g.who != NOBODY {
+        let i = g.who.to_u64()
+        let f = m.f[i]
+        if !f.alive() {
+            m.br_let_go(f.p)
+            return
+        }
+        m.rules.goals[h].p = f.mid()
+        // Use, on foot and with nothing else in reach, sets it down.
+        if m.pad[i].hit & B_USE != 0 && f.grounded && m.rules.lock[i] <= 0.0 && m.anvil_near(g.who) == NOBODY && m.a.rail_near(f.p, 3.6).2 >= 3.6 { m.br_let_go(f.p.mad(f.look(), 1.2)) }
+        return
+    }
+    m.rules.goals[h].t += TICK
+    if g.t > 30.0 { m.rules.goals[h].p = m.br_mark(MK_TITAN).up(1.0) }
+    let best = NOBODY
+    let near: f32 = 5.8
+    for i in 0..m.f.len() {
+        let f = m.f[i]
+        if !f.hero() || !f.on() || f.safe > 0 || m.rules.lock[i] > 0.0 { continue }
+        let d = f.mid().sub(g.p).len2()
+        if d < near {
+            near = d
+            best = i.to_u32()
+        }
+    }
+    if best == NOBODY { return }
+    let b = best.to_u64()
+    m.f[b].carry = true
+    m.rules.lock[b] = 0.6
+    m.rules.goals[h].who = best
+    m.rules.goals[h].owner = m.f[b].team
+    m.tell(Ev { kind: E_MATCH, p: g.p, who: best, x: 8.0 })
+}
+/// What one blow does to the crystal.
+fn br_bite(f: Fighter, what: u32) -> f32 {
+    f.mods.dmg * (match what { 1 => if f.kind == H_VANE { 3.0 } else if f.kind == H_BASTION { 11.0 } else if f.kind == H_SERA { 6.5 } else { 7.5 }, 2 => 14.0, 3 => 9.0, 4 => 9.0, 5 => 55.0, 9 => 12.0, _ => 0.0 })
+}
+fn Match.br_vault(mut m: Match) {
+    let v = m.rules.vault.to_u64()
+    let h = m.rules.heart.to_u64()
+    let c = m.rules.goals[v]
+    let who = m.rules.goals[h].who
+    m.rules.goals[v].contested = false
+    if who == NOBODY { return }
+    let team = m.f[who.to_u64()].team
+    let far = m.f[who.to_u64()].p.sub(c.p).length()
+    if far > SIEGE_R { return }
+    let core = c.p.up(2.4)
+    let was = m.rules.vault_hp
+    // The heart eats at it from close by; faster as the match grows old.
+    if far < BR_BLEED_R { m.rules.vault_hp -= (7.0 + fmax(m.rules.act_t - 300.0, 0.0) * 0.05) * TICK }
+    for e in 0..m.ev.len() {
+        let q = m.ev[e]
+        if q.kind != E_FIRE || q.who.to_u64() >= m.f.len() || q.who == NOBODY { continue }
+        let f = m.f[q.who.to_u64()]
+        if f.team != team || !f.hero() { continue }
+        let to = core.sub(f.mid())
+        let l = to.length()
+        let reach: f32 = if f.kind == H_VANE || f.kind == H_SERA { 28.0 } else { 7.0 }
+        if l > reach || to.flat().norm().dot(f.aim.flat().norm()) < 0.75 { continue }
+        let n = br_bite(f, q.what)
+        if n <= 0.0 { continue }
+        m.rules.vault_hp -= n
+        m.tell(Ev { kind: E_BOUNCE, p: core.mad(to.norm(), -1.6), d: to.norm().scale(-1.0), who: q.who, mag: n, x: 1.0, what: P_BOLT })
+    }
+    m.rules.goals[v].by = team
+    m.rules.goals[v].contested = true
+    m.rules.goals[v].progress = sat(1.0 - m.rules.vault_hp / VAULT_HP)
+    // A crack every quarter.
+    if floorf(was / VAULT_HP * 4.0) != floorf(m.rules.vault_hp / VAULT_HP * 4.0) && m.rules.vault_hp > 0.0 { m.tell(Ev { kind: E_MATCH, p: core, who, x: 9.0, mag: m.rules.goals[v].progress }) }
+    if m.rules.vault_hp <= 0.0 {
+        m.rules.goals[v].state = GS_DONE
+        m.rules.goals[v].owner = team
+        m.md_finish(team)
+    }
+}
+
+// ── how it ends when nobody ends it ─────────────────────────────────────────────────────────────
+
+/// Squads with nobody left and no charge to bring them back are out. One squad standing has won.
+fn Match.br_last_ones(mut m: Match) {
+    let left: u32 = 0
+    let last = NOBODY
+    for s in 0u32..6 {
+        if m.rules.squad[s.to_u64()].out { continue }
+        let any = false
+        for f in m.f { if f.hero() && f.team == s && !f.out { any = true } }
+        if any {
+            left += 1
+            last = s
+            continue
+        }
+        let place: u32 = 1
+        for o in m.rules.squad { if !o.out { place += 1 } }
+        m.rules.squad[s.to_u64()].out = true
+        m.rules.squad[s.to_u64()].place = place - 1
+        m.tell(Ev { kind: E_MATCH, who: m.md_voice(s), x: 13.0, mag: (place - 1).to_f32() })
+        if m.f[m.you.to_u64()].team == s && !m.f[m.you.to_u64()].bot {
+            // Yours is spent: the page turns, and the squad that leads is named.
+            m.md_finish(m.br_leader())
+            return
+        }
+    }
+    if left == 1 { m.md_finish(last) }
+}
+/// The squad that has done most of those still in.
+fn Match.br_leader(m: Match) -> u32 {
+    let best: u32 = 0
+    let top: f32 = -1.0
+    for s in 0u64..6 {
+        let q = m.rules.squad[s]
+        if q.out { continue }
+        let w = 1.0 + m.rules.score[s].to_f32() + q.anchors.to_f32() * 6.0 + q.charges.to_f32() * 0.5 + (if m.rules.goals[m.rules.heart.to_u64()].owner == s.to_u32() { 12.0 } else { 0.0 })
+        if w > top {
+            top = w
+            best = s.to_u32()
+        }
+    }
+    best
+}
+/// Seven minutes into the last act nobody comes back any more and the edge of the world draws in.
+fn Match.br_collapse(mut m: Match) {
+    if !m.rules.collapse {
+        if m.rules.act == 3 && m.rules.act_t > 420.0 || m.t > 1560.0 {
+            m.rules.collapse = true
+            m.tell(Ev { kind: E_MATCH, x: 14.0 })
+        }
+        return
+    }
+    m.rules.collapse_t += TICK
+    m.a.blast_r = fmax(m.a.blast_r - 1.1 * TICK, 52.0)
+    if m.rules.collapse_t > 60.0 { for i in 0..m.f.len() { if m.f[i].hero() && m.f[i].alive() { m.f[i].pct = fmin(m.f[i].pct + 1.5 * TICK, 300.0) } } }
+    if m.rules.collapse_t > 300.0 { m.md_finish(m.br_leader()) }
+}
+
+// ── in words ────────────────────────────────────────────────────────────────────────────────────
+
+fn Match.br_text(m: Match) -> str {
+    let y = m.you.to_u64()
+    let f = m.f[y]
+    let team = f.team
+    if f.out { return "Your squad fights on without you" }
+    if m.rules.drop[y] { return "Choose an isle and glide" }
+    if f.alive() && f.isle.to_u64() < m.a.isles.len() {
+        if m.rules.doom == f.isle { return "This isle is about to break away. Ride out!" }
+        if m.a.isles[f.isle.to_u64()].state == 1 && f.p.sub(m.a.isles[f.isle.to_u64()].m.point(V3 {})).flat().len2() < 1600.0 { return "The leyline is cut. Leap for solid ground!" }
+    }
+    if m.rules.collapse { return "The rift is closing. No one comes back now." }
+    if m.rules.act == 1 { return if f.worn() < 3 && f.shards >= FORGE_COST[(f.worn() + 1).to_u64()] { "Enough shards: forge a relic at an anvil" } else { "Break golem camps, gather shards, grow" } }
+    if m.rules.act == 2 {
+        let near: f32 = 1.0e9
+        let isle: u32 = 99
+        let hold = false
+        for g in m.rules.goals {
+            if g.kind != GL_ANCHOR || g.state != GS_OPEN { continue }
+            let d = g.p.sub(f.p).len2()
+            if d < near {
+                near = d
+                isle = g.isle
+                hold = g.contested && d < 144.0
+            }
+        }
+        if hold { return "Drive them off the anchor" }
+        return match isle {
+            1 => "Claim the anchor at Forge Foundry", 2 => "Claim the anchor in the Whispering Gardens", 3 => "Claim the anchor in the Shattered Quarry",
+            4 => "Claim the anchor at Observatory Spire", 5 => "Claim the anchor in the Sunken Conduit", 6 => "Claim the anchor at the Aether Docks", _ => "Another anchor is stirring",
+        }
+    }
+    let h = m.rules.goals[m.rules.heart.to_u64()]
+    if m.rules.wake_t > 0.0 { return "Something wakes beneath the Crown Citadel" }
+    if h.state == GS_ASLEEP { return "Bring down the Core Titan" }
+    if h.who == NOBODY { return "Take the Breach Heart" }
+    if h.who == m.you { return "Carry the Heart to the Vault" }
+    if h.owner == team { return "Guard the Heart and break the Vault Crystal" }
+    "Stop the Heart's carrier"
+}
