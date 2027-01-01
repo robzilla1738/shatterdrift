@@ -1,0 +1,659 @@
+/// What each thing in the game sounds like. Every function stacks tones, air and struck bodies for one cue.
+/// In a cue, `mag` is how hard, `pct` the victim's instability, `p` who or what.
+namespace shatterdrift
+
+pub const Q_HIT: u32 = 1
+pub const Q_WALL: u32 = 2
+pub const Q_SHATTER: u32 = 3
+pub const Q_KO: u32 = 4
+pub const Q_JUMP: u32 = 5
+pub const Q_AIRJUMP: u32 = 6
+pub const Q_LAND: u32 = 7
+pub const Q_SLIDE: u32 = 8
+pub const Q_DODGE: u32 = 9
+pub const Q_MANTLE: u32 = 10
+pub const Q_WALLJUMP: u32 = 11
+pub const Q_TECH: u32 = 12
+/// `p` is kind * 16 + action.
+pub const Q_CAST: u32 = 13
+pub const Q_FIRE: u32 = 14
+pub const Q_BOUNCE: u32 = 15
+pub const Q_PARRY: u32 = 16
+pub const Q_RAIL_ON: u32 = 17
+pub const Q_RAIL_OFF: u32 = 18
+pub const Q_GEYSER: u32 = 19
+pub const Q_SPAWN: u32 = 20
+pub const Q_STEP: u32 = 21
+pub const Q_ZONE: u32 = 22
+pub const Q_ZONE_END: u32 = 23
+pub const Q_HOOK: u32 = 24
+pub const Q_DEFLECT: u32 = 25
+pub const Q_RELIC: u32 = 26
+pub const Q_LEVEL: u32 = 27
+pub const Q_SHARD: u32 = 28
+pub const Q_SPIKE: u32 = 29
+pub const Q_RESCUE: u32 = 30
+pub const Q_HEAL: u32 = 31
+/// Plus the x of E_MATCH.
+pub const Q_MATCH: u32 = 32
+/// Plus the menu's press: 1 move, 2 confirm, 3 back, 4 begin.
+pub const Q_MENU: u32 = 50
+/// Your own instability passed a threshold: pct says which.
+pub const Q_OVER: u32 = 56
+/// An ability came back: p 0..3 for Q W E R.
+pub const Q_READY: u32 = 57
+pub const Q_GROWL: u32 = 58
+pub const Q_ROAR: u32 = 59
+
+pub fn Synth.cue(mut s: Synth, c: Cue) {
+    let q = c
+    q.bus = BUS_WORLD
+    // No two blows are quite alike.
+    q.pitch = c.pitch * (1.0 + 0.03 * s.hiss.next())
+    let id = c.id
+    if id == Q_HIT { s.c_hit(q) } else if id == Q_WALL { s.c_wall(q) } else if id == Q_SHATTER { s.c_shatter(q) } else if id == Q_KO { s.c_ko(q) } else if id == Q_CAST { s.c_cast(q) } else if id == Q_FIRE { s.c_fire(q) } else if id == Q_STEP { s.c_step(q) } else if id == Q_LAND { s.c_land(q) } else if id == Q_PARRY { s.c_parry(q) } else if id == Q_ZONE { s.c_zone(q) } else if id == Q_ZONE_END { s.c_zone_end(q) } else if id >= Q_MENU && id < Q_OVER {
+        q.pitch = c.pitch
+        q.bus = BUS_UI
+        s.c_menu(q, id - Q_MENU)
+    } else if id >= Q_MATCH && id < Q_MENU {
+        q.pitch = 1.0
+        s.c_match(q, id - Q_MATCH)
+    } else if id < Q_MATCH { s.c_move(q) } else { s.c_mine(q) }
+}
+
+// ── blows ───────────────────────────────────────────────────────────────────────────────────────
+/// The heart of the game: crack, knock, thump, what the weapon is made of, and, as the victim grows unstable,
+/// sub-bass and breaking crystal.
+fn Synth.c_hit(mut s: Synth, c: Cue) {
+    let q = c
+    let m = sat(c.mag / 62.0)
+    let p = sat(c.pct / 160.0)
+    let who = c.p / 16
+    let what = c.p % 16
+    let bolt = who == H_VANE && what == A_BASIC
+    let size = m.sqrt()
+    q.g = c.g * (0.5 + 0.5 * size)
+    s.punch = fmax(s.punch, q.g * (0.25 + 0.75 * m))
+    // Crack: the first three thousandths of a second.
+    s.air(q, Air { g: 0.55 + 0.35 * m, f0: 6200.0 - 2400.0 * m, f1: 1900.0, ft: 0.006, q: 0.7, dec: 0.018 + 0.022 * m, att: 0.0004, send: 0.12 })
+    // Knock: knuckle on chest.
+    s.tone(q, Tone { g: 0.5, f0: 420.0 - 140.0 * m, f1: 130.0 - 30.0 * m, ft: 0.012, dec: 0.07 + 0.05 * m, ratio: 1.47, idx: 3.2, idt: 0.018, drive: 0.8 })
+    // Slap of air.
+    s.air(q, Air { g: 0.62, f0: 1500.0 - 500.0 * m, f1: 240.0, ft: 0.03, q: 0.8, dec: 0.07 + 0.14 * m, shape: AIR_LOW })
+    if bolt && m < 0.5 {
+        s.tone(q, Tone { g: 0.34, f0: 2600.0, f1: 340.0, ft: 0.012, dec: 0.08, ratio: 2.71, idx: 5.0, idt: 0.03, trem: 117.0, tdep: 0.7 })
+        s.air(q, Air { g: 0.34, f0: 4600.0, q: 2.0, dec: 0.13, grit: 900.0 })
+    } else {
+        // Thump: the body of the blow. Longer, lower and louder the harder it lands.
+        s.tone(q, Tone { g: 0.6 + 0.45 * m, f0: 176.0 - 46.0 * m, f1: 64.0 - 20.0 * m, ft: 0.022 + 0.03 * m, dec: 0.15 + 0.42 * m, idx: 0.9, idt: 0.03, drive: 0.5 + 1.2 * m, send: 0.1 })
+    }
+    if m > 0.3 { s.air(q, Air { g: 0.34 * m, f0: 900.0, f1: 120.0, ft: 0.14, q: 0.6, dec: 0.35 + 0.5 * m, shape: AIR_LOW, att: 0.01, send: 0.5 }) }
+    // Sub: only the unstable are hit this deep.
+    let deep = smooth(0.28, 1.0, p) * (0.35 + 0.65 * m)
+    if deep > 0.03 {
+        s.tone(q, Tone { g: 1.05 * deep, f0: 78.0, f1: 31.0, ft: 0.16, dec: 0.5 + 0.75 * p, att: 0.006, drive: 0.5, send: 0.02 })
+        s.deep = fmax(s.deep, deep)
+    }
+    // Crystal: hairline cracks from 60 %, a pane coming apart by 160 %.
+    let ice = smooth(0.38, 1.0, p) * (0.4 + 0.6 * m)
+    if ice > 0.03 {
+        for k in 0..3 {
+            let f = 1480.0 * (1.0 + 0.63 * k.to_f32()) * (1.0 + 0.05 * s.hiss.next())
+            s.bar(q, Bar { g: 0.34 * ice, wait: 0.004 * k.to_f32(), f, of: if k == 1 { T_CRYSTAL } else { T_GLASS }, dec: 0.35 + 0.7 * p, damp: 0.3, bright: 0.8 + p, pan: (k.to_f32() - 1.0) * 0.4, send: 0.45 })
+        }
+        s.air(q, Air { g: 0.34 * ice, wait: 0.003, f0: 5200.0, f1: 8200.0, ft: 0.1, q: 1.0, dec: 0.16 + 0.2 * p, shape: AIR_HIGH, send: 0.3 })
+        s.rain(q, Rain { g: 0.2 * ice, wait: 0.03, of: R_GLASS, n0: 40.0 + 60.0 * ice, n1: 6.0, len: 0.35 + 0.7 * ice, lo: 2400.0, hi: 9000.0, dec: 0.22 })
+    }
+    s.c_edge(q, who, what, m)
+}
+/// The last touch on a blow: what struck it.
+fn Synth.c_edge(mut s: Synth, q: Cue, who: u32, what: u32, m: f32) {
+    if who == H_BASTION {
+        s.bar(q, Bar { g: 0.32 + 0.25 * m, f: 212.0, of: T_PLATE, dec: 0.5 + 0.5 * m, damp: 0.5, send: 0.3 })
+        s.bar(q, Bar { g: 0.13, f: 934.0, of: T_BAR, dec: 0.28, damp: 0.3 })
+        if what == A_Q { s.rain(q, Rain { g: 0.24, of: R_CHAIN, n0: 46.0, n1: 20.0, len: 0.4, lo: 900.0, hi: 3600.0, dec: 0.16 }) }
+    } else if who == H_SERA {
+        s.air(q, Air { g: 0.4, f0: 7600.0, f1: 2300.0, ft: 0.05, q: 2.4, dec: 0.12, send: 0.3 })
+        s.bar(q, Bar { g: 0.16, f: 1174.0, of: T_BELL, dec: 0.6, damp: 0.3, send: 0.5 })
+    } else if who == H_KAEL {
+        s.air(q, Air { g: 0.28 + 0.25 * m, wait: 0.004, f0: 1700.0, f1: 420.0, ft: 0.1, q: 0.7, dec: 0.22 + 0.25 * m, att: 0.006, shape: AIR_LOW })
+        s.rain(q, Rain { g: 0.34, of: R_EMBER, n0: 110.0, n1: 20.0, len: 0.25 + 0.3 * m, lo: 1800.0, hi: 6500.0, dec: 0.2 })
+    } else if who == H_VANE && what != A_BASIC {
+        s.tone(q, Tone { g: 0.24 + 0.2 * m, f0: 3100.0, f1: 180.0, ft: 0.03, dec: 0.22, ratio: 3.13, idx: 6.0, idt: 0.05, rough: 0.5, trem: 83.0, tdep: 0.5, send: 0.3 })
+        s.bar(q, Bar { g: 0.2, f: 1870.0, of: T_BAR, dec: 0.45, damp: 0.2, send: 0.35 })
+    } else if who >= H_GOLEM {
+        s.rain(q, Rain { g: 0.5, of: R_STONE, n0: 60.0, n1: 10.0, len: 0.5, lo: 160.0, hi: 1300.0, dec: 0.3 })
+        s.bar(q, Bar { g: 0.6, f: 88.0, of: T_STONE, dec: 0.5, damp: 0.5 })
+    }
+}
+/// A body against a cliff that held.
+fn Synth.c_wall(mut s: Synth, c: Cue) {
+    let m = sat(c.mag / 45.0)
+    let q = c
+    q.g *= 0.5 + 0.5 * m
+    s.punch = fmax(s.punch, q.g * 0.6)
+    s.tone(q, Tone { g: 0.8, f0: 140.0, f1: 47.0, ft: 0.03, dec: 0.28 + 0.25 * m, idx: 1.2, idt: 0.02, drive: 1.0 })
+    s.bar(q, Bar { g: 0.55, f: 178.0, of: T_STONE, dec: 0.3, damp: 0.5, send: 0.35 })
+    s.air(q, Air { g: 0.6, f0: 2100.0, f1: 300.0, ft: 0.03, dec: 0.13, shape: AIR_LOW, send: 0.3 })
+    s.rain(q, Rain { g: 0.34, wait: 0.04, of: R_STONE, n0: 50.0 + 40.0 * m, n1: 5.0, len: 0.5 + 0.5 * m, lo: 320.0, hi: 2600.0, dec: 0.22 })
+}
+/// The wall gives way: a held breath of crack, the break itself, then glass and masonry coming down.
+fn Synth.c_shatter(mut s: Synth, c: Cue) {
+    let q = c
+    s.punch = fmax(s.punch, q.g)
+    s.deep = fmax(s.deep, q.g)
+    s.air(q, Air { g: 0.95, f0: 7000.0, f1: 2200.0, ft: 0.01, q: 0.6, dec: 0.06, att: 0.0004 })
+    s.tone(q, Tone { g: 1.0, f0: 190.0, f1: 38.0, ft: 0.04, dec: 0.75, idx: 1.6, idt: 0.05, drive: 1.6 })
+    s.tone(q, Tone { g: 0.95, wait: 0.02, f0: 64.0, f1: 27.0, ft: 0.4, dec: 1.5, att: 0.01, drive: 0.4, send: 0.02 })
+    for k in 0..5 {
+        let n = k.to_f32()
+        s.bar(q, Bar { g: 0.42 - 0.05 * n, wait: 0.006 + 0.017 * n, f: (980.0 + 560.0 * n) * (1.0 + 0.08 * s.hiss.next()), of: if k & 1 == 0 { T_GLASS } else { T_CRYSTAL }, dec: 1.0 + 0.2 * n, damp: 0.25, bright: 1.5, pan: 0.6 * s.hiss.next(), send: 0.5 })
+    }
+    for k in 0..3 { s.bar(q, Bar { g: 0.7, wait: 0.03 + 0.07 * k.to_f32(), f: 96.0 + 52.0 * k.to_f32(), of: T_STONE, dec: 0.6, damp: 0.5, pan: 0.5 * s.hiss.next(), send: 0.4 }) }
+    s.air(q, Air { g: 0.7, wait: 0.01, f0: 3200.0, f1: 260.0, ft: 0.35, q: 0.6, dec: 1.7, att: 0.02, shape: AIR_LOW, send: 0.45 })
+    s.air(q, Air { g: 0.28, wait: 0.02, f0: 9000.0, f1: 5200.0, ft: 0.4, q: 0.7, dec: 0.7, shape: AIR_HIGH, send: 0.4 })
+    s.rain(q, Rain { g: 0.3, wait: 0.04, of: R_GLASS, n0: 130.0, n1: 6.0, len: 1.5, lo: 1900.0, hi: 10500.0, dec: 0.34, wide: 0.85 })
+    s.rain(q, Rain { g: 0.55, wait: 0.12, of: R_STONE, n0: 70.0, n1: 5.0, len: 1.7, lo: 130.0, hi: 1700.0, dec: 0.45, wide: 0.7 })
+}
+/// Out of the world. A cannon, a pillar of light that climbs after it, and a gold ring left in the air.
+fn Synth.c_ko(mut s: Synth, c: Cue) {
+    let q = c
+    s.punch = 1.0
+    s.deep = fmax(s.deep, q.g)
+    let low = if c.p == 1 { 0.84f32 } else { 1.0 }
+    q.pitch = low
+    s.air(q, Air { g: 1.0, f0: 5200.0, f1: 1100.0, ft: 0.02, q: 0.6, dec: 0.11, att: 0.0005 })
+    s.tone(q, Tone { g: 1.15, f0: 230.0, f1: 41.0, ft: 0.05, dec: 1.0, idx: 2.4, idt: 0.05, drive: 2.2 })
+    s.tone(q, Tone { g: 1.0, wait: 0.01, f0: 70.0, f1: 29.0, ft: 0.5, dec: 1.9, att: 0.008, drive: 0.6, send: 0.03 })
+    s.air(q, Air { g: 1.0, f0: 4200.0, f1: 190.0, ft: 0.3, q: 0.55, dec: 2.0, att: 0.008, shape: AIR_LOW, send: 0.5 })
+    // The tail climbs for more than a second while it thins out.
+    s.air(q, Air { g: 0.5, wait: 0.05, f0: 420.0, f1: 5600.0, ft: 0.7, q: 2.6, dec: 1.7, att: 0.22, hold: 0.1, trem: 23.0, tdep: 0.35, send: 0.5, pan: -0.2 })
+    s.tone(q, Tone { g: 0.24, wait: 0.05, f0: 196.0, f1: 1480.0, ft: 0.75, dec: 1.5, att: 0.16, hold: 0.15, ratio: 1.005, idx: 2.4, idt: 0.9, vib: 11.0, vdep: 0.02, send: 0.6, pan: 0.25 })
+    s.tone(q, Tone { g: 0.18, wait: 0.05, f0: 294.0, f1: 2217.0, ft: 0.75, dec: 1.4, att: 0.16, hold: 0.15, ratio: 2.01, idx: 1.8, idt: 0.9, vib: 9.0, vdep: 0.02, send: 0.6, pan: -0.3 })
+    let ring: [f32; 4] = [587.33, 880.0, 1174.66, 1480.0]
+    for k in 0..4 { s.bar(q, Bar { g: 0.2, wait: 0.06 + 0.055 * k.to_f32(), f: ring[k] * 2.0, of: T_BELL, dec: 1.9, damp: 0.25, pan: -0.45 + 0.3 * k.to_f32(), send: 0.7 }) }
+    s.rain(q, Rain { g: 0.22, wait: 0.1, of: R_SPARK, n0: 70.0, n1: 8.0, len: 1.3, lo: 900.0, hi: 5200.0, dec: 0.3, wide: 0.9 })
+    if c.p == 4 { s.rain(q, Rain { g: 0.6, wait: 0.05, of: R_STONE, n0: 80.0, n1: 6.0, len: 1.9, lo: 90.0, hi: 1300.0, dec: 0.5, wide: 0.7 }) }
+}
+/// Golden steel: struck true, held, and answered.
+fn Synth.c_parry(mut s: Synth, c: Cue) {
+    let q = c
+    s.punch = fmax(s.punch, q.g * 0.8)
+    s.air(q, Air { g: 0.7, f0: 8200.0, f1: 4200.0, ft: 0.01, dec: 0.03, att: 0.0004 })
+    s.bar(q, Bar { g: 0.6, f: 1318.5, of: T_BAR, dec: 1.3, damp: 0.16, bright: 1.3, send: 0.5 })
+    s.bar(q, Bar { g: 0.42, wait: 0.002, f: 1975.5, of: T_BELL, dec: 1.5, damp: 0.2, pan: 0.3, send: 0.6 })
+    s.bar(q, Bar { g: 0.34, wait: 0.006, f: 3322.0, of: T_PLATE, dec: 0.7, damp: 0.2, pan: -0.3, send: 0.5 })
+    s.tone(q, Tone { g: 0.7, f0: 210.0, f1: 74.0, ft: 0.02, dec: 0.22, drive: 1.0 })
+    s.tone(q, Tone { g: 0.2, wait: 0.03, f0: 659.3, f1: 1318.5, ft: 0.12, dec: 0.7, att: 0.05, ratio: 2.0, idx: 1.6, idt: 0.4, send: 0.6 })
+}
+
+// ── moving ──────────────────────────────────────────────────────────────────────────────────────
+/// `p` is surface + 16 * kind; `mag` the weight of the tread.
+fn Synth.c_step(mut s: Synth, c: Cue) {
+    let of = c.p % 16
+    let kind = c.p / 16
+    let q = c
+    q.pitch *= 1.0 + 0.09 * s.hiss.next()
+    if kind >= H_GOLEM {
+        let big = if kind == H_TITAN { 1.0f32 } else { 0.5 }
+        s.punch = fmax(s.punch, q.g * 0.5 * big)
+        s.tone(q, Tone { g: 0.9, f0: 120.0 - 40.0 * big, f1: 42.0 - 12.0 * big, ft: 0.05, dec: 0.4 + 0.5 * big, idx: 1.0, idt: 0.03, drive: 1.2 })
+        s.bar(q, Bar { g: 0.6, f: 130.0 - 55.0 * big, of: T_STONE, dec: 0.35 + 0.3 * big, damp: 0.5, send: 0.4 })
+        s.air(q, Air { g: 0.5, f0: 900.0, f1: 160.0, ft: 0.06, dec: 0.3 + 0.3 * big, shape: AIR_LOW, send: 0.4 })
+        s.rain(q, Rain { g: 0.26, wait: 0.05, of: R_STONE, n0: 40.0, n1: 5.0, len: 0.5, lo: 260.0, hi: 2200.0, dec: 0.2 })
+        return
+    }
+    if kind == H_BASTION {
+        s.tone(q, Tone { g: 0.7, f0: 110.0, f1: 54.0, ft: 0.02, dec: 0.14, drive: 0.6 })
+        s.bar(q, Bar { g: 0.16, wait: 0.012, f: 388.0, of: T_PLATE, dec: 0.16, damp: 0.5 })
+        s.air(q, Air { g: 0.14, wait: 0.07, f0: 2600.0, f1: 1200.0, ft: 0.06, q: 1.4, dec: 0.12, att: 0.02 })
+    } else { s.tone(q, Tone { g: 0.5, f0: 160.0, f1: 82.0, ft: 0.012, dec: 0.06 }) }
+    s.c_sole(q, of, 0.62)
+}
+/// What a surface answers when trodden on.
+fn Synth.c_sole(mut s: Synth, q: Cue, of: u32, g: f32) {
+    if of == G_GRASS {
+        s.air(q, Air { g: g * 0.8, f0: 3600.0, f1: 1700.0, ft: 0.03, q: 0.7, dec: 0.085, att: 0.006, grit: 2600.0, gdec: 0.0016 })
+        s.air(q, Air { g: g * 0.6, f0: 420.0, dec: 0.05, shape: AIR_LOW })
+    } else if of == G_METAL {
+        s.bar(q, Bar { g: g * 0.55, f: 540.0, of: T_PLATE, dec: 0.2, damp: 0.5 })
+        s.air(q, Air { g: g * 0.7, f0: 2900.0, dec: 0.02, q: 1.2 })
+    } else if of == G_WATER {
+        s.air(q, Air { g: g * 1.1, f0: 1300.0, f1: 3200.0, ft: 0.07, q: 0.8, dec: 0.16, att: 0.01 })
+        s.rain(q, Rain { g: g * 0.5, of: R_DROP, n0: 50.0, n1: 10.0, len: 0.2, lo: 700.0, hi: 2400.0, dec: 0.16 })
+    } else if of == G_CRYSTAL {
+        s.bar(q, Bar { g: g * 0.5, f: 1760.0, of: T_CRYSTAL, dec: 0.28, damp: 0.4, send: 0.4 })
+        s.air(q, Air { g: g * 0.5, f0: 4200.0, dec: 0.016 })
+    } else if of == G_WOOD {
+        s.bar(q, Bar { g: g * 1.1, f: 210.0, of: T_WOOD, dec: 0.1, damp: 0.4 })
+        s.air(q, Air { g: g * 0.5, f0: 1500.0, dec: 0.025 })
+    } else {
+        let hard = if of == G_ROCK { 0.72f32 } else { 1.0 }
+        s.air(q, Air { g, f0: 2700.0 * hard, f1: 1100.0 * hard, ft: 0.01, q: 1.0, dec: 0.03, att: 0.0007 })
+        s.bar(q, Bar { g: g * 0.5, f: 640.0 * hard, of: T_STONE, dec: 0.05, damp: 0.4 })
+        s.air(q, Air { g: g * 0.3, wait: 0.03, f0: 3800.0 * hard, q: 0.8, dec: 0.05, att: 0.008, grit: 1400.0 })
+    }
+}
+fn Synth.c_land(mut s: Synth, c: Cue) {
+    let m = sat(c.mag / 24.0)
+    let kind = c.p / 16
+    let heavy = if kind >= H_GOLEM { 1.0f32 } else if kind == H_BASTION { 0.7 } else { 0.25 }
+    let q = c
+    q.g *= 0.35 + 0.65 * m
+    s.tone(q, Tone { g: 0.55 + 0.4 * heavy, f0: 150.0 - 50.0 * heavy, f1: 66.0 - 26.0 * heavy, ft: 0.02, dec: 0.12 + 0.25 * m + 0.2 * heavy, drive: 0.5 + m })
+    s.air(q, Air { g: 0.36, f0: 1000.0, f1: 260.0, ft: 0.04, dec: 0.12 + 0.12 * m, shape: AIR_LOW, send: 0.25 })
+    s.c_sole(q, c.p % 16, 0.55)
+    if heavy > 0.5 { s.bar(q, Bar { g: 0.34, f: 196.0, of: if kind == H_BASTION { T_PLATE } else { T_STONE }, dec: 0.4, damp: 0.5, send: 0.3 }) }
+    if m > 0.6 { s.rain(q, Rain { g: 0.2, wait: 0.03, of: R_STONE, n0: 40.0, n1: 5.0, len: 0.35, lo: 700.0, hi: 3200.0, dec: 0.12 }) }
+}
+fn Synth.c_move(mut s: Synth, q: Cue) {
+    let id = q.id
+    let heavy = q.p / 16 == H_BASTION
+    if id == Q_JUMP {
+        s.air(q, Air { g: 0.34, f0: 600.0, f1: 1900.0, ft: 0.09, q: 1.0, dec: 0.16, att: 0.015 })
+        s.tone(q, Tone { g: 0.3, f0: if heavy { 92.0 } else { 150.0 }, f1: if heavy { 150.0 } else { 290.0 }, ft: 0.06, dec: 0.12, att: 0.005 })
+        s.c_sole(q, q.p % 16, 0.24)
+    } else if id == Q_AIRJUMP {
+        // Air made solid for a moment: a pop, a ring, a breath.
+        s.tone(q, Tone { g: 0.4, f0: 210.0, f1: 620.0, ft: 0.05, dec: 0.16, att: 0.004, idx: 1.0, idt: 0.05 })
+        s.air(q, Air { g: 0.5, f0: 900.0, f1: 3600.0, ft: 0.07, q: 1.3, dec: 0.22, att: 0.008, send: 0.3 })
+        s.bar(q, Bar { g: 0.14, f: 1568.0, of: T_GLASS, dec: 0.45, damp: 0.4, send: 0.5 })
+    } else if id == Q_SLIDE {
+        s.air(q, Air { g: 0.5, f0: 900.0, f1: 2900.0, ft: 0.08, q: 0.8, dec: 0.3, att: 0.02 })
+        s.tone(q, Tone { g: 0.24, f0: 96.0, f1: 230.0, ft: 0.12, dec: 0.3, att: 0.03, ratio: 1.5, idx: 2.5, idt: 0.2, trem: 60.0, tdep: 0.4 })
+    } else if id == Q_DODGE {
+        s.air(q, Air { g: 0.7, f0: 3600.0, f1: 700.0, ft: 0.09, q: 1.5, dec: 0.24, att: 0.012, send: 0.3 })
+        s.air(q, Air { g: 0.34, f0: 420.0, f1: 180.0, ft: 0.08, dec: 0.2, att: 0.01, shape: AIR_LOW })
+        s.tone(q, Tone { g: 0.16, f0: 880.0, f1: 330.0, ft: 0.07, dec: 0.16, att: 0.01, ratio: 2.0, idx: 1.5 })
+    } else if id == Q_MANTLE {
+        // Cloth over a stone lip, then the boots find it.
+        s.air(q, Air { g: 0.5, f0: 1500.0, f1: 2500.0, ft: 0.05, q: 0.7, dec: 0.13, att: 0.03, grit: 3200.0, gdec: 0.003 })
+        s.air(q, Air { g: 0.36, wait: 0.07, f0: 900.0, f1: 500.0, ft: 0.04, q: 0.7, dec: 0.1, att: 0.02 })
+        s.tone(q, Tone { g: 0.4, wait: 0.12, f0: 140.0, f1: 76.0, ft: 0.015, dec: 0.08 })
+    } else if id == Q_WALLJUMP || id == Q_TECH {
+        let good = id == Q_TECH
+        s.tone(q, Tone { g: 0.65, f0: 190.0, f1: 84.0, ft: 0.02, dec: 0.13, drive: 0.6 })
+        s.c_sole(q, G_ROCK, 0.7)
+        s.air(q, Air { g: 0.5, wait: 0.02, f0: 700.0, f1: 3100.0, ft: 0.08, q: 1.2, dec: 0.24, att: 0.015 })
+        if good {
+            // Caught it: a bright fifth that says so.
+            s.bar(q, Bar { g: 0.3, wait: 0.01, f: 1174.7, of: T_BELL, dec: 0.9, damp: 0.3, send: 0.5 })
+            s.bar(q, Bar { g: 0.3, wait: 0.07, f: 1760.0, of: T_BELL, dec: 1.0, damp: 0.3, send: 0.5 })
+        }
+    } else if id == Q_BOUNCE {
+        s.bar(q, Bar { g: 0.34, f: 1244.0, of: T_BAR, dec: 0.3, damp: 0.25, send: 0.35 })
+        s.tone(q, Tone { g: 0.3, f0: 1900.0, f1: 500.0, ft: 0.02, dec: 0.12, ratio: 2.7, idx: 3.0, idt: 0.04 })
+        s.air(q, Air { g: 0.2, f0: 5000.0, dec: 0.1, grit: 700.0 })
+    } else if id == Q_RAIL_ON || id == Q_RAIL_OFF {
+        let on = id == Q_RAIL_ON
+        s.air(q, Air { g: 0.6, f0: if on { 500.0 } else { 3400.0 }, f1: if on { 3400.0 } else { 600.0 }, ft: 0.16, q: 1.6, dec: 0.45, att: 0.03, send: 0.35 })
+        s.tone(q, Tone { g: 0.3, f0: if on { 220.0 } else { 440.0 }, f1: if on { 440.0 } else { 196.0 }, ft: 0.12, dec: 0.5, att: 0.02, ratio: 1.5, idx: 1.6, idt: 0.3, send: 0.4 })
+        s.bar(q, Bar { g: 0.2, f: if on { 880.0 } else { 660.0 }, of: T_GLASS, dec: 0.9, damp: 0.3, send: 0.5 })
+    } else if id == Q_GEYSER {
+        s.tone(q, Tone { g: 0.7, f0: 58.0, f1: 128.0, ft: 0.2, dec: 0.6, att: 0.02, drive: 1.0 })
+        s.air(q, Air { g: 0.9, f0: 500.0, f1: 2600.0, ft: 0.2, q: 0.6, dec: 0.9, att: 0.03, send: 0.4 })
+        s.air(q, Air { g: 0.4, wait: 0.05, f0: 6000.0, q: 0.7, dec: 0.7, att: 0.08, shape: AIR_HIGH, send: 0.3 })
+        s.rain(q, Rain { g: 0.2, wait: 0.15, of: R_DROP, n0: 40.0, n1: 10.0, len: 0.8, lo: 600.0, hi: 2600.0, dec: 0.2 })
+    } else if id == Q_SPAWN {
+        let up: [f32; 4] = [440.0, 587.33, 880.0, 1174.66]
+        for k in 0..4 { s.bar(q, Bar { g: 0.17, wait: 0.06 * k.to_f32(), f: up[k], of: T_GLASS, dec: 1.1, damp: 0.4, pan: -0.3 + 0.2 * k.to_f32(), send: 0.6 }) }
+        s.air(q, Air { g: 0.34, f0: 400.0, f1: 4200.0, ft: 0.25, q: 1.4, dec: 0.5, att: 0.15, send: 0.5 })
+        s.tone(q, Tone { g: 0.3, wait: 0.26, f0: 220.0, f1: 110.0, ft: 0.03, dec: 0.35 })
+    } else if id == Q_HOOK {
+        // Cable paying out, then the bite.
+        s.bar(q, Bar { g: 0.42, f: 1480.0, of: T_BAR, dec: 0.22, damp: 0.3 })
+        s.bar(q, Bar { g: 0.3, f: 410.0, of: T_PLATE, dec: 0.3, damp: 0.4 })
+        s.tone(q, Tone { g: 0.5, f0: 240.0, f1: 105.0, ft: 0.015, dec: 0.1, drive: 0.8 })
+        s.tone(q, Tone { g: 0.18, wait: 0.03, f0: 190.0, f1: 330.0, ft: 0.2, dec: 0.5, ratio: 1.01, idx: 3.0, idt: 0.2, vib: 29.0, vdep: 0.03 })
+    } else if id == Q_DEFLECT {
+        s.bar(q, Bar { g: 0.34, f: 1046.5, of: T_GLASS, dec: 0.9, damp: 0.2, pan: -0.3, send: 0.5 })
+        s.bar(q, Bar { g: 0.3, wait: 0.04, f: 1568.0, of: T_GLASS, dec: 0.9, damp: 0.2, pan: 0.3, send: 0.5 })
+        s.air(q, Air { g: 0.7, f0: 600.0, f1: 4600.0, ft: 0.12, q: 2.2, dec: 0.4, att: 0.02, send: 0.4 })
+        s.tone(q, Tone { g: 0.3, f0: 330.0, f1: 990.0, ft: 0.1, dec: 0.3, att: 0.01, ratio: 2.0, idx: 1.4 })
+    } else if id == Q_RELIC {
+        // Chosen: metal seats, then a chord opens.
+        s.tone(q, Tone { g: 0.6, f0: 150.0, f1: 62.0, ft: 0.03, dec: 0.35, drive: 0.6 })
+        s.bar(q, Bar { g: 0.35, f: 392.0, of: T_PLATE, dec: 0.6, damp: 0.4, send: 0.4 })
+        let ch: [f32; 5] = [293.66, 440.0, 659.26, 880.0, 1318.5]
+        for k in 0..5 { s.bar(q, Bar { g: 0.2, wait: 0.05 + 0.05 * k.to_f32(), f: ch[k] * 2.0, of: T_BELL, dec: 1.6, damp: 0.3, pan: -0.5 + 0.25 * k.to_f32(), send: 0.65 }) }
+        s.air(q, Air { g: 0.24, f0: 2500.0, f1: 8000.0, ft: 0.4, q: 1.0, dec: 1.0, att: 0.2, send: 0.5 })
+    } else if id == Q_LEVEL {
+        let up: [f32; 4] = [587.33, 739.99, 880.0, 1174.66]
+        for k in 0..4 {
+            s.bar(q, Bar { g: 0.26, wait: 0.075 * k.to_f32(), f: up[k], of: T_BELL, dec: 1.1, damp: 0.3, send: 0.5 })
+            s.tone(q, Tone { g: 0.15, wait: 0.075 * k.to_f32(), f0: up[k], dec: 0.5, att: 0.006, ratio: 2.0, idx: 1.5, idt: 0.15, send: 0.5 })
+        }
+        s.air(q, Air { g: 0.3, f0: 800.0, f1: 6000.0, ft: 0.3, q: 1.2, dec: 0.7, att: 0.2, send: 0.4 })
+    } else if id == Q_SHARD {
+        s.bar(q, Bar { g: 0.24, f: 2093.0, of: T_GLASS, dec: 0.45, damp: 0.3, send: 0.45 })
+        s.bar(q, Bar { g: 0.24, wait: 0.06, f: 3136.0, of: T_GLASS, dec: 0.55, damp: 0.3, send: 0.45 })
+    } else if id == Q_SPIKE {
+        s.punch = fmax(s.punch, q.g)
+        s.tone(q, Tone { g: 0.34, f0: 1900.0, f1: 130.0, ft: 0.16, dec: 0.55, ratio: 1.41, idx: 2.5, idt: 0.3, send: 0.4 })
+        s.air(q, Air { g: 0.6, f0: 6000.0, f1: 240.0, ft: 0.16, q: 1.8, dec: 0.6, att: 0.004, send: 0.4 })
+        s.tone(q, Tone { g: 1.0, f0: 110.0, f1: 28.0, ft: 0.14, dec: 0.9, drive: 1.4 })
+        s.bar(q, Bar { g: 0.4, f: 311.0, of: T_PLATE, dec: 0.9, damp: 0.4, send: 0.5 })
+    } else if id == Q_RESCUE || id == Q_HEAL {
+        let up: [f32; 3] = [659.26, 880.0, 1318.5]
+        for k in 0..3 { s.bar(q, Bar { g: 0.2, wait: 0.07 * k.to_f32(), f: up[k], of: T_GLASS, dec: 0.8, damp: 0.5, send: 0.5 }) }
+        s.tone(q, Tone { g: 0.16, f0: 329.6, f1: 440.0, ft: 0.1, dec: 0.6, att: 0.05, ratio: 2.0, idx: 0.8, send: 0.5 })
+    }
+}
+
+// ── kits ────────────────────────────────────────────────────────────────────────────────────────
+/// The gathering before a move. Short and quiet: the move itself should be the event.
+fn Synth.c_cast(mut s: Synth, q: Cue) {
+    let who = q.p / 16
+    let a = q.p % 16
+    let big = a == A_R
+    if who == H_VANE {
+        if a == A_BASIC { return }
+        s.tone(q, Tone { g: if big { 0.34 } else { 0.16 }, f0: 240.0, f1: if big { 1900.0 } else { 900.0 }, ft: if big { 0.25 } else { 0.09 }, dec: if big { 0.5 } else { 0.18 }, att: if big { 0.2 } else { 0.03 }, ratio: 1.505, idx: 2.0, idt: 0.4, trem: 46.0, tdep: 0.4, send: 0.3 })
+        if big { s.air(q, Air { g: 0.34, f0: 800.0, f1: 7000.0, ft: 0.25, q: 2.0, dec: 0.4, att: 0.2, grit: 1800.0 }) }
+    } else if who == H_BASTION {
+        // Servos wind up, plates shift.
+        s.tone(q, Tone { g: 0.2, f0: 66.0, f1: if big { 190.0 } else { 120.0 }, ft: 0.15, dec: if big { 0.7 } else { 0.3 }, att: 0.05, ratio: 3.0, idx: 2.2, idt: 0.4, drive: 0.5, lid: 2400.0 })
+        s.bar(q, Bar { g: 0.14, f: 520.0, of: T_PLATE, dec: 0.18, damp: 0.5 })
+        if a == A_BASIC { s.air(q, Air { g: 0.4, wait: 0.03, f0: 260.0, f1: 900.0, ft: 0.12, q: 1.0, dec: 0.24, att: 0.1 }) }
+        if a == A_Q { s.rain(q, Rain { g: 0.2, of: R_CHAIN, n0: 30.0, n1: 50.0, len: 0.25, lo: 1100.0, hi: 3800.0, dec: 0.12 }) }
+    } else if who == H_SERA {
+        if a == A_BASIC { return }
+        s.bar(q, Bar { g: 0.14, f: 784.0, of: T_GLASS, dec: 0.5, damp: 0.5, send: 0.5 })
+        s.air(q, Air { g: if big { 0.5 } else { 0.2 }, f0: 500.0, f1: if big { 3000.0 } else { 1800.0 }, ft: 0.2, q: 2.4, dec: if big { 0.9 } else { 0.35 }, att: if big { 0.35 } else { 0.08 }, send: 0.4 })
+    } else if who == H_KAEL {
+        if a == A_BASIC {
+            s.air(q, Air { g: 0.34, f0: 500.0, f1: 1500.0, ft: 0.05, q: 1.2, dec: 0.11, att: 0.03 })
+            return
+        }
+        if a == A_W {
+            s.bar(q, Bar { g: 0.22, f: 987.8, of: T_BAR, dec: 0.35, damp: 0.3, send: 0.35 })
+            s.tone(q, Tone { g: 0.14, f0: 329.6, dec: 0.5, att: 0.03, ratio: 2.0, idx: 1.5, send: 0.4 })
+            return
+        }
+        s.air(q, Air { g: if big { 0.6 } else { 0.34 }, f0: 260.0, f1: 1300.0, ft: 0.2, q: 0.7, dec: if big { 0.9 } else { 0.35 }, att: if big { 0.3 } else { 0.08 }, shape: AIR_LOW, send: 0.3 })
+        s.rain(q, Rain { g: 0.3, of: R_EMBER, n0: 30.0, n1: 130.0, len: if big { 0.7 } else { 0.3 }, lo: 1500.0, hi: 6000.0, dec: 0.2 })
+    } else if a == A_ROAR || who == H_TITAN && a == A_BEAM { s.c_roar(q, who == H_TITAN) } else { s.c_growl(q, who == H_TITAN) }
+}
+/// The moment of release.
+fn Synth.c_fire(mut s: Synth, q: Cue) {
+    let who = q.p / 16
+    let a = q.p % 16
+    if who == H_VANE {
+        if a == A_BASIC {
+            // Arc pistol: a hard snap, a falling whistle, and electricity that hangs on.
+            let hot = sat(q.mag)
+            s.air(q, Air { g: 0.44, f0: 7000.0, f1: 2600.0, ft: 0.008, dec: 0.022, att: 0.0004, q: 0.8 })
+            s.tone(q, Tone { g: 0.4, f0: 2300.0, f1: 210.0, ft: 0.022, dec: 0.1, ratio: 1.73, idx: 4.2, idt: 0.03, drive: 0.5 })
+            s.tone(q, Tone { g: 0.55, f0: 230.0, f1: 85.0, ft: 0.022, dec: 0.11, drive: 0.8 })
+            s.air(q, Air { g: 0.22 + 0.2 * hot, wait: 0.015, f0: 5200.0, f1: 3000.0, ft: 0.1, q: 2.2, dec: 0.2 + 0.2 * hot, grit: 620.0, gdec: 0.0012, send: 0.3 })
+            s.tone(q, Tone { g: 0.08 + 0.12 * hot, wait: 0.01, f0: 940.0, f1: 690.0, ft: 0.1, dec: 0.2, ratio: 3.51, idx: 3.0, idt: 0.2, trem: 120.0, tdep: 0.9, rough: 0.3, send: 0.3 })
+        } else if a == A_Q {
+            s.tone(q, Tone { g: 0.4, f0: 340.0, f1: 120.0, ft: 0.03, dec: 0.16, drive: 0.6 })
+            s.air(q, Air { g: 0.5, f0: 1400.0, f1: 3200.0, ft: 0.1, q: 1.6, dec: 0.35, att: 0.01, trem: 19.0, tdep: 0.7 })
+            s.tone(q, Tone { g: 0.2, f0: 520.0, f1: 760.0, ft: 0.2, dec: 0.45, ratio: 2.52, idx: 3.0, idt: 0.3, trem: 31.0, tdep: 0.7, send: 0.35 })
+        } else if a == A_W {
+            s.tone(q, Tone { g: 0.6, f0: 130.0, f1: 72.0, ft: 0.03, dec: 0.2, drive: 0.6 })
+            s.bar(q, Bar { g: 0.28, f: 620.0, of: T_PLATE, dec: 0.3, damp: 0.4 })
+            s.tone(q, Tone { g: 0.24, wait: 0.06, f0: 196.0, f1: 588.0, ft: 0.16, dec: 0.5, att: 0.03, ratio: 1.5, idx: 2.0, idt: 0.3, send: 0.4 })
+        } else if a == A_E {
+            // Blink: space closes, then opens.
+            s.air(q, Air { g: 0.8, f0: 7600.0, f1: 420.0, ft: 0.05, q: 1.4, dec: 0.24, att: 0.002, send: 0.35 })
+            s.tone(q, Tone { g: 0.4, f0: 1500.0, f1: 110.0, ft: 0.045, dec: 0.22, ratio: 2.01, idx: 2.6, idt: 0.08, send: 0.3 })
+            s.tone(q, Tone { g: 0.24, wait: 0.05, f0: 330.0, f1: 1320.0, ft: 0.05, dec: 0.2, att: 0.02, ratio: 3.0, idx: 1.5, send: 0.5 })
+        } else {
+            // Mach Cleave: the sound barrier, a rail-blade, and thunder following.
+            s.punch = fmax(s.punch, q.g * 0.8)
+            s.air(q, Air { g: 1.0, f0: 8000.0, f1: 900.0, ft: 0.03, q: 0.6, dec: 0.16, att: 0.0005, send: 0.3 })
+            s.tone(q, Tone { g: 0.9, f0: 210.0, f1: 42.0, ft: 0.06, dec: 0.7, idx: 2.0, idt: 0.05, drive: 1.6 })
+            s.tone(q, Tone { g: 0.34, f0: 3400.0, f1: 240.0, ft: 0.14, dec: 0.7, ratio: 1.51, idx: 5.0, idt: 0.2, rough: 0.4, trem: 71.0, tdep: 0.4, send: 0.5 })
+            s.air(q, Air { g: 0.7, wait: 0.03, f0: 2600.0, f1: 200.0, ft: 0.3, q: 0.6, dec: 1.1, shape: AIR_LOW, send: 0.45 })
+            s.bar(q, Bar { g: 0.26, f: 1244.0, of: T_BAR, dec: 0.9, damp: 0.15, send: 0.5 })
+            s.rain(q, Rain { g: 0.3, of: R_SPARK, n0: 90.0, n1: 10.0, len: 0.7, lo: 900.0, hi: 5000.0, dec: 0.3 })
+        }
+    } else if who == H_BASTION {
+        if a == A_BASIC || a == A_RIPOSTE {
+            s.air(q, Air { g: 1.0, f0: 320.0, f1: 1150.0, ft: 0.07, q: 0.9, dec: 0.28, att: 0.05 })
+            s.air(q, Air { g: 0.3, f0: 180.0, f1: 90.0, ft: 0.1, dec: 0.24, att: 0.03, shape: AIR_LOW })
+            s.rain(q, Rain { g: 0.17, of: R_CHAIN, n0: 34.0, n1: 24.0, len: 0.3, lo: 800.0, hi: 3000.0, dec: 0.14 })
+        } else if a == A_Q {
+            s.tone(q, Tone { g: 0.8, f0: 190.0, f1: 58.0, ft: 0.03, dec: 0.25, drive: 1.2 })
+            s.bar(q, Bar { g: 0.34, f: 466.0, of: T_PLATE, dec: 0.45, damp: 0.35, send: 0.3 })
+            s.air(q, Air { g: 0.6, f0: 900.0, f1: 2400.0, ft: 0.15, q: 1.1, dec: 0.42, att: 0.01 })
+            s.rain(q, Rain { g: 0.34, of: R_CHAIN, n0: 64.0, n1: 42.0, len: 0.62, lo: 900.0, hi: 4200.0, dec: 0.15, wide: 0.3 })
+        } else if a == A_W {
+            s.punch = fmax(s.punch, q.g * 0.7)
+            s.tone(q, Tone { g: 1.0, f0: 120.0, f1: 38.0, ft: 0.05, dec: 0.6, idx: 1.5, idt: 0.04, drive: 1.4 })
+            s.air(q, Air { g: 0.7, f0: 1600.0, f1: 220.0, ft: 0.15, q: 0.6, dec: 0.7, shape: AIR_LOW, send: 0.4 })
+            for k in 0..3 { s.bar(q, Bar { g: 0.3, wait: 0.05 * k.to_f32(), f: 330.0 * (1.0 + 0.5 * k.to_f32()), of: T_CRYSTAL, dec: 0.9, damp: 0.3, pan: -0.4 + 0.4 * k.to_f32(), send: 0.5 }) }
+            s.rain(q, Rain { g: 0.42, wait: 0.03, of: R_STONE, n0: 70.0, n1: 14.0, len: 0.8, lo: 140.0, hi: 1500.0, dec: 0.3 })
+        } else if a == A_E {
+            s.tone(q, Tone { g: 0.5, f0: 54.0, f1: 96.0, ft: 0.2, dec: 0.7, att: 0.03, ratio: 0.5, idx: 3.0, idt: 0.6, rough: 0.5, drive: 1.5, lid: 2200.0 })
+            s.air(q, Air { g: 0.9, f0: 700.0, f1: 1900.0, ft: 0.2, q: 0.6, dec: 0.75, att: 0.02, shape: AIR_LOW, send: 0.3 })
+            s.air(q, Air { g: 0.34, f0: 4200.0, q: 0.8, dec: 0.5, att: 0.03 })
+        } else {
+            // Singularity: everything is drawn down into one note.
+            s.punch = fmax(s.punch, q.g * 0.9)
+            s.tone(q, Tone { g: 1.1, f0: 160.0, f1: 30.0, ft: 0.3, dec: 1.9, idx: 1.5, idt: 0.3, drive: 1.0, send: 0.1 })
+            s.tone(q, Tone { g: 0.4, f0: 880.0, f1: 55.0, ft: 0.4, dec: 1.6, att: 0.01, ratio: 1.005, idx: 3.0, idt: 1.0, send: 0.5 })
+            s.air(q, Air { g: 0.7, f0: 5000.0, f1: 110.0, ft: 0.35, q: 0.9, dec: 1.5, shape: AIR_LOW, send: 0.5 })
+            s.bar(q, Bar { g: 0.5, f: 146.8, of: T_BELL, dec: 2.4, damp: 0.3, send: 0.6 })
+        }
+    } else if who == H_SERA {
+        if a == A_BASIC {
+            // A crescent of wind with a thin glass edge.
+            s.air(q, Air { g: 0.9, f0: 4600.0, f1: 1500.0, ft: 0.08, q: 2.6, dec: 0.22, att: 0.012, send: 0.3, pan: -0.15 })
+            s.air(q, Air { g: 0.34, f0: 1500.0, f1: 700.0, ft: 0.08, q: 1.2, dec: 0.2, att: 0.01, pan: 0.15 })
+            s.bar(q, Bar { g: 0.09, f: 2349.0, of: T_GLASS, dec: 0.35, damp: 0.4, send: 0.5 })
+        } else if a == A_Q {
+            s.tone(q, Tone { g: 0.24, f0: 587.33, f1: 880.0, ft: 0.15, dec: 0.8, att: 0.02, ratio: 3.5, idx: 1.4, idt: 0.25, vib: 6.0, vdep: 0.008, send: 0.6 })
+            s.bar(q, Bar { g: 0.26, f: 1174.66, of: T_GLASS, dec: 1.2, damp: 0.4, send: 0.6 })
+            s.air(q, Air { g: 0.4, f0: 900.0, f1: 2200.0, ft: 0.15, q: 2.0, dec: 0.4, att: 0.02, send: 0.4 })
+        } else if a == A_W {
+            let g = q
+            g.id = Q_DEFLECT
+            s.c_move(g)
+        } else if a == A_E {
+            s.air(q, Air { g: 0.9, f0: 300.0, f1: 2900.0, ft: 0.3, q: 1.0, dec: 1.0, att: 0.05, send: 0.45 })
+            s.air(q, Air { g: 0.5, f0: 900.0, f1: 5200.0, ft: 0.35, q: 3.0, dec: 0.9, att: 0.1, send: 0.45, pan: 0.3 })
+            s.tone(q, Tone { g: 0.3, f0: 110.0, f1: 330.0, ft: 0.25, dec: 0.6, att: 0.04, idx: 1.0, idt: 0.4 })
+            for k in 0..3 { s.bar(q, Bar { g: 0.12, wait: 0.07 * k.to_f32(), f: 1174.66 * (1.0 + 0.25 * k.to_f32()), of: T_GLASS, dec: 0.9, damp: 0.4, send: 0.6 }) }
+        } else {
+            // Tempest: the eye opens over a bell.
+            s.air(q, Air { g: 1.0, f0: 200.0, f1: 1700.0, ft: 0.4, q: 1.0, dec: 1.6, att: 0.1, trem: 7.0, tdep: 0.4, send: 0.5 })
+            s.air(q, Air { g: 0.5, f0: 5200.0, f1: 1900.0, ft: 0.5, q: 3.2, dec: 1.4, att: 0.05, trem: 5.0, tdep: 0.5, send: 0.5, pan: -0.4 })
+            s.tone(q, Tone { g: 0.7, f0: 52.0, f1: 78.0, ft: 0.5, dec: 1.5, att: 0.08, drive: 0.8 })
+            let ch: [f32; 4] = [293.66, 440.0, 587.33, 698.46]
+            for k in 0..4 { s.bar(q, Bar { g: 0.26, f: ch[k] * 2.0, of: T_BELL, dec: 2.2, damp: 0.25, pan: -0.5 + 0.33 * k.to_f32(), send: 0.7 }) }
+        }
+    } else if who == H_KAEL {
+        if a == A_BASIC || a == A_KNEE || a == A_RIPOSTE {
+            let hard = if a == A_BASIC { 0.0f32 } else { 1.0 }
+            s.air(q, Air { g: 0.95, f0: 800.0, f1: 2300.0 - 700.0 * hard, ft: 0.035, q: 1.1, dec: 0.12 + 0.1 * hard, att: 0.014 })
+            s.air(q, Air { g: 0.3 + 0.3 * hard, wait: 0.01, f0: 500.0, f1: 1100.0, ft: 0.06, q: 0.6, dec: 0.2 + 0.2 * hard, att: 0.02, shape: AIR_LOW })
+            s.rain(q, Rain { g: 0.24, of: R_EMBER, n0: 90.0, n1: 20.0, len: 0.22, lo: 2000.0, hi: 6000.0, dec: 0.15 })
+        } else if a == A_Q {
+            // Fissure: a fist through the floor and the ground running away.
+            s.punch = fmax(s.punch, q.g * 0.7)
+            s.tone(q, Tone { g: 1.0, f0: 170.0, f1: 44.0, ft: 0.035, dec: 0.5, idx: 1.8, idt: 0.04, drive: 1.5 })
+            s.bar(q, Bar { g: 0.5, f: 118.0, of: T_STONE, dec: 0.45, damp: 0.5, send: 0.4 })
+            s.air(q, Air { g: 0.9, f0: 500.0, f1: 1700.0, ft: 0.2, q: 0.6, dec: 0.9, att: 0.02, shape: AIR_LOW, send: 0.4 })
+            s.tone(q, Tone { g: 0.34, f0: 64.0, f1: 88.0, ft: 0.3, dec: 0.8, att: 0.05, ratio: 0.51, idx: 4.0, idt: 0.8, rough: 0.8, drive: 1.2, lid: 1500.0 })
+            s.rain(q, Rain { g: 0.45, of: R_STONE, n0: 60.0, n1: 30.0, len: 0.8, lo: 150.0, hi: 1400.0, dec: 0.25 })
+            s.rain(q, Rain { g: 0.34, of: R_EMBER, n0: 120.0, n1: 30.0, len: 0.9, lo: 1500.0, hi: 6500.0, dec: 0.2 })
+        } else if a == A_W { s.bar(q, Bar { g: 0.16, f: 1318.5, of: T_BAR, dec: 0.5, damp: 0.3, send: 0.4 }) } else if a == A_E {
+            // Winch: a compressed-air shot and a cable whipping out.
+            s.air(q, Air { g: 0.6, f0: 2400.0, f1: 900.0, ft: 0.03, dec: 0.09, q: 0.8 })
+            s.tone(q, Tone { g: 0.4, f0: 320.0, f1: 110.0, ft: 0.02, dec: 0.1, drive: 0.6 })
+            s.air(q, Air { g: 0.4, f0: 1600.0, f1: 4200.0, ft: 0.18, q: 3.0, dec: 0.34, att: 0.01 })
+            s.rain(q, Rain { g: 0.17, of: R_CHAIN, n0: 110.0, n1: 70.0, len: 0.3, lo: 2200.0, hi: 5200.0, dec: 0.06, wide: 0.2 })
+        } else {
+            // Comet: the sun comes down.
+            s.punch = 1.0
+            s.deep = fmax(s.deep, q.g * 0.8)
+            s.air(q, Air { g: 1.0, f0: 6000.0, f1: 1200.0, ft: 0.02, q: 0.6, dec: 0.1, att: 0.0005 })
+            s.tone(q, Tone { g: 1.15, f0: 180.0, f1: 34.0, ft: 0.06, dec: 1.1, idx: 2.4, idt: 0.06, drive: 2.0 })
+            s.air(q, Air { g: 1.0, f0: 3000.0, f1: 240.0, ft: 0.4, q: 0.55, dec: 1.7, shape: AIR_LOW, send: 0.5 })
+            s.bar(q, Bar { g: 0.6, f: 92.0, of: T_STONE, dec: 0.8, damp: 0.4, send: 0.4 })
+            s.rain(q, Rain { g: 0.42, of: R_EMBER, n0: 160.0, n1: 20.0, len: 1.4, lo: 1300.0, hi: 6500.0, dec: 0.25, wide: 0.9 })
+            s.rain(q, Rain { g: 0.5, of: R_STONE, n0: 60.0, n1: 8.0, len: 1.1, lo: 120.0, hi: 1400.0, dec: 0.35 })
+        }
+    } else {
+        let t = who == H_TITAN
+        if a == A_ROAR { s.c_roar(q, t) } else if a == A_BEAM {
+            s.tone(q, Tone { g: 0.5, f0: 1400.0, f1: 220.0, ft: 0.1, dec: 0.7, ratio: 1.01, idx: 5.0, idt: 0.4, rough: 0.5, drive: 0.8, send: 0.4 })
+            s.tone(q, Tone { g: 0.9, f0: 140.0, f1: 50.0, ft: 0.06, dec: 0.6, drive: 1.5 })
+        } else {
+            let g = q
+            g.p = G_ROCK + 16 * (if t { H_TITAN } else { H_GOLEM })
+            g.g = q.g * 1.3
+            s.c_step(g)
+            s.air(q, Air { g: 0.9, f0: 1500.0, f1: 140.0, ft: 0.2, q: 0.6, dec: if t { 1.5 } else { 0.8 }, shape: AIR_LOW, send: 0.45 })
+            s.rain(q, Rain { g: 0.6, of: R_STONE, n0: 70.0, n1: 8.0, len: if t { 1.4 } else { 0.7 }, lo: 110.0, hi: 1500.0, dec: 0.4 })
+        }
+    }
+}
+/// Stone moving in a throat.
+fn Synth.c_growl(mut s: Synth, q: Cue, titan: bool) {
+    let f = if titan { 34.0f32 } else { 62.0 }
+    s.tone(q, Tone { g: 0.55, f0: f * 1.25, f1: f, ft: 0.25, dec: 0.8, att: 0.12, hold: 0.15, ratio: 0.5, idx: 4.5, idt: 1.2, rough: 1.1, trem: 27.0, tdep: 0.6, drive: 1.8, lid: 1100.0, send: 0.3 })
+    s.air(q, Air { g: 0.34, f0: 340.0, f1: 240.0, ft: 0.3, q: 2.2, dec: 0.7, att: 0.12, hold: 0.1, trem: 27.0, tdep: 0.7, send: 0.3 })
+    s.rain(q, Rain { g: 0.17, of: R_STONE, n0: 20.0, n1: 8.0, len: 0.8, lo: 200.0, hi: 1100.0, dec: 0.2 })
+}
+/// The Titan speaks: three throats, a chest, and the air it moves.
+fn Synth.c_roar(mut s: Synth, c: Cue, titan: bool) {
+    let q = c
+    q.pitch = c.pitch * (if titan { 1.0 } else { 1.7 })
+    let long = if titan { 1.0f32 } else { 0.5 }
+    s.tone(q, Tone { g: 0.7, f0: 52.0, f1: 74.0, ft: 0.3, dec: 2.2 * long, att: 0.18, hold: 0.7 * long, ratio: 0.502, idx: 5.5, idt: 2.5, rough: 1.3, trem: 31.0, tdep: 0.5, drive: 2.2, lid: 1700.0, send: 0.45 })
+    s.tone(q, Tone { g: 0.45, wait: 0.05, f0: 88.0, f1: 131.0, ft: 0.35, dec: 2.0 * long, att: 0.2, hold: 0.6 * long, ratio: 1.49, idx: 4.5, idt: 2.0, rough: 1.0, trem: 43.0, tdep: 0.5, drive: 1.6, lid: 2400.0, pan: -0.25, send: 0.5 })
+    s.tone(q, Tone { g: 0.3, wait: 0.09, f0: 176.0, f1: 247.0, ft: 0.4, dec: 1.7 * long, att: 0.25, hold: 0.5 * long, ratio: 1.01, idx: 5.0, idt: 1.6, rough: 0.9, vib: 13.0, vdep: 0.04, drive: 1.2, lid: 3200.0, pan: 0.25, send: 0.55 })
+    s.air(q, Air { g: 0.8, f0: 420.0, f1: 760.0, ft: 0.4, q: 1.8, dec: 2.0 * long, att: 0.2, hold: 0.6 * long, trem: 31.0, tdep: 0.45, send: 0.5 })
+    s.air(q, Air { g: 0.34, f0: 2100.0, f1: 1300.0, ft: 0.8, q: 1.5, dec: 1.6 * long, att: 0.25, hold: 0.4 * long, send: 0.5 })
+    s.tone(q, Tone { g: 0.8, f0: 38.0, f1: 29.0, ft: 0.8, dec: 2.4 * long, att: 0.1, hold: 0.5 * long, drive: 0.8, send: 0.05 })
+    s.punch = fmax(s.punch, q.g * 0.7)
+}
+/// Something was put into the world. `p` is the kind of zone.
+fn Synth.c_zone(mut s: Synth, q: Cue) {
+    if q.p == Z_TELL {
+        // A warning you can feel the length of.
+        s.tone(q, Tone { g: 0.3, f0: 220.0, f1: 330.0, ft: 0.4, dec: 0.6, att: 0.05, ratio: 1.0, idx: 2.0, idt: 0.5, trem: 12.0, tdep: 0.6, send: 0.3 })
+    } else if q.p == Z_SHOCK {
+        s.air(q, Air { g: 0.7, f0: 2200.0, f1: 260.0, ft: 0.15, q: 0.6, dec: 0.6, shape: AIR_LOW, send: 0.4 })
+        s.tone(q, Tone { g: 0.7, f0: 130.0, f1: 42.0, ft: 0.06, dec: 0.5, drive: 1.0 })
+    } else if q.p == Z_PYLON {
+        s.tone(q, Tone { g: 0.24, f0: 294.0, f1: 588.0, ft: 0.15, dec: 0.5, att: 0.03, ratio: 2.0, idx: 1.5, send: 0.4 })
+    } else if q.p == Z_ORB {
+        s.bar(q, Bar { g: 0.2, f: 880.0, of: T_GLASS, dec: 1.0, damp: 0.4, send: 0.6 })
+    }
+}
+fn Synth.c_zone_end(mut s: Synth, q: Cue) {
+    if q.p == Z_WALL {
+        s.rain(q, Rain { g: 0.45, of: R_STONE, n0: 60.0, n1: 8.0, len: 0.8, lo: 180.0, hi: 1700.0, dec: 0.3 })
+        s.rain(q, Rain { g: 0.17, of: R_GLASS, n0: 40.0, n1: 6.0, len: 0.8, lo: 1800.0, hi: 6000.0, dec: 0.3 })
+        s.tone(q, Tone { g: 0.5, f0: 110.0, f1: 50.0, ft: 0.06, dec: 0.4, drive: 0.8 })
+    } else if q.p == Z_DOME {
+        s.tone(q, Tone { g: 0.5, f0: 40.0, f1: 240.0, ft: 0.35, dec: 0.6, att: 0.1, idx: 1.5, idt: 0.4, send: 0.4 })
+        s.air(q, Air { g: 0.5, f0: 200.0, f1: 3000.0, ft: 0.3, q: 1.0, dec: 0.6, att: 0.1, send: 0.4 })
+    } else if q.p == Z_TEMPEST {
+        // The eye lets go.
+        s.punch = fmax(s.punch, q.g)
+        s.deep = fmax(s.deep, q.g * 0.7)
+        s.air(q, Air { g: 1.0, f0: 7000.0, f1: 420.0, ft: 0.1, q: 0.6, dec: 0.9, att: 0.001, shape: AIR_LOW, send: 0.5 })
+        s.tone(q, Tone { g: 1.1, f0: 200.0, f1: 38.0, ft: 0.06, dec: 0.9, idx: 2.0, idt: 0.05, drive: 1.6 })
+        for k in 0..4 { s.bar(q, Bar { g: 0.3, wait: 0.01 * k.to_f32(), f: 880.0 * (1.0 + 0.41 * k.to_f32()), of: T_GLASS, dec: 1.2, damp: 0.25, pan: -0.5 + 0.33 * k.to_f32(), send: 0.6 }) }
+    } else if q.p == Z_ORB { s.bar(q, Bar { g: 0.12, f: 659.3, of: T_GLASS, dec: 0.6, damp: 0.5, send: 0.6 }) }
+}
+
+// ── the match, the interface, and you ───────────────────────────────────────────────────────────
+fn Synth.c_menu(mut s: Synth, q: Cue, k: u32) {
+    if k == 1 {
+        s.bar(q, Bar { g: 0.4, f: 1174.66, of: T_WOOD, dec: 0.12, damp: 0.4 })
+        s.air(q, Air { g: 0.07, f0: 5200.0, dec: 0.012 })
+    } else if k == 2 {
+        s.bar(q, Bar { g: 0.26, f: 587.33, of: T_BELL, dec: 0.6, damp: 0.5 })
+        s.bar(q, Bar { g: 0.26, wait: 0.055, f: 880.0, of: T_BELL, dec: 0.8, damp: 0.5 })
+        s.tone(q, Tone { g: 0.3, f0: 180.0, f1: 88.0, ft: 0.02, dec: 0.12 })
+    } else if k == 3 {
+        s.bar(q, Bar { g: 0.24, f: 659.26, of: T_BELL, dec: 0.4, damp: 0.6 })
+        s.bar(q, Bar { g: 0.24, wait: 0.055, f: 440.0, of: T_BELL, dec: 0.5, damp: 0.6 })
+    } else {
+        s.tone(q, Tone { g: 0.8, f0: 150.0, f1: 48.0, ft: 0.04, dec: 0.6, drive: 1.0 })
+        s.air(q, Air { g: 0.4, f0: 600.0, f1: 5000.0, ft: 0.2, q: 1.2, dec: 0.6, att: 0.03 })
+        let ch: [f32; 4] = [587.33, 880.0, 1174.66, 1760.0]
+        for n in 0..4 { s.bar(q, Bar { g: 0.24, wait: 0.03 * n.to_f32(), f: ch[n], of: T_BELL, dec: 1.3, damp: 0.35, pan: -0.4 + 0.27 * n.to_f32() }) }
+    }
+}
+/// A chord of brass-like tones for announcements; `up` sweeps in from below.
+fn Synth.c_horns(mut s: Synth, q: Cue, notes: [f32; 4], wait: f32, len: f32, g: f32) {
+    for k in 0..4 {
+        if notes[k] <= 0.0 { continue }
+        for side in 0..2 {
+            let w = side.to_f32() * 2.0 - 1.0
+            s.tone(q, Tone { g: g * 0.22, wait, f0: notes[k] * (0.985 + 0.002 * w), f1: notes[k] * (1.0 + 0.0022 * w), ft: 0.03, att: 0.03, hold: len * 0.5, dec: len, ratio: 1.0, idx: 2.3, idt: len * 0.8, vib: 5.2, vdep: 0.004, lid: 5200.0, pan: w * 0.35, send: 0.5 })
+        }
+    }
+}
+fn Synth.c_match(mut s: Synth, q: Cue, k: u32) {
+    if k == 0 {
+        // Three, two, one: wood, drum and a bell that waits on the fifth.
+        s.bar(q, Bar { g: 0.5, f: 440.0, of: T_WOOD, dec: 0.16, damp: 0.3 })
+        s.bar(q, Bar { g: 0.3, f: 880.0, of: T_BELL, dec: 0.7, damp: 0.4, send: 0.5 })
+        s.tone(q, Tone { g: 0.8, f0: 130.0, f1: 62.0, ft: 0.03, dec: 0.3, drive: 0.6, send: 0.3 })
+    } else if k == 1 {
+        s.punch = 1.0
+        s.tone(q, Tone { g: 1.1, f0: 190.0, f1: 46.0, ft: 0.045, dec: 0.8, drive: 1.4, idx: 1.5, idt: 0.04 })
+        s.air(q, Air { g: 0.6, f0: 7000.0, f1: 2400.0, ft: 0.3, q: 0.6, dec: 1.2, send: 0.5 })
+        s.c_horns(q, [293.66, 440.0, 587.33, 880.0], 0.0, 0.8, 0.7)
+        s.bar(q, Bar { g: 0.3, f: 1174.66, of: T_BELL, dec: 1.6, damp: 0.3, send: 0.6 })
+    } else if k == 2 || k == 12 {
+        // Tier up; match point is the same rise a step darker, with a drum under it.
+        let d = if k == 12 { [146.83f32, 220.0, 293.66, 349.23] } else { [293.66f32, 369.99, 440.0, 587.33] }
+        s.c_horns(q, [d[0], d[1], 0.0, 0.0], 0.0, 0.3, 0.6)
+        s.c_horns(q, d, 0.2, 1.0, 0.7)
+        for n in 0..3 { s.tone(q, Tone { g: 0.8, wait: 0.1 * n.to_f32(), f0: 140.0, f1: 54.0, ft: 0.03, dec: 0.4, drive: 0.8, send: 0.3 }) }
+    } else if k == 3 {
+        s.tone(q, Tone { g: 0.6, f0: 73.42, dec: 2.6, att: 0.4, hold: 0.4, ratio: 2.0, idx: 1.6, idt: 2.0, send: 0.4 })
+        let ch: [f32; 4] = [293.66, 440.0, 659.26, 987.77]
+        for n in 0..4 { s.bar(q, Bar { g: 0.3, wait: 0.16 * n.to_f32(), f: ch[n], of: T_BELL, dec: 2.6, damp: 0.25, pan: -0.5 + 0.33 * n.to_f32(), send: 0.7 }) }
+    } else if k == 4 || k == 8 {
+        // Claimed: the chord the anchor was humming, in full.
+        s.c_horns(q, [293.66, 440.0, 587.33, 739.99], 0.0, 1.5, 0.75)
+        s.tone(q, Tone { g: 0.9, f0: 110.0, f1: 36.7, ft: 0.06, dec: 1.2, drive: 0.8 })
+        let ch: [f32; 5] = [587.33, 739.99, 880.0, 1174.66, 1480.0]
+        for n in 0..5 { s.bar(q, Bar { g: 0.24, wait: 0.05 * n.to_f32(), f: ch[n], of: T_BELL, dec: 2.2, damp: 0.25, pan: -0.5 + 0.25 * n.to_f32(), send: 0.7 }) }
+    } else if k == 5 {
+        // An isle tears loose: rock groaning, chains of light snapping.
+        s.tone(q, Tone { g: 1.0, f0: 46.0, f1: 27.0, ft: 1.0, dec: 3.4, att: 0.2, hold: 0.5, ratio: 0.5, idx: 4.0, idt: 2.5, rough: 1.2, drive: 1.6, lid: 900.0, send: 0.4 })
+        s.air(q, Air { g: 0.9, f0: 700.0, f1: 130.0, ft: 0.9, q: 0.7, dec: 3.0, att: 0.1, shape: AIR_LOW, send: 0.5 })
+        s.rain(q, Rain { g: 0.6, of: R_STONE, n0: 50.0, n1: 8.0, len: 3.0, lo: 80.0, hi: 1100.0, dec: 0.5, wide: 0.9 })
+        for n in 0..3 { s.bar(q, Bar { g: 0.4, wait: 0.2 * n.to_f32(), f: 233.0 + 80.0 * n.to_f32(), of: T_PLATE, dec: 1.6, damp: 0.3, pan: 0.6 * s.hiss.next(), send: 0.6 }) }
+    } else if k == 6 { s.c_roar(q, true) } else if k == 7 {
+        let g = q
+        g.p = 4
+        s.c_ko(g)
+        s.c_roar(q, true)
+    } else if k == 9 { s.c_shatter(q) } else if k == 13 {
+        s.c_horns(q, [220.0, 261.63, 329.63, 0.0], 0.0, 0.5, 0.6)
+        s.c_horns(q, [174.61, 220.0, 261.63, 0.0], 0.3, 1.0, 0.6)
+    }
+    // Won and lost belong to the orchestra.
+}
+fn Synth.c_mine(mut s: Synth, c: Cue) {
+    let q = c
+    q.pitch = 1.0
+    if c.id == Q_OVER {
+        let hot = sat((c.pct - 60.0) / 120.0)
+        s.tone(q, Tone { g: 0.24 + 0.1 * hot, f0: 220.0, f1: 440.0 + 220.0 * hot, ft: 0.1, dec: 0.5, att: 0.01, ratio: 1.414, idx: 2.0 + 2.0 * hot, idt: 0.3, trem: 24.0, tdep: 0.6, send: 0.3 })
+        s.bar(q, Bar { g: 0.2 + 0.1 * hot, f: 1396.9, of: T_CRYSTAL, dec: 0.7, damp: 0.3, send: 0.4 })
+        s.rain(q, Rain { g: 0.15 * hot, of: R_SPARK, n0: 60.0, n1: 10.0, len: 0.5, lo: 900.0, hi: 4000.0, dec: 0.2 })
+    } else if c.id == Q_READY {
+        let f: [f32; 4] = [880.0, 987.77, 1174.66, 1480.0]
+        let n = (c.p & 3).to_u64()
+        q.bus = BUS_UI
+        s.bar(q, Bar { g: 0.12, f: f[n], of: T_GLASS, dec: 0.35, damp: 0.6 })
+        if n == 3 {
+            s.bar(q, Bar { g: 0.16, wait: 0.07, f: 1760.0, of: T_BELL, dec: 1.0, damp: 0.4 })
+            s.bar(q, Bar { g: 0.16, wait: 0.14, f: 2349.3, of: T_BELL, dec: 1.2, damp: 0.4 })
+        }
+    } else if c.id == Q_GROWL { s.c_growl(q, c.p == H_TITAN) } else if c.id == Q_ROAR { s.c_roar(q, c.p == H_TITAN) }
+}

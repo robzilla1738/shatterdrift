@@ -1,0 +1,168 @@
+/// The small parts every sound is made of: waves without aliasing, filters, noise and a hall.
+namespace shatterdrift
+
+/// Sound is made in slices this long; envelopes and filters are steered once a slice and glide across it.
+pub const SLICE: u64 = 32
+@inline pub fn sy_floor(x: f32) -> f32 { std.f32.floor(x) }
+/// Sine of a phase counted in whole turns, good to -76 dB.
+@inline pub fn sy_sin(t: f32) -> f32 {
+    // A cosine is the same either side of its middle, so folding needs no branch.
+    let u = t - 0.25
+    let f = absf(u - sy_floor(u) - 0.5) - 0.25
+    let z = f * f
+    f * (6.2831853 - z * (41.341702 - z * (81.605249 - z * (76.70586 - z * 42.05869))))
+}
+/// Rising saw with its corner rounded over one sample either side; `d` is turns per sample.
+@inline pub fn sy_saw(p: f32, d: f32) -> f32 {
+    let y = 2.0 * p - 1.0
+    if p < d {
+        let x = p / d
+        y - (x + x - x * x - 1.0)
+    } else if p > 1.0 - d {
+        let x = (p - 1.0) / d
+        y - (x * x + x + x + 1.0)
+    } else { y }
+}
+@inline pub fn sy_wrap(p: f32) -> f32 { if p >= 1.0 { p - 1.0 } else { p } }
+/// Gentle overload: straight when quiet, never past one.
+@inline pub fn sy_soft(x: f32) -> f32 {
+    let c = clampf(x, -1.5, 1.5)
+    c - 0.148148 * c * c * c
+}
+/// How much of the way a slow follower covers in `n` samples when it needs `sec` seconds to settle.
+@inline pub fn sy_rate(sec: f32, n: f32, sr: f32) -> f32 { 1.0 - expf(-3.0 * n / fmax(sec * sr, 1.0)) }
+@inline pub fn sy_hz(note: f32) -> f32 { 440.0 * std.f32.exp2((note - 69.0) / 12.0) }
+
+/// White noise in -1..1.
+@derive(Copy)
+pub struct Hiss { pub s: u32 = 7 }
+@overflow(wrap)
+@inline pub fn Hiss.next(mut h: Hiss) -> f32 {
+    h.s = h.s * 1664525 + 1013904223
+    (h.s >> 9).to_f32() * 0.000000238418579 - 1.0
+}
+@inline pub fn Hiss.f(mut h: Hiss) -> f32 { h.next() * 0.5 + 0.5 }
+
+/// Two-pole filter that stays tuned while it sweeps.
+@derive(Copy)
+pub struct Svf { pub a: f32 = 0.0, pub b: f32 = 0.0 }
+@derive(Copy)
+pub struct Tune { pub k: f32 = 1.0, pub a1: f32 = 0.0, pub a2: f32 = 0.0, pub a3: f32 = 0.0 }
+pub fn tune(hz: f32, q: f32, sr: f32) -> Tune {
+    let w = PI * clampf(hz, 12.0, sr * 0.46) / sr
+    let g = sinf(w) / cosf(w)
+    let k = 1.0 / q
+    let a1 = 1.0 / (1.0 + g * (g + k))
+    Tune { k, a1, a2: g * a1, a3: g * g * a1 }
+}
+@inline pub fn Svf.low(mut s: Svf, x: f32, t: Tune) -> f32 {
+    let v3 = x - s.b
+    let v1 = t.a1 * s.a + t.a2 * v3
+    let v2 = s.b + t.a2 * s.a + t.a3 * v3
+    s.a = 2.0 * v1 - s.a
+    s.b = 2.0 * v2 - s.b
+    v2
+}
+/// Level one at the centre whatever the sharpness.
+@inline pub fn Svf.band(mut s: Svf, x: f32, t: Tune) -> f32 {
+    let v3 = x - s.b
+    let v1 = t.a1 * s.a + t.a2 * v3
+    let v2 = s.b + t.a2 * s.a + t.a3 * v3
+    s.a = 2.0 * v1 - s.a
+    s.b = 2.0 * v2 - s.b
+    v1 * t.k
+}
+@inline pub fn Svf.high(mut s: Svf, x: f32, t: Tune) -> f32 {
+    let v3 = x - s.b
+    let v1 = t.a1 * s.a + t.a2 * v3
+    let v2 = s.b + t.a2 * s.a + t.a3 * v3
+    s.a = 2.0 * v1 - s.a
+    s.b = 2.0 * v2 - s.b
+    x - t.k * v1 - v2
+}
+/// Keeps a resting filter from creeping into numbers too small for the processor to handle quickly.
+@inline pub fn Svf.rest(mut s: Svf) {
+    if absf(s.a) < 1.0e-15 { s.a = 0.0 }
+    if absf(s.b) < 1.0e-15 { s.b = 0.0 }
+}
+
+/// A hall: eight delays that feed one another, each losing its top a little faster than its bottom.
+pub struct Hall {
+    pub d: Vec<f32>, pub ap: Vec<f32>, pub i: u64, pub len: [u64; 8], pub lp: [f32; 8], pub g: [f32; 8], pub apl: [u64; 4], pub sway: f32, pub wob: f32, pub dc: [f32; 2],
+}
+const HALL_N: u64 = 16384
+const HALL_AP: u64 = 2048
+pub fn Hall.new(sr: f32, decay: f32) -> Hall {
+    let k = fmin(sr / 48000.0, 3.0)
+    let base: [f32; 8] = [1433.0, 1789.0, 2141.0, 2543.0, 2969.0, 3391.0, 3847.0, 4409.0]
+    let len: [u64; 8] = [0; 8]
+    let g: [f32; 8] = [0.0; 8]
+    for n in 0..8 {
+        len[n] = (base[n] * k).to_u64()
+        g[n] = expf(-6.9078 * base[n] / 48000.0 / decay)
+    }
+    let apl: [u64; 4] = [(347.0 * k).to_u64(), (113.0 * k).to_u64(), (389.0 * k).to_u64(), (137.0 * k).to_u64()]
+    Hall { d: Vec.filled<f32>(HALL_N * 8, 0.0), ap: Vec.filled<f32>(HALL_AP * 4, 0.0), i: 0, len, lp: [0.0; 8], g, apl, sway: 0.0, wob: 0.0, dc: [0.0; 2] }
+}
+@inline fn Hall.smear(mut h: Hall, k: u64, x: f32) -> f32 {
+    let o = k * HALL_AP
+    let j = o + (h.i & (HALL_AP - 1))
+    let r = h.ap[o + ((h.i + HALL_AP - h.apl[k]) & (HALL_AP - 1))]
+    let w = x + 0.62 * r
+    h.ap[j] = w
+    r - 0.62 * w
+}
+/// Adds the hall's answer to `inl`/`inr` into `outl`/`outr`.
+pub fn Hall.run(mut h: Hall, inl: [f32; 32], inr: [f32; 32], mut outl: [f32; 32], mut outr: [f32; 32], sr: f32) {
+    let n = SLICE
+    h.sway = fract(h.sway + 0.31 * n.to_f32() / sr)
+    // Two of the delays breathe by a few samples so long tails never ring like a pipe.
+    let w0 = h.wob
+    let w1 = 9.0 + 8.0 * sy_sin(h.sway)
+    h.wob = w1
+    for k in 0..n {
+        h.i += 1
+        let l = h.smear(0, inl[k])
+        l = h.smear(1, l)
+        let r = h.smear(2, inr[k])
+        r = h.smear(3, r)
+        let t: [f32; 8] = [0.0; 8]
+        let wob = w0 + (w1 - w0) * k.to_f32() / n.to_f32()
+        for q in 0..8 {
+            let back = h.len[q]
+            let y: f32 = 0.0
+            if q & 3 == 1 {
+                let whole = wob.to_i32().to_u64()
+                let f = wob - whole.to_f32()
+                let a = h.d[q * HALL_N + ((h.i + HALL_N - back + whole) & (HALL_N - 1))]
+                let b = h.d[q * HALL_N + ((h.i + HALL_N - back + whole + 1) & (HALL_N - 1))]
+                y = a + (b - a) * f
+            } else { y = h.d[q * HALL_N + ((h.i + HALL_N - back) & (HALL_N - 1))] }
+            h.lp[q] += (y - h.lp[q]) * 0.52 + 1.0e-20
+            t[q] = h.lp[q] * h.g[q]
+        }
+        outl[k] += (t[0] - t[2] + t[4] - t[6]) * 0.6
+        outr[k] += (t[1] - t[3] + t[5] - t[7]) * 0.6
+        // Every delay hears every other.
+        for q in 0..4 {
+            let a = t[q]
+            t[q] = a + t[q + 4]
+            t[q + 4] = a - t[q + 4]
+        }
+        for q in 0..2 {
+            let a = t[q]
+            t[q] = a + t[q + 2]
+            t[q + 2] = a - t[q + 2]
+            let b = t[q + 4]
+            t[q + 4] = b + t[q + 6]
+            t[q + 6] = b - t[q + 6]
+        }
+        for q in 0..4 {
+            let a = t[q * 2]
+            t[q * 2] = a + t[q * 2 + 1]
+            t[q * 2 + 1] = a - t[q * 2 + 1]
+        }
+        let at = h.i & (HALL_N - 1)
+        for q in 0..8 { h.d[q * HALL_N + at] = t[q] * 0.35355339 + (if q & 1 == 0 { l } else { r }) * 0.5 }
+    }
+}

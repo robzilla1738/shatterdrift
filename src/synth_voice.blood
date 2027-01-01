@@ -1,0 +1,374 @@
+/// Struck, blown and crackling things: the three kinds of layer every effect and every drum is stacked from,
+/// and showers that scatter many small ones.
+namespace shatterdrift
+
+/// Where a layer is heard: in the world (with the hall), in the interface (dry), or in the orchestra.
+pub const BUS_WORLD: u32 = 0
+pub const BUS_UI: u32 = 1
+pub const BUS_MUSIC: u32 = 2
+
+/// A cue as it arrives: what, how loud, where, and how hard.
+@derive(Copy)
+pub struct Cue { pub id: u32 = 0, pub g: f32 = 1.0, pub pan: f32 = 0.0, pub far: f32 = 0.0, pub pitch: f32 = 1.0, pub mag: f32 = 0.0, pub pct: f32 = 0.0, pub p: u32 = 0, pub bus: u32 = 0 }
+
+/// A tone that bends another tone: warm thumps, zaps, growls, bells. Times are seconds; `dec` is the fall to silence.
+@derive(Copy)
+pub struct Tone {
+    pub g: f32 = 0.5, pub wait: f32 = 0.0, pub f0: f32 = 200.0, pub f1: f32 = 0.0, pub ft: f32 = 0.05,
+    pub att: f32 = 0.001, pub hold: f32 = 0.0, pub dec: f32 = 0.3,
+    /// The second wave: its pitch against the first, how deep it bends, how fast that fades.
+    pub ratio: f32 = 1.0, pub idx: f32 = 0.0, pub idt: f32 = 0.1,
+    /// Overload, tremble (rate and depth), vibrato (rate and depth), roughness, and a lid on the top end.
+    pub drive: f32 = 0.0, pub trem: f32 = 0.0, pub tdep: f32 = 0.0, pub vib: f32 = 0.0, pub vdep: f32 = 0.0, pub rough: f32 = 0.0, pub lid: f32 = 16000.0,
+    pub pan: f32 = 0.0, pub send: f32 = 0.18,
+    // Run time.
+    pub live: bool = false, pub t: f32 = 0.0, pub ph: f32 = 0.0, pub mph: f32 = 0.0, pub env: f32 = 0.0, pub jit: f32 = 0.0, pub lp: f32 = 0.0, pub lp2: f32 = 0.0, pub l: f32 = 0.0, pub r: f32 = 0.0, pub bus: u32 = 0,
+}
+pub const AIR_LOW: u32 = 0
+pub const AIR_BAND: u32 = 1
+pub const AIR_HIGH: u32 = 2
+/// Noise through a moving filter; `grit` above zero breaks it into that many sparks a second.
+@derive(Copy)
+pub struct Air {
+    pub g: f32 = 0.5, pub wait: f32 = 0.0, pub f0: f32 = 2000.0, pub f1: f32 = 0.0, pub ft: f32 = 0.05, pub q: f32 = 0.9, pub shape: u32 = 1,
+    pub att: f32 = 0.001, pub hold: f32 = 0.0, pub dec: f32 = 0.1, pub grit: f32 = 0.0, pub gdec: f32 = 0.002, pub trem: f32 = 0.0, pub tdep: f32 = 0.0, pub lid: f32 = 18000.0,
+    pub pan: f32 = 0.0, pub send: f32 = 0.18,
+    pub live: bool = false, pub t: f32 = 0.0, pub sv: Svf = Svf {}, pub env: f32 = 0.0, pub spark: f32 = 0.0, pub lp: f32 = 0.0, pub l: f32 = 0.0, pub r: f32 = 0.0, pub bus: u32 = 0,
+}
+pub const T_GLASS: u32 = 0
+pub const T_BAR: u32 = 1
+pub const T_BELL: u32 = 2
+pub const T_STONE: u32 = 3
+pub const T_WOOD: u32 = 4
+pub const T_SKIN: u32 = 5
+pub const T_PLATE: u32 = 6
+pub const T_CRYSTAL: u32 = 7
+/// Where the partials of a struck material lie, and how loud each rings.
+const PARTIAL: [[f32; 6]; 8] = [
+    [1.0, 2.32, 4.25, 6.63, 9.38, 12.22], [1.0, 2.756, 5.404, 8.933, 13.34, 18.64], [0.5, 1.0, 1.183, 1.506, 2.0, 2.66], [1.0, 1.42, 2.09, 2.63, 3.41, 4.37],
+    [1.0, 2.57, 4.35, 6.15, 8.4, 10.1], [1.0, 1.594, 2.136, 2.296, 2.653, 2.918], [1.0, 1.341, 1.87, 2.414, 3.163, 4.09], [1.0, 1.507, 2.71, 4.07, 5.29, 7.83],
+]
+const RINGING: [[f32; 6]; 8] = [
+    [1.0, 0.75, 0.55, 0.4, 0.3, 0.2], [1.0, 0.7, 0.45, 0.3, 0.2, 0.1], [0.6, 1.0, 0.7, 0.55, 0.45, 0.35], [1.0, 0.9, 0.7, 0.55, 0.45, 0.3],
+    [1.0, 0.45, 0.25, 0.15, 0.1, 0.06], [1.0, 0.62, 0.45, 0.35, 0.28, 0.2], [0.9, 1.0, 0.8, 0.75, 0.6, 0.5], [1.0, 0.85, 0.6, 0.55, 0.4, 0.3],
+]
+/// A struck body: six partials that ring and fade, the high ones first.
+@derive(Copy)
+pub struct Bar {
+    pub g: f32 = 0.5, pub wait: f32 = 0.0, pub f: f32 = 800.0, pub of: u32 = 0, pub dec: f32 = 0.5, pub damp: f32 = 0.5, pub bright: f32 = 1.0, pub pan: f32 = 0.0, pub send: f32 = 0.22,
+    pub live: bool = false, pub t: f32 = 0.0, pub end: f32 = 0.0, pub x: [f32; 6] = [0.0; 6], pub y: [f32; 6] = [0.0; 6], pub c: [f32; 6] = [0.0; 6], pub s: [f32; 6] = [0.0; 6], pub l: f32 = 0.0, pub r: f32 = 0.0, pub bus: u32 = 0,
+}
+pub const R_GLASS: u32 = 0
+pub const R_STONE: u32 = 1
+pub const R_CHAIN: u32 = 2
+pub const R_EMBER: u32 = 3
+pub const R_DROP: u32 = 4
+pub const R_SPARK: u32 = 5
+/// Many small pieces over a while: `n0` a second at first, `n1` at the end.
+@derive(Copy)
+pub struct Rain { pub g: f32 = 0.3, pub wait: f32 = 0.0, pub of: u32 = 0, pub n0: f32 = 40.0, pub n1: f32 = 4.0, pub len: f32 = 0.8, pub lo: f32 = 1500.0, pub hi: f32 = 6000.0, pub dec: f32 = 0.2, pub wide: f32 = 0.6, pub live: bool = false, pub t: f32 = 0.0, pub q: Cue = Cue {} }
+
+const N_TONE: u64 = 56
+const N_AIR: u64 = 48
+const N_BAR: u64 = 56
+const N_RAIN: u64 = 14
+
+@inline fn env_at(t: f32, att: f32, hold: f32, dec: f32) -> f32 {
+    if t <= 0.0 { 0.0 } else if t < att { t / att } else if t < att + hold { 1.0 } else {
+        let u = (t - att - hold) / dec
+        if u > 1.35 { 0.0 } else { expf(-6.9 * u) }
+    }
+}
+/// Left and right shares for a place between the ears, equal in power.
+@inline pub fn ears(pan: f32) -> (f32, f32) {
+    let p = clampf(pan, -1.0, 1.0) * 0.125 + 0.125
+    (sy_sin(0.25 - p), sy_sin(p))
+}
+/// Distance dulls: the corner above which air and echoes eat the sound.
+@inline fn dull(far: f32, lid: f32) -> f32 { fmin(lid, 19000.0 / (1.0 + far * 0.055)) }
+
+pub fn Synth.tone(mut s: Synth, q: Cue, d: Tone) {
+    let best: u64 = 0
+    let low: f32 = 1.0e9
+    for i in 0..N_TONE {
+        let v = if s.tones[i].live { s.tones[i].env * s.tones[i].g + (if s.tones[i].t < 0.01 { 9.0 } else { 0.0 }) } else { -1.0 }
+        if v < low {
+            low = v
+            best = i
+        }
+    }
+    let v = d
+    if v.f1 == 0.0 { v.f1 = v.f0 }
+    v.f0 *= q.pitch
+    v.f1 *= q.pitch
+    v.g *= q.g
+    if v.g < 0.0006 { return }
+    v.lid = dull(q.far, v.lid)
+    let (l, r) = ears(q.pan + v.pan)
+    v.l = l
+    v.r = r
+    v.bus = q.bus
+    v.send = v.send + sat(q.far / 90.0) * 0.4
+    v.t = -v.wait
+    v.env = 0.0
+    v.live = true
+    s.tones[best] = v
+}
+pub fn Synth.air(mut s: Synth, q: Cue, d: Air) {
+    let best: u64 = 0
+    let low: f32 = 1.0e9
+    for i in 0..N_AIR {
+        let v = if s.airs[i].live { s.airs[i].env * s.airs[i].g + (if s.airs[i].t < 0.01 { 9.0 } else { 0.0 }) } else { -1.0 }
+        if v < low {
+            low = v
+            best = i
+        }
+    }
+    let v = d
+    if v.f1 == 0.0 { v.f1 = v.f0 }
+    v.f0 *= q.pitch
+    v.f1 *= q.pitch
+    v.g *= q.g
+    if v.g < 0.0006 { return }
+    v.lid = dull(q.far, v.lid)
+    let (l, r) = ears(q.pan + v.pan)
+    v.l = l
+    v.r = r
+    v.bus = q.bus
+    v.send = v.send + sat(q.far / 90.0) * 0.4
+    v.t = -v.wait
+    v.live = true
+    s.airs[best] = v
+}
+pub fn Synth.bar(mut s: Synth, q: Cue, d: Bar) {
+    let best: u64 = 0
+    let low: f32 = 1.0e9
+    for i in 0..N_BAR {
+        let b = s.bars[i]
+        let v = if b.live { b.g * (1.0 - b.t / b.end) } else { -1.0 }
+        if v < low {
+            low = v
+            best = i
+        }
+    }
+    let v = d
+    v.g *= q.g
+    if v.g < 0.0006 { return }
+    let f = v.f * q.pitch
+    let top = dull(q.far, 20000.0)
+    let of = v.of.to_u64()
+    for k in 0..6 {
+        let r = PARTIAL[of][k]
+        let hz = f * r
+        v.x[k] = 0.0
+        v.y[k] = 0.0
+        v.c[k] = 0.0
+        v.s[k] = 0.0
+        if hz > s.sr * 0.45 { continue }
+        let w = hz / s.sr
+        let sec = v.dec / (1.0 + v.damp * fmax(r - 1.0, 0.0))
+        let fade = expf(-6.9 / (sec * s.sr))
+        v.c[k] = sy_sin(w + 0.25) * fade
+        v.s[k] = sy_sin(w) * fade
+        // The brighter the blow, the more of the upper partials speak.
+        v.x[k] = RINGING[of][k] * (if k == 0 { 1.0 } else { v.bright }) / (1.0 + hz * hz / (top * top))
+    }
+    let (l, r) = ears(q.pan + v.pan)
+    v.l = l
+    v.r = r
+    v.bus = q.bus
+    v.send = v.send + sat(q.far / 90.0) * 0.4
+    v.end = v.dec * 1.3
+    v.t = -v.wait
+    v.live = true
+    s.bars[best] = v
+}
+pub fn Synth.rain(mut s: Synth, q: Cue, d: Rain) {
+    let best: u64 = 0
+    let left: f32 = 1.0e9
+    for i in 0..N_RAIN {
+        let v = if s.rains[i].live { s.rains[i].len - s.rains[i].t } else { -1.0 }
+        if v < left {
+            left = v
+            best = i
+        }
+    }
+    s.rains[best] = d
+    s.rains[best].q = q
+    s.rains[best].t = -d.wait
+    s.rains[best].live = true
+}
+
+/// Puts one slice of a layer into its bus and lends some to the hall.
+@inline fn Synth.place(mut s: Synth, x: [f32; 32], bus: u32, l: f32, r: f32, send: f32) {
+    let b = bus.to_u64() * 2
+    let n = SLICE
+    for k in 0..n {
+        s.b[b][k] += x[k] * l
+        s.b[b + 1][k] += x[k] * r
+    }
+    if bus != BUS_UI {
+        for k in 0..n {
+            s.b[6][k] += x[k] * l * send
+            s.b[7][k] += x[k] * r * send
+        }
+    }
+}
+/// Runs every layer that is sounding for one slice.
+pub fn Synth.layers(mut s: Synth) {
+    let n = SLICE
+    let dt = n.to_f32() / s.sr
+    let step = 1.0 / n.to_f32()
+    let x: [f32; 32] = [0.0; 32]
+    for i in 0..N_RAIN { if s.rains[i].live { s.shower(i, dt) } }
+    for i in 0..N_TONE {
+        if !s.tones[i].live { continue }
+        let v = s.tones[i]
+        v.t += dt
+        if v.t <= 0.0 {
+            s.tones[i].t = v.t
+            continue
+        }
+        let e1 = env_at(v.t, v.att, v.hold, v.dec)
+        if v.tdep > 0.0 { e1 *= 1.0 - v.tdep * (0.5 + 0.5 * sy_sin(v.t * v.trem)) }
+        let e0 = v.env
+        let hz = v.f1 + (v.f0 - v.f1) * expf(-v.t / v.ft)
+        if v.vdep > 0.0 { hz *= 1.0 + v.vdep * sy_sin(v.t * v.vib) }
+        if v.rough > 0.0 {
+            v.jit += (s.hiss.next() - v.jit) * 0.25
+            hz *= 1.0 + v.jit * v.rough
+        }
+        let d = clampf(hz / s.sr, 0.0, 0.45)
+        let md = fract(d * v.ratio)
+        let idx = v.idx * expf(-v.t / v.idt) * 0.15915
+        // Bending past the top of the band would fold back as grit, so it eases off up there.
+        idx *= 1.0 / (1.0 + 30.0 * d * v.ratio * v.ratio * d)
+        let dr = 1.0 + v.drive
+        let g = v.g / (1.0 + v.drive * 0.35)
+        let c = 1.0 - expf(-TAU * v.lid / s.sr)
+        let plain = idx < 0.0003
+        for k in 0..n {
+            v.ph = sy_wrap(v.ph + d)
+            let bend: f32 = 0.0
+            if !plain {
+                v.mph = sy_wrap(v.mph + md)
+                bend = idx * sy_sin(v.mph)
+            }
+            let e = e0 + (e1 - e0) * (k + 1).to_f32() * step
+            v.lp += (sy_soft(sy_sin(v.ph + bend) * e * dr) - v.lp) * c
+            v.lp2 += (v.lp - v.lp2) * c
+            x[k] = v.lp2 * g
+        }
+        v.env = e1
+        if v.t > v.att + v.hold && e1 == 0.0 && e0 == 0.0 { v.live = false }
+        s.tones[i] = v
+        s.place(x, v.bus, v.l, v.r, v.send)
+    }
+    for i in 0..N_AIR {
+        if !s.airs[i].live { continue }
+        let v = s.airs[i]
+        v.t += dt
+        if v.t <= 0.0 {
+            s.airs[i].t = v.t
+            continue
+        }
+        let e1 = env_at(v.t, v.att, v.hold, v.dec)
+        if v.tdep > 0.0 { e1 *= 1.0 - v.tdep * (0.5 + 0.5 * sy_sin(v.t * v.trem)) }
+        let e0 = v.env
+        let tu = tune(v.f1 + (v.f0 - v.f1) * expf(-v.t / v.ft), v.q, s.sr)
+        let c = 1.0 - expf(-TAU * v.lid / s.sr)
+        let odds = v.grit / s.sr
+        let fall = expf(-1.0 / (v.gdec * s.sr))
+        let h = s.hiss
+        for k in 0..n {
+            let w = h.next()
+            if v.grit > 0.0 {
+                // Each spark has its own size, so a crackle never sounds like a machine.
+                if h.f() < odds { v.spark = h.f() * 1.5 + 0.3 }
+                v.spark *= fall
+                w *= v.spark
+            }
+            let y = if v.shape == AIR_BAND { v.sv.band(w, tu) * 1.6 } else if v.shape == AIR_LOW { v.sv.low(w, tu) } else { v.sv.high(w, tu) }
+            v.lp += (y * (e0 + (e1 - e0) * (k + 1).to_f32() * step) - v.lp) * c
+            x[k] = v.lp * v.g
+        }
+        s.hiss = h
+        if v.spark < 1.0e-9 { v.spark = 0.0 }
+        v.env = e1
+        if v.t > v.att + v.hold && e1 == 0.0 && e0 == 0.0 { v.live = false }
+        s.airs[i] = v
+        s.place(x, v.bus, v.l, v.r, v.send)
+    }
+    for i in 0..N_BAR {
+        if !s.bars[i].live { continue }
+        s.bars[i].t += dt
+        if s.bars[i].t <= 0.0 { continue }
+        let v = s.bars[i]
+        for k in 0..n { x[k] = 0.0 }
+        let g = v.g * 0.4
+        // Four partials turn at once; the second pass holds the last two.
+        for j in 0..2 {
+            let o = j * 4
+            let wide: u64 = if j == 0 { 4 } else { 2 }
+            let a4: [f32; 4] = [0.0; 4]
+            let b4: [f32; 4] = [0.0; 4]
+            let c4: [f32; 4] = [0.0; 4]
+            let d4: [f32; 4] = [0.0; 4]
+            let most: f32 = 0.0
+            for p in 0..wide {
+                a4[p] = v.x[o + p]
+                b4[p] = v.y[o + p]
+                c4[p] = v.c[o + p]
+                d4[p] = v.s[o + p]
+                most = fmax(most, absf(a4[p]) + absf(b4[p]))
+            }
+            if most < 2.0e-5 { continue }
+            let a = std.simd.f32x4.from_array(a4)
+            let b = std.simd.f32x4.from_array(b4)
+            let c = std.simd.f32x4.from_array(c4)
+            let d = std.simd.f32x4.from_array(d4)
+            for k in 0..n {
+                let q = a * c - b * d
+                b = a * d + b * c
+                a = q
+                x[k] += std.simd.f32x4.reduce_add(b) * g
+            }
+            a4 = std.simd.f32x4.to_array(a)
+            b4 = std.simd.f32x4.to_array(b)
+            for p in 0..wide {
+                // A partial that has died is set to rest before it becomes too small to compute quickly.
+                let dead = absf(a4[p]) + absf(b4[p]) < 1.0e-9
+                s.bars[i].x[o + p] = if dead { 0.0 } else { a4[p] }
+                s.bars[i].y[o + p] = if dead { 0.0 } else { b4[p] }
+            }
+        }
+        if v.t > v.end { s.bars[i].live = false }
+        s.place(x, v.bus, v.l, v.r, v.send)
+    }
+}
+/// Lets fall whatever pieces this slice holds.
+fn Synth.shower(mut s: Synth, i: u64, dt: f32) {
+    s.rains[i].t += dt
+    let v = s.rains[i]
+    if v.t < 0.0 { return }
+    if v.t > v.len {
+        s.rains[i].live = false
+        return
+    }
+    let u = v.t / v.len
+    if s.hiss.f() > mix(v.n0, v.n1, u) * dt { return }
+    let q = v.q
+    q.pan += s.hiss.next() * v.wide
+    q.g *= (0.25 + 0.75 * s.hiss.f()) * (1.0 - 0.6 * u)
+    let z = s.hiss.f()
+    let f = v.lo * std.f32.exp2(z * z * std.f32.log2(v.hi / v.lo))
+    let dec = v.dec * (0.5 + s.hiss.f())
+    if v.of == R_GLASS { s.bar(q, Bar { g: v.g, f, of: if z > 0.5 { T_GLASS } else { T_CRYSTAL }, dec, damp: 0.35, send: 0.3 }) } else if v.of == R_STONE {
+        s.bar(q, Bar { g: v.g, f, of: T_STONE, dec: dec * 0.4, damp: 0.6 })
+        s.air(q, Air { g: v.g * 0.5, f0: f * 2.6, dec: 0.018 + dec * 0.12, q: 0.8 })
+    } else if v.of == R_CHAIN { s.bar(q, Bar { g: v.g, f, of: T_BAR, dec: dec * 0.5, damp: 0.25, bright: 1.3 }) } else if v.of == R_EMBER {
+        s.air(q, Air { g: v.g, f0: f, dec: 0.006 + dec * 0.05, q: 2.0 })
+    } else if v.of == R_DROP { s.tone(q, Tone { g: v.g, f0: f * 0.6, f1: f * 1.7, ft: 0.03, dec: dec * 0.3, att: 0.003 }) } else {
+        s.tone(q, Tone { g: v.g * 0.6, f0: f * 1.8, f1: f * 0.4, ft: 0.006, dec: 0.02 + dec * 0.06, ratio: 3.37, idx: 4.0, idt: 0.02 })
+    }
+}

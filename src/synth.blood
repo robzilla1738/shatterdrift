@@ -1,8 +1,162 @@
-/// Placeholder mixer.
+/// The mixer. It lives on the audio thread in its own copy of this module and hears from the game once a frame.
+/// Cues become layers, lasting things become beds, the orchestra plays from the score, and all of it goes through
+/// one hall, a warm three-band master and a limiter that looks ahead.
 namespace shatterdrift
-pub struct Synth { pub sr: f32, pub ph: f32 }
-pub fn Synth.new(sr: f32) -> Synth { Synth { sr, ph: 0.0 } }
+
+const LOOK: u64 = 128
+pub struct Synth {
+    pub sr: f32, pub hiss: Hiss,
+    pub tones: [Tone; 56], pub airs: [Air; 48], pub bars: [Bar; 56], pub rains: [Rain; 14],
+    /// Left and right of: world, interface, orchestra, hall send, beds.
+    pub b: [[f32; 32]; 10],
+    pub bed: Beds, pub band: Band, pub hall: Hall,
+    /// What the message asked for, and what it has glided to.
+    pub want: [f32; 8], pub now: [f32; 8],
+    /// How hard the world was just struck, and how deep: music and wind step back from it.
+    pub punch: f32, pub deep: f32,
+    pub done: [f32; 64], pub spare: u64,
+    pub veil: [Svf; 4], pub veil_hz: f32,
+    /// Master: crossovers, band levels, the blocker of standing offset, and the limiter.
+    pub x1: [Svf; 2], pub x2: [f32; 4], pub lev: [f32; 3], pub dc: [f32; 4], pub ring: Vec<f32>, pub ri: u64, pub hold: f32, pub held: u32, pub gain: f32,
+}
+pub fn Synth.new(sr: f32) -> Synth {
+    let rate = clampf(sr, 8000.0, 192000.0)
+    Synth {
+        sr: rate, hiss: Hiss {}, tones: [Tone {}; 56], airs: [Air {}; 48], bars: [Bar {}; 56], rains: [Rain {}; 14], b: [[0.0; 32]; 10], bed: Beds.new(), band: Band.new(rate), hall: Hall.new(rate, 2.3),
+        want: [0.0; 8], now: [0.0; 8], punch: 0.0, deep: 0.0, done: [0.0; 64], spare: 32, veil: [Svf {}; 4], veil_hz: 18000.0,
+        x1: [Svf {}; 2], x2: [0.0; 4], lev: [0.0; 3], dc: [0.0; 4], ring: Vec.filled<f32>(LOOK * 2, 0.0), ri: 0, hold: 1.0, held: 0, gain: 1.0,
+    }
+}
+@inline fn fine(x: f32) -> f32 { if x > -1.0e6 && x < 1.0e6 { x } else { 0.0 } }
 /// Takes one frame's message from the game.
-pub fn Synth.listen(mut s: Synth, p: [f32]) {}
+pub fn Synth.listen(mut s: Synth, p: [f32]) {
+    if p.len() < 256 { return }
+    for k in 0..8 { s.want[k] = fine(p[k]) }
+    for k in 0..N_BEDS {
+        s.bed.want[k] = clampf(fine(p[SN_BEDS + k]), 0.0, 80.0)
+        s.bed.wpan[k] = clampf(fine(p[SN_BEDS + N_BEDS + k]), -1.0, 1.0)
+    }
+    s.bed.quiet = 0.0
+    s.band.ask(s.want[SN_MOOD].to_u32(), sat(s.want[SN_HEAT]))
+    let n = clampf(fine(p[SN_COUNT]), 0.0, MAX_CUES.to_f32()).to_u64()
+    for k in 0..n {
+        let o = SN_CUES + k * CUE_LEN
+        s.cue(Cue { id: fmax(fine(p[o]), 0.0).to_u32(), g: clampf(fine(p[o + 1]), 0.0, 2.0), pan: clampf(fine(p[o + 2]), -1.0, 1.0), far: clampf(fine(p[o + 3]), 0.0, 400.0), pitch: clampf(fine(p[o + 4]), 0.25, 4.0), mag: clampf(fine(p[o + 5]), 0.0, 400.0), pct: clampf(fine(p[o + 6]), 0.0, 999.0), p: fmax(fine(p[o + 7]), 0.0).to_u32() })
+    }
+}
 /// Fills interleaved stereo.
-pub fn Synth.render(mut s: Synth, mut out: [f32]) { for k in 0..out.len() { out[k] = 0.0 } }
+pub fn Synth.render(mut s: Synth, mut out: [f32]) {
+    let total = out.len() / 2
+    // Slices are always whole; what a block has no room for waits for the next.
+    for k in 0..total {
+        if s.spare == SLICE {
+            s.slice()
+            s.spare = 0
+        }
+        out[k * 2] = s.done[s.spare * 2]
+        out[k * 2 + 1] = s.done[s.spare * 2 + 1]
+        s.spare += 1
+    }
+}
+fn Synth.slice(mut s: Synth) {
+    let n = SLICE
+    let nf = n.to_f32()
+    for q in 0..10 { for k in 0..SLICE { s.b[q][k] = 0.0 } }
+    let old: [f32; 8] = s.now
+    for k in 0..8 { s.now[k] += (s.want[k] - s.now[k]) * sy_rate(if k == SN_STOP { 0.03 } else { 0.2 }, nf, s.sr) }
+    s.layers()
+    s.beds()
+    s.play_band()
+    // Music and wind step aside for a blow and come back over a third of a second; while the world is frozen
+    // they are heard through a wall.
+    s.punch *= expf(-nf / (0.13 * s.sr))
+    s.deep *= expf(-nf / (0.3 * s.sr))
+    let dip = 1.0 - 0.45 * sat(s.punch) - 0.22 * sat(s.deep)
+    let stop = sat(s.now[SN_STOP])
+    let far = sat(s.now[SN_MUFFLE])
+    let hz = 18000.0 * std.f32.exp2(-4.2 * far) * std.f32.exp2(-3.6 * stop * (0.4 + 0.6 * sat(s.deep + s.punch)))
+    s.veil_hz += (hz - s.veil_hz) * sy_rate(0.05, nf, s.sr)
+    let vt = tune(s.veil_hz, 0.75, s.sr)
+    let g0 = s.gate(old)
+    let g1 = s.gate(s.now)
+    let mus = s.now[SN_MUSIC] * dip * 0.92
+    let eff = s.now[SN_EFFECT]
+    let bedg = 0.44 * eff * (1.0 - 0.6 * stop) * (0.4 + 0.6 * dip)
+    let l: [f32; 32] = [0.0; 32]
+    let r: [f32; 32] = [0.0; 32]
+    let hl: [f32; 32] = [0.0; 32]
+    let hr: [f32; 32] = [0.0; 32]
+    for k in 0..n {
+        let al = s.b[4][k] * mus + s.b[8][k] * bedg
+        let ar = s.b[5][k] * mus + s.b[9][k] * bedg
+        l[k] = s.veil[0].low(al, vt)
+        r[k] = s.veil[1].low(ar, vt)
+        // World and interface speak at their own level; effects already carry their distance.
+        hl[k] = s.b[6][k] * eff + s.band.hl[k] * mus
+        hr[k] = s.b[7][k] * eff + s.band.hr[k] * mus
+    }
+    s.hall.run(hl, hr, mut l, mut r, s.sr)
+    for k in 0..n {
+        l[k] += sy_soft(s.b[0][k] * 0.62) * 1.05 * eff + s.b[2][k] * eff
+        r[k] += sy_soft(s.b[1][k] * 0.62) * 1.05 * eff + s.b[3][k] * eff
+    }
+    for k in 0..4 { s.veil[k].rest() }
+    s.master(l, r, g0, g1)
+}
+@inline fn Synth.gate(s: Synth, v: [f32; 8]) -> f32 { clampf(v[SN_MASTER], 0.0, 1.6) }
+/// Warmth, glue and the ceiling.
+fn Synth.master(mut s: Synth, l: [f32; 32], r: [f32; 32], g0: f32, g1: f32) {
+    let n = SLICE
+    let nf = n.to_f32()
+    let c1 = 1.0 - expf(-TAU * 170.0 / s.sr)
+    let c2 = 1.0 - expf(-TAU * 2700.0 / s.sr)
+    let dc = expf(-TAU * 14.0 / s.sr)
+    // Each band eases back by a little when it runs hot, so no one register ever owns the mix.
+    let over: [f32; 3] = [0.26, 0.24, 0.13]
+    let trim: [f32; 3] = [1.04, 1.0, 1.08]
+    let gb: [f32; 3] = [1.0; 3]
+    for q in 0..3 { gb[q] = trim[q] / (1.0 + 0.55 * fmax(s.lev[q] / over[q] - 1.0, 0.0)) }
+    let up = 1.0 - expf(-1.0 / (0.012 * s.sr))
+    let down = 1.0 - expf(-1.0 / (0.18 * s.sr))
+    let att = 1.0 - expf(-1.0 / (0.00042 * s.sr))
+    let rel = 1.0 - expf(-1.0 / (0.16 * s.sr))
+    let wait = (LOOK - 1).to_f32().to_u32()
+    for k in 0..n {
+        let g = g0 + (g1 - g0) * k.to_f32() / nf
+        let y: [f32; 2] = [l[k], r[k]]
+        let pk: [f32; 3] = [0.0; 3]
+        for c in 0..2 {
+            let x = y[c] + 1.0e-20
+            s.x2[c] += c1 * (x - s.x2[c])
+            s.x2[c + 2] += c2 * (x - s.x2[c + 2])
+            let low = s.x2[c]
+            let mid = s.x2[c + 2] - low
+            let top = x - s.x2[c + 2]
+            pk[0] = fmax(pk[0], absf(low))
+            pk[1] = fmax(pk[1], absf(mid))
+            pk[2] = fmax(pk[2], absf(top))
+            let sum = low * gb[0] + mid * gb[1] + top * gb[2]
+            let w = sum - s.dc[c] + dc * s.dc[c + 2]
+            s.dc[c] = sum
+            s.dc[c + 2] = w
+            y[c] = w * g
+        }
+        for q in 0..3 { s.lev[q] += (pk[q] - s.lev[q]) * (if pk[q] > s.lev[q] { up } else { down }) }
+        // Look ahead: the gain is already down when the peak arrives.
+        let big = fmax(absf(y[0]), absf(y[1]))
+        let need: f32 = if big > 0.84 { 0.84 / big } else { 1.0 }
+        if need <= s.hold {
+            s.hold = need
+            s.held = wait
+        } else if s.held > 0 { s.held -= 1 } else { s.hold += (need - s.hold) * rel }
+        s.gain += (s.hold - s.gain) * (if s.hold < s.gain { att } else { rel * 4.0 })
+        let i = s.ri * 2
+        let a = s.ring[i] * s.gain
+        let b = s.ring[i + 1] * s.gain
+        s.ring[i] = y[0]
+        s.ring[i + 1] = y[1]
+        s.ri = (s.ri + 1) & (LOOK - 1)
+        s.done[k * 2] = clampf(a, -0.88, 0.88)
+        s.done[k * 2 + 1] = clampf(b, -0.88, 0.88)
+    }
+}

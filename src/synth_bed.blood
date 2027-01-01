@@ -1,0 +1,325 @@
+/// Sounds that never stop while their cause is there: wind by speed, the slide, rails, fields of force, water, the Titan.
+/// Each leans toward what the game last asked for, so nothing ever switches.
+namespace shatterdrift
+
+// Places in the message, see `Sound.tell`.
+pub const SN_MASTER: u64 = 0
+pub const SN_MUSIC: u64 = 1
+pub const SN_EFFECT: u64 = 2
+pub const SN_SCREEN: u64 = 3
+pub const SN_HEAT: u64 = 4
+pub const SN_MOOD: u64 = 5
+pub const SN_STOP: u64 = 6
+pub const SN_MUFFLE: u64 = 7
+/// From here to SN_CUES: one number per bed, and where pan matters, one more.
+pub const SN_BEDS: u64 = 8
+pub const B_WIND: u64 = 0
+pub const B_SLIDE: u64 = 1
+pub const B_SLIDEV: u64 = 2
+pub const B_RAIL: u64 = 3
+pub const B_DOME: u64 = 4
+pub const B_ORB: u64 = 5
+pub const B_TEMPEST: u64 = 6
+pub const B_GEYSER: u64 = 7
+pub const B_WATER: u64 = 8
+pub const B_ANCHOR: u64 = 9
+pub const B_CLAIM: u64 = 10
+pub const B_TITAN: u64 = 11
+pub const B_LASER: u64 = 12
+pub const B_FIRE: u64 = 13
+pub const B_TUMBLE: u64 = 14
+pub const B_OVER: u64 = 15
+pub const B_HIGH: u64 = 16
+pub const B_REEL: u64 = 17
+pub const B_RUMBLE: u64 = 18
+/// Pans follow, one for each bed in the same order.
+pub const N_BEDS: u64 = 19
+pub const SN_COUNT: u64 = 55
+pub const SN_CUES: u64 = 56
+pub const CUE_LEN: u64 = 8
+pub const MAX_CUES: u64 = 25
+
+pub struct Beds { pub want: [f32; 19], pub now: [f32; 19], pub pan: [f32; 19], pub wpan: [f32; 19], pub f: [Svf; 34], pub ph: [f32; 20], pub pink: [f32; 6], pub gust: f32, pub wander: f32, pub spark: f32, pub t: f32, pub quiet: f32 }
+pub fn Beds.new() -> Beds { Beds { want: [0.0; 19], now: [0.0; 19], pan: [0.0; 19], wpan: [0.0; 19], f: [Svf {}; 34], ph: [0.0; 20], pink: [0.0; 6], gust: 0.0, wander: 0.0, spark: 0.0, t: 0.0, quiet: 0.0 } }
+
+/// Mixes one slice of a bed in, its level sliding from `a` to `b`.
+@inline fn Synth.lay_bed(mut s: Synth, x: [f32; 32], a: f32, b: f32, pan: f32, send: f32) {
+    let (l, r) = ears(pan)
+    let n = SLICE
+    let st = (b - a) / n.to_f32()
+    for k in 0..n {
+        let y = x[k] * (a + st * k.to_f32())
+        s.b[8][k] += y * l
+        s.b[9][k] += y * r
+        s.b[6][k] += y * l * send
+        s.b[7][k] += y * r * send
+    }
+}
+/// The same noise, filtered differently for each ear: wide, and still one thing.
+@inline fn Synth.lay_wide(mut s: Synth, l: [f32; 32], r: [f32; 32], a: f32, b: f32, send: f32) {
+    let n = SLICE
+    let st = (b - a) / n.to_f32()
+    for k in 0..n {
+        let g = a + st * k.to_f32()
+        s.b[8][k] += l[k] * g
+        s.b[9][k] += r[k] * g
+        s.b[6][k] += l[k] * g * send
+        s.b[7][k] += r[k] * g * send
+    }
+}
+pub fn Synth.beds(mut s: Synth) {
+    let n = SLICE
+    let sr = s.sr
+    let dt = n.to_f32() / sr
+    s.bed.t += dt
+    if s.bed.t > 4096.0 { s.bed.t -= 4096.0 }
+    // A game that has stopped talking should not leave its wind blowing.
+    s.bed.quiet += dt
+    let hush: f32 = if s.bed.quiet > 0.4 { 0.0 } else { 1.0 }
+    let was: [f32; 19] = s.bed.now
+    let some = false
+    for k in 0..N_BEDS {
+        let to = s.bed.want[k] * hush
+        let rise: f32 = if k == B_WIND || k == B_SLIDEV { 0.18 } else if k == B_SLIDE { if to > was[k] { 0.06 } else { 0.16 } } else { 0.3 }
+        s.bed.now[k] += (to - was[k]) * sy_rate(rise, n.to_f32(), sr)
+        if s.bed.now[k] < 1.0e-5 { s.bed.now[k] = 0.0 }
+        s.bed.pan[k] += (s.bed.wpan[k] - s.bed.pan[k]) * sy_rate(0.15, n.to_f32(), sr)
+        some = some || s.bed.now[k] > 0.0 || was[k] > 0.0
+    }
+    if !some { return }
+    let b: [f32; 19] = s.bed.now
+    let pan: [f32; 19] = s.bed.pan
+    let t = s.bed.t
+    let f: [Svf; 34] = s.bed.f
+    // Two unrelated pink noises feed everything made of air and water.
+    let w: [f32; 32] = [0.0; 32]
+    let pl: [f32; 32] = [0.0; 32]
+    let pr: [f32; 32] = [0.0; 32]
+    let p: [f32; 6] = s.bed.pink
+    let h = s.hiss
+    for k in 0..n {
+        let a = h.next()
+        let c = h.next()
+        w[k] = a
+        p[0] = 0.997 * p[0] + 0.029591 * a
+        p[1] = 0.985 * p[1] + 0.032534 * a
+        p[2] = 0.950 * p[2] + 0.048056 * a
+        p[3] = 0.997 * p[3] + 0.029591 * c
+        p[4] = 0.985 * p[4] + 0.032534 * c
+        p[5] = 0.950 * p[5] + 0.048056 * c
+        pl[k] = (p[0] + p[1] + p[2] + 0.05 * a) * 2.2
+        pr[k] = (p[3] + p[4] + p[5] + 0.05 * c) * 2.2
+    }
+    s.hiss = h
+    s.bed.pink = p
+    s.bed.wander += (s.hiss.next() - s.bed.wander) * sy_rate(4.0, n.to_f32(), sr)
+    let wave = 0.5 + 0.3 * sy_sin(t * 0.11) + 0.2 * sy_sin(t * 0.27 + 0.3) + s.bed.wander * 2.0
+    let x: [f32; 32] = [0.0; 32]
+    let y: [f32; 32] = [0.0; 32]
+
+    // Wind: a low body and a thin edge, both climbing with speed (metres a second).
+    let v = b[B_WIND]
+    if v > 0.01 {
+        let u = sat(v / 32.0)
+        let lo = tune(190.0 + 560.0 * u + 90.0 * wave, 0.9 + 0.5 * u, sr)
+        let hi = tune(700.0 + 2300.0 * u + 420.0 * wave, 1.1 + 1.5 * u, sr)
+        let g = 0.9 - 0.3 * u
+        let e = 0.9 * u
+        for k in 0..n {
+            x[k] = f[0].band(pl[k], lo) * g + f[1].band(pl[k], hi) * e
+            y[k] = f[2].band(pr[k], lo) * g + f[3].band(pr[k], hi) * e
+        }
+        let g0 = wind_level(was[B_WIND]) * (0.75 + 0.35 * wave)
+        s.lay_wide(x, y, g0, wind_level(v) * (0.75 + 0.35 * wave), 0.05)
+    }
+    // High air over the abyss: always there, never in the way.
+    if b[B_HIGH] > 0.0 {
+        let c0 = tune(310.0 + 170.0 * wave, 1.6, sr)
+        let c1 = tune(540.0 + 260.0 * sat(1.0 - wave), 2.2, sr)
+        for k in 0..n {
+            x[k] = f[4].band(pl[k], c0) + 0.4 * f[5].band(pr[k], c1)
+            y[k] = f[6].band(pr[k], c0) + 0.4 * f[7].band(pl[k], c1)
+        }
+        s.lay_wide(x, y, was[B_HIGH] * (0.05 + 0.1 * wave), b[B_HIGH] * (0.05 + 0.1 * wave), 0.25)
+    }
+    // Slide: hiss and grind under the greaves, and plasma whose pitch is your speed.
+    if b[B_SLIDE] > 0.0 {
+        let u = sat(b[B_SLIDEV] / 26.0)
+        let c0 = tune(1300.0 + 3400.0 * u, 0.9, sr)
+        let c1 = tune(240.0 + 420.0 * u, 1.3, sr)
+        let c2 = tune(3000.0 + 2600.0 * u, 2.6, sr)
+        let odds = (14.0 + 150.0 * u) / sr
+        let d = (74.0 + 190.0 * u) * (1.0 + 0.02 * sy_sin(t * 7.3)) / sr
+        let fall = expf(-1.0 / (0.0016 * sr))
+        let q = s.hiss
+        for k in 0..n {
+            if q.f() < odds { s.bed.spark = 0.4 + q.f() * 1.4 }
+            s.bed.spark *= fall
+            s.bed.ph[0] = sy_wrap(s.bed.ph[0] + d)
+            s.bed.ph[1] = sy_wrap(s.bed.ph[1] + fract(d * 2.007))
+            let buzz = sy_sin(s.bed.ph[0] + (0.25 + 0.35 * u) * sy_sin(s.bed.ph[1] + 0.2 * w[k])) * (0.5 + 0.5 * absf(pl[k]))
+            x[k] = f[8].band(w[k], c0) * (0.16 + 0.26 * u) + f[9].band(pl[k], c1) * 0.9 + f[10].band(w[k] * s.bed.spark, c2) * (0.5 + 0.7 * u) + buzz * (0.05 + 0.17 * u)
+        }
+        s.hiss = q
+        s.bed.spark = if s.bed.spark < 1.0e-9 { 0.0 } else { s.bed.spark }
+        let g = 0.34 + 0.4 * u
+        s.lay_bed(x, was[B_SLIDE] * g, b[B_SLIDE] * g, 0.0, 0.1)
+    }
+    // Wind-rail: a choir of glass leaning forward.
+    if b[B_RAIL] > 0.0 {
+        let c0 = tune(900.0 + 1400.0 * wave, 2.0, sr)
+        for k in 0..n {
+            let sum: f32 = 0.0
+            let hz: [f32; 4] = [146.8, 220.6, 294.5, 441.3]
+            for j in 0..4 {
+                s.bed.ph[2 + j] = sy_wrap(s.bed.ph[2 + j] + hz[j] / sr)
+                sum += sy_sin(s.bed.ph[2 + j] + 0.16 * sy_sin(s.bed.ph[2] * 2.0))
+            }
+            x[k] = sum * 0.13 + f[11].band(pl[k], c0) * 0.55
+        }
+        let am = 0.8 + 0.2 * sy_sin(t * 5.1)
+        s.lay_bed(x, was[B_RAIL] * 0.85 * am, b[B_RAIL] * 0.85 * am, pan[B_RAIL], 0.4)
+    }
+    // Singularity: two deep tones beating, and the air being pressed out.
+    if b[B_DOME] > 0.0 {
+        let c0 = tune(170.0 + 50.0 * sy_sin(t * 1.9), 2.5, sr)
+        for k in 0..n {
+            s.bed.ph[6] = sy_wrap(s.bed.ph[6] + 41.2 / sr)
+            s.bed.ph[7] = sy_wrap(s.bed.ph[7] + 43.9 / sr)
+            s.bed.ph[8] = sy_wrap(s.bed.ph[8] + 82.9 / sr)
+            x[k] = sy_soft((sy_sin(s.bed.ph[6]) + sy_sin(s.bed.ph[7] + 0.2 * sy_sin(s.bed.ph[8]))) * 0.8) * 0.5 + f[12].band(pl[k], c0) * 0.9
+        }
+        s.lay_bed(x, was[B_DOME] * 0.62, b[B_DOME] * 0.62, pan[B_DOME] * 0.5, 0.25)
+    }
+    // The orb: a wet finger on the rim of a glass.
+    if b[B_ORB] > 0.0 {
+        let vib = 1.0 + 0.004 * sy_sin(t * 4.3)
+        for k in 0..n {
+            s.bed.ph[9] = sy_wrap(s.bed.ph[9] + 587.33 * vib / sr)
+            s.bed.ph[10] = sy_wrap(s.bed.ph[10] + 884.0 * vib / sr)
+            x[k] = (sy_sin(s.bed.ph[9]) + 0.6 * sy_sin(s.bed.ph[10])) * 0.16
+        }
+        let am = 0.6 + 0.4 * sy_sin(t * 1.25)
+        s.lay_bed(x, was[B_ORB] * 0.9 * am, b[B_ORB] * 0.9 * am, pan[B_ORB], 0.6)
+    }
+    if b[B_TEMPEST] > 0.0 {
+        let c0 = tune(480.0 + 330.0 * sy_sin(t * 1.7), 2.2, sr)
+        let c1 = tune(1500.0 + 900.0 * sy_sin(t * 2.3 + 0.4), 3.0, sr)
+        for k in 0..n {
+            x[k] = f[13].band(pl[k], c0) * 1.3 + f[14].band(pr[k], c1)
+            y[k] = f[15].band(pr[k], c0) * 1.3 + f[16].band(pl[k], c1)
+        }
+        let turn = 0.5 + 0.45 * sy_sin(t * 1.4)
+        for k in 0..n {
+            x[k] *= 1.2 - turn
+            y[k] *= 0.2 + turn
+        }
+        s.lay_wide(x, y, was[B_TEMPEST] * 0.9, b[B_TEMPEST] * 0.9, 0.3)
+    }
+    // Geysers breathe; falling water does not.
+    if b[B_GEYSER] > 0.0 {
+        let c0 = tune(420.0 + 240.0 * wave, 0.7, sr)
+        let c1 = tune(2600.0, 0.8, sr)
+        for k in 0..n { x[k] = f[17].band(pl[k], c0) * 1.0 + f[18].band(w[k], c1) * 0.09 }
+        let am = 0.75 + 0.25 * sy_sin(t * 0.7)
+        s.lay_bed(x, was[B_GEYSER] * am * 0.8, b[B_GEYSER] * am * 0.8, pan[B_GEYSER], 0.25)
+    }
+    if b[B_WATER] > 0.0 {
+        let c0 = tune(560.0, 0.6, sr)
+        let c1 = tune(1900.0 + 500.0 * wave, 0.7, sr)
+        let c2 = tune(5200.0, 0.7, sr)
+        for k in 0..n {
+            x[k] = f[19].band(pl[k], c0) * 0.8 + f[20].band(pl[k], c1) * 0.8 + f[21].band(w[k], c2) * 0.05
+            y[k] = f[22].band(pr[k], c0) * 0.8 + f[23].band(pr[k], c1) * 0.8 + f[24].band(w[k], c2) * 0.05
+        }
+        let (l, r) = ears(pan[B_WATER] * 0.7)
+        for k in 0..n {
+            x[k] *= l * 1.4
+            y[k] *= r * 1.4
+        }
+        s.lay_wide(x, y, was[B_WATER] * 0.5, b[B_WATER] * 0.5, 0.2)
+    }
+    // An anchor hums an open fifth; as it is claimed the third arrives.
+    if b[B_ANCHOR] > 0.0 {
+        let c = sat(b[B_CLAIM])
+        for k in 0..n {
+            let hz: [f32; 4] = [73.42, 110.3, 146.5, 185.0]
+            let am: [f32; 4] = [1.0, 0.7, 0.4 + 0.3 * c, 0.9 * c]
+            let sum: f32 = 0.0
+            for j in 0..4 {
+                s.bed.ph[11 + j] = sy_wrap(s.bed.ph[11 + j] + hz[j] / sr)
+                sum += am[j] * sy_sin(s.bed.ph[11 + j] + (0.15 + 0.2 * c) * sy_sin(s.bed.ph[11 + j] * 2.0))
+            }
+            x[k] = sum * 0.22
+        }
+        let am = 0.8 + 0.2 * sy_sin(t * (0.5 + 2.5 * c))
+        s.lay_bed(x, was[B_ANCHOR] * 0.95 * am, b[B_ANCHOR] * 0.95 * am, pan[B_ANCHOR], 0.45)
+    }
+    if b[B_TITAN] + b[B_RUMBLE] > 0.0 {
+        let c0 = tune(70.0 + 22.0 * wave, 1.6, sr)
+        let c1 = tune(210.0 + 60.0 * sy_sin(t * 0.43), 3.0, sr)
+        for k in 0..n { x[k] = f[25].band(pl[k], c0) * 2.0 + f[26].band(pr[k], c1) * 0.7 * (0.5 + 0.5 * sy_sin(t * 0.19)) }
+        s.lay_bed(x, (was[B_TITAN] + was[B_RUMBLE]) * 0.45, (b[B_TITAN] + b[B_RUMBLE]) * 0.45, pan[B_TITAN] * 0.6, 0.25)
+    }
+    if b[B_LASER] > 0.0 {
+        let c0 = tune(1900.0 + 500.0 * sy_sin(t * 9.0), 2.0, sr)
+        for k in 0..n {
+            s.bed.ph[15] = sy_wrap(s.bed.ph[15] + 110.0 / sr)
+            s.bed.ph[16] = sy_wrap(s.bed.ph[16] + 332.5 / sr)
+            x[k] = sy_sin(s.bed.ph[15] + 0.7 * sy_sin(s.bed.ph[16] + 0.3 * w[k])) * 0.5 + f[27].band(w[k], c0) * 0.4
+        }
+        s.lay_bed(x, was[B_LASER] * 0.5, b[B_LASER] * 0.5, pan[B_LASER], 0.35)
+    }
+    if b[B_FIRE] > 0.0 {
+        let c0 = tune(330.0 + 220.0 * wave, 0.7, sr)
+        let c1 = tune(3100.0, 1.6, sr)
+        let q = s.hiss
+        for k in 0..n {
+            let pop: f32 = if q.f() < 60.0 / sr { q.next() * 2.4 } else { 0.0 }
+            x[k] = f[28].band(pl[k], c0) + f[29].band(pop, c1) * 3.0
+        }
+        s.hiss = q
+        let am = 0.7 + 0.5 * absf(s.bed.wander) * 6.0
+        s.lay_bed(x, was[B_FIRE] * 0.6 * am, b[B_FIRE] * 0.6 * am, pan[B_FIRE], 0.12)
+    }
+    // Flying out of control: air tearing past, turning over with the body.
+    if b[B_TUMBLE] > 0.0 {
+        let c0 = tune(620.0 + 420.0 * sy_sin(t * 2.6), 2.4, sr)
+        for k in 0..n {
+            x[k] = f[30].band(pl[k], c0) * 1.3
+            y[k] = f[31].band(pr[k], c0) * 1.3
+        }
+        let am = 0.75 + 0.25 * sy_sin(t * 2.6)
+        s.lay_wide(x, y, was[B_TUMBLE] * 0.66 * am, b[B_TUMBLE] * 0.66 * am, 0.15)
+    }
+    // Past 120 % the body itself begins to crackle.
+    if b[B_OVER] > 0.0 {
+        let c0 = tune(4300.0, 2.0, sr)
+        let q = s.hiss
+        for k in 0..n {
+            s.bed.ph[17] = sy_wrap(s.bed.ph[17] + 98.0 / sr)
+            let pop: f32 = if q.f() < 26.0 * b[B_OVER] / sr { q.next() * 3.0 } else { 0.0 }
+            x[k] = f[32].band(pop, c0) * 3.0 + 0.1 * sy_sin(s.bed.ph[17] + 0.5 * sy_sin(s.bed.ph[17] * 3.0))
+        }
+        s.hiss = q
+        let am = 0.6 + 0.4 * sy_sin(t * 1.1)
+        s.lay_bed(x, was[B_OVER] * 0.9 * am, b[B_OVER] * 0.9 * am, 0.0, 0.25)
+    }
+    // A cable under load.
+    if b[B_REEL] > 0.0 {
+        let c0 = tune(1100.0, 4.0, sr)
+        for k in 0..n {
+            s.bed.ph[18] = sy_wrap(s.bed.ph[18] + 27.0 / sr)
+            s.bed.ph[19] = sy_wrap(s.bed.ph[19] + 163.0 / sr)
+            x[k] = f[33].band(w[k], c0) * (1.0 - s.bed.ph[18]) * 0.6 + 0.16 * sy_sin(s.bed.ph[19] + 0.4 * sy_sin(s.bed.ph[19] * 2.0))
+        }
+        s.lay_bed(x, was[B_REEL] * 0.8, b[B_REEL] * 0.8, pan[B_REEL], 0.15)
+    }
+    for k in 0..34 { f[k].rest() }
+    s.bed.f = f
+}
+/// How loud air is at a speed.
+@inline fn wind_level(v: f32) -> f32 {
+    let u = sat(v / 34.0)
+    u * u * 0.9 + u * 0.12
+}
