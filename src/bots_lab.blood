@@ -1,0 +1,114 @@
+/// Whole matches of bots, watched closely, for tools/bots.cjs.
+namespace shatterdrift
+
+pub struct Trial {
+    pub m: Match,
+    /// Ticks out over the clouds so far, by fighter; whether someone put them there.
+    out_t: [u32; 18], thrown: [bool; 18],
+    /// By fighter: trips over the edge after a blow, and back; trips by themselves, and back; ticks alive, ticks idle, ticks stunned; longest time without moving.
+    n: [[u32; 8]; 18], still: [u32; 18], at: [V3; 18],
+}
+/// `a`: mode, seed, tier of even seats' team and of the other, then heroes for each seat (or 9 to leave it to the rules).
+@export("vm_bots_open")
+pub fn vm_bots_open(a: [f32]) -> u64 {
+    let mode = a[0].to_u32()
+    let m = Match.new(if mode == MODE_BREACH { MAP_RIFT } else { MAP_COLISEUM }, mode, Choice { mode, hero: (a[1].to_u32()) % 4, tier: 1, relic: a[1].to_u32() % 4 }, a[1].to_u32())
+    for i in 0..m.f.len() {
+        m.f[i].tier = a[if m.f[i].team % 2 == 0 { 2 } else { 3 }].to_u32()
+        if 4 + i < a.len() && a[4 + i] < 4.0 && m.f[i].hero() {
+            m.f[i].kind = a[4 + i].to_u32()
+            m.refit(i.to_u32())
+        }
+    }
+    std.hot.box_new<Trial>(Trial { m: move m, out_t: [0; 18], thrown: [false; 18], n: [[0; 8]; 18], still: [0; 18], at: [V3 {}; 18] })
+}
+/// Runs up to `n` ticks, or until it is over. Writes a count and then seven numbers for each KO, shatter, tech, rescue, cast and the like:
+/// kind, who, other, x, time, what, magnitude. Returns ticks run.
+@export("vm_bots_run")
+pub fn vm_bots_run(h: u64, n: u32, think: u32, mut o: [f32]) -> u32 {
+    let .Some(q) = std.hot.try_box_take<Trial>(h) else { return 0 }
+    defer { std.hot.box_put<Trial>(h, move q) }
+    let c: u64 = 0
+    let done: u32 = 0
+    while done < n && !q.m.rules.over {
+        q.m.ev.clear()
+        if think != 0 { q.m.think() }
+        q.m.tick()
+        q.m.rule()
+        for k in 0..q.m.pad.len() { q.m.pad[k].hit = 0 }
+        done += 1
+        for e in q.m.ev {
+            if e.kind != E_KO && e.kind != E_TECH && e.kind != E_RESCUE && e.kind != E_DEFLECT && e.kind != E_PARRY && e.kind != E_SPIKE && e.kind != E_CAST && e.kind != E_MATCH && e.kind != E_RAIL_ON && e.kind != E_GEYSER && e.kind != E_WALL && e.kind != E_SLIDE && e.kind != E_HIT { continue }
+            let at = 1 + c * 7
+            if at + 7 > o.len() { continue }
+            let w: [f32; 7] = [e.kind.to_f32(), e.who.to_f32(), e.other.to_f32(), e.x, q.m.t, e.what.to_f32(), e.mag]
+            for k in 0u64..7 { o[at + k] = w[k] }
+            c += 1
+        }
+        for i in 0..18 {
+            if i >= q.m.f.len() || !q.m.f[i].hero() { continue }
+            let f = q.m.f[i]
+            if f.state == S_DEAD {
+                if q.out_t[i] > 0 { q.out_t[i] = 0 }
+                q.still[i] = 0
+                continue
+            }
+            q.n[i][4] += 1
+            if f.stun > 0 { q.n[i][6] += 1 }
+            if f.grounded && f.v.len2() < 0.3 && f.act == A_NONE && f.stun == 0 { q.n[i][5] += 1 }
+            if f.p.sub(q.at[i]).len2() > 4.0 || f.stun > 0 {
+                q.at[i] = f.p
+                q.still[i] = 0
+            } else {
+                q.still[i] += 1
+                if q.still[i] > q.n[i][7] { q.n[i][7] = q.still[i] }
+            }
+            let over = !f.grounded && f.state != S_RAIL && f.act != A_MANTLE && q.m.minds.nav.nav_at(f.p, 1.0, 16.0) == NOBODY
+            if over {
+                q.out_t[i] += 1
+                if q.out_t[i] == 1 { q.thrown[i] = f.by_t < 2.5 }
+                if q.out_t[i] == 15 { q.n[i][if q.thrown[i] { 0 } else { 2 }] += 1 }
+            } else if f.grounded || f.state == S_RAIL || f.act == A_MANTLE {
+                if q.out_t[i] >= 15 { q.n[i][if q.thrown[i] { 1 } else { 3 }] += 1 }
+                q.out_t[i] = 0
+            }
+        }
+    }
+    o[0] = c.to_f32()
+    done
+}
+/// 0..17 fighter; 100 the match; 200 + i what its mind is at.
+@export("vm_bots_peek")
+pub fn vm_bots_peek(h: u64, i: u32, mut o: [f32]) -> u32 {
+    let .Some(q) = std.hot.try_box_take<Trial>(h) else { return 0 }
+    defer { std.hot.box_put<Trial>(h, move q) }
+    let w: [f32; 28] = [0.0; 28]
+    if i < 18 && i.to_u64() < q.m.f.len() {
+        let k = i.to_u64()
+        let f = q.m.f[k]
+        w = [
+            f.p.x, f.p.y, f.p.z, f.v.x, f.v.y, f.v.z, f.pct, f.state.to_f32(), f.act.to_f32(), f.kind.to_f32(), f.team.to_f32(), f.tier.to_f32(), f.kos.to_f32(), f.falls.to_f32(), f.assists.to_f32(), f.dealt,
+            q.n[k][0].to_f32(), q.n[k][1].to_f32(), q.n[k][2].to_f32(), q.n[k][3].to_f32(), q.n[k][4].to_f32(), q.n[k][5].to_f32(), q.n[k][6].to_f32(), q.n[k][7].to_f32(), f.level.to_f32(), f.worn().to_f32(), if f.grounded { 1.0 } else { 0.0 }, f.stun.to_f32(),
+        ]
+    } else if i == 100 {
+        w[0] = q.m.t
+        w[1] = if q.m.rules.over { 1.0 } else { 0.0 }
+        w[2] = q.m.rules.winner.to_f32()
+        w[3] = q.m.rules.score[0].to_f32()
+        w[4] = q.m.rules.score[1].to_f32()
+        w[5] = q.m.minds.nav.rest.len().to_f32()
+        w[6] = q.m.minds.nav.link.len().to_f32()
+        w[7] = q.m.minds.nav.rim.len().to_f32()
+        w[8] = q.m.f.len().to_f32()
+        w[9] = q.m.rules.act.to_f32()
+    } else if i >= 200 && (i - 200).to_u64() < q.m.minds.b.len() {
+        let b = q.m.minds.b[(i - 200).to_u64()]
+        let p = q.m.pad[(i - 200).to_u64()]
+        w = [
+            b.foe.to_f32(), b.far, b.spot.x, b.spot.y, b.spot.z, if b.walk { 1.0 } else { 0.0 }, b.path_n.to_f32(), b.path_k.to_f32(), b.link_t.to_f32(), if b.off { 1.0 } else { 0.0 }, if b.sure { 1.0 } else { 0.0 }, b.to.x, b.to.y, b.to.z,
+            b.plan[0].to_f32(), b.plan[1].to_f32(), b.plan[2].to_f32(), b.cast.to_f32(), p.go.x, p.go.z, p.held.to_f32(), b.home_t.to_f32(), b.path_age.to_f32(), b.brink, b.catch.to_f32(), b.free_t.to_f32(), if b.see { 1.0 } else { 0.0 }, if b.fire { 1.0 } else { 0.0 },
+        ]
+    }
+    for k in 0..28 { o[k] = w[k] }
+    q.m.f.len().to_u32()
+}

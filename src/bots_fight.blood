@@ -1,0 +1,405 @@
+/// Choosing whom, from where and with what.
+namespace shatterdrift
+
+/// Where each hero likes to fight from.
+const BT_RANGE: [f32; 4] = [11.0, 2.0, 12.5, 1.7]
+
+fn Match.bt_goal(m: Match, i: u64, b: Brain) -> Goal {
+    if b.goal.kind != GL_NONE { return b.goal }
+    let t = m.f[i].team.to_u64()
+    if t < 16 { m.minds.goal[t] } else { Goal {} }
+}
+
+/// Fifteen times a second: who, where, and whether now is the moment for something.
+fn Match.bt_tactics(mut m: Match, i: u64, mut b: Brain) {
+    let f = m.f[i]
+    let tier = bt_tier(f)
+    let tm = m.bt_temper(f)
+    let g = m.bt_goal(i, b)
+    let here = m.minds.nav.nav_under(m.a, f.p, f.isle)
+    let mine = if here != NOBODY { m.minds.nav.edge[here.to_u64()] } else { 0.0 }
+    b.foe = m.bt_pick(i, b, g)
+    b.fire = false
+    b.see = false
+    b.over = false
+    b.far = 999.0
+    if b.mood_t == 0 {
+        b.mood_t = 70 + m.minds.rng.pick(80)
+        b.flee = m.minds.rng.f() < sat((f.pct - 85.0) / 190.0) * (1.9 - tm.nerve)
+    }
+    let j = b.foe.to_u64()
+    let busy = g.kind >= GL_HOLD && g.kind != GL_CAMP
+    if j >= m.f.len() {
+        m.bt_errand(i, mut b, g)
+        return
+    }
+    let o = m.f[j]
+    let s = m.bt_past(j, BT_REACT[tier])
+    let d = s.p.sub(f.p)
+    b.far = d.flat().length()
+    b.see = b.far < 48.0 && m.open(f.p.up(TALL[f.kind.to_u64()] * 0.85), s.p.up(TALL[o.kind.to_u64()] * 0.6))
+    let k = m.minds.nav.nav_under(m.a, s.p, o.isle)
+    b.over = !s.ground && k == NOBODY
+    b.brink = if k != NOBODY { m.minds.nav.edge[k.to_u64()] } else { 0.0 }
+    b.out = if k != NOBODY { m.minds.nav.out[k.to_u64()] } else { s.p.sub(f.p).flat().norm() }
+    // Errands come before blows unless someone is in the way.
+    if busy {
+        let at = f.p.sub(g.p).flat().length()
+        let close: f32 = if g.kind == GL_CARRY && g.who == i.to_u32() { 4.0 } else if g.kind == GL_USE || g.kind == GL_SMASH { 9.0 } else { 15.0 }
+        if b.far > close && at > fmax(g.r * 0.7, 1.2) || g.kind == GL_CARRY && g.who == i.to_u32() {
+            m.bt_errand(i, mut b, g)
+            m.bt_moves(i, mut b, s, tier, mine)
+            return
+        }
+        if b.far > 24.0 {
+            m.bt_errand(i, mut b, g)
+            return
+        }
+    }
+    let melee = f.kind == H_BASTION || f.kind == H_KAEL
+    let range = BT_RANGE[f.kind.to_u64()]
+    if b.flee { range += 5.0 }
+    if !melee { range *= 0.85 + 0.15 * tm.nerve + 0.2 * sinf(m.t * 0.4 + i.to_f32() * 2.0) }
+    if melee { range += GIRTH[o.kind.to_u64()] }
+    if !s.up && m.f[j].safe > 30 { range = fmax(range, 6.5) }
+    let u = if b.far > 0.2 { d.flat().scale(1.0 / b.far) } else { f.look() }
+    // Stand so that the blow goes out over the edge: between them and the middle.
+    let herd = BT_HERD[tier] * sat(1.0 - b.brink / 17.0) * (if b.far < 26.0 { 1.0 } else { 0.0 })
+    let w = u.mad(b.out, herd).norm()
+    if w.len2() < 0.1 { w = b.out }
+    let base = s.p
+    if b.over {
+        // Out over the clouds: wait for them at the lip they will reach for.
+        let e = m.bt_lip(s.p)
+        if e != NOBODY {
+            base = m.minds.nav.nav_place(m.a, e)
+            w = m.minds.nav.out[e.to_u64()]
+            range = if melee { 2.0 } else { fmax(range - 5.0, 4.0) }
+        }
+    }
+    b.spot = base.mad(w, -range)
+    b.slack = if melee { 0.5 } else { 2.0 }
+    // A place to stand that is not there is no place to stand.
+    let want = m.bt_node(b.spot)
+    let to = m.bt_node(base)
+    if want == NOBODY || m.minds.nav.edge[want.to_u64()] < (if melee { 0.9 } else { 2.4 }) || absf(m.minds.nav.rest[want.to_u64()].sub(nav_rest(m.a, o.isle, b.spot)).flat().length()) > 2.2 {
+        b.spot = base.mad(u, -fmin(range, b.far))
+        if mine < 3.0 && here != NOBODY && !melee { b.spot = f.p.mad(m.minds.nav.out[here.to_u64()], -4.0) }
+    }
+    let rest = nav_rest(m.a, f.isle, f.p)
+    let run = absf(d.y) < 2.6 && b.far < 30.0 && m.minds.nav.nav_run(rest, nav_rest(m.a, o.isle, b.spot))
+    b.walk = !run && !(b.see && !melee && b.far < 24.0 && mine > 1.5)
+    if b.walk {
+        let q = base
+        // Ambushers come round the side.
+        if tm.flank > 0.5 && b.far > 24.0 { q = base.add(v3(u.z, 0.0, -u.x).scale((if i % 2 == 0 { 12.0 } else { -12.0 }))) }
+        if m.bt_node(q) == NOBODY { q = base }
+        m.bt_ask(i, mut b, q)
+    } else if !run {
+        // Shooting from another level: keep to this one and keep moving.
+        b.spot = f.p
+        if b.far > range + 6.0 {
+            b.walk = true
+            m.bt_ask(i, mut b, base)
+        }
+    }
+    m.bt_moves(i, mut b, s, tier, mine)
+}
+/// Asks for a path when the one it has has gone stale.
+fn Match.bt_ask(mut m: Match, i: u64, mut b: Brain, q: V3) {
+    let off = b.path_to.sub(q).length()
+    if b.path_age > 45 && (off > 3.0 + b.far * 0.12 || b.path_k >= b.path_n || b.path_age > 240) && m.minds.turn != i.to_u32() && m.f[i].state != S_RAIL {
+        b.path_to = q
+        b.ask = true
+        b.path_age = 0
+    }
+}
+/// The lip closest to someone in the air.
+fn Match.bt_lip(m: Match, p: V3) -> u32 {
+    let best = NOBODY
+    let top: f32 = 1.0e9
+    for k in m.minds.nav.rim {
+        let d = m.minds.nav.rest[k.to_u64()].sub(p)
+        let s = d.flat().len2() + sq(fmax(d.y, 0.0) * 1.6)
+        if s < top {
+            top = s
+            best = k
+        }
+    }
+    best
+}
+/// Nobody to fight, or something more pressing: go and do it.
+fn Match.bt_errand(mut m: Match, i: u64, mut b: Brain, g: Goal) {
+    let f = m.f[i]
+    let to = g.p
+    let r = fmax(g.r * 0.6, 1.0)
+    if g.kind == GL_NONE || g.kind == GL_HUNT {
+        // Nobody up to hunt. Take a walk between the marks.
+        if m.a.marks.len() == 0 { return }
+        let k = ((m.tick / 600 + f.team * 3) % m.a.marks.len().to_u32()).to_u64()
+        to = m.a.place(m.a.marks[k])
+        r = 4.0
+    } else if g.kind == GL_CARRY && g.who != i.to_u32() && g.who.to_u64() < m.f.len() {
+        to = m.f[g.who.to_u64()].p.add(heading(f.slot.to_f32() * 2.6 + 0.6, 0.0).scale(4.0))
+        r = 2.0
+    } else if g.kind == GL_USE { r = fmin(g.r * 0.5, 1.6) } else if g.kind == GL_HOLD || g.kind == GL_GROUP {
+        // Spread about the circle, and wander within it.
+        let a = f.slot.to_f32() * 2.1 + (m.tick / 240).to_f32() * 1.3
+        let q = to.add(heading(a, 0.0).scale(g.r * 0.5))
+        if m.bt_node(q) != NOBODY { to = q }
+        r = fmax(g.r * 0.25, 1.0)
+    }
+    let d = to.sub(f.p)
+    let l = d.flat().length()
+    b.slack = r
+    b.spot = to
+    b.walk = l > r && !(absf(d.y) < 2.6 && l < 30.0 && m.minds.nav.nav_run(nav_rest(m.a, f.isle, f.p), to))
+    if b.walk { m.bt_ask(i, mut b, to) }
+    if l < fmax(g.r, 2.0) && absf(d.y) < 3.5 {
+        if (g.kind == GL_USE || g.press) && (m.tick + i.to_u32()) % 24 < 4 { let _ = b.tap(B_USE, 3) }
+    }
+    if b.foe.to_u64() >= m.f.len() || b.far > 20.0 {
+        b.look = if b.walk && b.path_k < b.path_n { m.minds.nav.nav_place(m.a, m.minds.path[i * BT_PATH + b.path_k.to_u64()]).up(1.6).mad(f.v, 0.5) } else if l > 3.0 { to.up(1.5) } else { f.p.add(heading(f.yaw + sinf(m.t * 0.6 + i.to_f32()) * 0.7, 0.0).scale(12.0)).up(1.5) }
+        b.foe = NOBODY
+        if g.kind == GL_SMASH && l < BT_RANGE[f.kind.to_u64()] + 3.5 {
+            b.on = NOBODY
+            b.mark = to.up(1.5)
+            b.look = b.mark
+            b.keep(B_ATTACK)
+            b.hold[0] = 6
+            if b.rest == 0 && f.cd[0] <= 0.0 && m.bt_miss(i, b) < 0.2 {
+                let _ = b.tap(B_Q, 3)
+                b.rest = BT_PAUSE[bt_tier(f)]
+            }
+        }
+    }
+}
+
+/// Weighs every enemy: ripe, near an edge, close, already reeling, wanted by the squad, or the one who just hit me.
+fn Match.bt_pick(m: Match, i: u64, b: Brain, g: Goal) -> u32 {
+    let f = m.f[i]
+    let tm = m.bt_temper(f)
+    let best = NOBODY
+    let top: f32 = -900.0
+    let melee = f.kind == H_BASTION || f.kind == H_KAEL
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if j == i || o.team == f.team || !o.alive() { continue }
+        let d = o.p.sub(f.p).length()
+        let who = j.to_u32()
+        if !o.hero() {
+            let wanted = g.kind == GL_CAMP && (g.who == who || g.who == NOBODY && o.p.sub(g.p).length() < g.r + 10.0) || g.kind == GL_HUNT && g.who == who
+            if !wanted && (d > 11.0 || o.kind == H_TITAN) { continue }
+        } else if g.kind == GL_CAMP && d > 16.0 { continue } else if (g.kind == GL_HOLD || g.kind == GL_GROUP) && d > 15.0 && o.p.sub(g.p).length() > g.r + 14.0 { continue } else if (g.kind == GL_USE || g.kind == GL_SMASH || g.kind == GL_CARRY) && d > 18.0 { continue }
+        let s = fmin(o.pct, 180.0) * 0.16 - d * (if melee { 1.7 } else { 1.3 }) - absf(o.p.y - f.p.y) * 1.2
+        if b.foe == who { s += 9.0 }
+        if f.by == who && f.by_t < 2.5 { s += 9.0 }
+        if f.team < 15 && m.minds.focus[f.team.to_u64()] == who { s += 9.0 * tm.group }
+        if o.stun > 12 && d < 16.0 { s += 12.0 }
+        if o.carry { s += 30.0 }
+        if o.safe > 20 { s -= 22.0 }
+        if g.who == who && g.kind == GL_HUNT { s += 60.0 }
+        // Two on one is a plan, three on one is a crowd.
+        let same: f32 = 0.0
+        for q in 0..m.minds.b.len() { if q != i && m.f[q].team == f.team && m.f[q].alive() && m.minds.b[q].foe == who { same += 1.0 } }
+        s -= fmax(same - 0.6 * tm.group, 0.0) * 9.0
+        if s > top {
+            top = s
+            best = who
+        }
+    }
+    best
+}
+
+// ── moves ───────────────────────────────────────────────────────────────────────────────────────
+
+/// Means to use `button` within half a second once the aim is within `tol`.
+fn Brain.bt_mean(mut b: Brain, button: u32, on: u32, mark: V3, speed: f32, tol: f32, rest: u32) {
+    b.cast = button
+    b.on = on
+    b.mark = mark
+    b.speed = speed
+    b.tol = tol
+    b.cast_t = 32
+    b.rest = rest
+}
+/// Whether now is the moment for an ability. `s` is the foe as this mind last saw them, `mine` its own distance to an edge.
+fn Match.bt_moves(mut m: Match, i: u64, mut b: Brain, s: Snap, tier: u64, mine: f32) {
+    let f = m.f[i]
+    let j = b.foe.to_u64()
+    if j >= m.f.len() || f.carry { return }
+    let o = m.f[j]
+    let who = b.foe
+    let q = f.cd[0] <= 0.0
+    let w = f.cd[1] <= 0.0
+    let e = f.cd[2] <= 0.0
+    let r = f.cd[3] <= 0.0
+    let d = b.far
+    let hero = o.hero()
+    let up = s.p.y - f.p.y
+    let level = absf(up) < 2.4
+    let pause = BT_PAUSE[tier] + m.minds.rng.pick(BT_PAUSE[tier])
+    let awake = m.minds.rng.f() < BT_COMBO[tier] * 0.5
+    // How close this one is to being finished, edges counted as percent.
+    let ripe = if hero { o.pct + fmax(15.0 - b.brink, 0.0) * 4.0 } else { 90.0 }
+    let down = s.stun > 8
+    b.fire = b.see && s.up && !(f.kind == H_BASTION && d > 4.6 || f.kind == H_KAEL && d > 4.2) && d < 34.0 && absf(up) < (if f.kind == H_VANE || f.kind == H_SERA { 20.0 } else { 3.0 })
+    // Zero-point discharge: crowded and ripe.
+    if f.mods.vent && f.cd[4] <= 0.0 && f.pct > 70.0 && (d < 5.0 || f.pct > 120.0) && awake { let _ = b.tap(B_RELIC, 3) }
+    if f.kind == H_BASTION && q && m.bt_rescue(i, mut b, tier) { return }
+    if b.cast != 0 || !awake { return }
+    // Follow-ups on someone already reeling need no pause.
+    if b.rest > 0 && !down && !b.over { return }
+    match f.kind {
+        0 => {
+            if r && hero && b.see && d > 3.0 && d < 15.0 && absf(up) < 5.0 && ripe > 105.0 && (down || ripe > 135.0) && (e || b.brink > 10.0) {
+                b.bt_mean(B_R, who, V3 {}, 45.0, 0.16, pause)
+                b.cast_t = 20
+            } else if q && b.see && d > 3.0 && d < 20.0 { b.bt_mean(B_Q, who, V3 {}, 40.0, 0.07, pause) } else if w && hero && s.ground && b.brink < 7.0 && d > 5.0 && d < 13.0 && level { b.bt_mean(B_W, NOBODY, s.p.add(s.v.scale(0.5)).up(d * 0.16 - 0.4), 0.0, 0.10, pause) } else if e && hero && d < 3.6 && !down && mine > 7.0 && m.minds.rng.f() < 0.35 {
+                // Out of arm's reach.
+                let away = f.p.sub(s.p).flat().norm().mad(v3(b.out.z, 0.0, -b.out.x), b.side * 0.7).norm()
+                if m.a.under(f.p.mad(away, 13.0), 3.0, 9.0).hit {
+                    b.free = away
+                    b.free_t = 10
+                    let _ = b.tap(B_E, 3)
+                    b.rest = pause
+                }
+            }
+        },
+        1 => {
+            let n = m.bt_count(f.team, f.p, 11.0)
+            let flying = m.bt_over(f.team, f.p, 13.0)
+            if r && (flying > 0 || n >= 2 && ripe > 80.0) { b.bt_mean(B_R, NOBODY, s.p.up(1.0), 0.0, 3.0, pause) } else if w && hero && down && d < 3.4 && level && o.pct > o.shatter_at - 32.0 && b.brink > 5.0 { b.bt_mean(B_W, who, V3 {}, 300.0, 0.25, 8) } else if q && b.see && d > 5.5 && d < 18.5 && hero { b.bt_mean(B_Q, who, V3 {}, 48.0, 0.06, pause) } else if e && level && d > 5.0 && d < 12.0 && b.see && !down && (m.a.under(f.p.mad(s.p.sub(f.p).flat().norm(), 13.0), 3.0, 9.0).hit || b.over) && mine > 2.0 {
+                b.free = s.p.sub(f.p).flat().norm()
+                b.free_t = 6
+                let _ = b.tap(B_E, 3)
+                b.rest = pause
+            }
+        },
+        2 => {
+            let k = m.orb_of(i.to_u32())
+            let orb = if k != NOBODY { m.zone[k.to_u64()].p } else { f.mid() }
+            let held = m.bt_count(f.team, orb, 8.5)
+            if w && hero && o.flying && s.stun > 0 && o.mag > 12.0 && (s.p.sub(f.p).len2() < 220.0 || s.p.sub(orb).len2() < 220.0) {
+                // Bend their flight: out and down over the edge, or straight down if they are over it already.
+                let at = if b.over { s.p.add(b.out.scale(6.0)).up(-26.0) } else { s.p.add(b.out.scale(26.0)).up(if b.brink < 8.0 { -6.0 } else { 3.0 }) }
+                b.bt_mean(B_W, NOBODY, at, 0.0, 0.5, pause)
+                b.cast_t = 24
+            } else if r && (held >= 2 || held == 1 && ripe > 95.0) { b.bt_mean(B_R, who, V3 {}, 300.0, 3.0, pause) } else if q && b.see && d < 23.0 && d > 2.0 { b.bt_mean(B_Q, who, V3 {}, 32.0, 0.12, pause) } else if e && d < 3.4 && !down && f.pct > 30.0 && m.minds.rng.f() < 0.3 && mine > 5.0 {
+                let _ = b.tap(B_E, 3)
+                b.free = f.p.sub(s.p).flat().norm()
+                b.free_t = 30
+                b.rest = pause
+            } else if w && m.bt_hurry(i) { b.bt_mean(B_W, NOBODY, s.p, 0.0, 3.0, pause) }
+        },
+        _ => {
+            let air = !s.ground && (o.p.y > f.p.y + 1.0 || b.over)
+            if r && hero && d < 13.0 && (b.over && up < 6.0 || air && down && ripe > 110.0 || ripe > 165.0 && d < 7.0) && (mine > 3.0 || b.over) { b.bt_mean(B_R, who, V3 {}, 300.0, 1.2, pause) } else if q && s.ground && level && d > 2.0 && d < 13.0 && f.grounded { b.bt_mean(B_Q, who, V3 {}, 38.0, 0.10, pause) } else if air && down && d < 4.5 && f.grounded && f.act != A_Q {
+                // After whoever the fissure has popped.
+                let _ = b.tap(B_JUMP, 12)
+                b.rest = 10
+            } else if e && d > 9.0 && d < 22.0 && b.see && !b.over && b.brink > 3.0 && mine > 2.0 && f.grounded {
+                // Winds himself in on the ground at their feet.
+                b.bt_mean(B_E, NOBODY, s.p.add(s.p.sub(f.p).flat().norm().scale(2.5)).up(0.1), 0.0, 0.08, pause)
+            }
+        },
+    }
+}
+/// Enemies of `team` on their feet or off them within `r`.
+fn Match.bt_count(m: Match, team: u32, p: V3, r: f32) -> u32 {
+    let n: u32 = 0
+    for o in m.f { if o.team != team && o.alive() && o.hero() && o.safe == 0 && o.p.sub(p).len2() < r * r { n += 1 } }
+    n
+}
+/// Of those, the ones out over nothing.
+fn Match.bt_over(m: Match, team: u32, p: V3, r: f32) -> u32 {
+    let n: u32 = 0
+    for o in m.f { if o.team != team && o.alive() && o.hero() && !o.grounded && o.safe == 0 && o.p.sub(p).len2() < r * r && m.minds.nav.nav_at(o.p, 1.0, 16.0) == NOBODY { n += 1 } }
+    n
+}
+/// Whether friends nearby are on the move and could use the wind.
+fn Match.bt_hurry(m: Match, i: u64) -> bool {
+    let n: u32 = 0
+    for o in m.f { if o.team == m.f[i].team && o.alive() && o.haste_t <= 0.0 && o.v.len2() > 36.0 && o.p.sub(m.f[i].p).len2() < 90.0 { n += 1 } }
+    n >= 2
+}
+/// A friend is going over: throw them the cable.
+fn Match.bt_rescue(mut m: Match, i: u64, mut b: Brain, tier: u64) -> bool {
+    let f = m.f[i]
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if j == i || o.team != f.team || !o.alive() || o.grounded || o.state == S_RAIL || o.hook_who != NOBODY || o.p.sub(f.p).len2() > 330.0 { continue }
+        let s = m.bt_past(j, BT_REACT[tier])
+        if s.ground || m.minds.nav.nav_at(o.p, 1.0, 16.0) != NOBODY || !m.open(f.mid(), o.mid()) { continue }
+        if b.cast == B_Q && b.on == j.to_u32() { return true }
+        b.bt_mean(B_Q, j.to_u32(), V3 {}, 48.0, 0.09, 20)
+        return true
+    }
+    false
+}
+
+/// Every tick: eyes on the mark, the button when the aim is good, and an answer to what is coming.
+fn Match.bt_hands(mut m: Match, i: u64, mut b: Brain) {
+    let f = m.f[i]
+    let tier = bt_tier(f)
+    b.sharp = 1.0
+    let on = if b.cast != 0 { b.on } else { b.foe }
+    let steer = b.off || f.state == S_RAIL || f.state == S_GRAPPLE
+    if !steer && b.cast != 0 && b.on == NOBODY { b.look = b.mark } else if !steer && on.to_u64() < m.f.len() && (b.far < 50.0 || b.cast != 0) {
+        // Where they were a moment ago, carried on the way they were going: right unless they have just changed their mind.
+        let r = BT_REACT[tier]
+        let s = m.bt_past(on.to_u64(), r)
+        let o = m.f[on.to_u64()]
+        let far = s.p.sub(f.p).length()
+        let pace: f32 = if b.cast != 0 { b.speed } else if f.kind == H_VANE { 80.0 } else if f.kind == H_SERA { 34.0 } else { 300.0 }
+        let t = r.to_f32() * TICK + fmin(far / pace, 0.8) + (if b.cast != 0 && b.speed < 200.0 { 0.15 } else { 0.0 })
+        let v = s.v
+        let q = s.p.mad(v.flat(), t)
+        if !s.ground { q.y += clampf(v.y * t - 0.5 * GRAVITY * 0.7 * t * t, -7.0, 7.0) }
+        b.look = q.up(TALL[o.kind.to_u64()] * (if f.kind == H_KAEL && f.act == A_R { 0.3 } else { 0.55 }))
+        // Close in, a shaking hand costs less.
+        if far < 5.0 { b.sharp = 1.6 }
+        if b.walk && !b.see && b.cast == 0 && f.act == A_NONE && b.path_k < b.path_n && b.far > 9.0 { b.look = m.minds.nav.nav_place(m.a, m.minds.path[i * BT_PATH + b.path_k.to_u64()]).up(1.7).mad(f.v, 0.4) }
+    }
+    if steer { return }
+    if m.bt_answer(i, mut b, tier) { return }
+    let miss = m.bt_miss(i, b)
+    if b.cast != 0 && miss < b.tol && f.on() {
+        if b.tap(b.cast, if b.cast == B_E && f.kind == H_KAEL { 26 } else { 3 }) {
+            if b.cast == B_R { b.hold[0] = 0 }
+            b.cast = 0
+        }
+    } else if b.fire && b.cast == 0 && miss < (if f.kind == H_VANE || f.kind == H_SERA { 0.14 } else { 0.5 }) { b.keep(B_ATTACK) }
+}
+/// Someone is winding up, or something is on its way: step out of it, or as Kael, meet it. Each threat is judged once.
+fn Match.bt_answer(mut m: Match, i: u64, mut b: Brain, tier: u64) -> bool {
+    let f = m.f[i]
+    if f.act == A_DODGE || f.act == A_R || f.safe > 0 { return false }
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if o.team == f.team || !o.alive() || o.p.sub(f.p).len2() > 150.0 { continue }
+        let s = m.bt_past(j, BT_REACT[tier])
+        if s.act == A_NONE || s.act == A_DODGE || s.act == A_MANTLE || s.act == A_TECH || o.act != s.act || o.kind == H_VANE && o.act == A_BASIC { continue }
+        let d = f.p.sub(o.p)
+        let l = d.length()
+        let reach: f32 = if o.act == A_BASIC || o.act == A_KNEE { if o.kind == H_SERA { 11.0 } else { 4.6 } } else if o.act == A_SLAM || o.act == A_SWEEP || o.act == A_ROAR { if o.kind == H_TITAN { 13.0 } else { 5.5 } } else if o.act == A_E || o.act == A_W { 4.0 } else { 12.0 }
+        if l > reach || d.flat().norm().dot(s.dir) < 0.55 && o.act != A_SLAM && o.act != A_ROAR { continue }
+        let key = j.to_u32() * 4096 + o.act * 128 + (m.tick - o.act_t) % 128 + 1
+        if b.read == key { continue }
+        b.read = key
+        let late = kit_windup(o.kind, o.act)
+        if o.act_t > late + 2 && o.act != A_R { continue }
+        if f.kind == H_KAEL && f.cd[1] <= 0.0 && m.minds.rng.f() < BT_DODGE[tier] * 0.9 && l < 5.5 { return b.tap(B_W, 3) }
+        if m.minds.rng.f() > BT_DODGE[tier] { continue }
+        // Across it rather than away from it, toward whichever side has floor.
+        let x = v3(s.dir.z, 0.0, -s.dir.x).scale(b.side)
+        if !m.a.under(f.p.mad(x, 5.5), 2.0, 6.0).hit { x = x.scale(-1.0) }
+        if !m.a.under(f.p.mad(x, 5.5), 2.0, 6.0).hit { continue }
+        b.free = x.mad(d.flat().norm(), 0.35).norm()
+        b.free_t = 8
+        if f.grounded && f.dash_cd <= 0.0 || !f.grounded && f.dodges > 0 { return b.tap(B_DODGE, 3) }
+        return b.tap(B_JUMP, 10)
+    }
+    false
+}
+

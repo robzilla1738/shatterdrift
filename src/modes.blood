@@ -107,9 +107,11 @@ fn Rules.new() -> Rules {
 }
 
 pub fn Match.new(map: u32, mode: u32, pick: Choice, seed: u32) -> Match {
+    let a = map_arena(map)
+    let minds = Minds.new(a)
     let m = Match {
-        f: [], pad: [], proj: [], zone: [], ev: [], a: move map_arena(map), rng: Rng { s: hash32(seed + 77) | 1 }, tick: 0, t: 0.0, you: 0, next_id: 1, pace: 1.0, pace_t: 0.0,
-        mode, rules: move Rules.new(), minds: Minds { n: 0 },
+        f: [], pad: [], proj: [], zone: [], ev: [], a: move a, rng: Rng { s: hash32(seed + 77) | 1 }, tick: 0, t: 0.0, you: 0, next_id: 1, pace: 1.0, pace_t: 0.0,
+        mode, rules: move Rules.new(), minds: move minds,
     }
     let squads: u32 = if mode == MODE_BREACH { 6 } else if mode == MODE_PRISM { 2 } else { 1 }
     m.rules.squads = squads

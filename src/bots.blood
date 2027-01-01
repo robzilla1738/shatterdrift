@@ -1,5 +1,290 @@
-/// Placeholder minds.
+/// Minds for every fighter nobody is holding a controller for.
+///
+/// Three layers, each on its own clock. Twice a second the squad picks what it is after (`Goal`, which the rules may set);
+/// fifteen times a second each fighter picks a target, a place to stand and a move (bots_fight.blood); every tick reflexes
+/// steer, aim, bend launches and fly home (bots_fly.blood). Minds only ever fill `m.pad`: they play by the player's rules,
+/// see the others late, aim with a hand that shakes, and press buttons one at a time.
 namespace shatterdrift
-pub struct Minds { pub n: u32 }
+
+// ── what a squad is after ───────────────────────────────────────────────────────────────────────
+
+/// Left to itself: the squad hunts.
+pub const GL_NONE: u32 = 0
+/// Go after `who` if it is a fighter's number, else whoever suits.
+pub const GL_HUNT: u32 = 1
+/// Keep the circle `r` about `p`, fighting whoever comes near.
+pub const GL_HOLD: u32 = 2
+/// Clear creature `who`, or any creature within `r` of `p`.
+pub const GL_CAMP: u32 = 3
+/// `who` carries something to `p`; the rest stay close about it.
+pub const GL_CARRY: u32 = 4
+/// Gather at `p`, fighting only what is in the way.
+pub const GL_GROUP: u32 = 5
+/// Go to `p` (an anvil, an anchor) and press use there.
+pub const GL_USE: u32 = 6
+/// Strike the thing that stands at `p`.
+pub const GL_SMASH: u32 = 7
+
+@derive(Copy)
+pub struct Goal {
+    pub kind: u32 = 0, pub p: V3 = V3 {}, pub r: f32 = 6.0, pub who: u32 = 0xffff,
+    /// Press use while inside `r`, whatever the kind.
+    pub press: bool = false,
+}
+/// Sets what a whole team is after, until told otherwise. Teams 0..15. `GL_NONE` hands the choice back to the squad.
+pub fn Match.order(mut m: Match, team: u32, g: Goal) { if team < 16 { m.minds.goal[team.to_u64()] = g } }
+/// Sets one fighter's own errand, which goes before the team's. `GL_NONE` takes it away.
+pub fn Match.order_one(mut m: Match, i: u32, g: Goal) {
+    m.bt_room()
+    if i.to_u64() < m.minds.b.len() { m.minds.b[i.to_u64()].goal = g }
+}
+
+// ── how good they are ───────────────────────────────────────────────────────────────────────────
+// Initiate, Challenger, Grandmaster.
+
+/// Ticks between something happening and a bot knowing it.
+const BT_REACT: [u32; 3] = [21, 14, 8]
+/// How far the hand wanders off the mark, in radians.
+const BT_SHAKE: [f32; 3] = [0.085, 0.045, 0.024]
+/// Fastest turn, radians a second.
+const BT_TURN: [f32; 3] = [6.0, 9.0, 13.0]
+const BT_TECH: [f32; 3] = [0.12, 0.45, 0.72]
+const BT_DI: [f32; 3] = [0.25, 0.75, 0.95]
+/// Chance of seeing each chance to follow up.
+const BT_COMBO: [f32; 3] = [0.30, 0.65, 0.90]
+/// Ticks between decisions to use an ability, at least.
+const BT_PAUSE: [u32; 3] = [55, 30, 16]
+const BT_DODGE: [f32; 3] = [0.08, 0.32, 0.55]
+/// How much they care where a blow will send someone.
+const BT_HERD: [f32; 3] = [0.4, 1.1, 1.6]
+
+/// How a squad likes to play.
+@derive(Copy)
+struct Temper { nerve: f32, group: f32, flank: f32, chase: f32 }
+const BT_TEMPER: [Temper; 3] = [
+    // Edge-guarders: in close, and out after whoever they have thrown off.
+    Temper { nerve: 1.25, group: 0.8, flank: 0.2, chase: 1.0 },
+    // The patient: together, at their best distance, never far out.
+    Temper { nerve: 0.95, group: 1.5, flank: 0.0, chase: 0.45 },
+    // Ambushers: round the side, on rails and from above.
+    Temper { nerve: 1.1, group: 0.5, flank: 1.0, chase: 0.7 },
+]
+
+// ── what they carry in their heads ──────────────────────────────────────────────────────────────
+
+/// What someone looked like at one tick.
+@derive(Copy)
+struct Snap { p: V3 = V3 {}, v: V3 = V3 {}, dir: V3 = V3 {}, act: u32 = 0, act_t: u32 = 0, state: u32 = 0, stun: u32 = 0, ground: bool = false, up: bool = false }
+const BT_PAST: u64 = 32
+
+@derive(Copy)
+struct Brain {
+    live: bool = false, goal: Goal = Goal {}, home: V3 = V3 {},
+    /// Who it fights, and how many ticks since it last thought that over.
+    foe: u32 = 0xffff, see: bool = false, line: bool = false, far: f32 = 999.0,
+    /// Where it wants to be, and whether to walk the path there.
+    spot: V3 = V3 {}, walk: bool = false, slack: f32 = 1.5, flee: bool = false, dive: bool = false,
+    // The path: nodes live in `Minds.path`.
+    path_n: u32 = 0, path_k: u32 = 0, path_to: V3 = V3 {}, path_age: u32 = 999, ask: bool = false,
+    /// Ticks spent on the link being crossed.
+    link_t: u32 = 0, leg: V3 = V3 {}, jumped: bool = false,
+    // Feet.
+    side: f32 = 1.0, side_t: u32 = 0, hop_t: u32 = 60, low_t: u32 = 0, stuck: u32 = 0, was: V3 = V3 {}, free_t: u32 = 0, free: V3 = V3 {},
+    // Eyes: where it looks, how fast that turns, and the wandering of the hand.
+    yaw: f32 = 0.0, pitch: f32 = 0.0, wy: f32 = 0.0, wp: f32 = 0.0, ey: f32 = 0.0, ep: f32 = 0.0, look: V3 = V3 {}, sharp: f32 = 1.0,
+    // Hands: ticks left on each button, and what was down last tick.
+    hold: [u32; 10] = [0; 10], held: u32 = 0,
+    /// An ability it means to use: button, where at (speed 0 is the fixed point `mark`, else a lead on the foe), how true the aim must be, ticks left to do it.
+    cast: u32 = 0, mark: V3 = V3 {}, speed: f32 = 0.0, tol: f32 = 0.1, cast_t: u32 = 0, rest: u32 = 30, fire: bool = false,
+    // In flight.
+    hurt: bool = false, tech: bool = false, tech_t: u32 = 0, di: V3 = V3 {}, di_up: f32 = 0.0,
+    home_t: u32 = 0, plan: [u32; 3] = [999; 3], to: V3 = V3 {}, sure: bool = false, catch: u32 = 0, off: bool = false, lost: bool = false,
+    /// The last enemy move it has made up its mind about.
+    read: u32 = 0,
+    /// Whom an ability is meant for, ticks until its mood may change, whether its foe is out over the clouds, and the foe's own distance to an edge.
+    on: u32 = 0xffff, mood_t: u32 = 0, over: bool = false, brink: f32 = 30.0, out: V3 = V3 {}, air_t: u32 = 0,
+    /// Ticks idle, for the measuring tools.
+    idle: u32 = 0,
+}
+
+pub struct Minds {
+    pub goal: [Goal; 16], pub nav: Nav, b: Vec<Brain>, snap: Vec<Snap>, path: Vec<u32>, rng: Rng,
+    /// Whose path is being looked for (NOBODY: none), and who is asked next.
+    turn: u32, next: u32,
+    /// What each team settled on by itself: an enemy to gather on, and how many of its own are up.
+    focus: [u32; 16],
+    luck: u32,
+}
+/// Surveys the ground. Needs the arena whole and at rest, as the map builder leaves it.
+pub fn Minds.new(a: Arena) -> Minds {
+    Minds { goal: [Goal {}; 16], nav: Nav.survey(a), b: [], snap: [], path: [], rng: Rng { s: 1 }, turn: NOBODY, next: 0, focus: [NOBODY; 16], luck: 0 }
+}
+/// Makes room for everyone in the match.
+fn Match.bt_room(mut m: Match) {
+    if m.minds.b.len() >= m.f.len() { return }
+    if m.minds.b.len() == 0 {
+        m.minds.rng = Rng { s: hash32(m.rng.s % 1000003 + 77) | 1 }
+        m.minds.luck = m.minds.rng.pick(3)
+    }
+    while m.minds.b.len() < m.f.len() {
+        m.minds.b.push(Brain {})
+        for _ in 0..BT_PATH { m.minds.path.push(0) }
+        for _ in 0..BT_PAST { m.minds.snap.push(Snap {}) }
+    }
+}
+@inline fn bt_tier(f: Fighter) -> u64 { if f.tier > 2 { 2 } else { f.tier.to_u64() } }
+/// The squad's way of playing: what the rules gave it, or one by chance.
+@inline fn Match.bt_temper(m: Match, f: Fighter) -> Temper { BT_TEMPER[(if m.mode == MODE_BREACH && f.team < 6 { m.rules.squad[f.team.to_u64()].style } else { f.team + m.minds.luck } % 3).to_u64()] }
+/// How `j` looked `ago` ticks back.
+@inline fn Match.bt_past(m: Match, j: u64, ago: u32) -> Snap { m.minds.snap[j * BT_PAST + ((m.tick + 64 - ago) % 32).to_u64()] }
+
+// ── the tick ────────────────────────────────────────────────────────────────────────────────────
+
 /// Fills the pads of every fighter whose `bot` is set.
-pub fn Match.think(mut m: Match) {}
+pub fn Match.think(mut m: Match) {
+    m.bt_room()
+    if m.minds.nav.id != m.a.id || m.minds.nav.isles != m.a.isles.len() { m.minds.nav = Nav.survey(m.a) }
+    for i in 0..m.f.len() {
+        let f = m.f[i]
+        m.minds.snap[i * BT_PAST + (m.tick % 32).to_u64()] = Snap { p: f.p, v: f.v, dir: f.dir, act: f.act, act_t: f.act_t, state: f.state, stun: f.stun + f.stop, ground: f.grounded, up: f.alive() && f.safe == 0 }
+    }
+    if m.tick % 30 == 0 { m.bt_direct() }
+    m.bt_route()
+    for i in 0..m.f.len() {
+        let f = m.f[i]
+        // Creatures have minds of their own (creatures.blood).
+        if !f.bot || !f.hero() { continue }
+        if !f.alive() {
+            if m.minds.b[i].live {
+                let keep = m.minds.b[i].goal
+                let home = m.minds.b[i].home
+                m.minds.b[i] = Brain { goal: keep, home }
+                if m.minds.turn == i.to_u32() { m.minds.turn = NOBODY }
+            }
+            m.pad[i] = Pad { aim: f.aim, at: f.at }
+            continue
+        }
+        m.bt_mind(i)
+    }
+}
+
+/// Twice a second: each squad left to itself settles on someone to gather on: weak, alone, near an edge, near them.
+fn Match.bt_direct(mut m: Match) {
+    let mid: [V3; 16] = [V3 {}; 16]
+    let n: [f32; 16] = [0.0; 16]
+    for f in m.f {
+        if !f.alive() || f.team >= 15 { continue }
+        mid[f.team.to_u64()] = mid[f.team.to_u64()].add(f.p)
+        n[f.team.to_u64()] += 1.0
+    }
+    for t in 0u64..15 {
+        if n[t] < 0.5 {
+            m.minds.focus[t] = NOBODY
+            continue
+        }
+        let c = mid[t].scale(1.0 / n[t])
+        let best = NOBODY
+        let top: f32 = -1.0e9
+        for j in 0..m.f.len() {
+            let o = m.f[j]
+            if !o.alive() || !o.hero() || o.team.to_u64() == t { continue }
+            let s = o.pct * 0.25 - o.p.sub(c).length() * 0.8 + (if m.minds.focus[t] == j.to_u32() { 14.0 } else { 0.0 })
+            // Someone far from friends is worth the walk.
+            if o.team < 15 && n[o.team.to_u64()] > 1.5 {
+                let rest = mid[o.team.to_u64()].sub(o.p).scale(1.0 / (n[o.team.to_u64()] - 1.0))
+                s += fmin(rest.sub(o.p).length(), 40.0) * 0.3
+            }
+            if s > top {
+                top = s
+                best = j.to_u32()
+            }
+        }
+        m.minds.focus[t] = best
+    }
+}
+
+// ── one mind ────────────────────────────────────────────────────────────────────────────────────
+
+fn Match.bt_mind(mut m: Match, i: u64) {
+    let b = m.minds.b[i]
+    let f = m.f[i]
+    let tier = bt_tier(f)
+    if !b.live {
+        b.live = true
+        b.home = f.p
+        b.was = f.p
+        b.yaw = f.yaw
+        b.side = if m.minds.rng.f() < 0.5 { 1.0 } else { -1.0 }
+        b.rest = 20 + m.minds.rng.pick(40)
+    }
+    for k in 0..10 { if b.hold[k] > 0 { b.hold[k] -= 1 } }
+    if b.cast_t > 0 { b.cast_t -= 1 } else { b.cast = 0 }
+    if b.rest > 0 { b.rest -= 1 }
+    if b.side_t > 0 { b.side_t -= 1 }
+    if b.hop_t > 0 { b.hop_t -= 1 }
+    if b.low_t > 0 { b.low_t -= 1 }
+    if b.free_t > 0 { b.free_t -= 1 }
+    if b.mood_t > 0 { b.mood_t -= 1 }
+    b.path_age += 1
+    let p = Pad {}
+    if (m.tick + i.to_u32() * 3) % 4 == 0 { m.bt_tactics(i, mut b) }
+
+    if f.stun > 0 || f.stop > 0 && f.launch.len2() > 0.0 || f.state == S_STUN || f.state == S_HELD { m.bt_hurt(i, mut b, mut p) } else {
+        b.hurt = false
+        if !f.grounded && f.act != A_MANTLE && m.bt_home(i, mut b, mut p) { b.link_t = 0 } else if f.state == S_RAIL { m.bt_ride(i, mut b, mut p) } else { m.bt_walk(i, mut b, mut p) }
+        m.bt_hands(i, mut b)
+    }
+    m.bt_eyes(i, mut b, mut p)
+    // Buttons, and which of them are new.
+    for k in 0u32..10 { if b.hold[k.to_u64()] > 0 { p.held = p.held | (1u32 << k) } }
+    p.hit = p.held & ~b.held
+    b.held = p.held
+    // Time spent doing nothing at all.
+    if f.grounded && f.v.len2() < 0.3 && f.act == A_NONE && f.stop == 0 && f.stun == 0 { b.idle += 1 }
+    m.pad[i] = p
+    m.minds.b[i] = b
+}
+/// Presses a button for `n` ticks. A button that is already down has to come up first, so the press waits for the next try.
+fn Brain.tap(mut b: Brain, button: u32, n: u32) -> bool {
+    if b.held & button != 0 { return false }
+    b.hold[bt_bit(button)] = n
+    true
+}
+fn Brain.keep(mut b: Brain, button: u32) { b.hold[bt_bit(button)] = 2 }
+/// Lets go of a button at once, so that it can be pressed again next tick.
+fn Brain.drop(mut b: Brain, button: u32) { b.hold[bt_bit(button)] = 0 }
+
+/// Turns the eyes toward what matters: quick, smooth, a little late and never quite true.
+fn Match.bt_eyes(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
+    let f = m.f[i]
+    let tier = bt_tier(f)
+    let eye = f.p.up(TALL[f.kind.to_u64()] * 0.9)
+    let d = b.look.sub(eye)
+    if d.len2() < 0.01 { d = f.look() }
+    let far = d.length()
+    let u = d.scale(1.0 / far)
+    // The hand drifts slowly about the mark, and more while it swings.
+    let shake = BT_SHAKE[tier] * b.sharp
+    b.ey = b.ey * 0.965 + (m.minds.rng.f() - 0.5) * shake * 0.95
+    b.ep = b.ep * 0.965 + (m.minds.rng.f() - 0.5) * shake * 0.6
+    let ty = wrap_pi(atan2f(u.x, u.z) + b.ey - b.yaw)
+    let tp = clampf(atan2f(u.y, u.flat().length()), -1.45, 1.45) + b.ep - b.pitch
+    let k: f32 = 11.0 + tier.to_f32() * 3.5
+    let top = BT_TURN[tier]
+    b.wy += (clampf(ty * k, -top, top) - b.wy) * 0.42
+    b.wp += (clampf(tp * k, -top, top) - b.wp) * 0.42
+    b.yaw = wrap_pi(b.yaw + b.wy * TICK)
+    b.pitch = clampf(b.pitch + b.wp * TICK, -1.5, 1.5)
+    p.aim = heading(b.yaw, b.pitch)
+    p.at = eye.mad(p.aim, far)
+}
+/// How far off its mark the aim is, in radians.
+fn Match.bt_miss(m: Match, i: u64, b: Brain) -> f32 {
+    let u = b.look.sub(m.f[i].p.up(TALL[m.f[i].kind.to_u64()] * 0.9)).norm()
+    let c = heading(b.yaw, b.pitch).dot(u)
+    fmax(2.0 * (1.0 - c), 0.0).sqrt()
+}
+fn bt_bit(b: u32) -> u64 {
+    for k in 0u32..10 { if (b >> k) & 1 == 1 { return k.to_u64() } }
+    0
+}

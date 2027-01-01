@@ -1,0 +1,254 @@
+/// Getting about: following a path, holding a place in a fight, slides and hops, rails, and not walking off things.
+namespace shatterdrift
+
+fn Match.bt_link(m: Match, i: u64, b: Brain) -> Link {
+    let o = i * BT_PATH + b.path_k.to_u64()
+    let at = m.minds.path[o - 1].to_u64()
+    let to = m.minds.path[o]
+    for e in m.minds.nav.first[at]..m.minds.nav.first[at + 1] { if m.minds.nav.link[e.to_u64()].to == to { return m.minds.nav.link[e.to_u64()] } }
+    Link { to }
+}
+
+fn Match.bt_walk(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
+    let f = m.f[i]
+    let h = f.v.flat()
+    let s = h.length()
+    let go = V3 {}
+    let sure = false
+    let straight = false
+    if b.free_t > 0 { go = b.free } else if b.walk && b.path_n > 1 && b.path_k < b.path_n {
+        let (d, q, r) = m.bt_follow(i, mut b)
+        go = d
+        sure = q
+        straight = r
+    } else {
+        b.jumped = false
+        let d = b.spot.sub(f.p).flat()
+        let l = d.length()
+        let u = if l > 0.05 { d.scale(1.0 / l) } else { V3 {} }
+        go = u.scale(sat((l - b.slack * 0.4) / 2.0))
+        if b.foe.to_u64() < m.f.len() && b.far < 26.0 && !b.walk {
+            // Never stands still in a fight: circles one way, then thinks better of it.
+            let to = m.f[b.foe.to_u64()].p.sub(f.p).flat().norm()
+            if b.side_t == 0 {
+                b.side = -b.side
+                b.side_t = 22 + m.minds.rng.pick(60)
+            }
+            let w: f32 = if f.kind == H_BASTION || f.kind == H_KAEL { if b.far < 4.5 { 0.55 } else { 0.35 } } else { 0.9 }
+            go = go.add(v3(to.z, 0.0, -to.x).scale(b.side * w))
+        }
+        straight = l > 9.0
+    }
+    // Room for friends.
+    for j in 0..m.f.len() {
+        if j == i || m.f[j].team != f.team || !m.f[j].alive() { continue }
+        let d = f.p.sub(m.f[j].p)
+        let l = d.flat().length()
+        if l < 3.2 && absf(d.y) < 2.5 { go = go.add((if l > 0.1 { d.flat().scale(1.0 / l) } else { heading(i.to_f32() * 2.0, 0.0) }).scale((3.2 - l) * 0.45)) }
+    }
+    if go.len2() > 1.0 { go = go.norm() }
+    let slide = f.state == S_SLIDE
+    if f.grounded {
+        b.air_t = 0
+        // The step ahead, and where speed will carry it.
+        let way = go.add(h.scale(0.16)).norm()
+        let look = clampf(s * (if slide { 0.42 } else { 0.24 }), 0.6, 7.0) + 0.5
+        if !sure && way.len2() > 0.1 && !m.a.under(f.p.mad(way, look), 1.6, 13.0).hit {
+            let k = m.minds.nav.nav_under(m.a, f.p, f.isle)
+            let out = if k != NOBODY { m.minds.nav.out[k.to_u64()] } else { way }
+            let n = fmax(go.dot(out), 0.0)
+            go = go.mad(out, -n).mad(out, -0.55)
+            if h.dot(out) > 3.0 { go = h.norm().scale(-1.0) }
+            go = go.norm()
+            b.low_t = 0
+            b.side = if v3(out.z, 0.0, -out.x).dot(go) > 0.0 { b.side } else { -b.side }
+            b.hop_t = b.hop_t + 1
+        } else if f.hero() && f.act == A_NONE {
+            m.bt_flow(i, mut b, go, s, straight)
+        }
+        if b.low_t > 0 { b.keep(B_CROUCH) }
+    } else {
+        b.air_t += 1
+        // Steering a jump: straight on, and a second jump now and then for height.
+        if b.hold[5] == 0 && b.far < 20.0 && b.air_t == 24 && m.minds.rng.f() < 0.12 { let _ = b.tap(B_JUMP, 10) }
+        if f.kind == H_SERA && f.v.y < -4.0 && f.jump_t > 12 && b.walk { b.keep(B_JUMP) }
+    }
+    p.go = go
+    // Wedged against something: back off another way.
+    b.stuck += 1
+    if b.stuck >= 40 {
+        b.stuck = 0
+        if b.was.sub(f.p).len2() < 0.5 && go.len2() > 0.3 && f.act == A_NONE && b.free_t == 0 && (b.walk || b.spot.sub(f.p).flat().len2() > 9.0) {
+            b.free = heading(yaw_of(go) + (if m.minds.rng.f() < 0.5 { 1.9 } else { -1.9 }), 0.0)
+            b.free_t = 22
+            b.path_age = 999
+            b.path_n = 0
+            let _ = b.tap(B_JUMP, 12)
+        }
+        b.was = f.p
+    }
+}
+/// Slides down what slopes, and for the joy of it on a long straight; hops between.
+fn Match.bt_flow(mut m: Match, i: u64, mut b: Brain, go: V3, s: f32, straight: bool) {
+    let f = m.f[i]
+    let h = f.v.flat()
+    let fall = h.dot(f.n)
+    if f.state == S_SLIDE {
+        if fall > 0.25 || s > f.pace() + 0.5 && straight { b.low_t = 4 }
+        // Out of it with a leap while it is still fast.
+        if b.low_t == 1 && s > 9.5 && straight && b.hop_t == 0 && m.minds.rng.f() < 0.6 && m.bt_clear_ahead(f, 11.0) {
+            let _ = b.tap(B_JUMP, 14)
+            b.hop_t = 50
+        }
+        return
+    }
+    if s < 7.2 && !(fall > 0.4 && s > 3.0) { return }
+    if go.dot(h) < s * 0.75 { return }
+    if fall > 0.5 { b.low_t = 8 } else if straight && f.slide_cd <= 0.0 && m.minds.rng.f() < 0.05 { b.low_t = 26 + m.minds.rng.pick(20) } else if b.hop_t == 0 && (straight || b.far < 22.0) && m.minds.rng.f() < 0.02 && m.bt_clear_ahead(f, 9.0) {
+        let _ = b.tap(B_JUMP, 4 + m.minds.rng.pick(12))
+        b.hop_t = 90 + m.minds.rng.pick(140)
+    }
+}
+/// Floor to come down on where a jump at this speed ends.
+fn Match.bt_clear_ahead(m: Match, f: Fighter, far: f32) -> bool {
+    let d = f.v.flat().norm()
+    m.a.under(f.p.mad(d, far), 2.0, 8.0).hit && m.a.under(f.p.mad(d, far + 4.0), 3.0, 8.0).hit
+}
+
+/// Along the path: which way to push, whether an edge ahead is meant, and whether the way runs straight for a while.
+fn Match.bt_follow(mut m: Match, i: u64, mut b: Brain) -> (V3, bool, bool) {
+    let f = m.f[i]
+    let o = i * BT_PATH
+    let to = m.minds.nav.nav_place(m.a, m.minds.path[o + b.path_k.to_u64()])
+    let l = m.bt_link(i, b)
+    let d = to.sub(f.p)
+    let r = d.flat().length()
+    b.link_t += 1
+    if b.link_t > 150 {
+        b.path_n = 0
+        b.path_age = 999
+        return (V3 {}, false, false)
+    }
+    // Next?
+    let on = f.grounded && absf(d.y) < 1.4 && r < (if l.kind == LK_WALK { 1.5 } else { 1.2 })
+    if on || !f.grounded && l.kind == LK_WALK && r < 1.5 && absf(d.y) < 3.5 {
+        b.path_k += 1
+        b.link_t = 0
+        b.jumped = false
+        if b.path_k >= b.path_n {
+            b.path_age = 999
+            return (d.flat().norm(), false, false)
+        }
+        return (m.minds.nav.nav_place(m.a, m.minds.path[o + b.path_k.to_u64()]).sub(f.p).flat().norm(), m.bt_link(i, b).kind != LK_WALK, false)
+    }
+    let u = if r > 0.05 { d.flat().scale(1.0 / r) } else { V3 {} }
+    if l.kind == LK_WALK {
+        // Cut the corners the grid puts in.
+        if f.grounded && (m.tick + i.to_u32()) % 5 == 0 {
+            let here = nav_rest(m.a, f.isle, f.p)
+            for n in [7u32, 4u32, 2u32] {
+                let k = b.path_k + n
+                if k >= b.path_n { continue }
+                let c = b
+                let flat = true
+                for q in b.path_k + 1..k + 1 {
+                    c.path_k = q
+                    if m.bt_link(i, c).kind != LK_WALK { flat = false }
+                }
+                if flat && m.minds.nav.nav_run(here, m.minds.nav.rest[m.minds.path[o + k.to_u64()].to_u64()]) {
+                    b.path_k = k
+                    b.link_t = 0
+                    break
+                }
+            }
+        }
+        return (u, false, r > 7.0)
+    }
+    let from = m.minds.nav.nav_place(m.a, m.minds.path[o + b.path_k.to_u64() - 1])
+    if l.kind == LK_DROP { return (u, true, false) }
+    if l.kind == LK_CLIMB || l.kind == LK_LEAP {
+        if f.grounded {
+            let edge = l.kind == LK_LEAP && (!m.a.under(f.p.mad(u, 1.0 + f.v.flat().length() * 0.05), 1.0, 2.0).hit)
+            if l.kind == LK_CLIMB && r < 3.6 || edge || f.wall_t < 2 && l.kind == LK_CLIMB {
+                if b.tap(B_JUMP, 15) { b.jumped = true }
+            }
+        } else {
+            // The second jump where it does the most: at the top if the lip is high, late if the gap is wide.
+            let reach = TALL[f.kind.to_u64()] * 1.1
+            let short = if l.kind == LK_CLIMB { f.v.y < 1.5 && d.y > reach * 0.55 } else { f.v.y < -1.0 && r > 1.5 && (d.y > -0.8 || r > f.v.flat().length() * 0.45) }
+            if short && f.jumps > 0 && !b.tap(B_JUMP, 15) { b.drop(B_JUMP) }
+        }
+        return (u, true, false)
+    }
+    if l.kind == LK_RAIL {
+        let (k, s, far) = m.a.rail_near(f.p.up(0.4), 3.3)
+        if far < 3.3 && k == l.arg && f.rail_cd <= 0.0 && f.grounded {
+            let (at, t) = m.a.rails[k.to_u64()].at(s)
+            // Look and lean the way the ride should go; which way that is, the next stop along tells.
+            let e = m.a.rails[k.to_u64()].at(s + 3.0).0
+            let w = m.a.rails[k.to_u64()].at(s - 3.0).0
+            let dir = if e.sub(to).len2() < w.sub(to).len2() { t } else { t.scale(-1.0) }
+            b.look = f.p.add(dir.scale(30.0)).up(1.5)
+            if b.link_t > 6 && f.v.dot(dir) > -2.0 && heading(b.yaw, b.pitch).dot(dir) > 0.2 { let _ = b.tap(B_USE, 2) }
+            return (dir.flat().norm().scale(0.5).add(at.sub(f.p).flat().scale(0.3)), true, false)
+        }
+        if f.grounded { return (from.sub(f.p).flat().norm(), false, false) }
+        return (u, true, false)
+    }
+    // Geysers and cannons: stand on them, then steer for the far side.
+    if f.grounded && b.link_t < 120 {
+        let q = from
+        for g in m.a.geysers { if l.kind == LK_GEYSER && g.p.sub(from).len2() < 9.0 { q = g.p } }
+        for k in m.a.marks { if l.kind == LK_CANNON && k.kind == MK_CANNON && k.p.sub(from).len2() < 9.0 { q = m.a.place(k) } }
+        b.jumped = true
+        return (q.sub(f.p).flat().norm(), false, false)
+    }
+    (u, true, false)
+}
+
+/// On a rail: lean back and enjoy it, and step off over solid ground near where it meant to go.
+fn Match.bt_ride(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
+    let f = m.f[i]
+    let on = b.walk && b.path_n > 1 && b.path_k < b.path_n
+    let goal = b.spot
+    if on {
+        // Stops go by as they are passed.
+        let o = i * BT_PATH
+        for _ in 0..3 {
+            if b.path_k >= b.path_n || m.bt_link(i, b).kind != LK_RAIL { break }
+            if m.minds.nav.nav_place(m.a, m.minds.path[o + b.path_k.to_u64()]).sub(f.p).flat().length() > 7.0 { break }
+            b.path_k += 1
+            b.link_t = 0
+        }
+        if b.path_k < b.path_n && m.bt_link(i, b).kind == LK_RAIL {
+            goal = m.minds.nav.nav_place(m.a, m.minds.path[o + b.path_k.to_u64()])
+            if b.link_t < 400 { b.look = f.p.add(f.v).up(1.0) }
+            b.link_t += 1
+            return
+        }
+    }
+    b.look = f.p.add(f.v.scale(0.6)).up(1.0)
+    // Where would stepping off now come down?
+    let near = b.spot.sub(f.p).flat().length()
+    let since = f.state_t
+    if since < 12 || (m.tick + i.to_u32()) % 2 == 1 { return }
+    let v = f.v.scale(0.62).up(9.0)
+    let q = f.p
+    let safe = false
+    for _ in 0..14 {
+        q = q.mad(v, 0.1)
+        v.y -= GRAVITY * 1.1 * 0.1
+        if v.y < 0.0 {
+            let t = m.a.under(q, 0.5, 2.6)
+            if t.hit && t.n.y > 0.7 {
+                let k = m.minds.nav.nav_at(nav_rest(m.a, t.isle, t.p), 1.5, 1.5)
+                safe = k != NOBODY && m.minds.nav.edge[k.to_u64()] > 3.5
+                break
+            }
+        }
+    }
+    if safe && (near < 30.0 || since > 220 || !on) {
+        let _ = b.tap(B_JUMP, 10)
+        p.go = b.spot.sub(f.p).flat().norm()
+    }
+}
