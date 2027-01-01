@@ -11,7 +11,7 @@ pub const RUN: [f32; 6] = [9.2, 7.4, 8.2, 8.8, 4.4, 2.8]
 const SIM_AIR: [f32; 6] = [34.0, 21.0, 30.0, 29.0, 8.0, 4.0]
 pub const GRAVITY: f32 = 24.0
 /// Take-off speed of a full jump (about 2.4 m with the float at the top).
-pub const JUMP_V: f32 = 10.1
+pub const JUMP_V: f32 = 10.6
 const SIM_FALL: f32 = 36.0
 /// Floors are flatter than this.
 const SIM_FLAT: f32 = 0.62
@@ -466,7 +466,9 @@ fn Match.sim_ground(mut m: Match, i: u64, mut f: Fighter, go: V3, low: bool, fre
         if !low || s < 3.6 { f.pose(if low { S_CROUCH } else { S_GROUND }) } else {
             // Gravity along the slope, in metres a second squared over the ground.
             let down = v3(f.n.x, 0.0, f.n.z).scale(GRAVITY * 1.25 * f.n.y)
-            let pull = down.scale((if vane { 1.35 } else { 1.0 }) * f.mods.slide)
+            let top = SLIDE_TOP * (if vane { 1.1 } else { 1.0 }) * f.mods.slide * (if f.haste_t > 0.0 { 1.2 } else { 1.0 })
+            // It eases into its top speed rather than meeting it.
+            let pull = down.scale((if vane { 1.35 } else { 1.0 }) * f.mods.slide * (if h.dot(down) > 0.0 { sat((top + 0.6 - s) / 3.0) } else { 1.0 }))
             h = h.mad(pull, TICK)
             let way = h.norm()
             if go.len2() > 0.04 {
@@ -478,7 +480,6 @@ fn Match.sim_ground(mut m: Match, i: u64, mut f: Fighter, go: V3, low: bool, fre
                 if go.dot(way) < -0.5 { h = h.toward(V3 {}, 10.0 * TICK) }
             }
             let fall = -h.norm().dot(down)
-            let top = SLIDE_TOP * f.mods.slide * (if f.haste_t > 0.0 { 1.2 } else { 1.0 })
             let drag: f32 = if fall < -1.0 { 0.6 } else if vane { 1.65 } else { 3.3 }
             let n = h.length()
             h = h.toward(V3 {}, (if n > top { 9.0 } else { drag }) * TICK)
@@ -558,7 +559,7 @@ fn Match.sim_air(mut m: Match, i: u64, mut f: Fighter, go: V3, up: bool, low: bo
     if s > 20.0 { h = h.scale(1.0 - 0.25 * TICK) }
     // Lighter at the top of a held jump; a jump let go of early is cut short; crouching drops faster.
     let pull = g
-    if heavy { pull = g * 3.0 } else if up && absf(y) < 3.2 && f.jumped < 60 { pull = g * 0.58 } else if low && y < 4.0 { pull = g * 1.7 } else if y < 0.0 { pull = g * 1.12 }
+    if heavy { pull = g * 3.0 } else if up && absf(y) < 2.8 && f.jumped < 60 { pull = g * 0.58 } else if low && y < 4.0 { pull = g * 1.7 } else if y < 0.0 { pull = g * 1.22 }
     if !up && !f.cut && y > 4.0 && f.jumped < 40 && f.jumped > 2 {
         y *= 0.52
         f.cut = true
@@ -883,7 +884,7 @@ fn Match.sim_riding(mut m: Match, i: u64, g: Fighter) {
     let off = gone || f.stun > 0
     let hop = f.jump_t <= SIM_BUFFER
     let d = f.v.norm()
-    if !gone {
+    if !gone && !f.drive {
         f.rail_s += f.rail_dir * f.power * TICK
         let (at, t) = m.a.rails[k].at(f.rail_s)
         d = t.scale(f.rail_dir)
@@ -904,6 +905,8 @@ fn Match.sim_riding(mut m: Match, i: u64, g: Fighter) {
 }
 /// Kael on his cable: a pendulum that also winds in, steered by where he pushes and looks.
 fn Match.sim_swing(mut m: Match, i: u64, mut f: Fighter, go: V3) {
+    // On Bastion's cable the cable does the flying (see `kit_reel`).
+    if f.hook_who != NOBODY { return }
     let chest = f.mid()
     let to = f.hook.sub(chest)
     let l = fmax(to.length(), 0.1)

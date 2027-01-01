@@ -2,14 +2,17 @@
 /// Used by tools/feel.cjs and the tests; the game itself never opens it.
 namespace shatterdrift
 
-/// A disc of radius 40 about the origin, its top at y = 0. A 20 degree hill 30 m long rises along -X from x = -6, z = 10; a 12 m wall
+/// A disc of radius 40 about the origin, its top at y = 0. A 20 degree hill 28 m long rises along -X from x = -4, z = 8; a 12 m wall
 /// stands at z = 18 facing the middle.
 pub fn lab_arena() -> Arena {
     let a = Arena.none()
     let s = Solid.new()
     s.sector(V3 {}, 0.0, 40.0, -6.0, 0.0, 0.0, TAU, 0.0, 48)
-    s.ramp(v3(-4.0, 0.0, 8.0), v3(-32.0, 10.2, 8.0), 8.0, 10.0)
-    s.box(v3(8.0, 0.0, 19.0), 0.0, 16.0, 12.0, 2.0)
+    s.quad(v3(-4.0, 0.0, 12.0), v3(-4.0, 0.0, 4.0), v3(-32.0, 10.2, 4.0), v3(-32.0, 10.2, 12.0))
+    s.quad(v3(-32.0, 10.2, 12.0), v3(-32.0, 10.2, 4.0), v3(-32.0, 0.0, 4.0), v3(-32.0, 0.0, 12.0))
+    s.tri(v3(-4.0, 0.0, 12.0), v3(-32.0, 10.2, 12.0), v3(-32.0, 0.0, 12.0))
+    s.tri(v3(-4.0, 0.0, 4.0), v3(-32.0, 0.0, 4.0), v3(-32.0, 10.2, 4.0))
+    s.box(v3(14.0, 0.0, 19.0), 0.0, 16.0, 12.0, 2.0)
     let _ = a.add("LAB", V3 {}, 0.0, move s)
     a
 }

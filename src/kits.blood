@@ -1,12 +1,1282 @@
-/// Stub.
+/// What each fighter can do: strings of blows, abilities, and everything they throw, raise or leave burning.
+///
+/// An action is `act` and `act_t`; its work happens at a fixed tick (the animator keys to the same numbers, see `kit_windup`).
+/// Pads hold the crosshair in `aim` and `at`; thrown things leave the hand for `at`.
 namespace shatterdrift
-fn Match.kit_step(mut m: Match, i: u64) { m.f[i].drive = false }
-fn Match.kit_projectiles(mut m: Match) {}
-fn Match.kit_zones(mut m: Match) {}
-fn kit_freedom(f: Fighter) -> f32 { 1.0 }
-fn kit_can_jump(f: Fighter) -> bool { f.act == A_NONE }
-fn kit_cancel(mut f: Fighter) { f.act = A_NONE }
-fn kit_faces(f: Fighter) -> bool { false }
-fn kit_windup(kind: u32, act: u32) -> u32 { 5 }
-fn Match.kit_wave(mut m: Match, att: u32, p: V3, r: f32, h: Hit, skip: u32) {}
-fn Match.kit_parry(mut m: Match, att: u32, vic: u32, h: Hit) {}
+
+const HEROES: u32 = 4
+
+// ── timing ──────────────────────────────────────────────────────────────────────────────────────
+
+/// The tick an action does its work.
+pub fn kit_windup(kind: u32, act: u32) -> u32 {
+    match act {
+        1 => if kind == H_VANE { 2 } else if kind == H_BASTION { 9 } else if kind == H_KAEL { 4 } else { 5 },
+        2 => if kind == H_BASTION { 10 } else { 8 },
+        3 => if kind == H_BASTION { 14 } else if kind == H_KAEL { 1 } else { 8 },
+        4 => 2,
+        5 => if kind == H_VANE { 10 } else if kind == H_BASTION { 16 } else if kind == H_SERA { 14 } else { 18 },
+        8 => 4,
+        9 => 4,
+        11 => if kind == H_TITAN { 54 } else { 34 },
+        12 => 26,
+        13 => 20,
+        14 => 36,
+        _ => 0,
+    }
+}
+/// Ticks until the body is its own again.
+pub fn kit_length(kind: u32, act: u32, seq: u32) -> u32 {
+    match act {
+        1 => if kind == H_VANE { 22 } else if kind == H_BASTION { if seq == 2 { 40 } else { 28 } } else if kind == H_SERA { if seq == 2 { 28 } else { 20 } } else if seq == 2 { 27 } else { 15 },
+        2 => if kind == H_BASTION { 34 } else if kind == H_KAEL { 26 } else { 20 },
+        3 => if kind == H_BASTION { 30 } else if kind == H_KAEL { 36 } else { 20 },
+        4 => if kind == H_VANE { 9 } else if kind == H_BASTION { 26 } else if kind == H_SERA { 14 } else { 14 },
+        5 => if kind == H_VANE { 52 } else if kind == H_BASTION { 38 } else if kind == H_SERA { 34 } else { 150 },
+        6 => 15,
+        8 => 24,
+        9 => 24,
+        10 => 14,
+        11 => if kind == H_TITAN { 96 } else { 66 },
+        12 => 56,
+        13 => 60,
+        14 => 120,
+        _ => 8,
+    }
+}
+/// From this tick of a blow the next of its string may begin.
+fn kit_chain(kind: u32, seq: u32) -> u32 { if kind == H_VANE { 21 } else if kind == H_BASTION { if seq == 2 { 38 } else { 21 } } else if kind == H_SERA { if seq == 2 { 26 } else { 17 } } else if seq == 2 { 25 } else { 11 } }
+
+/// How much of its running speed a body keeps while it acts.
+fn kit_freedom(f: Fighter) -> f32 {
+    if f.carry { return 0.85 }
+    if f.kind >= H_GOLEM { return if f.act == A_NONE { 1.0 } else { 0.05 } }
+    match f.act {
+        1 => if f.kind == H_VANE { 0.88 } else if f.kind == H_BASTION { 0.45 } else if f.kind == H_SERA { 0.85 } else { 0.55 },
+        2 => if f.kind == H_BASTION { 0.25 } else if f.kind == H_KAEL { 0.15 } else { 0.8 },
+        3 => if f.kind == H_BASTION { 0.1 } else if f.kind == H_KAEL { 0.2 } else { 0.85 },
+        5 => if f.kind == H_SERA || f.kind == H_BASTION { 0.2 } else { 0.6 },
+        8 => 0.1,
+        _ => 1.0,
+    }
+}
+/// Whether a jump may cut this action short: once a blow has landed its weight, its tail can be jumped out of.
+fn kit_can_jump(f: Fighter) -> bool {
+    let w = kit_windup(f.kind, f.act)
+    match f.act {
+        0 => true,
+        1 => if f.kind == H_VANE || f.kind == H_SERA { true } else { f.act_t >= w + 2 },
+        2 => if f.kind == H_VANE || f.kind == H_SERA { true } else { f.act_t >= w + 5 },
+        3 => if f.kind == H_KAEL { f.act_t > 27 } else if f.kind == H_BASTION { f.act_t >= w + 5 } else { true },
+        4 => f.state == S_GRAPPLE || f.act_t > 6 && f.kind != H_BASTION,
+        5 => f.kind != H_VANE && f.kind != H_KAEL && f.act_t >= w + 6,
+        6 => f.act_t > 6,
+        9 => f.act_t >= w + 6,
+        10 => true,
+        _ => false,
+    }
+}
+fn kit_cancel(mut f: Fighter) {
+    // Guns and blades keep going through a jump; everything else is dropped.
+    if (f.kind == H_VANE || f.kind == H_SERA) && f.act != A_DODGE && f.act != A_E && f.act != A_TECH { return }
+    f.end_act()
+}
+fn Fighter.end_act(mut f: Fighter) {
+    if f.act == A_BASIC || f.act == A_KNEE { f.chain_t = 0 }
+    f.act = A_NONE
+    f.act_t = 0
+}
+/// Whether the body turns to `dir` rather than to where it walks.
+fn kit_faces(f: Fighter) -> bool { f.act != A_NONE && f.act != A_TECH && f.act != A_MANTLE && f.state != S_GRAPPLE && !(f.act == A_DODGE) || f.act == A_NONE && f.chain_t < 24 && (f.kind == H_VANE || f.kind == H_SERA) }
+
+// ── who is in reach ─────────────────────────────────────────────────────────────────────────────
+
+/// The best enemy in front of `i`: within `reach` of its middle and inside a cone of cosine `cone` about `d`. NOBODY if none.
+pub fn Match.target(m: Match, i: u64, d: V3, reach: f32, cone: f32) -> u32 {
+    let f = m.f[i]
+    let best = NOBODY
+    let score: f32 = -1.0e9
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if j == i || o.team == f.team || !o.alive() || o.safe > 0 { continue }
+        let to = o.mid().sub(f.mid())
+        let l = fmax(to.length() - GIRTH[o.kind.to_u64()], 0.1)
+        if l > reach { continue }
+        let c = to.norm().dot(d)
+        if c < cone { continue }
+        let s = c * 2.0 - l / reach
+        if s > score && m.open(f.mid(), o.mid()) {
+            score = s
+            best = j.to_u32()
+        }
+    }
+    best
+}
+/// Strikes every enemy once whose body lies within `reach` of `p` and inside the cone about `d`. Returns how many it hit.
+fn Match.kit_cleave(mut m: Match, i: u64, p: V3, d: V3, reach: f32, cone: f32, h: Hit, radial: bool) -> u32 {
+    let n: u32 = 0
+    let team = m.f[i].team
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if j == i || o.team == team || !o.alive() || seen(m.f[i].struck[0], m.f[i].struck[1], j) { continue }
+        let k = o.kind.to_u64()
+        // Nearest height on the body, so tall things are hit at any level and low sweeps reach jumpers' feet.
+        let near = v3(o.p.x, clampf(p.y, o.p.y, o.p.y + TALL[k]), o.p.z)
+        let to = near.sub(p)
+        let l = to.length() - GIRTH[k]
+        if l > reach || l > 0.5 && to.norm().dot(d) < cone { continue }
+        if !m.open(p, o.mid()) { continue }
+        m.f[i].struck[0] = m.f[i].struck[0] | mark_of(j, false)
+        m.f[i].struck[1] = m.f[i].struck[1] | mark_of(j, true)
+        let b = h
+        if radial { b.dir = to.flat().norm().scale(h.dir.flat().length()).up(h.dir.y) }
+        let _ = m.strike(i.to_u32(), j.to_u32(), b)
+        n += 1
+    }
+    n
+}
+/// A burst that throws everyone about `p` outward. `skip` is left alone.
+fn Match.kit_wave(mut m: Match, att: u32, p: V3, r: f32, h: Hit, skip: u32) {
+    let team = if att.to_u64() < m.f.len() { m.f[att.to_u64()].team } else { WILD }
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if o.team == team || !o.alive() || j.to_u32() == skip { continue }
+        let to = o.mid().sub(p)
+        if to.length() - GIRTH[o.kind.to_u64()] > r { continue }
+        let b = h
+        b.dir = to.flat().norm().up(0.7)
+        if to.flat().len2() < 0.04 { b.dir = v3(0.0, 1.0, 0.0) }
+        let _ = m.strike(att, j.to_u32(), b)
+    }
+    m.tell(Ev { kind: E_ZONE, p, who: att, mag: r, what: Z_SHOCK })
+}
+/// A level heading lifted by `deg` degrees.
+@inline fn lifted(d: V3, deg: f32) -> V3 {
+    let a = deg * 0.0174533
+    d.flat().norm().scale(cosf(a)).up(sinf(a))
+}
+fn Fighter.hand(f: Fighter) -> V3 {
+    let d = f.aim.flat().norm()
+    f.p.up(TALL[f.kind.to_u64()] * 0.72).mad(d, 0.45).add(v3(-d.z, 0.0, d.x).scale(0.28))
+}
+/// From the hand to the point under the crosshair.
+fn Fighter.line(f: Fighter) -> V3 {
+    let d = f.at.sub(f.hand())
+    if d.len2() < 4.0 || d.norm().dot(f.aim) < 0.3 { f.aim } else { d.norm() }
+}
+fn Match.kit_put(mut m: Match, z: Zone) {
+    if m.zone.len() >= 90 { return }
+    let q = z
+    q.id = m.next_id
+    m.next_id += 1
+    m.zone.push(q)
+    m.tell(Ev { kind: E_ZONE, p: q.p, d: q.dir, who: q.who, mag: q.r, x: q.life, what: q.kind })
+}
+fn Match.kit_throw(mut m: Match, q: Proj) {
+    if m.proj.len() >= 150 { return }
+    let r = q
+    r.id = m.next_id
+    r.was = r.p
+    m.next_id += 1
+    m.proj.push(r)
+}
+fn Match.kit_fire(mut m: Match, i: u64, p: V3, d: V3, mag: f32) {
+    let f = m.f[i]
+    m.tell(Ev { kind: E_FIRE, p, d, who: i.to_u32(), mag, x: f.seq.to_f32(), what: f.act })
+}
+
+// ── choosing ────────────────────────────────────────────────────────────────────────────────────
+
+fn Match.kit_step(mut m: Match, i: u64) {
+    m.f[i].drive = false
+    if !m.f[i].on() { return }
+    if m.f[i].act == A_MANTLE { return }
+    if m.f[i].act != A_NONE { m.f[i].act_t += 1 }
+    m.kit_choose(i)
+    let f = m.f[i]
+    if f.act == A_NONE { return }
+    if f.hero() { m.kit_act(i) } else { m.kit_beast(i) }
+    let g = m.f[i]
+    if g.act != A_NONE && g.stop == 0 && g.state != S_GRAPPLE && g.act_t >= kit_length(g.kind, g.act, g.seq) {
+        g.end_act()
+        m.f[i] = g
+    }
+}
+fn Match.kit_choose(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let p = m.pad[i]
+    let w = kit_windup(f.kind, f.act)
+    if f.kind >= H_GOLEM {
+        if f.act != A_NONE || f.want_t > 8 { return }
+        let act = if f.want == B_ATTACK { A_SWEEP } else if f.want == B_Q { A_SLAM } else if f.want == B_W { A_BEAM } else if f.want == B_R { A_ROAR } else { A_NONE }
+        if act != A_NONE { m.kit_begin(i, act, 0) }
+        return
+    }
+    // The next blow of a string while the button stays down.
+    let string = f.act == A_BASIC && f.act_t >= kit_chain(f.kind, f.seq)
+    let open = f.act == A_NONE || string || f.act == A_TECH && f.act_t > 4
+    // Once a blow has done its work its tail gives way to an ability or a dodge.
+    let past = f.act == A_BASIC && f.act_t >= w + (if f.kind == H_BASTION { 4 } else { 2 }) || (f.act == A_Q || f.act == A_W && f.kind != H_KAEL) && f.act_t >= w + 4 || f.act == A_KNEE && f.act_t >= w + 4 || f.act == A_E && f.kind != H_KAEL && f.act_t >= 8 || f.act == A_DODGE && f.act_t >= 9
+    if f.want_t <= 8 && f.want != B_ATTACK {
+        let b = f.want
+        if b == B_RELIC {
+            if f.mods.vent && f.cd[4] <= 0.0 { m.kit_vent(i) }
+            m.f[i].want_t = 99
+            return
+        }
+        if open || past {
+            if b == B_DODGE {
+                if f.grounded && f.dash_cd <= 0.0 || !f.grounded && f.dodges > 0 && f.state != S_RAIL && f.state != S_GRAPPLE { m.kit_dodge(i) }
+                return
+            }
+            let k: u64 = if b == B_Q { 0 } else if b == B_W { 1 } else if b == B_E { 2 } else { 3 }
+            if f.cd[k] <= 0.0 && !f.carry {
+                if b == B_E && f.kind != H_KAEL && !f.grounded && m.kit_grounded_by_dome(i) { return }
+                m.kit_begin(i, 2 + k.to_u32(), 0)
+                return
+            }
+        }
+    }
+    let pressed = p.held & B_ATTACK != 0 || f.want_t <= 8 && f.want == B_ATTACK
+    if pressed && !f.carry && (open || f.act == A_DODGE && f.act_t >= 10) {
+        let seq: u32 = if f.act == A_BASIC { (f.seq + 1) % 3 } else if f.chain_t < 22 && f.seq < 2 { f.seq + 1 } else { 0 }
+        // Kael's string turns into a knee once he has left the ground.
+        if f.kind == H_KAEL && !f.grounded && (f.chain_t < 30 || f.act == A_BASIC) && f.jumped < 30 && f.seq < 2 {
+            m.kit_begin(i, A_KNEE, 2)
+            return
+        }
+        m.kit_begin(i, A_BASIC, seq)
+    }
+}
+fn Match.kit_grounded_by_dome(m: Match, i: u64) -> bool {
+    let f = m.f[i]
+    for z in m.zone { if z.kind == Z_DOME && z.team != f.team && f.mid().sub(z.p).len2() < z.r * z.r { return true } }
+    false
+}
+fn Match.kit_begin(mut m: Match, i: u64, act: u32, seq: u32) {
+    let f = m.f[i]
+    f.act = act
+    f.act_t = 0
+    f.seq = seq
+    f.done = 0
+    f.struck = [0; 2]
+    f.want_t = 99
+    f.from = f.p
+    f.power = 0.0
+    f.dir = if f.aim.flat().len2() > 0.0001 { f.aim.flat().norm() } else { f.look() }
+    if f.state == S_SLIDE && act != A_BASIC && f.kind != H_VANE { f.pose(S_GROUND) }
+    if act >= A_Q && act <= A_R && f.hero() {
+        let k = (act - A_Q).to_u64()
+        f.cd[k] = f.cd_max[k]
+        // Three stacks of ignition spend themselves on the next ability that strikes.
+        if f.kind == H_KAEL && f.stacks >= 3 && act != A_E && act != A_W {
+            f.power = 1.0
+            f.stacks = 0
+        }
+    }
+    m.f[i] = f
+    m.tell(Ev { kind: E_CAST, p: f.mid(), d: f.dir, who: i.to_u32(), x: seq.to_f32(), what: act })
+    // Melee turns to, and steps in on, whoever is close and roughly ahead.
+    if act == A_BASIC && (f.kind == H_BASTION || f.kind == H_KAEL) || act == A_KNEE {
+        let reach: f32 = if f.kind == H_BASTION { 5.0 } else { 4.4 }
+        let t = m.target(i, f.aim, reach, 0.35)
+        if t != NOBODY {
+            let o = m.f[t.to_u64()]
+            let to = o.mid().sub(f.mid())
+            m.f[i].dir = if to.flat().len2() > 0.01 { to.flat().norm() } else { f.dir }
+            let gap = to.flat().length() - GIRTH[o.kind.to_u64()] - GIRTH[f.kind.to_u64()] - 0.35
+            let ticks = (kit_windup(f.kind, act) + 1).to_f32()
+            // Closes the gap by the tick of the blow.
+            m.f[i].power = clampf(gap / (ticks * TICK), 0.0, 24.0)
+            m.f[i].from = o.p
+        }
+    }
+}
+
+/// Ground: a low dash. Air: a burst along the stick, up if jump is held, down if crouch is.
+fn Match.kit_dodge(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let p = m.pad[i]
+    let d = p.go
+    if f.grounded {
+        f.dir = if d.len2() > 0.04 { d.norm() } else { f.aim.flat().norm().scale(-1.0) }
+        f.dash_cd = 0.75
+    } else {
+        f.dodges -= 1
+        let y: f32 = if p.held & B_JUMP != 0 { 0.75 } else if p.held & B_CROUCH != 0 { -0.8 } else if d.len2() > 0.04 { 0.18 } else { 0.0 }
+        d = d.up(y)
+        f.dir = if d.len2() > 0.04 { d.norm() } else { f.aim }
+    }
+    f.power = fmax(f.v.flat().length(), 8.0)
+    f.act = A_DODGE
+    f.act_t = 0
+    f.done = 0
+    f.seq = if f.grounded { 0 } else { 1 }
+    f.want_t = 99
+    f.safe = fmax(f.safe.to_f32(), 10.0).to_u32()
+    f.flying = false
+    f.arc = 0.0
+    m.f[i] = f
+    m.tell(Ev { kind: E_DODGE, p: f.mid(), d: f.dir, who: i.to_u32(), x: f.seq.to_f32() })
+}
+/// Zero-Point Discharge.
+fn Match.kit_vent(mut m: Match, i: u64) {
+    let f = m.f[i]
+    f.pct = fmax(f.pct - 45.0, 0.0)
+    f.cd[4] = f.cd_max[4]
+    m.f[i] = f
+    m.tell(Ev { kind: E_RELIC, p: f.mid(), who: i.to_u32(), mag: 45.0 })
+    m.kit_wave(i.to_u32(), f.mid(), 5.5, Hit { dmg: 4.0, base: 17.0, scale: 1.5, what: A_NONE, far: true }, NOBODY)
+}
+
+// ── doing ───────────────────────────────────────────────────────────────────────────────────────
+
+fn Match.kit_act(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let t = f.act_t
+    let w = kit_windup(f.kind, f.act)
+    if f.act == A_DODGE {
+        // Quick off the mark, then handing its speed back to the legs.
+        if t <= 11 {
+            let top: f32 = if f.seq == 0 { 18.0 } else { 19.0 }
+            f.v = f.dir.scale(mix(fmax(top, f.power), fmax(10.0, f.power), smooth(5.0, 11.0, t.to_f32())))
+            f.drive = true
+            m.f[i] = f
+        }
+        return
+    }
+    if f.act == A_BASIC {
+        if f.kind == H_VANE { m.kit_pistols(i) } else if f.kind == H_BASTION { m.kit_maul(i) } else if f.kind == H_SERA { m.kit_blades(i) } else { m.kit_fists(i) }
+        return
+    }
+    if f.act == A_KNEE || f.act == A_RIPOSTE {
+        m.kit_fists(i)
+        return
+    }
+    // Abilities look where the crosshair does until they go off.
+    if f.act >= A_Q && f.act <= A_R && t < w && f.aim.flat().len2() > 0.0001 { m.f[i].dir = f.aim.flat().norm() }
+    match f.kind * 8 + f.act {
+        2 => if t == w { m.kit_bolas(i) },
+        3 => if t == w { m.kit_toss(i) },
+        4 => m.kit_phase(i),
+        5 => m.kit_cleaver(i),
+        10 => if t == w { m.kit_harpoon(i) },
+        11 => if t == w { m.kit_monolith(i) },
+        12 => m.kit_surge(i),
+        13 => if t == w { m.kit_dome(i) },
+        18 => if t == w { m.kit_orb(i) },
+        19 => if t == w { m.kit_pulse(i) },
+        20 => if t == w { m.kit_updraft(i) },
+        21 => if t == w { m.kit_tempest(i) },
+        26 => if t == w { m.kit_fissure(i) },
+        28 => m.kit_cable(i),
+        29 => m.kit_comet(i),
+        _ => {},
+    }
+}
+
+// Vane.
+
+fn Match.kit_pistols(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let t = f.act_t
+    if f.aim.flat().len2() > 0.0001 { m.f[i].dir = f.aim.flat().norm() }
+    if t != 2 && t != 5 && t != 8 { return }
+    let n = if t == 2 { 0 } else if t == 5 { 1 } else { 2 }
+    let side: f32 = if (n + f.seq) % 2 == 0 { 1.0 } else { -1.0 }
+    let d = f.aim.flat().norm()
+    let p = f.p.up(1.34).mad(d, 0.6).add(v3(-d.z, 0.0, d.x).scale(0.24 * side))
+    let way = f.at.sub(p)
+    let go = if way.len2() < 4.0 || way.norm().dot(f.aim) < 0.3 { f.aim } else { way.norm() }
+    // Charge won by sliding goes out with the first round.
+    let charge = if n == 0 && f.charge > 0.25 { f.charge } else { 0.0 }
+    if charge > 0.0 { m.f[i].charge = 0.0 }
+    m.kit_throw(Proj { kind: P_BOLT, who: i.to_u32(), team: f.team, p, v: go.scale(if charge > 0.0 { 95.0 } else { 80.0 }), life: 0.55, r: 0.28 + charge * 0.25, power: charge })
+    m.tell(Ev { kind: E_FIRE, p, d: go, who: i.to_u32(), mag: 1.0 + charge * 4.0, x: n.to_f32(), what: A_BASIC })
+}
+fn Match.kit_bolas(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let d = f.line()
+    m.kit_throw(Proj { kind: P_BOLAS, who: i.to_u32(), team: f.team, p: f.hand(), v: d.scale(40.0), life: 22.0 / 40.0 + 0.35, r: 0.55, bounce: 3 })
+    m.kit_fire(i, f.hand(), d, 1.0)
+}
+fn Match.kit_toss(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let d = f.line()
+    // In the air and looking down, it drops under his own feet: the way home.
+    m.kit_throw(Proj { kind: P_PYLON, who: i.to_u32(), team: f.team, p: f.hand(), v: d.scale(19.0).up(3.5).add(f.v.scale(0.4)), life: 1.6, r: 0.3 })
+    m.kit_fire(i, f.hand(), d, 1.0)
+}
+/// Where a dash goes: the stick, tilted by the eye when pushing forward; the crosshair when the stick is still.
+fn kit_way(f: Fighter, p: Pad) -> V3 {
+    let level = f.aim.flat()
+    if p.go.len2() < 0.04 { return f.aim }
+    let fwd = p.go.norm().dot(level.norm())
+    let y = f.aim.y * fmax(fwd, 0.0)
+    if f.grounded { y = fmax(y, 0.0) }
+    if p.held & B_JUMP != 0 { y = fmax(y, 0.6) }
+    p.go.norm().scale(fmax(1.0 - y * y, 0.05).sqrt()).up(y).norm()
+}
+fn Match.kit_phase(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let t = f.act_t
+    if t == 2 {
+        f.dir = kit_way(f, m.pad[i])
+        f.power = f.v.length()
+        f.safe = fmax(f.safe.to_f32(), 7.0).to_u32()
+        m.f[i] = f
+        m.kit_fire(i, f.mid(), f.dir, 11.0)
+    }
+    if t >= 2 && t < 6 {
+        // Eleven metres in four ticks.
+        f.v = f.dir.scale(11.0 / (4.0 * TICK) * 0.999)
+        if f.dir.y > 0.05 { f.grounded = false }
+        // Faster than the limit on bodies, so it is laid down in two halves.
+        f.v = f.v.scale(0.5)
+        f.drive = true
+        let half = f.v.scale(TICK)
+        let _ = m.sim_shift(mut f, half)
+        m.f[i] = f
+    } else if t == 6 {
+        f.v = f.dir.scale(clampf(f.power, 11.0, 30.0))
+        if f.grounded { f.v.y = 0.0 } else { f.v.y = fmax(f.v.y, 1.5) }
+        f.flying = false
+        m.f[i] = f
+    }
+}
+/// A comet of a dash. Its blow scales with the speed he brought to it.
+fn Match.kit_cleaver(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let t = f.act_t
+    if t == 1 { m.f[i].power = f.v.length() }
+    if t < 10 || t > 42 { return }
+    if t == 10 {
+        f.dir = f.line()
+        if f.grounded { f.dir = f.dir.flat().norm() }
+        f.power = clampf(24.0 + fmax(f.power, f.v.length()) * 0.75, 26.0, 42.0)
+        f.armor_t = 0.55
+        m.f[i] = f
+        m.kit_fire(i, f.mid(), f.dir, f.power)
+    }
+    // He can lean the line, not break it.
+    let want = if f.grounded { f.aim.flat().norm() } else { f.aim }
+    let d = f.dir.toward(want, 0.045).norm()
+    f.dir = d
+    f.v = d.scale(f.power)
+    f.drive = true
+    m.f[i] = f
+    let h = Hit { dmg: 20.0, base: 9.0, scale: (18.0 + 1.6 * f.power) * 0.19, dir: lifted(d, 24.0), what: A_R, freeze: 3 }
+    let n = m.kit_cleave(i, f.mid(), d, 1.7, -0.4, h, false)
+    if n > 0 && m.f[i].act == A_R { m.f[i].act_t = fmax(t.to_f32(), 30.0).to_u32() }
+    if m.f[i].act_t >= 42 { m.f[i].v = d.scale(f.power * 0.55) }
+}
+
+// Bastion.
+
+fn Match.kit_step_in(mut m: Match, i: u64) {
+    let f = m.f[i]
+    if f.power <= 0.5 { return }
+    let d = f.dir
+    f.v = v3(d.x * f.power, f.v.y, d.z * f.power)
+    if !f.grounded {
+        // In the air it meets the other's height as well.
+        f.v.y = mix(f.v.y, clampf((f.from.y - f.p.y) * 9.0, -9.0, 9.0), 0.4)
+        f.drive = true
+    } else { f.drive = true }
+    m.f[i] = f
+}
+fn Match.kit_maul(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let t = f.act_t
+    if t < 9 { m.kit_step_in(i) }
+    if t == 10 && f.power > 0.5 { m.f[i].v = m.f[i].v.scale(0.35) }
+    if t != 9 { return }
+    let side = v3(-f.dir.z, 0.0, f.dir.x)
+    let h = if f.seq == 0 { Hit { dmg: 9.0, base: 6.0, scale: 1.5, dir: lifted(f.dir.mad(side, 0.35), 22.0) } } else if f.seq == 1 { Hit { dmg: 11.0, base: 6.5, scale: 1.8, dir: lifted(f.dir.mad(side, -0.35), 24.0) } } else { Hit { dmg: 16.0, base: 10.0, scale: 11.0, dir: lifted(f.dir, 34.0), freeze: 2 } }
+    h.what = A_BASIC
+    let p = f.p.up(1.15)
+    m.kit_fire(i, p.mad(f.dir, 1.6), f.dir, h.dmg)
+    let _ = m.kit_cleave(i, p, f.dir, if f.seq == 2 { 3.5 } else { 3.1 }, 0.30, h, false)
+}
+fn Match.kit_harpoon(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let d = f.line()
+    m.kit_throw(Proj { kind: P_HARPOON, who: i.to_u32(), team: f.team, p: f.hand(), v: d.scale(48.0), life: 20.0 / 48.0, r: 0.6 })
+    m.kit_fire(i, f.hand(), d, 1.0)
+}
+fn Match.kit_monolith(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let p = f.p.mad(f.dir, 3.4)
+    let q = m.a.under(p, 1.4, 9.0)
+    if q.hit { p.y = q.p.y } else { p.y = f.p.y - 0.5 }
+    m.kit_fire(i, f.p.mad(f.dir, 1.2), f.dir, 2.0)
+    m.kit_put(Zone { kind: Z_WALL, who: i.to_u32(), team: f.team, p, r: WALL_W, dir: f.dir, life: 5.0 })
+    // Whoever stands where it rises is thrown off it.
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if o.team == f.team || !o.alive() { continue }
+        if sim_slab_ball(Zone { p, dir: f.dir }, o.mid(), GIRTH[o.kind.to_u64()] + 0.5).hit { let _ = m.strike(i.to_u32(), j.to_u32(), Hit { dmg: 8.0, base: 11.0, scale: 2.0, dir: lifted(f.dir, 55.0), what: A_W, far: true }) }
+    }
+}
+fn Match.kit_surge(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let t = f.act_t
+    if t == 2 {
+        let d = kit_way(f, m.pad[i])
+        // Thrusters lift as well as push; the eye tilts them.
+        let y = clampf(if f.grounded { fmax(d.y, 0.16) } else { fmax(d.y + 0.35, -0.3) }, -0.3, 0.85)
+        f.dir = d.flat().norm().scale((1.0 - y * y).sqrt()).up(y)
+        f.heavy_t = 0.5
+        f.grounded = false
+        f.flying = false
+        m.f[i] = f
+        m.kit_fire(i, f.mid(), f.dir, 2.0)
+    }
+    if t >= 2 && t < 22 {
+        f.v = f.dir.scale(12.0 / (20.0 * TICK))
+        if f.grounded { f.grounded = false }
+        f.drive = true
+        m.f[i] = f
+        let h = Hit { dmg: 10.0, base: 10.0, scale: 3.2, dir: lifted(f.dir, 32.0), what: A_E }
+        let _ = m.kit_cleave(i, f.mid().mad(f.dir.flat().norm(), 0.7), f.dir.flat().norm(), 1.5, -0.1, h, false)
+    } else if t == 22 {
+        m.f[i].v = f.v.scale(0.42)
+        m.f[i].jumped = 20
+    }
+}
+fn Match.kit_dome(mut m: Match, i: u64) {
+    let f = m.f[i]
+    m.kit_fire(i, f.p, f.dir, 3.0)
+    m.kit_put(Zone { kind: Z_DOME, who: i.to_u32(), team: f.team, p: f.p.up(0.5), r: 14.0, life: 4.5 })
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if o.team == f.team || !o.alive() || o.mid().sub(f.p).len2() > 196.0 { continue }
+        // Fliers are dashed down; walkers only feel their knees give.
+        let h = if o.grounded { Hit { dmg: 8.0, base: 5.0, scale: 0.5, dir: v3(0.0, 1.0, 0.0), what: A_R, far: true } } else { Hit { dmg: 14.0, base: 14.0, scale: 4.0, dir: v3(0.0, -1.0, 0.0), what: A_R, spike: true, far: true } }
+        let _ = m.strike(i.to_u32(), j.to_u32(), h)
+    }
+}
+
+// Sera.
+
+fn Match.kit_blades(mut m: Match, i: u64) {
+    let f = m.f[i]
+    if f.aim.flat().len2() > 0.0001 { m.f[i].dir = f.aim.flat().norm() }
+    if f.act_t != 5 { return }
+    let side: f32 = if f.seq == 0 { 1.0 } else if f.seq == 1 { -1.0 } else { 0.0 }
+    let d = f.line()
+    let out = v3(-d.z, 0.0, d.x).scale(0.16 * side)
+    m.kit_throw(Proj { kind: P_CHAKRAM, who: i.to_u32(), team: f.team, p: f.hand(), v: d.add(out).norm().scale(34.0), to: f.at, life: 0.75, r: if f.seq == 2 { 0.95 } else { 0.65 }, power: f.seq.to_f32() })
+    m.kit_fire(i, f.hand(), d, 1.0)
+}
+/// Sera's orb: where it rests, if it does.
+pub fn Match.orb_of(m: Match, who: u32) -> u32 {
+    for k in 0..m.zone.len() { if m.zone[k].kind == Z_ORB && m.zone[k].who == who { return k.to_u32() } }
+    NOBODY
+}
+fn Match.kit_orb(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let who = i.to_u32()
+    let from = f.hand()
+    let k = m.orb_of(who)
+    if k != NOBODY {
+        // It flies on from where it hangs if that is near enough to matter.
+        if m.zone[k.to_u64()].p.sub(f.at).len2() < 900.0 { from = m.zone[k.to_u64()].p }
+        m.zone[k.to_u64()].life = 0.0
+    }
+    let to = f.at
+    let d = to.sub(f.hand())
+    if d.length() > 24.0 { to = f.hand().mad(d.norm(), 24.0) }
+    // Floats at chest height over ground rather than in it.
+    let q = m.a.under(to, 0.5, 1.3)
+    if q.hit { to.y = q.p.y + 1.3 }
+    let way = to.sub(from)
+    let l = fmax(way.length(), 0.5)
+    m.kit_throw(Proj { kind: P_ORB, who, team: f.team, p: from, v: way.scale(32.0 / l), to, life: l / 32.0, r: 1.1 })
+    m.kit_fire(i, f.hand(), f.line(), 1.0)
+}
+/// Where the orb is: resting, in flight, or beside her.
+fn Match.kit_orb_place(m: Match, i: u64) -> V3 {
+    let k = m.orb_of(i.to_u32())
+    if k != NOBODY { return m.zone[k.to_u64()].p }
+    for q in m.proj { if q.kind == P_ORB && q.who == i.to_u32() { return q.p } }
+    m.f[i].mid()
+}
+fn Match.kit_pulse(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let p = m.kit_orb_place(i)
+    let who = i.to_u32()
+    m.kit_fire(i, p, f.aim, 2.0)
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if !o.alive() { continue }
+        let near = o.mid().sub(p).len2() < 100.0 || o.mid().sub(f.p).len2() < 100.0
+        if o.team == f.team {
+            if near { m.f[j].haste_t = 4.0 }
+        } else if o.flying && (o.mid().sub(p).len2() < 256.0 || o.mid().sub(f.p).len2() < 256.0) {
+            // Their flight now goes where she looks.
+            let s = fmax((if o.stop > 0 { o.launch } else { o.v }).length() * 1.08, 24.0)
+            let to = f.at.sub(o.mid())
+            let d = if to.len2() > 9.0 && to.norm().dot(f.aim) > 0.0 { to.norm() } else { f.aim }
+            if o.stop > 0 { o.launch = d.scale(s) } else { o.v = d.scale(s) }
+            o.stun = fmax(o.stun.to_f32(), 26.0).to_u32()
+            o.pose(S_TUMBLE)
+            o.pct += 4.0
+            o.by = who
+            o.by_t = 0.0
+            o.by_kind = A_W
+            o.shatter_at = f.mods.shatter_at
+            o.mag = s
+            m.f[j] = o
+            m.tell(Ev { kind: E_DEFLECT, p: o.mid(), d, who, other: j.to_u32(), mag: s })
+        } else if near && o.mid().sub(p).len2() < 30.0 { let _ = m.strike(who, j.to_u32(), Hit { dmg: 5.0, base: 9.0, scale: 1.0, dir: f.aim.flat().norm().up(0.4), what: A_W, far: true }) }
+    }
+    // Shots in the air are turned too.
+    for k in 0..m.proj.len() {
+        let q = m.proj[k]
+        if q.team != f.team && q.kind != P_SHARD && q.kind != P_PYLON && q.p.sub(p).len2() < 49.0 {
+            q.team = f.team
+            q.who = who
+            q.v = f.aim.scale(q.v.length())
+            q.hitmask = 0
+            q.more = 0
+            m.proj[k] = q
+        }
+    }
+}
+fn Match.kit_updraft(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let q = m.a.under(f.p, 0.5, 4.0)
+    let p = if q.hit { q.p } else { f.p.up(-0.8) }
+    m.kit_fire(i, p, v3(0.0, 1.0, 0.0), 2.0)
+    m.kit_put(Zone { kind: Z_UPDRAFT, who: i.to_u32(), team: f.team, p, r: 2.6, life: 1.1 })
+}
+fn Match.kit_tempest(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let p = m.kit_orb_place(i)
+    m.kit_fire(i, p, f.aim, 3.0)
+    let k = m.orb_of(i.to_u32())
+    if k != NOBODY { m.zone[k.to_u64()].life = 0.0 }
+    m.kit_put(Zone { kind: Z_TEMPEST, who: i.to_u32(), team: f.team, p: p.up(1.2), r: 11.0, life: 1.25 })
+}
+
+// Kael.
+
+fn Match.kit_fists(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let t = f.act_t
+    if t < 4 { m.kit_step_in(i) }
+    if t == 5 && f.power > 0.5 { m.f[i].v = m.f[i].v.scale(0.4) }
+    if t != 4 { return }
+    let air = !f.grounded
+    let h = if f.act == A_RIPOSTE { Hit { dmg: 18.0, base: 13.0, scale: 9.5, dir: lifted(f.dir, 18.0), freeze: 5 } } else if f.act == A_KNEE { Hit { dmg: 12.0, base: 9.0, scale: 8.0, dir: lifted(f.dir, 52.0), freeze: 1 } } else if f.seq == 0 { Hit { dmg: 6.0, base: 4.0, scale: 0.8, dir: lifted(f.dir, 20.0) } } else if f.seq == 1 { Hit { dmg: 6.0, base: 4.5, scale: 0.9, dir: lifted(f.dir, 24.0) } } else { Hit { dmg: 12.0, base: 8.5, scale: 8.0, dir: lifted(f.dir, 36.0), freeze: 1 } }
+    h.what = f.act
+    let p = f.p.up(1.1)
+    m.kit_fire(i, p.mad(f.dir, 1.0), f.dir, h.dmg)
+    let n = m.kit_cleave(i, p, f.dir, 2.3, 0.25, h, false)
+    if n > 0 && air {
+        // Blows landed in the air feed the fire and hold him up.
+        if m.f[i].stacks < 3 { m.f[i].stacks += 1 }
+        m.f[i].v.y = fmax(m.f[i].v.y, 4.0)
+    }
+}
+fn Match.kit_fissure(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let q = m.a.under(f.p, 1.0, 5.0)
+    let p = if q.hit { q.p } else { f.p }
+    m.kit_fire(i, p.mad(f.dir, 0.9), f.dir, if f.power > 0.5 { 3.0 } else { 2.0 })
+    m.kit_put(Zone { kind: Z_FISSURE, who: i.to_u32(), team: f.team, p: p.mad(f.dir, 0.6), r: 16.0, dir: f.dir, life: 0.9, power: f.power })
+}
+/// A blow met his guard: nothing of it lands, and his answer is already on its way.
+fn Match.kit_parry(mut m: Match, att: u32, vic: u32, h: Hit) {
+    let v = vic.to_u64()
+    let f = m.f[v]
+    let a = att.to_u64()
+    let to = h.dir.scale(-1.0)
+    if a < m.f.len() {
+        to = m.f[a].mid().sub(f.mid())
+        if !h.far || to.length() < 6.0 {
+            m.f[a].stop = fmax(m.f[a].stop.to_f32(), 14.0).to_u32()
+            if m.f[a].hero() {
+                m.f[a].act = A_NONE
+                m.f[a].stun = 12
+                m.f[a].v = V3 {}
+            }
+        }
+    }
+    f.act = A_RIPOSTE
+    f.act_t = 0
+    f.seq = 0
+    f.struck = [0; 2]
+    f.dir = if to.flat().len2() > 0.001 { to.flat().norm() } else { f.look() }
+    f.power = if a < m.f.len() { clampf((to.flat().length() - 1.6) / (5.0 * TICK), 0.0, 40.0) } else { 0.0 }
+    if to.length() > 6.0 { f.power = 0.0 }
+    if a < m.f.len() { f.from = m.f[a].p }
+    f.stop = 8
+    f.safe = 22
+    f.stacks = if f.stacks < 3 { f.stacks + 1 } else { 3 }
+    m.f[v] = f
+    m.tell(Ev { kind: E_PARRY, p: f.mid(), d: f.dir, who: vic, other: att, mag: h.dmg })
+}
+fn Match.kit_cable(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let p = m.pad[i]
+    let t = f.act_t
+    let who = i.to_u32()
+    if t == 2 {
+        let eye = f.hand()
+        let d = f.line()
+        let best = m.sight(eye, d, 26.0)
+        if !best.hit {
+            // Near enough counts: looks about the crosshair in widening rings.
+            let x = v3(-d.z, 0.0, d.x).norm()
+            let y = x.cross(d)
+            for ring in 1..5 {
+                for q in 0..8 {
+                    let a = q.to_f32() * 0.7853982
+                    let w = ring.to_f32() * 0.075
+                    let e = d.mad(x, cosf(a) * w).mad(y, sinf(a) * w).norm()
+                    let c = m.sight(eye, e, 26.0)
+                    if c.hit && (!best.hit || c.t < best.t) { best = c }
+                }
+                if best.hit { break }
+            }
+        }
+        if !best.hit {
+            f.cd[2] = 0.8
+            m.f[i] = f
+            m.tell(Ev { kind: E_HOOK, p: eye.mad(d, 26.0), d, who })
+            return
+        }
+        f.hook = best.p
+        f.hook_len = fmax(best.p.sub(f.mid()).length() * 0.94, 2.0)
+        f.hook_who = NOBODY
+        f.isle = best.isle
+        f.grounded = false
+        f.flying = false
+        f.latched = false
+        f.v = f.v.mad(best.p.sub(f.mid()).norm(), 7.0).up(2.0)
+        f.pose(S_GRAPPLE)
+        m.f[i] = f
+        m.tell(Ev { kind: E_HOOK, p: best.p, d, who, mag: best.t, x: 1.0 })
+        m.kit_fire(i, eye, d, best.t)
+        return
+    }
+    if f.state != S_GRAPPLE { return }
+    f.hook = f.hook.add(m.a.carried(f.isle, f.hook))
+    f.jumps = 1 + f.mods.extra
+    // A tap leaves him hanging on; a held button lets go when it is let go.
+    if t < 14 && p.held & B_E == 0 { f.latched = true }
+    let to = f.hook.sub(f.mid())
+    let l = to.length()
+    let off = f.jump_t <= 3 || !f.latched && t >= 14 && p.held & B_E == 0 || f.latched && p.hit & (B_E | B_CROUCH) != 0 || l < 2.0 || t > 130 || f.grounded && t > 12 || !m.open(f.mid(), f.hook.mad(to.norm(), -0.4)) && t > 20
+    if off {
+        let s = f.v.length()
+        f.v = f.v.scale(clampf(1.12, 1.0, 36.0 / fmax(s, 1.0)))
+        // Over the lip rather than into it.
+        f.v.y = fmax(f.v.y + 3.0, if l < 3.5 { 9.5 } else { 5.0 })
+        f.jump_t = 99
+        f.jumped = 20
+        f.cut = true
+        f.pose(S_AIR)
+        f.latched = false
+        f.end_act()
+        m.f[i] = f
+        m.tell(Ev { kind: E_HOOK, p: f.hook, d: f.v, who, x: 2.0 })
+        return
+    }
+    m.f[i] = f
+}
+/// Up, a breath, and down like a stone: a true spike for anyone met on the way.
+fn Match.kit_comet(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let t = f.act_t
+    let hot = f.power > 0.5
+    if t == 1 {
+        f.v = f.v.flat().scale(0.4).up(23.0)
+        f.grounded = false
+        f.flying = false
+        f.armor_t = 1.4
+        f.done = 0
+        m.f[i] = f
+    }
+    if t < 18 {
+        f.v = v3(f.v.x * 0.95, f.v.y * 0.88, f.v.z * 0.95)
+        f.v = f.v.add(m.pad[i].go.scale(30.0 * TICK))
+        f.drive = true
+        m.f[i] = f
+        return
+    }
+    if t == 18 {
+        let d = f.at.sub(f.mid()).norm()
+        let y = clampf(d.y, -0.985, -0.5)
+        f.dir = (if d.flat().len2() > 0.0001 { d.flat().norm() } else { f.look() }).scale((1.0 - y * y).sqrt()).up(y)
+        f.armor_t = 1.5
+        m.f[i] = f
+        m.kit_fire(i, f.mid(), f.dir, 2.0)
+    }
+    if f.grounded || f.land_t <= 1 {
+        // Earth.
+        if f.done & 1 != 0 { return }
+        f.done = f.done | 1
+        f.act_t = kit_length(f.kind, A_R, 0) - 18
+        f.v = V3 {}
+        f.armor_t = 0.2
+        f.struck = [0; 2]
+        m.f[i] = f
+        m.tell(Ev { kind: E_FIRE, p: f.p, d: v3(0.0, 1.0, 0.0), who: i.to_u32(), mag: 4.0, x: 1.0, what: A_R })
+        let h = Hit { dmg: 20.0, base: 11.0, scale: 7.5 * (if hot { 1.2 } else { 1.0 }), dir: v3(0.0, 0.8, 1.0), what: A_R, fire: hot, freeze: 2 }
+        let _ = m.kit_cleave(i, f.p.up(0.6), f.dir, 5.0, -1.1, h, true)
+        return
+    }
+    if f.done & 1 != 0 { return }
+    f.v = f.dir.scale(44.0)
+    f.drive = true
+    m.f[i] = f
+    let h = Hit { dmg: 28.0, base: 20.0, scale: 9.0 * (if hot { 1.2 } else { 1.0 }), dir: lifted(f.dir, -80.0), what: A_R, spike: true, fire: hot, freeze: 3 }
+    let n = m.kit_cleave(i, f.mid(), f.dir, 1.6, -0.5, h, false)
+    if n > 0 && m.f[i].act == A_R {
+        // Off their back and safely up.
+        let g = m.f[i]
+        g.v = f.dir.flat().scale(-5.0).up(17.0)
+        g.end_act()
+        g.armor_t = 0.0
+        g.refresh()
+        g.jumped = 20
+        g.cut = true
+        g.pose(S_AIR)
+        g.drive = true
+        m.f[i] = g
+    } else if t > 128 { m.f[i].end_act() }
+}
+
+// ── creatures ───────────────────────────────────────────────────────────────────────────────────
+
+fn Match.kit_beast(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let t = f.act_t
+    let w = kit_windup(f.kind, f.act)
+    let titan = f.kind == H_TITAN
+    if t + 10 < w && f.aim.flat().len2() > 0.0001 { m.f[i].dir = f.dir.toward(f.aim.flat().norm(), 0.06).flat().norm() }
+    let size: f32 = if titan { 8.5 } else { 4.4 }
+    if f.act == A_SLAM {
+        if t == 1 {
+            // The place is settled at once, so what is shown is what is struck.
+            let p = f.p.mad(f.aim.flat().norm(), if titan { 5.5 } else { 2.4 })
+            let to = f.at.sub(f.p).flat()
+            if titan && to.length() < 15.0 && to.length() > 2.0 { p = f.p.add(to) }
+            let q = m.a.under(p, 2.0, 6.0)
+            if q.hit { p = q.p }
+            m.f[i].from = p
+            m.kit_put(Zone { kind: Z_TELL, who: i.to_u32(), team: f.team, p, r: size, life: (w - 1).to_f32() * TICK })
+        }
+        if t == w {
+            m.kit_fire(i, f.from, v3(0.0, 1.0, 0.0), size)
+            let h = Hit { dmg: if titan { 24.0 } else { 15.0 }, base: if titan { 15.0 } else { 11.0 }, scale: if titan { 7.0 } else { 4.5 }, dir: v3(0.0, 0.9, 0.9), what: A_SLAM, freeze: 2, far: true }
+            let _ = m.kit_cleave(i, f.from.up(0.4), f.dir, size, -1.1, h, true)
+            m.kit_put(Zone { kind: Z_SHOCK, who: i.to_u32(), team: f.team, p: f.from, r: size, life: 0.4 })
+        }
+    } else if f.act == A_SWEEP && t == w {
+        let p = f.p.up(1.1)
+        m.kit_fire(i, p.mad(f.dir, 1.5), f.dir, size)
+        let h = Hit { dmg: if titan { 18.0 } else { 11.0 }, base: 9.0, scale: if titan { 6.0 } else { 3.6 }, dir: lifted(f.dir, 30.0), what: A_SWEEP, far: true }
+        let _ = m.kit_cleave(i, p, f.dir, if titan { 9.0 } else { 3.6 }, if titan { -0.3 } else { 0.1 }, h, titan)
+    } else if f.act == A_ROAR && t == w {
+        m.kit_fire(i, f.mid(), f.dir, size)
+        m.kit_wave(i.to_u32(), f.mid(), size * 1.3, Hit { dmg: 4.0, base: 15.0, scale: 1.0, what: A_ROAR, far: true }, i.to_u32())
+    } else if f.act == A_BEAM && t >= w && t <= w + 66 {
+        // The beam swings after its aim, slower than a runner.
+        let eye = f.p.up(TALL[f.kind.to_u64()] * 0.78)
+        if t == w { m.f[i].hook = f.at }
+        let to = m.f[i].hook.toward(f.at, 7.2 * TICK)
+        m.f[i].hook = to
+        let d = to.sub(eye).norm()
+        m.f[i].dir = d.flat().norm()
+        let q = m.sight(eye, d, 46.0)
+        if t == w { m.kit_fire(i, eye, d, q.t) }
+        m.f[i].hook_len = q.t
+        if (t - w) % 6 != 0 { return }
+        for j in 0..m.f.len() {
+            let o = m.f[j]
+            if o.team == f.team || !o.alive() { continue }
+            let c = o.mid().sub(eye)
+            let s = clampf(c.dot(d), 0.0, q.t)
+            if c.mad(d, -s).length() > GIRTH[o.kind.to_u64()] + 0.9 { continue }
+            let _ = m.strike(i.to_u32(), j.to_u32(), Hit { dmg: 4.0, base: 6.0, scale: 1.2, dir: d.flat().norm().up(0.5), what: A_BEAM, far: true })
+        }
+    }
+}
+
+// ── things in the air ───────────────────────────────────────────────────────────────────────────
+
+/// How near a segment passes to a body's core, allowing for its height.
+fn kit_miss(f: Fighter, a: V3, b: V3) -> f32 {
+    let k = f.kind.to_u64()
+    let r = GIRTH[k]
+    let ab = b.sub(a)
+    let s = clampf(f.mid().sub(a).dot(ab) / fmax(ab.len2(), 0.0001), 0.0, 1.0)
+    let p = a.mad(ab, s)
+    p.sub(v3(f.p.x, clampf(p.y, f.p.y + r, f.p.y + TALL[k] - r), f.p.z)).length() - r
+}
+fn Match.kit_projectiles(mut m: Match) {
+    for k in 0..m.proj.len() {
+        let q = m.proj[k]
+        if q.dead { continue }
+        q.t += TICK
+        q.was = q.p
+        if q.kind == P_SHARD {
+            // Loot: falls, rests, waits to be picked up by the rules.
+            if q.bounce == 0 {
+                q.v.y -= GRAVITY * TICK
+                let d = q.v.scale(TICK)
+                let l = d.length()
+                let c = m.sight(q.p, d.norm(), l + 0.3)
+                if c.hit && q.v.y < 0.0 {
+                    q.p = c.p.up(0.3)
+                    q.v = v3(q.v.x * 0.5, -q.v.y * 0.35, q.v.z * 0.5)
+                    if q.v.len2() < 2.0 { q.bounce = 1 }
+                } else { q.p = q.p.add(d) }
+            }
+            if q.t > q.life || q.p.y < m.a.floor { q.dead = true }
+            m.proj[k] = q
+            continue
+        }
+        if q.t > q.life {
+            q.dead = true
+            if q.kind == P_ORB {
+                q.p = q.to
+                m.kit_put(Zone { kind: Z_ORB, who: q.who, team: q.team, p: q.to, r: 5.0, life: 9.0 })
+            }
+            m.proj[k] = q
+            continue
+        }
+        if q.kind == P_PYLON || q.kind == P_ROCK { q.v.y -= GRAVITY * TICK }
+        if q.kind == P_CHAKRAM && q.who.to_u64() < m.f.len() {
+            // Curves back onto the crosshair.
+            let to = q.to.sub(q.p)
+            if to.len2() > 4.0 && q.v.dot(to) > 0.0 { q.v = q.v.norm().toward(to.norm(), 3.4 * TICK).norm().scale(q.v.length()) }
+        }
+        let d = q.v.scale(TICK)
+        let l = d.length()
+        let way = d.norm()
+        // Ground and walls. The orb floats through corners rather than sticking.
+        let c = if q.kind == P_ORB { Touch {} } else { m.sight(q.p, way, l + 0.05) }
+        let end = q.p.add(d)
+        if c.hit { end = c.p.mad(c.n, 0.06) }
+        m.proj[k] = q
+        let gone = m.kit_meets(k, q.p, end)
+        q = m.proj[k]
+        q.p = end
+        if c.hit && !gone {
+            if q.kind == P_BOLAS && q.bounce > 0 {
+                q.bounce -= 1
+                q.v = q.v.mad(c.n, -2.0 * q.v.dot(c.n))
+                q.life += 0.12
+                // A banked shot bends a little toward whoever it can see.
+                let t = m.kit_seek(q.team, q.p, q.v.norm(), 16.0, 0.82)
+                if t != NOBODY { q.v = m.f[t.to_u64()].mid().sub(q.p).norm().scale(q.v.length()) }
+                m.tell(Ev { kind: E_BOUNCE, p: c.p, d: c.n, who: q.who, what: q.kind })
+            } else if q.kind == P_PYLON {
+                if c.n.y > 0.6 {
+                    q.dead = true
+                    m.kit_put(Zone { kind: Z_PYLON, who: q.who, team: q.team, p: c.p, r: 1.5, dir: q.v.flat().norm(), life: 9.0, step: c.isle })
+                } else { q.v = q.v.mad(c.n, -1.5 * q.v.dot(c.n)).scale(0.6) }
+            } else {
+                q.dead = true
+                m.tell(Ev { kind: E_BOUNCE, p: c.p, d: c.n, who: q.who, x: 1.0, what: q.kind })
+                if q.kind == P_ROCK { m.kit_wave(q.who, c.p.up(0.5), 2.6, Hit { dmg: 9.0, base: 9.0, scale: 3.0, what: A_E, far: true }, q.who) }
+            }
+        }
+        if gone { q.dead = true }
+        if q.dead && q.kind == P_PYLON && !c.hit { q.dead = false }
+        m.proj[k] = q
+    }
+    let k: u64 = 0
+    while k < m.proj.len() {
+        if m.proj[k].dead {
+            let _ = m.kit_drop(k)
+        } else { k += 1 }
+    }
+}
+fn Match.kit_drop(mut m: Match, k: u64) -> bool {
+    m.proj[k] = m.proj[m.proj.len() - 1]
+    m.proj.pop() ?? Proj {}
+    true
+}
+/// The enemy of `team` best lined up with `d` from `p`.
+fn Match.kit_seek(m: Match, team: u32, p: V3, d: V3, far: f32, cone: f32) -> u32 {
+    let best = NOBODY
+    let score = cone
+    for j in 0..m.f.len() {
+        if m.f[j].team == team || !m.f[j].alive() { continue }
+        let to = m.f[j].mid().sub(p)
+        if to.length() > far { continue }
+        let c = to.norm().dot(d)
+        if c > score && m.open(p, m.f[j].mid()) {
+            score = c
+            best = j.to_u32()
+        }
+    }
+    best
+}
+/// Lands projectile `k` on anyone between `a` and `b`. True if it is spent.
+fn Match.kit_meets(mut m: Match, k: u64, a: V3, b: V3) -> bool {
+    let q = m.proj[k]
+    if q.kind == P_PYLON { return false }
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        let who = j.to_u32()
+        if !o.alive() || who == q.who || seen(q.hitmask, q.more, j) { continue }
+        let gap = kit_miss(o, a, b)
+        if o.team == q.team {
+            // A friend thrown off the edge is caught and reeled home.
+            if q.kind == P_HARPOON && gap < q.r + 1.9 && !o.grounded && q.who.to_u64() < m.f.len() && (o.flying || m.offstage(who)) {
+                o.pose(S_GRAPPLE)
+                o.act = A_NONE
+                o.hook_who = q.who
+                o.hook = m.f[q.who.to_u64()].mid()
+                o.stun = 0
+                o.stop = 0
+                o.launch = V3 {}
+                o.flying = false
+                o.safe = 50
+                o.arc = 0.0
+                m.f[j] = o
+                m.tell(Ev { kind: E_RESCUE, p: o.mid(), d: q.v.norm(), who: q.who, other: who })
+                return true
+            }
+            continue
+        }
+        if gap > q.r { continue }
+        m.proj[k].hitmask = m.proj[k].hitmask | mark_of(j, false)
+        m.proj[k].more = m.proj[k].more | mark_of(j, true)
+        let d = q.v.norm()
+        if q.kind == P_BOLT {
+            let c = q.power
+            let h = if c > 0.0 { Hit { dmg: 1.35 + 9.0 * c, base: 5.0 + 4.0 * c, scale: 1.0 + 6.0 * c, dir: lifted(d, 22.0), what: A_BASIC, far: true } } else { Hit { dmg: 1.33, base: 1.6, scale: 0.3, dir: d.flat().up(0.1), what: A_BASIC, far: true, quiet: true } }
+            let _ = m.strike(q.who, who, h)
+            return true
+        }
+        if q.kind == P_BOLAS {
+            let _ = m.strike(q.who, who, Hit { dmg: 14.0, base: 5.0, scale: 0.9, dir: lifted(d, 50.0), what: A_Q, stun: 0.35, far: true })
+            return true
+        }
+        if q.kind == P_HARPOON {
+            if q.who.to_u64() >= m.f.len() { return true }
+            // Hauled in by the same nine metres whatever they weigh.
+            let to = m.f[q.who.to_u64()].mid().sub(o.mid())
+            let near = fmin(to.flat().length() - 2.0, 9.0)
+            let g: f32 = if o.grounded { 1.0 } else { 1.15 }
+            let _ = m.strike(q.who, who, Hit { dmg: 15.0, base: clampf(near * 2.1, 4.0, 19.0) * o.weight() / g, dir: lifted(to, 24.0).up(clampf(to.y * 0.08, -0.2, 0.6)), what: A_Q, stun: 0.25, far: true })
+            return true
+        }
+        if q.kind == P_CHAKRAM {
+            let _ = m.strike(q.who, who, if q.power > 1.5 { Hit { dmg: 7.0, base: 7.5, scale: 6.6, dir: lifted(d, 32.0), what: A_BASIC, far: true } } else { Hit { dmg: 7.0, base: 3.6, scale: 0.8, dir: lifted(d, 24.0), what: A_BASIC, far: true } })
+            continue
+        }
+        if q.kind == P_ORB {
+            let _ = m.strike(q.who, who, Hit { dmg: 12.0, base: 7.0, scale: 1.6, dir: lifted(d, 45.0), what: A_Q, far: true })
+            continue
+        }
+        if q.kind == P_ROCK {
+            let _ = m.strike(q.who, who, Hit { dmg: 9.0, base: 9.0, scale: 3.0, dir: lifted(d, 35.0), what: A_E, far: true })
+            return true
+        }
+    }
+    false
+}
+
+// ── things that stay ────────────────────────────────────────────────────────────────────────────
+
+fn Match.kit_zones(mut m: Match) {
+    for k in 0..m.zone.len() {
+        m.zone[k].t += TICK
+        let z = m.zone[k]
+        match z.kind {
+            0 => m.kit_pad(k),
+            3 => m.kit_draw(k),
+            4 => m.kit_column(k),
+            5 => m.kit_eye(k),
+            6 => m.kit_crack(k),
+            _ => {},
+        }
+    }
+    for i in 0..m.f.len() { if m.f[i].state == S_GRAPPLE && m.f[i].hook_who != NOBODY && m.f[i].alive() { m.kit_reel(i) } }
+    let k: u64 = 0
+    while k < m.zone.len() {
+        if m.zone[k].t >= m.zone[k].life {
+            let z = m.zone[k]
+            m.tell(Ev { kind: E_ZONE_END, p: z.p, d: z.dir, who: z.who, mag: z.r, what: z.kind })
+            m.zone[k] = m.zone[m.zone.len() - 1]
+            m.zone.pop() ?? Zone {}
+        } else { k += 1 }
+    }
+}
+/// Slipstream pylon: throws anyone who crosses it the way they were going.
+fn Match.kit_pad(mut m: Match, k: u64) {
+    let z = m.zone[k]
+    m.zone[k].p = z.p.add(m.a.carried(z.step, z.p))
+    for j in 0..m.f.len() {
+        let f = m.f[j]
+        if !f.alive() || !f.hero() || f.vent_cd > 0.0 || f.state == S_RAIL || f.stop > 0 { continue }
+        let d = f.p.sub(z.p)
+        if d.y < -0.6 || d.y > 1.5 || d.flat().len2() > z.r * z.r { continue }
+        let way = if m.pad[j].go.len2() > 0.04 { m.pad[j].go.norm() } else if f.v.flat().len2() > 1.0 { f.v.flat().norm() } else { z.dir }
+        // 24 m/s forward and up, and never less than they brought.
+        let s = fmax(24.0, f.v.flat().length())
+        f.v = way.scale(s * 0.72).up(24.0 * 0.69)
+        f.vent_cd = 0.5
+        f.refresh()
+        f.act = if f.act == A_DODGE || f.act == A_MANTLE { A_NONE } else { f.act }
+        sim_off(mut f)
+        f.cut = true
+        if f.team != z.team {
+            // Bait taken: no steering for a moment, and the fall is Vane's.
+            f.stun = 20
+            f.flying = true
+            f.by = z.who
+            f.by_t = 0.0
+            f.by_kind = A_W
+            f.pose(S_TUMBLE)
+        } else { f.flying = false }
+        m.f[j] = f
+        m.tell(Ev { kind: E_GEYSER, p: z.p, d: f.v, who: j.to_u32(), other: z.who, mag: 24.0, x: 2.0 })
+    }
+}
+/// The orb at rest draws enemies gently in.
+fn Match.kit_draw(mut m: Match, k: u64) {
+    let z = m.zone[k]
+    for j in 0..m.f.len() {
+        let f = m.f[j]
+        if !f.alive() || f.team == z.team || f.state == S_HELD || f.kind == H_TITAN { continue }
+        let d = z.p.sub(f.mid())
+        let l = d.length()
+        if l > z.r || l < 0.7 { continue }
+        let pull = if f.grounded { 4.2 } else { 13.0 } * (1.0 - l / z.r * 0.5)
+        if f.grounded {
+            let step = d.flat().norm().scale(pull * TICK * 0.6)
+            let _ = m.sim_shift(mut f, step)
+        } else { f.v = f.v.mad(d.scale(1.0 / l), pull * TICK) }
+        m.f[j] = f
+    }
+}
+fn Match.kit_column(mut m: Match, k: u64) {
+    let z = m.zone[k]
+    for j in 0..m.f.len() {
+        let f = m.f[j]
+        if !f.alive() || !f.hero() || f.stop > 0 || seen(z.hitmask, z.more, j) { continue }
+        let d = f.p.sub(z.p)
+        if d.y < -1.0 || d.y > 6.0 || d.flat().len2() > z.r * z.r { continue }
+        m.zone[k].hitmask = m.zone[k].hitmask | mark_of(j, false)
+        m.zone[k].more = m.zone[k].more | mark_of(j, true)
+        // Sixteen metres of rise.
+        f.v = f.v.flat().scale(0.8).up((2.0 * GRAVITY * f.mods.lowgrav * 16.0).sqrt())
+        let held = f.act
+        sim_off(mut f)
+        f.cut = true
+        f.act = held
+        f.jumps = 1 + f.mods.extra
+        if f.team != z.team {
+            f.stun = 16
+            f.flying = true
+            f.by = z.who
+            f.by_t = 0.0
+            f.by_kind = A_E
+        } else {
+            f.flying = false
+            f.stun = 0
+        }
+        m.f[j] = f
+        m.tell(Ev { kind: E_GEYSER, p: z.p, d: f.v, who: j.to_u32(), other: z.who, mag: f.v.y, x: 3.0 })
+    }
+}
+/// Tempest: everyone near is drawn into the eye, held, then flung out.
+fn Match.kit_eye(mut m: Match, k: u64) {
+    let z = m.zone[k]
+    let last = z.t >= z.life
+    for j in 0..m.f.len() {
+        let f = m.f[j]
+        if !f.alive() || f.team == z.team || f.kind == H_TITAN { continue }
+        let inside = f.mid().sub(z.p).len2() < z.r * z.r
+        if !seen(z.hitmask, z.more, j) {
+            if z.t > 0.4 || !inside || f.safe > 0 { continue }
+            m.zone[k].hitmask = m.zone[k].hitmask | mark_of(j, false)
+            m.zone[k].more = m.zone[k].more | mark_of(j, true)
+            let hit = m.strike(z.who, j.to_u32(), Hit { dmg: 22.0, base: 4.0, scale: 0.2, dir: z.p.sub(f.mid()).norm(), what: A_R, far: true })
+            f = m.f[j]
+            if hit <= 0.0 || !f.alive() || f.kind >= H_GOLEM || f.launch.len2() <= 0.0 { continue }
+            f.launch = V3 {}
+            f.stop = 0
+            f.hook = z.p.add(heading(j.to_f32() * 2.1, 0.0).scale(0.8))
+            f.stun = 90
+            f.grounded = false
+            f.pose(S_HELD)
+            m.f[j] = f
+        } else if last && f.state == S_HELD {
+            f.pose(S_AIR)
+            f.stun = 0
+            m.f[j] = f
+            let d = f.mid().sub(z.p).flat()
+            let way = (if d.len2() > 0.01 { d.norm() } else { heading(j.to_f32() * 2.1, 0.0) }).up(0.55)
+            let _ = m.strike(z.who, j.to_u32(), Hit { dmg: 3.0, base: 15.0, scale: 9.5, dir: way, what: A_R, freeze: 3, far: true })
+        } else if last && f.kind == H_GOLEM && inside { let _ = m.strike(z.who, j.to_u32(), Hit { dmg: 20.0, base: 15.0, scale: 9.0, dir: f.mid().sub(z.p), what: A_R, far: true }) }
+    }
+    if last { m.tell(Ev { kind: E_ZONE, p: z.p, who: z.who, mag: z.r, x: 1.0, what: Z_SHOCK }) }
+}
+/// The fissure runs along the ground and pops whoever it passes straight up.
+fn Match.kit_crack(mut m: Match, k: u64) {
+    let z = m.zone[k]
+    if z.step > 16 { return }
+    let reach = fmin(z.t * 44.0, 16.0)
+    while m.zone[k].step.to_f32() <= reach && m.zone[k].step <= 16 {
+        let s = m.zone[k].step
+        let from = z.p.mad(z.dir, s.to_f32())
+        // `power` holds whether it burns; the height of the crack is found again at each metre.
+        let q = m.a.under(from, 2.6, 4.0)
+        if !q.hit {
+            m.zone[k].step = 99
+            m.zone[k].r = s.to_f32()
+            return
+        }
+        m.zone[k].step += 1
+        for j in 0..m.f.len() {
+            let f = m.f[j]
+            if !f.alive() || f.team == z.team || seen(m.zone[k].hitmask, m.zone[k].more, j) { continue }
+            let d = f.p.sub(q.p)
+            if d.flat().length() > 1.25 + GIRTH[f.kind.to_u64()] || d.y > 2.4 || d.y < -2.0 { continue }
+            m.zone[k].hitmask = m.zone[k].hitmask | mark_of(j, false)
+            m.zone[k].more = m.zone[k].more | mark_of(j, true)
+            let hot = z.power > 0.5
+            let _ = m.strike(z.who, j.to_u32(), Hit { dmg: 10.0, base: if hot { 17.0 } else { 14.5 }, scale: if hot { 3.0 } else { 1.0 }, dir: z.dir.scale(0.12).up(1.0), what: A_Q, stun: 0.15, fire: hot, far: true })
+        }
+    }
+}
+/// Bastion's cable brings a friend home: up first if the cliff is in the way.
+fn Match.kit_reel(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let b = f.hook_who.to_u64()
+    if b >= m.f.len() || !m.f[b].alive() || f.state_t > 110 {
+        f.hook_who = NOBODY
+        f.pose(S_AIR)
+        m.f[i] = f
+        return
+    }
+    let o = m.f[b]
+    f.hook = o.mid()
+    let to = o.p.up(1.2).add(o.look().scale(1.4)).sub(f.p)
+    let l = to.length()
+    let d = to.norm()
+    if f.p.y < o.p.y + 0.5 && !m.open(f.mid(), o.mid()) { d = d.scale(0.35).up(1.0).norm() }
+    if f.wall_t < 4 { d = d.up(0.9).norm() }
+    f.v = d.scale(34.0)
+    f.safe = 6
+    f.refresh()
+    if l < 2.2 {
+        f.v = d.scale(6.0).up(5.0)
+        f.hook_who = NOBODY
+        f.pose(S_AIR)
+        f.jumped = 20
+        f.cut = true
+    }
+    m.f[i] = f
+}
