@@ -127,7 +127,7 @@ void main(){
   }
   if(l==5)m.sss=.5;
   if(vI.y>.5&&vI.y<1.5){
-   float halo,c=torn(q,vI.z,halo);float beat=.75+.25*sin(uTime*3.+big*9.);
+   float halo,c=torn(q*(grow>0.?.42:.72),vI.z,halo);float beat=.75+.25*sin(uTime*3.+big*9.);
    m.alb*=1.-.75*c;m.emi=(vec3(.06,.62,.95)*halo*.60+vec3(.45,1.25,1.5)*c*3.4)*beat;
   }
   m.rough=clamp(m.rough,.06,1.);
