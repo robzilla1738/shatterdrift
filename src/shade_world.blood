@@ -108,7 +108,7 @@ void main(){
     if(pave&&h11(own*171.)<.12){float t=own*40.,s=dot(c*dir*-1.,vec2(cos(t),sin(t)))-.34+(vn(p*3.1)-.5)*.16+(vn(p*11.)-.5)*.03;joint=max(joint,SAT((.0035-abs(s))/px+.5)*min(1.,.008/px)*.75);}
    }
    if(l==0)drift(0,uv,q,a,d);else{vec2 gx=dFdx(p)*.25,gy=dFdy(p)*.25;a=textureGrad(s0,vec3(uv,l==2?1:0),gx,gy);d=textureGrad(s1,vec3(uv,l==2?1:0),gx,gy);if(l==2)d.z=0.;}
-   m.n=bend(N,T,B,(d.xy*2.-1.)*.8+tip);m.ao=d.w*(1.-.30*joint);m.alb=a.rgb*(l==1?vec3(.80,.765,.70):l==2?vec3(.90,.865,.81):vec3(.97,.945,.90));m.rough=a.a+(vM.w>0.?(vM.w-128.)/255.:0.)+(l==1?.14:l==2?.06:.02);
+   m.n=bend(N,T,B,(d.xy*2.-1.)*.8+tip);m.ao=d.w*(1.-.30*joint);m.alb=a.rgb*(l==1?vec3(.80,.765,.70):l==2?vec3(.93,.88,.80):vec3(.99,.955,.89));m.rough=a.a+(vM.w>0.?(vM.w-128.)/255.:0.)+(l==1?.14:l==2?.06:.02);
    // Veins cut through the solid block, so they turn corners with it: a few long ones, each in a breath of grey, and their threads.
    vec3 s=vec3(in3.x*.9+in3.y*.45,in3.y*.55-in3.z*.3,in3.z*.9+in3.x*.25);vec4 A=texture(s4,s*.050+.13),C=texture(s4,s*.085+A.rgb*vec3(.30,.34,.22)+.4);
    float v1=abs(C.b-.5),v2=abs(C.a-.5+(A.b-.5)*.5),th=px*.06,gate=smoothstep(.34,.66,A.a);
@@ -122,11 +122,11 @@ void main(){
    float cr=d.z*(l==0?1.:.0),au=smoothstep(.58,.62,A.a+(C.a-.5)*.2);
    m.alb=mix(m.alb,mix(m.alb*vec3(.42,.35,.29),vec3(.80,.50,.15),au),cr*mix(.80,1.,au));m.metal=cr*au*.95;m.rough=mix(mix(m.rough,.9,cr),.28,cr*au);
    m.alb=mix(m.alb,m.alb*vec3(.52,.44,.34),joint);m.rough=mix(m.rough,.9,joint);m.alb*=tint;
-   m.alb*=mix(vec3(.88,.89,.93),vec3(1.06,1.03,.98),smoothstep(.25,.75,big));
+   m.alb*=mix(vec3(.91,.90,.91),vec3(1.05,1.03,.98),smoothstep(.25,.75,big));
    if(!flat_&&N.y>-.5){
     // A little rain streaking under ledges, a little splashed earth at the foot.
     float hang=smoothstep(.62,.84,vn(vec2(q.x*1.3,q.y*.12)+50.)*.65+big*.45),foot=(1.-smoothstep(.0,.55,vU.y+(mid-.5)*.6))*(id==0?1.:0.);
-    m.alb=mix(m.alb,m.alb*vec3(.72,.66,.57),hang*.45);m.alb=mix(m.alb,m.alb*vec3(.62,.56,.44)+vec3(.006,.009,.001),foot*.45);m.rough+=foot*.15+hang*.1;
+    m.alb=mix(m.alb,m.alb*vec3(.72,.66,.57),hang*.28);m.alb=mix(m.alb,m.alb*vec3(.62,.56,.44)+vec3(.006,.009,.001),foot*.45);m.rough+=foot*.15+hang*.1;
    }
    if(flat_){
     float wear=smoothstep(.50,.80,vn(q*.17+71.)*.7+mid*.3);m.alb=mix(m.alb,m.alb*vec3(.84,.76,.63),wear*.5);m.rough+=wear*.12;
@@ -148,10 +148,10 @@ void main(){
    m.n=normalize(N*.9+n);
    if(l==3||l==4)grow=vM.w>1.?1.:0.;
   }
-  if(l==3||l==4)tint=mix(tint,vec3(dot(tint,vec3(.33,.5,.17))),.55);
+  if(l==3||l==4)tint=mix(tint,vec3(dot(tint,vec3(.33,.5,.17))),.75);
   if(l==9&&min(tint.r,min(tint.g,tint.b))>.8)tint=vec3(.62,.20,.10);
   m.alb=a.rgb*tint;m.rough=a.a+(id==1&&vM.w<1.?0.:(vM.w-128.)/255.);m.ao=d.w;
-  if(l==10)m.metal=d.z*.95;
+  if(l==10)m.metal=d.z*.72;
   // Large tides of warm and cool, light and dark.
   m.alb*=mix(vec3(.84,.85,.90),vec3(1.12,1.06,.98),smoothstep(.25,.75,big));
   }
@@ -213,56 +213,58 @@ void main(){
  else if(id==6){
   if(b1==0){
    float shore=vT.a*(vM.z>0.?SAT((vM.z/8.-length(vU))/1.2):1.);vec2 p=vU;
-   vec2 r=rip(p*1.3+vec2(uTime*.32,uTime*.21))+rip(p*2.9+vec2(-uTime*.45,uTime*.38)+7.)*.55+rip(p*6.5-uTime*.6)*.18;
-   m.n=normalize(vec3(N.x+r.x*.17,N.y,N.z+r.y*.17));nv=max(dot(m.n,V),0.);
-   // The bed seen through the surface: caustics slide over it and it sinks from jade to deep teal.
-   vec2 s=p-V.xz/max(V.y,.25)*.5*shore+r*.16;float c=1.-abs(vn(s*1.7+uTime*.35)+vn(s*2.3-uTime*.28)-1.);c=pow(SAT(c),9.);
-   float deep=smoothstep(.0,1.,shore)*(.55+.45*vn(s*.45));
-   vec3 bed=mix(vec3(.17,.36,.30),vec3(.012,.105,.135),deep)*tint+c*vec3(.16,.34,.30)*(1.-deep*.55);
-   float sh=shadow(vP,N);m.emi=bed*(uHor*.30+uZen*.35+uKeyC*(.03+.13*sh));m.alb=vec3(.01,.03,.035);m.rough=.045;
-   float edge=1.-shore,lace=vn(p*5.+r*.8+uTime*.15)*.6+vn(p*11.-uTime*.2)*.4,w=.5+.5*sin(shore*17.-uTime*1.3+vn(p*.9)*5.);
-   float foam=smoothstep(.72,1.02,edge*.72+lace*.50*smoothstep(.1,.6,edge))+smoothstep(.72,.96,w)*smoothstep(.55,.9,edge)*smoothstep(.4,.6,lace)*.7;foam=SAT(foam);
-   m.alb=mix(m.alb,vec3(.86,.90,.90),foam);m.rough=mix(m.rough,.8,foam);m.emi*=1.-foam;
-   float gl=step(.985,h21(floor(p*26.+r*2.)))*smoothstep(.5,1.,sin(uTime*3.+h21(floor(p*26.))*40.));m.emi+=uKeyC*gl*sh*.35;
+   vec2 r=rip(p*.55+vec2(uTime*.16,uTime*.11))+rip(p*1.4+vec2(-uTime*.26,uTime*.21)+7.)*.45;
+   float far=length(vP-cam.xyz);r*=smoothstep(140.,20.,far);
+   m.n=normalize(vec3(N.x+r.x*.10,N.y,N.z+r.y*.10));nv=max(dot(m.n,V),0.);
+   // Calm jade over a pale bed, sinking to teal in broad soft shapes; a slow net of light lies on it.
+   vec2 s=p-V.xz/max(V.y,.3)*.4*shore+r*.22;float body=vn(s*.28+uTime*.03)*.65+vn(s*.75-uTime*.05)*.35,deep=smoothstep(.05,.9,shore)*(.45+.55*smoothstep(.3,.7,body));
+   float c=min(abs(vn(s*1.1+uTime*.22)-.5),abs(vn(s*1.55+9.-uTime*.18)-.5)*1.2),wc=.045+fwidth(c);c=smoothstep(wc,wc*.25,c)*smoothstep(70.,15.,far);
+   vec3 bed=mix(vec3(.22,.46,.40),vec3(.030,.190,.215),deep)*tint+c*vec3(.15,.27,.24)*(1.-deep*.5);
+   float sh=shadow(vP,N);m.emi=bed*(uHor*.34+uZen*.38+uKeyC*(.035+.12*sh));m.alb=vec3(.015,.04,.045);m.rough=.07;
+   // Foam: a bright lip at the edge, then a thin line or two wandering in from it.
+   float edge=1.-shore,lace=vn(p*3.1+r*.8+uTime*.12)*.65+vn(p*7.3-uTime*.16)*.35,w=abs(fract(edge*1.9-uTime*.07+vn(p*.8)*.5)-.5)*2.;
+   float foam=smoothstep(.80,1.02,edge+(lace-.5)*.42)+smoothstep(.16,.05,w)*smoothstep(.30,.65,edge)*smoothstep(.36,.52,lace)*.8;foam=SAT(foam);
+   m.alb=mix(m.alb,vec3(.84,.89,.88),foam);m.rough=mix(m.rough,.8,foam);m.emi*=1.-foam*.9;
    al=mix(.94,.80,edge);
   }else if(b1==1){
    lay(N,vU,T,B);float v=vU.y,wide=vM.w>0.?vM.w/8.:clamp(length(B)/max(length(T),1e-4),.3,20.),u=vM.w>0.?vU.x:(vU.x-.5)*wide,end=vT.a*(vM.z>0.?SAT((vM.z-v)/max(vM.z*.45,1.)):1.);
    float side=SAT((wide*.5-abs(u))*3.+.15);
    // Falling water stretches as it gains speed, so the pattern runs on the root of the drop.
-   float s=sqrt(max(v,0.)+.6)*2.4;vec2 p=vec2(u*2.1+vn(vec2(u*.7,s*.5-uTime*.9))*.6,s-uTime*2.1);
-   float n=vn(p*vec2(1.,.8))*.5+vn(p*vec2(2.7,1.5)+9.)*.3+vn(p*vec2(6.1,2.6)+21.)*.2,f=vn(vec2(u*9.,s*3.4-uTime*7.));
-   float body=smoothstep(.26,.60,n),foam=smoothstep(.44,.66,n+f*.14+.18*smoothstep(.55,0.,v)+.16*(1.-end));
-   vec3 X=normalize(cross(vec3(0,1,0),N)+1e-4);m.n=normalize(N+X*(vn(p*3.+3.)-.5)*.9);
-   m.alb=mix(vec3(.24,.42,.46),vec3(.90,.94,.95),foam)*tint;m.rough=mix(.12,.75,foam);m.sss=.8;
-   m.emi=mix(vec3(.05,.13,.15),vec3(.16,.20,.21),foam)*tint;
-   float torn_=smoothstep(.0,.55,end*1.25-(1.-n)*.55);al=mix(.42,.95,max(foam,body*.6))*side*torn_;
+   float s=sqrt(max(v,0.)+.6)*2.0,e=u+(vn(vec2(u*.9,s*.35-uTime*.5))-.5)*.35;vec2 p=vec2(e*1.7,s*.8-uTime*1.9);
+   // Long ropes of white over clear blue-green; they part and close, and the whole turns to white near the lip and the foot.
+   float rope=vn(vec2(e*2.3+11.,s*.22-uTime*.45)),n=vn(p*vec2(1.,.7))*.5+vn(p*vec2(2.6,1.)+9.)*.32+vn(p*vec2(5.6,1.9)+21.)*.18;
+   float white=n*.62+rope*.46,foam=smoothstep(.50,.62,white+.20*smoothstep(.7,0.,v)+.14*(1.-end)),body=smoothstep(.30,.52,white);
+   vec3 X=normalize(cross(vec3(0,1,0),N)+1e-4);m.n=normalize(N+X*(vn(p*vec2(2.6,.8)+3.)-.5)*.7);
+   m.alb=mix(vec3(.20,.46,.50),vec3(.91,.95,.95),foam*.9+.1*body)*tint;m.rough=mix(.16,.8,foam);m.sss=.7;
+   m.emi=mix(vec3(.045,.15,.17),vec3(.15,.19,.20),foam)*tint;
+   float torn_=smoothstep(.0,.5,end*1.3-(1.-n)*.60);al=mix(.50,.96,max(foam,body*.55))*side*torn_;
   }else{
    vec2 p=vU-.5;float r=length(p)*2.,n=vn(vU*3.+vec2(vO.x,-uTime*.5))*.6+vn(vU*7.+vec2(3.,-uTime*.9))*.4;
-   al=SAT((1.-r)*1.5)*smoothstep(.2,.75,n)*.5*vT.a;m.alb=vec3(.9)*tint;m.n=normalize(vec3(0,1,0)+N*.3);m.rough=1.;m.emi=uHor*.25;
+   al=smoothstep(1.,.15,r)*smoothstep(.15,.70,n)*.55*vT.a;m.alb=vec3(.9)*tint;m.n=normalize(vec3(0,1,0)+N*.3);m.rough=1.;m.emi=uHor*.25;
   }
  }
  else if(id==7){
   // Crystal: looking in, bent at the skin, past leaning inner planes toward a lit heart.
-  vec3 r=refract(-V,N,.66);float glow=0.,veil=0.;
-  for(int k=0;k<3;k++){vec3 p=vO+r*(.10+.22*float(k));p=p*(1.5-.25*float(k))+float(k)*3.7;
-   vec3 g=abs(fract(vec3(p.x+p.y*.31,p.y*.45+p.z*.6,p.z-p.x*.42))-.5)*2.;float e=max(g.x,max(g.y,g.z)),s=min(g.x,min(g.y,g.z));
-   vec3 c=floor(vec3(p.x*1.3+p.y*.37,p.y*.5+p.z*.7,p.z*1.2-p.x*.5));float flat2=h11(dot(c,vec3(7.1,13.7,31.3)));
-   glow+=(1.-e)*.28+flat2*.34;veil+=smoothstep(.55,1.,flat2)*.24*(1.-.25*float(k));}
-  float fr=pow(1.-nv,3.),tone=vn(vO.xz*.7+vO.y*.8),beat=.88+.12*sin(uTime*1.3+vO.x+vO.z);
-  vec3 cool=mix(tint,tint.brg,.18*tone),deep=tint*tint*.35;
-  m.alb=mix(deep,cool,.45);m.rough=.07;m.sss=1.5;
-  float facet=.5+.5*dot(N,normalize(uKey+vec3(0,.6,0)));
-  m.emi=(deep*.35+cool*(.12+.55*glow*glow)*(.45+.75*facet)+mix(cool,vec3(1.),.6)*(veil*.32+fr*.75))*beat;
-  al=SAT(.72+fr*.3+veil*.2);
+  vec3 r=refract(-V,N,.66);float veil=0.,rim=0.,z=b1==128?3.:.42;
+  for(int k=0;k<2;k++){vec3 p=vO*z+r*(.22+.35*float(k));p=p*(1.-.3*float(k))+float(k)*3.7;
+   vec3 g=vec3(p.x*1.25+p.y*.42,p.z*1.1-p.y*.30+p.x*.4,p.y*.38+p.z*.3),c=floor(g),f=abs(fract(g)-.5)*2.;
+   veil+=h11(dot(c,vec3(7.1,13.7,31.3)))*(.62-.24*float(k));float e=max(f.x,f.y);rim+=smoothstep(.955,.995,e)*(.5-.2*float(k));}
+  // Each facet one clear tone; inside, a few large leaning planes; light gathers toward the tips.
+  float fr=pow(1.-nv,3.),beat=.93+.07*sin(uTime*1.1+vO.x+vO.z),facet=.5+.5*dot(N,normalize(uKey+vec3(0,.6,0)));
+  float low=vn(vec2(vO.x*.4+vO.z*.3,vO.y*.22)*z*2.4);vec3 cool=mix(tint,tint.brg,.16*low),deep=tint*tint*.55;
+  m.alb=mix(deep,cool,.55);m.rough=.10;m.sss=1.2;
+  m.emi=(mix(deep*.55,cool,SAT(veil*.75+facet*.45-.25))*(.30+.62*facet)+mix(cool,vec3(1.),.55)*(rim*.28+fr*.62+smoothstep(.72,.95,veil)*.22))*beat;
+  al=SAT(.80+fr*.2+veil*.1);
  }
  else if(id==8){
-  vec2 p=vO.xz+vec2(vO.y*.7,vO.y*.4);vec2 w=vec2(vn(p*.6+uTime*.05),vn(p*.6+17.-uTime*.04))*1.3;
-  float a1=abs(vn(p*.9+w+vec2(0,-uTime*.10))-.5)*2.,a2=abs(vn(p*2.3+w*1.6+vec2(uTime*.07,9.))-.5)*2.,e=min(a1,a2*.8+.16);
-  vec2 uv=p*.35;a=texture(s0,vec3(uv,4));d=texture(s1,vec3(uv,4));
-  float crust=smoothstep(.13,.34,e+(d.z-.5)*.30),skin=vn(p*2.2+w*2.-uTime*.16)*.6+vn(p*5.1-uTime*.22)*.4,heat=(1.-crust)*mix(.30,1.,smoothstep(.34,.62,skin))+.16*smoothstep(.55,.16,e);
-  vec3 hot=min(tint.r,min(tint.g,tint.b))>.8?vec3(1.,.10,.006):mix(tint,vec3(1.,.07,.002),.72);
-  m.alb=a.rgb*vec3(.26,.20,.19);m.rough=.75;m.ao=d.w;lay(N,uv,T,B);m.n=bend(N,T,B,(d.xy*2.-1.)*crust);
-  m.emi=hot*(heat*1.3+heat*heat*1.1)+vec3(1.,.42,.05)*pow(heat,6.)*1.1;
+  vec2 p=vO.xz+vec2(vO.y*.7,vO.y*.4);vec2 w=vec2(vn(p*.35+uTime*.04),vn(p*.35+17.-uTime*.035))*1.6;
+  // A bright river with dark plates drifting on it, glowing round their rims.
+  float e=vn(p*.62+w+vec2(0,-uTime*.07))*.68+vn(p*1.7+w*1.5+vec2(uTime*.05,9.))*.32,skin=vn(p*.9+w*1.6-uTime*.11)*.65+vn(p*2.6+w-uTime*.17)*.35;
+  vec2 uv=p*.22;a=texture(s0,vec3(uv,4));d=texture(s1,vec3(uv,4));
+  float ew=fwidth(e),crust=smoothstep(.545-ew,.585+ew,e+(d.z-.5)*.10),rim=smoothstep(.40,.56,e)*(1.-crust),heat=(1.-crust)*(.55+.45*smoothstep(.30,.68,skin))*(1.-.45*rim)+crust*.10*smoothstep(.72,.58,e);
+  vec3 hot=min(tint.r,min(tint.g,tint.b))>.8?vec3(1.,.10,.006):mix(tint,vec3(1.,.09,.004),.72);
+  m.alb=a.rgb*vec3(.30,.23,.21);m.rough=.75;m.ao=d.w;lay(N,uv,T,B);m.n=bend(N,T,B,(d.xy*2.-1.)*crust);
+  m.emi=hot*(heat*1.3+heat*heat*1.1)+vec3(1.,.46,.07)*smoothstep(.62,1.,heat)*.95;
  }
  else if(id==9){
   float r=length(vU);if(r>1.)discard;

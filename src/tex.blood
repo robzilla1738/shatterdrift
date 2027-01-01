@@ -216,6 +216,8 @@ struct Finish {
     steep: f32 = 1.0, dark: f32 = 0.5, lit: f32 = 0.35,
     /// Texels over which an edge counts as an edge.
     reach: u32 = 6,
+    /// The steepest slope the normal may carry, so a step between two planes stays an edge rather than a black line; and how dark hollows sit in shade.
+    cap: f32 = 99.0, sink: f32 = 0.8,
     hollow: V3 = V3 { x: 0.42, y: 0.34, z: 0.28 }, edge: V3 = V3 { x: 1.0, y: 0.97, z: 0.88 },
 }
 /// Lights the edges, darkens the hollows, carves the normal and sends both uploads. `h` is measured in texels of a 512 layer.
@@ -244,9 +246,11 @@ fn Skin.finish(s: Skin, mut g: Gfx, layer: u32, f: Finish) {
             a.push(rgba(c.x, c.y, c.z, if leafy { s.cut[i] } else { s.rough[i] }))
             let hx = s.h[(y * n + ((x + 1) & m)).to_u64()] - s.h[(y * n + ((x + m) & m)).to_u64()]
             let hy = s.h[(up + x).to_u64()] - s.h[(dn + x).to_u64()]
+            hx = clampf(hx, -f.cap, f.cap)
+            hy = clampf(hy, -f.cap, f.cap)
             let k = 0.5 * f.steep * px
             let l = 1.0 / (1.0 + (hx * hx + hy * hy) * k * k).sqrt()
-            d.push(rgba(0.5 - hx * k * l * 0.5, 0.5 - hy * k * l * 0.5, s.mask[i], 1.0 - low * 0.8))
+            d.push(rgba(0.5 - hx * k * l * 0.5, 0.5 - hy * k * l * 0.5, s.mask[i], 1.0 - low * f.sink))
         }
     }
     g.tex_u32(TX_ALB, n, n, layer, a)
@@ -470,7 +474,7 @@ fn sk_cliff(mut g: Gfx, n: u32) {
         c = c.lerp(v3(0.665, 0.605, 0.535), sk_r(pid, 4) * sk_r(pid, 4) * 0.70 * lean + hard * 0.16)
         c = c.lerp(v3(0.415, 0.380, 0.385), sk_r(id, 8) * 0.50)
         c = sk_mul(c, 0.97 + 0.06 * fine[i])
-        c = sk_mul(c, 0.84 + 0.16 * joint * (0.6 + 0.4 * small))
+        c = sk_mul(c, 0.90 + 0.10 * joint * (0.6 + 0.4 * small))
         c = sk_mul(c, 1.0 - 0.10 * smooth(0.20, 0.0, f) * (0.4 + hard))
         s.c[i] = c
         s.h[i] = h
@@ -478,7 +482,7 @@ fn sk_cliff(mut g: Gfx, n: u32) {
         s.rough[i] = 0.80 + 0.10 * fine[i]
         i += 1
     } }
-    s.finish(mut g, L_CLIFF, Finish { steep: 0.72, dark: 0.18, lit: 0.34, reach: 6, edge: v3(0.80, 0.735, 0.655) })
+    s.finish(mut g, L_CLIFF, Finish { steep: 0.85, dark: 0.10, lit: 0.30, reach: 5, cap: 1.5, sink: 0.35, edge: v3(0.80, 0.735, 0.655) })
 }
 
 fn sk_rock(mut g: Gfx, n: u32) {
@@ -491,15 +495,15 @@ fn sk_rock(mut g: Gfx, n: u32) {
     let part = sk_cells(n, 6, 6, 506, 1.0, wx, wy, 0.03)
     for i in 0..s.h.len() {
         let crack = 1.0 - smooth(0.022, 0.0, face.e[i]) * smooth(0.46, 0.60, wy[i])
-        let h = face.facet(i, 62.0, 12.0) + part.facet(i, 34.0, 9.0) + crack * 2.0 + fine[i] * 1.2
+        let h = face.facet(i, 62.0, 12.0) + part.facet(i, 20.0, 4.0) + crack * 1.5 + fine[i] * 1.2
         let c = v3(0.590, 0.545, 0.490).lerp(v3(0.525, 0.505, 0.492), smooth(0.35, 0.65, big[i])).lerp(v3(0.665, 0.600, 0.520), sk_r(face.id[i], 5) * 0.4)
-        c = sk_mul(c, (0.88 + 0.22 * sk_r(part.id[i], 4)) * (0.97 + 0.06 * fine[i]) * (0.82 + 0.18 * crack))
+        c = sk_mul(c, (0.94 + 0.10 * sk_r(part.id[i], 4)) * (0.97 + 0.06 * fine[i]) * (0.82 + 0.18 * crack))
         s.c[i] = c
         s.h[i] = h
         s.mask[i] = sat(h * 0.02 + 0.4)
         s.rough[i] = 0.78 + 0.12 * fine[i]
     }
-    s.finish(mut g, L_ROCK, Finish { steep: 0.72, dark: 0.18, lit: 0.34, reach: 7, edge: v3(0.84, 0.78, 0.69) })
+    s.finish(mut g, L_ROCK, Finish { steep: 0.85, dark: 0.12, lit: 0.30, reach: 6, cap: 1.1, sink: 0.35, edge: v3(0.84, 0.78, 0.69) })
 }
 
 /// Lays one tapering brush stroke, bending as it goes: a blade of grass seen from above.
@@ -563,7 +567,7 @@ fn sk_grass(mut g: Gfx, n: u32) {
         if white { s.stroke(x - 1.0, y, 0.0, 0.0, 2.0 * px, 1.6 * px, v3(0.93, 0.74, 0.25), v3(0.93, 0.74, 0.25), 13.0) }
     }
     for i in 0..s.h.len() {
-        s.c[i] = sk_mul(s.c[i], 0.84 + 0.32 * big[i])
+        s.c[i] = sk_mul(s.c[i].lerp(v3(0.50, 0.545, 0.215), 0.30), 0.90 + 0.26 * big[i])
         s.mask[i] = sat(s.h[i] * 0.06)
     }
     s.finish(mut g, L_GRASS, Finish { steep: 0.50, dark: 0.30, lit: 0.10, reach: 5, hollow: v3(0.55, 0.66, 0.45), edge: v3(0.85, 0.88, 0.45) })
@@ -605,10 +609,10 @@ fn sk_bark(mut g: Gfx, n: u32) {
     let plate = sk_cells(n, 9, 3, 805, 1.0, wx, wy, 0.16)
     let flake = sk_cells(n, 15, 6, 806, 1.0, wx, wy, 0.20)
     for i in 0..s.h.len() {
-        let e = smooth(0.0, 0.13, plate.e[i] + (grain[i] - 0.5) * 0.08)
+        let e = smooth(0.0, 0.11, plate.e[i] + (grain[i] - 0.5) * 0.05)
         let f = smooth(0.0, 0.07, flake.e[i])
-        let h = e * 13.0 + f * 2.0 * e + flake.facet(i, 7.0, 3.0) + grain[i] * 6.0
-        let c = v3(0.30, 0.215, 0.15).lerp(v3(0.56, 0.425, 0.295), e * (0.55 + 0.45 * grain[i]))
+        let h = e * 7.0 + f * 1.4 * e + flake.facet(i, 7.0, 3.0) + grain[i] * 3.5
+        let c = v3(0.385, 0.285, 0.205).lerp(v3(0.585, 0.460, 0.335), e * (0.55 + 0.45 * grain[i]))
         c = c.lerp(v3(0.50, 0.46, 0.39), smooth(0.45, 0.7, big[i]) * 0.45 * e)
         c = sk_mul(c, 0.88 + 0.24 * sk_r(flake.id[i], 4))
         c = c.lerp(v3(0.38, 0.43, 0.20), smooth(0.58, 0.72, wx[i]) * 0.55 * e)
@@ -616,7 +620,7 @@ fn sk_bark(mut g: Gfx, n: u32) {
         s.h[i] = h
         s.mask[i] = sat(h * 0.045)
     }
-    s.finish(mut g, L_BARK, Finish { steep: 0.75, dark: 0.55, lit: 0.26, edge: v3(0.80, 0.66, 0.48) })
+    s.finish(mut g, L_BARK, Finish { steep: 0.75, dark: 0.30, lit: 0.30, cap: 1.5, sink: 0.45, edge: v3(0.80, 0.66, 0.48) })
 }
 
 fn sk_wood(mut g: Gfx, n: u32) {
@@ -693,27 +697,18 @@ fn sk_roof(mut g: Gfx, n: u32) {
         }
         let on = smooth(0.0, 0.035, d)
         let id = best.id
-        let h = on * (6.0 - best.y * 8.0 + (0.25 - best.x * best.x) * 14.0) + smooth(0.0, 0.10, d) * 1.5 + fine[i] * 1.6 + (sk_r(id, 2) - 0.5) * 2.0
-        let t = 0.60 + 0.30 * sk_r(id, 3) + (fine[i] - 0.5) * 0.12 - 0.16 * smooth(0.5, 1.15, best.y)
+        let h = on * (6.0 - best.y * 8.0 + (0.25 - best.x * best.x) * 14.0) + smooth(0.0, 0.10, d) * 1.5 + fine[i] * 0.6 + (sk_r(id, 2) - 0.5) * 2.0
+        let t = 0.68 + 0.22 * sk_r(id, 3) + (fine[i] - 0.5) * 0.05 - 0.14 * smooth(0.5, 1.15, best.y)
         let c = v3(t, t * (0.95 + 0.04 * sk_r(id, 4)), t * (0.90 + 0.04 * sk_r(id, 5)))
         if sk_r(id, 6) > 0.9 { c = sk_mul(c, 0.72) }
-        c = c.lerp(v3(0.52, 0.56, 0.34), smooth(0.56, 0.70, big[i]) * smooth(0.45, 0.6, fine[i]) * 0.6)
-        s.c[i] = sk_mul(c, 0.35 + 0.65 * on)
+        c = c.lerp(v3(0.52, 0.56, 0.34), smooth(0.62, 0.76, big[i]) * 0.35)
+        s.c[i] = sk_mul(c, 0.55 + 0.45 * on)
         s.h[i] = h
         s.mask[i] = on
         s.rough[i] = 0.62 + 0.25 * fine[i]
         i += 1
     } }
-    s.finish(mut g, L_ROOF, Finish { steep: 0.7, dark: 0.5, lit: 0.30, edge: v3(0.95, 0.90, 0.84) })
-}
-
-/// One arm of a running scroll: a spiral line, 1 on the line and 0 away from it. Coordinates in half-widths of its square.
-fn sk_scroll(x: f32, y: f32, hand: f32) -> f32 {
-    let r = (x * x + y * y).sqrt()
-    if r > 0.94 { return 0.0 }
-    let a = atan2f(y * hand, x) / TAU
-    let f = fract(r * 2.1 - a)
-    smooth(0.30, 0.12, absf(f - 0.5)) * smooth(0.94, 0.86, r) + smooth(0.20, 0.12, r)
+    s.finish(mut g, L_ROOF, Finish { steep: 0.7, dark: 0.34, lit: 0.34, cap: 2.5, sink: 0.6, edge: v3(0.95, 0.90, 0.84) })
 }
 
 fn sk_bronze(mut g: Gfx, n: u32) {
@@ -724,54 +719,40 @@ fn sk_bronze(mut g: Gfx, n: u32) {
     let dent = sk_cells(n, 10, 10, 1105, 1.0, wx, big, 0.1)
     let i: u64 = 0
     for y in 0..n { for x in 0..n {
-        // Two plates by two: a riveted frame, a beaded line, and a scrolled field with a boss at its heart.
-        let u = fract((x.to_f32() + 0.5) / n.to_f32() * 2.0)
-        let v = fract((y.to_f32() + 0.5) / n.to_f32() * 2.0)
-        let eu = fmin(u, 1.0 - u)
-        let ev = fmin(v, 1.0 - v)
-        let e = fmin(eu, ev)
-        let gap = smooth(0.006, 0.013, e)
-        let frame = smooth(0.128, 0.116, e)
-        let h = gap * 6.0 + frame * 5.0
-        let al = if eu < ev { v } else { u }
-        let rx = (fract(al * 7.0) - 0.5) / 7.0
-        let ry = e - 0.064
-        let rr = (rx * rx + ry * ry).sqrt()
-        h += smooth(0.030, 0.008, rr) * 7.0 - smooth(0.040, 0.032, rr) * smooth(0.026, 0.032, rr) * 2.0
-        let inner = smooth(0.150, 0.162, e)
-        let orn: f32 = 0.0
+        // Two plates by two: a quiet hammered field inside a raised frame, a rivet in each corner; one plate in two carries a sun.
+        let pu = (x.to_f32() + 0.5) / n.to_f32() * 2.0
+        let pv = (y.to_f32() + 0.5) / n.to_f32() * 2.0
+        let id = hash2i(pu.to_i32(), pv.to_i32(), 1107)
+        let u = fract(pu)
+        let v = fract(pv)
+        let e = fmin(fmin(u, 1.0 - u), fmin(v, 1.0 - v))
+        let gap = smooth(0.005, 0.011, e)
+        let frame = smooth(0.082, 0.074, e)
+        let qx = fmin(u, 1.0 - u) - 0.125
+        let qy = fmin(v, 1.0 - v) - 0.125
+        let rivet = smooth(0.026, 0.010, (qx * qx + qy * qy).sqrt())
+        let orn = rivet
         let cu = u - 0.5
         let cv = v - 0.5
         let r = (cu * cu + cv * cv).sqrt()
-        if r < 0.165 {
-            // A sun: twelve petals round a dome.
+        if r < 0.24 && (pu.to_u32() + pv.to_u32()) % 2 == 0 {
             let p = absf(fract(atan2f(cv, cu) / TAU * 12.0) - 0.5) * 2.0
-            orn = smooth(0.165, 0.155, r) * smooth(0.143, 0.150, r) + smooth(0.145 - p * 0.045, 0.125 - p * 0.045, r) * smooth(0.055, 0.065, r) * (0.45 + 0.55 * (1.0 - p)) + smooth(0.050, 0.020, r) * 1.2
-        } else {
-            // Scrolls in the four corners, mirrored.
-            let qx = (absf(cu) - 0.235) / 0.095
-            let qy = (absf(cv) - 0.235) / 0.095
-            orn = sk_scroll(qx, qy, 1.0)
-            let sx = (absf(cu) - 0.262) / 0.058
-            let sy = (absf(cv) - 0.072) / 0.058
-            orn = fmax(orn, sk_scroll(sx, sy, -1.0))
-            orn = fmax(orn, sk_scroll((absf(cu) - 0.072) / 0.058, (absf(cv) - 0.262) / 0.058, 1.0))
+            orn = smooth(0.235, 0.225, r) * smooth(0.208, 0.216, r) + smooth(0.198 - p * 0.055, 0.180 - p * 0.055, r) * smooth(0.082, 0.092, r) * (0.55 + 0.45 * (1.0 - p)) + smooth(0.070, 0.035, r)
         }
-        h += inner * orn * 5.5 + dent.facet(i, 1.5, 1.0) + fine[i] * 1.2
-        // Verdigris gathers where the cloth never reaches.
-        let hollow = (1.0 - fmin(orn + frame, 1.0)) * 0.55 + (1.0 - gap) * 0.6
-        let green = smooth(0.52, 0.80, hollow * 0.62 + big[i] * 0.55 + (fine[i] - 0.5) * 0.35)
-        let c = v3(0.60, 0.44, 0.225).lerp(v3(0.83, 0.66, 0.37), fmin(orn + frame, 1.0) * 0.8)
-        c = sk_mul(c, 0.84 + 0.30 * big[i] + (sk_r(dent.id[i], 4) - 0.5) * 0.10)
-        c = c.lerp(v3(0.36, 0.215, 0.11), (1.0 - gap) * 0.8 + hollow * 0.35)
-        c = c.lerp(v3(0.30, 0.50, 0.43).lerp(v3(0.44, 0.64, 0.54), fine[i]), green * 0.85)
+        let h = gap * 4.0 + frame * 3.0 + orn * 4.0 + dent.facet(i, 1.6, 0.6) + fine[i] * 0.5
+        let up = fmin(orn + frame, 1.0)
+        let green = smooth(0.60, 0.80, big[i] + (1.0 - gap) * 0.25 - up * 0.2) * 0.6
+        let c = v3(0.585, 0.455, 0.285).lerp(v3(0.76, 0.605, 0.375), up * 0.75)
+        c = sk_mul(c, 0.90 + 0.10 * big[i] + 0.10 * sk_r(id, 1) + (sk_r(dent.id[i], 4) - 0.5) * 0.05)
+        c = c.lerp(v3(0.34, 0.245, 0.155), (1.0 - gap) * 0.75)
+        c = c.lerp(v3(0.36, 0.475, 0.41), green)
         s.c[i] = c
         s.h[i] = h
         s.mask[i] = 1.0 - green * 0.9
-        s.rough[i] = mix(0.30 + 0.20 * fine[i] + 0.12 * hollow, 0.85, green)
+        s.rough[i] = mix(0.40 + 0.10 * wx[i] - 0.06 * up, 0.8, green)
         i += 1
     } }
-    s.finish(mut g, L_BRONZE, Finish { steep: 0.75, dark: 0.55, lit: 0.55, reach: 4, hollow: v3(0.38, 0.28, 0.22), edge: v3(1.0, 0.84, 0.50) })
+    s.finish(mut g, L_BRONZE, Finish { steep: 0.7, dark: 0.35, lit: 0.45, reach: 4, cap: 2.2, sink: 0.6, hollow: v3(0.50, 0.40, 0.32), edge: v3(0.95, 0.80, 0.52) })
 }
 
 fn sk_plaster(mut g: Gfx, n: u32) {
