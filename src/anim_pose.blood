@@ -137,6 +137,8 @@ pub struct Place {
     pub n: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, pub floor: f32 = 0.0, pub flat: [f32; 2] = [0.0; 2],
     /// A point the left hand reaches for, and how much.
     pub reach: V3 = V3 {}, pub reach_w: f32 = 0.0,
+    /// Where each held thing pointed last frame, zero if nowhere, and how far it may swing in this one.
+    pub was: [V3; 2] = [V3 {}; 2], pub swing: f32 = 9.0,
 }
 /// How a hand holds its weapon in the modelled stance: along the barrel or shaft, and the side that faces up.
 /// Pistols lie along the forearm; the harpoon runs through the fist.
@@ -152,7 +154,8 @@ fn an_within(v: V3, near: V3, most: f32) -> V3 {
     let lim = cosf(most)
     if c >= lim { return v }
     let side = v.sub(near.scale(c))
-    if side.len2() < 0.0001 { return near }
+    // Dead opposite, any way round will do.
+    if side.len2() < 0.0001 { side = near.cross(if absf(near.y) < 0.8 { AN_UP } else { AN_FWD }) }
     near.scale(lim).add(side.norm().scale(sinf(most)))
 }
 
@@ -226,7 +229,8 @@ pub fn Pz.solve(z: Pz, kind: u32, r: Rig, w: Place, mut out: [M4; 32]) {
             let wep = z.wep[k].lerp(w.aim.add(v3(0.0, 0.45 * kick, 0.0)), sat(aimed))
             let firm = sat(wep.length())
             let y = own.dir(g.0).lerp(if firm > 0.001 { wep.norm() } else { AN_FWD }, firm).norm()
-            let top = if absf(y.y) > 0.9 { out[2].dir(v3(0.0, 0.0, if y.y > 0.0 { -1.0f32 } else { 1.0f32 })) } else { AN_UP }
+            if w.was[k].len2() > 0.5 { y = an_within(y, w.was[k], w.swing) }
+            let top = AN_UP.lerp(out[2].dir(v3(0.0, 0.0, if y.y > 0.0 { -1.0f32 } else { 1.0f32 })), smooth(0.70, 0.96, absf(y.y)))
             if kind == H_BASTION {
                 // Fist square to the shaft.
                 let q = df.sub(y.scale(df.dot(y)))

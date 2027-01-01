@@ -23,12 +23,14 @@ pub struct Anim {
     pub at: f32 = 0.0, pub act: u32 = 0, pub seq: u32 = 0, pub ready: f32 = 0.0, pub st: u32 = 99, pub st_s: f32 = 0.0,
     pub ph: f32 = 0.0, pub hy: f32 = 0.0, pub back: bool = false,
     /// Feet: where each stands in the world, whether it does, what it still has to make up, and its next step.
-    pub plant: [V3; 2] = [V3 {}; 2], pub down: [bool; 2] = [false; 2], pub gap: [V3; 2] = [V3 {}; 2], pub step: [f32; 2] = [1.0; 2], pub floor: [f32; 2] = [0.0; 2], pub sink: f32 = 0.0,
+    pub plant: [V3; 2] = [V3 {}; 2], pub down: [bool; 2] = [false; 2], pub gap: [V3; 2] = [V3 {}; 2], pub shown: [V3; 2] = [V3 {}; 2], pub was_up: bool = true, pub step: [f32; 2] = [1.0; 2], pub floor: [f32; 2] = [0.0; 2], pub sink: f32 = 0.0,
     /// Turn of the whole body in the world: tumbling, flips and leans; and the height it turns about.
     pub turn: Qt = Qt {}, pub flip: f32 = 0.0, pub flip_v: f32 = 0.0, pub flip_ax: V3 = V3 { x: 1.0, y: 0.0, z: 0.0 }, pub spin_v: f32 = 0.0, pub piv: f32 = 0.0,
     /// Springs: the knees' give, the trunk against a blow, the lag of loose iron.
     pub give: f32 = 0.0, pub give_v: f32 = 0.0, pub hit: V3 = V3 {}, pub hit_v: V3 = V3 {}, pub wob: V3 = V3 {}, pub wob_v: V3 = V3 {}, pub sway: V3 = V3 {}, pub sway_v: V3 = V3 {},
     pub rise: f32 = 0.0, pub spin: f32 = 0.0, pub rage: f32 = 0.0, pub twirl: f32 = 0.0, pub stop: u32 = 0, pub jumps: u32 = 1, pub air_s: f32 = 0.0, pub land_s: f32 = 9.0,
+    /// Which way each held thing points, in the body's frame.
+    pub held: [V3; 2] = [V3 {}; 2],
     /// Cloth weights.
     pub tip: [V3; 13] = [V3 {}; 13], pub tipv: [V3; 13] = [V3 {}; 13], pub wind: V3 = V3 {},
 }
@@ -128,13 +130,13 @@ fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u3
     a.act = f.act
     a.seq = f.seq
     if f.state != a.st {
-        // Springing into the air a second time is worth a flourish.
         a.st = f.state
         a.st_s = 0.0
     }
     a.st_s += dt
     if f.act == A_BASIC || f.act == A_Q { a.ready = 1.1 }
     a.ready = fmax(a.ready - dt, 0.0)
+    // Springing into the air a second time is worth a flourish.
     if f.jumps < a.jumps && a.air_s > 0.08 && f.jump_t < 8 && f.wall_t > 10 && how == AS_PLAYED && f.state == S_AIR && f.act == A_NONE {
         let go = unturn.dir(f.v.flat())
         let q = if go.len2() > 4.0 { go.norm() } else { AN_FWD }
@@ -303,7 +305,8 @@ fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u3
         let lift = if up { a.floor[k] - f.p.y } else { 0.0 }
         if f.state == S_SLIDE { lift *= 0.5 }
         want.y += lift
-        if fresh { a.gap[k] = V3 {} }
+        // Leaving the ground or meeting it, a foot carries on from where it was seen last.
+        if fresh { a.gap[k] = V3 {} } else if up != a.was_up { a.gap[k] = a.shown[k].add(f.p).sub(want) }
         if bears {
             if !a.down[k] {
                 a.down[k] = true
@@ -334,16 +337,19 @@ fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u3
             let shown = a.plant[k].up(hop)
             a.gap[k] = shown.sub(want)
             w.foot[k] = inv.point(shown)
+            a.shown[k] = shown.sub(f.p)
         } else {
             a.down[k] = false
             a.step[k] = 1.0
             a.gap[k] = a.gap[k].scale(expf(-22.0 * dt))
             w.foot[k] = inv.point(want.add(a.gap[k]))
+            a.shown[k] = want.add(a.gap[k]).sub(f.p)
         }
         let free = if k == 0 { z.lock.x } else { z.lock.y }
         w.flat[k] = if up && f.state != S_SLIDE { mix(0.3, 1.0, sat(free)) } else { 0.2 }
         low = fmin(low, lift)
     }
+    a.was_up = up
     a.sink = damp(a.sink, clampf(low, -leg * 0.42, 0.0), 12.0, dt)
     z.hip.y += a.sink / leg * 0.85
 
@@ -352,7 +358,13 @@ fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u3
         w.reach = inv.point(f.hook)
         w.reach_w = sat(a.st_s * 12.0)
     }
+    w.was = a.held
+    w.swing = dt * (if heavy { 26.0f32 } else { 40.0f32 })
     z.solve(kind, r, w, mut a.bone)
+    for k in 0u64..2 {
+        let b = an_held_bone(kind, k)
+        if b > 0 { a.held[k] = a.bone[b].dir(an_grip(kind, k).0) }
+    }
     a.p = f.p
     a.v = f.v
 
