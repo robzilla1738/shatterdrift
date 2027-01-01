@@ -1,0 +1,1112 @@
+/// Building blocks peculiar to the archipelago: wandering plateaus, boulders, machinery, sky-barges, giant crystals,
+/// wind-rail tubes. Each makes its picture and its ground from the same numbers, like the masonry kit beside it.
+namespace shatterdrift
+
+const RP_DEG: f32 = 0.017453293
+/// A point at `deg` degrees round, `r` out, `y` up; 0 looks down +Z and turns toward +X.
+pub fn rp_at(deg: f32, r: f32, y: f32) -> V3 { v3(sinf(deg * RP_DEG) * r, y, cosf(deg * RP_DEG) * r) }
+
+// ── what things are made of ─────────────────────────────────────────────────────────────────────
+pub fn Forge.rp_gold(mut b: Forge) { b.m.set(mat4b(M_METAL, 70, 84, 0), 0xff4ca8ec) }
+pub fn Forge.rp_iron(mut b: Forge) { b.m.set(mat4b(M_METAL, 150, 130, 0), 0xff5a5450) }
+pub fn Forge.rp_brass(mut b: Forge) { b.m.set(mat4b(M_TRI, L_BRONZE, 5, 128), 0xffffffff) }
+/// Textured from three sides, so leaning and broken faces never smear.
+pub fn Forge.rp_tri(mut b: Forge, layer: u32, per16: u32, tint: u32) { b.m.set(mat4b(M_TRI, layer, per16, 128), tint) }
+pub fn Forge.rp_light(mut b: Forge, tint: u32, strength: u32, pulse: u32) { b.m.set(mat4b(M_GLOW, strength, pulse, 0), tint) }
+pub fn Forge.rp_plain(mut b: Forge, tint: u32, rough: u32, metal: u32) { b.m.set(mat4b(M_PLAIN, rough, metal, 0), tint) }
+/// Scales a tint's brightness, keeping alpha.
+pub fn rp_shade(t: u32, k: f32) -> u32 {
+    let r = fmin((t & 255).to_f32() * k, 255.0).to_u32()
+    let g = fmin(((t >> 8) & 255).to_f32() * k, 255.0).to_u32()
+    let e = fmin(((t >> 16) & 255).to_f32() * k, 255.0).to_u32()
+    r | (g << 8) | (e << 16) | (t & 0xff000000)
+}
+/// Turns ground off and hands back how it was, for trim nobody should trip on.
+pub fn Forge.rp_soft(mut b: Forge) -> bool {
+    let was = b.hard
+    b.hard = false
+    was
+}
+
+// ── shapes from triangles ───────────────────────────────────────────────────────────────────────
+/// Shows a little solid and stands on it.
+pub fn Forge.rp_put(mut b: Forge, t: Solid) {
+    if b.look { b.show(t) }
+    if b.hard { for k in 0..t.v.len() / 3 { b.s.tri(t.v[k * 3], t.v[k * 3 + 1], t.v[k * 3 + 2]) } }
+}
+/// A straight timber, girder or rib from `p` to `q`: `w` across, `h` deep at the start, `k` times that at the end.
+pub fn Forge.rp_beam(mut b: Forge, p: V3, q: V3, w: f32, h: f32, k: f32) {
+    let t = Solid.new()
+    let d = q.sub(p).norm()
+    let hint = if absf(d.y) > 0.97 { v3(0.0, 0.0, 1.0) } else { v3(0.0, 1.0, 0.0) }
+    rp_bar(mut t, p, q, hint, w, h, k)
+    b.rp_put(t)
+}
+fn rp_bar(mut t: Solid, p: V3, q: V3, hint: V3, w: f32, h: f32, k: f32) {
+    let d = q.sub(p).norm()
+    let x = hint.cross(d).norm()
+    let y = d.cross(x)
+    let c: [V3; 8] = [V3 {}; 8]
+    for e in 0..2 {
+        let (o, g) = if e == 0 { (p, 0.5f32) } else { (q, 0.5 * k) }
+        let i = e * 4
+        c[i] = o.mad(x, -w * g).mad(y, -h * g)
+        c[i + 1] = o.mad(x, w * g).mad(y, -h * g)
+        c[i + 2] = o.mad(x, w * g).mad(y, h * g)
+        c[i + 3] = o.mad(x, -w * g).mad(y, h * g)
+    }
+    t.quad(c[1], c[0], c[3], c[2])
+    t.quad(c[4], c[5], c[6], c[7])
+    for e in 0u64..4 {
+        let f = (e + 1) % 4
+        t.quad(c[e], c[f], c[f + 4], c[e + 4])
+    }
+}
+/// A rib through several points, such as a flying buttress.
+pub fn Forge.rp_rib(mut b: Forge, pts: [V3], out: V3, w: f32, h: f32, k: f32, per: u32) {
+    let n = (pts.len() - 1).to_u32() * per
+    let t = Solid.new()
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let v = (i + 1).to_f32() / n.to_f32()
+        let g = mix(1.0, k, u)
+        rp_bar(mut t, curve_at(pts, u), curve_at(pts, v), out, w * g, h * g, mix(1.0, k, v) / g)
+    }
+    b.rp_put(t)
+}
+/// A faceted cone, spire or pyramid standing on `p`.
+pub fn Forge.rp_cone(mut b: Forge, p: V3, r: f32, h: f32, seg: u32, turn: f32) {
+    let t = Solid.new()
+    for k in 0..seg {
+        let u = p.add(heading(turn + k.to_f32() / seg.to_f32() * TAU, 0.0).scale(r))
+        let w = p.add(heading(turn + (k + 1).to_f32() / seg.to_f32() * TAU, 0.0).scale(r))
+        t.tri(u, w, p.up(h))
+        t.tri(w, u, p)
+    }
+    b.rp_put(t)
+}
+/// A dome: `r` round, `h` high, smooth to look at and coarse to stand on. `slit` leaves a gap that many radians wide facing 0.
+pub fn Forge.rp_dome(mut b: Forge, p: V3, r: f32, h: f32, slit: f32, face: f32) {
+    if b.look {
+        let base = b.m.count()
+        for j in 0..9 {
+            let v = j.to_f32() / 8.0 * PI * 0.5
+            for i in 0..33 {
+                let a = face + slit * 0.5 + (TAU - slit) * i.to_f32() / 32.0
+                let n = v3(sinf(a) * cosf(v), sinf(v), cosf(a) * cosf(v))
+                let _ = b.m.vert(v3(p.x + n.x * r, p.y + n.y * h, p.z + n.z * r), v3(n.x * h, n.y * r, n.z * h).norm(), a * r, v * r)
+            }
+        }
+        for j in 0u32..8 { for i in 0u32..32 {
+            let q = base + j * 33 + i
+            b.m.tri(q, q + 1, q + 34)
+            b.m.tri(q, q + 34, q + 33)
+        } }
+    }
+    if b.hard {
+        for j in 0..3 { for i in 0..12 {
+            let a = i.to_f32() / 12.0 * TAU
+            let e = (i + 1).to_f32() / 12.0 * TAU
+            let u = j.to_f32() / 3.0 * PI * 0.5
+            let w = (j + 1).to_f32() / 3.0 * PI * 0.5
+            let c = rp_on_dome(p, r, h, a, u)
+            let d = rp_on_dome(p, r, h, e, u)
+            let f = rp_on_dome(p, r, h, e, w)
+            let g = rp_on_dome(p, r, h, a, w)
+            b.s.quad(c, d, f, g)
+        } }
+    }
+}
+fn rp_on_dome(p: V3, r: f32, h: f32, a: f32, v: f32) -> V3 { v3(p.x + sinf(a) * cosf(v) * r, p.y + sinf(v) * h, p.z + cosf(a) * cosf(v) * r) }
+/// A turned profile about the upright through `p`: pairs of (radius, height), bottom first. Picture only.
+pub fn Forge.rp_turned(mut b: Forge, p: V3, prof: [(f32, f32)], seg: u32) {
+    if !b.look { return }
+    for k in 1..prof.len() {
+        let a = prof[k - 1]
+        let e = prof[k]
+        let l = fmax((sq(e.0 - a.0) + sq(e.1 - a.1)).sqrt(), 0.0001)
+        let base = b.m.count()
+        for i in 0..seg + 1 {
+            let t = i.to_f32() / seg.to_f32() * TAU
+            let n = v3(sinf(t) * (e.1 - a.1) / l, (a.0 - e.0) / l, cosf(t) * (e.1 - a.1) / l)
+            let _ = b.m.vert(v3(p.x + sinf(t) * a.0, p.y + a.1, p.z + cosf(t) * a.0), n, t * 2.0, a.1)
+            let _ = b.m.vert(v3(p.x + sinf(t) * e.0, p.y + e.1, p.z + cosf(t) * e.0), n, t * 2.0, e.1)
+        }
+        for i in 0..seg {
+            let q = base + i * 2
+            b.m.tri(q, q + 2, q + 3)
+            b.m.tri(q, q + 3, q + 1)
+        }
+    }
+}
+/// A hoop of radius `r` and thickness `w` about the axis `ax`. Picture only.
+pub fn Forge.rp_hoop(mut b: Forge, c: V3, ax: V3, r: f32, w: f32, seg: u32) {
+    if !b.look { return }
+    let n = ax.norm()
+    let x = (if absf(n.y) > 0.9 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }).cross(n).norm()
+    let y = n.cross(x)
+    let base = b.m.count()
+    for i in 0..seg + 1 {
+        let t = i.to_f32() / seg.to_f32() * TAU
+        let o = x.scale(cosf(t)).add(y.scale(sinf(t)))
+        for j in 0..7 {
+            let u = j.to_f32() / 6.0 * TAU
+            let k = o.scale(cosf(u)).add(n.scale(sinf(u)))
+            let _ = b.m.vert(c.mad(o, r).mad(k, w), k, t * r, u * w)
+        }
+    }
+    for i in 0..seg { for j in 0u32..6 {
+        let q = base + i * 7 + j
+        b.m.tri(q, q + 7, q + 8)
+        b.m.tri(q, q + 8, q + 1)
+    } }
+}
+/// A round pipe through points. Picture only.
+pub fn Forge.rp_pipe(mut b: Forge, pts: [V3], r: f32, per: u32) {
+    if !b.look { return }
+    let n = (pts.len() - 1).to_u32() * per
+    for k in 0..n {
+        b.m.tube(curve_at(pts, k.to_f32() / n.to_f32()), curve_at(pts, (k + 1).to_f32() / n.to_f32()), r, r, 8, false)
+    }
+}
+
+// ── rock and ground ─────────────────────────────────────────────────────────────────────────────
+/// How far the outline of plateau `seed` wanders at an angle, about one.
+pub fn rp_edge(seed: u32, wob: f32, a: f32) -> f32 {
+    let p = h01(hash32(seed)) * TAU
+    let q = h01(hash32(seed + 91)) * TAU
+    1.0 + wob * (sinf(a * 2.0 + p) * 0.45 + sinf(a * 3.0 + q) * 0.4 + sinf(a * 7.0 + p * 3.0) * 0.16 + sinf(a * 13.0 + q * 2.0) * 0.09)
+}
+/// What grows or lies on a level of ground.
+pub const RP_LAWN: u32 = 0
+pub const RP_PAVED: u32 = 1
+pub const RP_STONE: u32 = 2
+pub const RP_DECK: u32 = 3
+pub const RP_IRON: u32 = 4
+fn Forge.rp_floor(mut b: Forge, kind: u32, tint: u32) {
+    if kind == RP_LAWN {
+        b.of(L_GRASS, 4, tint)
+        b.ground(G_GRASS)
+    } else if kind == RP_PAVED {
+        b.of(L_TILE, 4, tint)
+        b.ground(G_MARBLE)
+    } else if kind == RP_DECK {
+        b.of(L_WOOD, 6, tint)
+        b.ground(G_WOOD)
+    } else if kind == RP_IRON {
+        b.of(L_BRONZE, 4, tint)
+        b.ground(G_METAL)
+    } else {
+        b.of(L_ROCK, 4, tint)
+        b.ground(G_ROCK)
+    }
+}
+/// A level of ground with a wandering outline: its top at `top`, chunky rock sides down to `low`.
+pub fn Forge.rp_plate(mut b: Forge, c: V3, r: f32, top: f32, low: f32, seed: u32, wob: f32, kind: u32, tint: u32, rock: u32) { b.rp_collar(c, 0.0, r, top, low, seed, wob, kind, tint, rock) }
+/// The same with a round hole of radius `hole` through its middle.
+pub fn Forge.rp_collar(mut b: Forge, c: V3, hole: f32, r: f32, top: f32, low: f32, seed: u32, wob: f32, kind: u32, tint: u32, rock: u32) {
+    let seg: u32 = clampi((r * 2.4).to_i32(), 14, 56).to_u32()
+    b.rp_floor(kind, tint)
+    let mid = c.up(top)
+    if b.hard {
+        let floor = b.s.kind
+        for k in 0..seg {
+            let a = k.to_f32() / seg.to_f32() * TAU
+            let e = (k + 1).to_f32() / seg.to_f32() * TAU
+            let u = mid.add(heading(a, 0.0).scale(r * rp_edge(seed, wob, a)))
+            let w = mid.add(heading(e, 0.0).scale(r * rp_edge(seed, wob, e)))
+            b.ground(floor)
+            if hole > 0.0 {
+                let p = mid.add(heading(a, 0.0).scale(hole))
+                let q = mid.add(heading(e, 0.0).scale(hole))
+                b.s.quad(p, u, w, q)
+                b.s.quad(q.up(low - top), p.up(low - top), p, q)
+            } else { b.s.tri(mid, u, w) }
+            b.ground(G_ROCK)
+            b.s.quad(u.up(low - top), w.up(low - top), w, u)
+        }
+    }
+    if !b.look { return }
+    // The top: a flat middle and a lip that rolls over the edge.
+    let base = b.m.count()
+    let lip: [(f32, f32); 5] = [(0.0, 0.0), (0.90, 0.0), (0.985, -0.02), (1.008, -0.16), (1.0, -0.55)]
+    for j in 0u64..5 { for k in 0..seg {
+        let a = k.to_f32() / seg.to_f32() * TAU
+        let n = heading(a, 0.0)
+        let g = h01(hash2i(k.to_i32(), 7, seed))
+        let wide = if j == 0 { hole } else { fmax(r * rp_edge(seed, wob, a) * lip[j].0, hole) + (if j == 1 { (g - 0.7) * 1.2 } else { 0.0f32 }) }
+        let p = mid.add(n.scale(wide)).up(lip[j].1 - (if j == 4 { g * 0.5 } else { 0.0f32 }))
+        let _ = b.m.vert(p, if j < 2 { v3(0.0, 1.0, 0.0) } else if j == 2 { n.scale(0.5).up(1.0).norm() } else { n.up(0.35).norm() }, p.x + n.x * (if j == 4 { 0.6f32 } else { 0.0f32 }), p.z + n.z * (if j == 4 { 0.6f32 } else { 0.0f32 }))
+    } }
+    for k in 0..seg {
+        let f = (k + 1) % seg
+        for j in 0u32..4 {
+            let p = base + j * seg
+            b.m.tri(p + k, p + seg + k, p + seg + f)
+            if j > 0 || hole > 0.0 { b.m.tri(p + k, p + seg + f, p + f) }
+        }
+    }
+    b.rp_skirt(c, r, top - 0.3, low, seed, wob, rock)
+}
+/// Stone sides cut into blocks and ledges: picture only.
+fn Forge.rp_skirt(mut b: Forge, c: V3, r: f32, top: f32, low: f32, seed: u32, wob: f32, rock: u32) {
+    let seg: u32 = clampi((r * 2.0).to_i32(), 12, 52).to_u32()
+    let rows = clampi(((top - low) / 2.2).to_i32(), 1, 7).to_u32()
+    for j in 0..rows { for k in 0..seg {
+        let q: [V3; 4] = [V3 {}; 4]
+        for e in 0u32..4 {
+            let kk = k + (if e == 1 || e == 2 { 1u32 } else { 0u32 })
+            let jj = j + (if e < 2 { 1u32 } else { 0u32 })
+            let a = kk.to_f32() / seg.to_f32() * TAU
+            let h = h01(hash2i((kk % seg).to_i32(), jj.to_i32(), seed + 5))
+            let g = h01(hash2i(((kk % seg) / 3).to_i32(), jj.to_i32(), seed + 6))
+            let y = mix(top, low, jj.to_f32() / rows.to_f32()) + (if jj > 0 && jj < rows { (h - 0.5) * 1.1 } else { 0.0f32 })
+            let inset = if jj == 0 { 0.03f32 } else { (h - 0.35) * 0.5 + (g - 0.5) * 0.7 }
+            q[e.to_u64()] = c.up(y).add(heading(a, 0.0).scale(r * rp_edge(seed, wob, a) - inset))
+        }
+        b.rp_tri(L_CLIFF, 3, rp_shade(rock, 0.84 + 0.3 * h01(hash2i(k.to_i32(), j.to_i32(), seed + 9))))
+        b.m.quad(q[0], q[1], q[2], q[3])
+    } }
+}
+/// A faceted boulder sitting with its middle at `c`. Small ones may be seen and not felt.
+pub fn Forge.rp_rock(mut b: Forge, c: V3, r: f32, h: f32, seed: u32) {
+    let t = Solid.new()
+    let seg: u32 = 7
+    for j in 0u32..3 { for k in 0..seg {
+        let u = rp_rock_at(c, r, h, seed, j, k)
+        let w = rp_rock_at(c, r, h, seed, j, (k + 1) % seg)
+        let x = rp_rock_at(c, r, h, seed, j + 1, (k + 1) % seg)
+        let y = rp_rock_at(c, r, h, seed, j + 1, k)
+        t.tri(u, w, x)
+        t.tri(u, x, y)
+    } }
+    for k in 1..seg - 1 {
+        t.tri(rp_rock_at(c, r, h, seed, 3, 0), rp_rock_at(c, r, h, seed, 3, k), rp_rock_at(c, r, h, seed, 3, k + 1))
+        t.tri(rp_rock_at(c, r, h, seed, 0, 0), rp_rock_at(c, r, h, seed, 0, k + 1), rp_rock_at(c, r, h, seed, 0, k))
+    }
+    b.ground(G_ROCK)
+    b.rp_put(t)
+}
+fn rp_rock_at(c: V3, r: f32, h: f32, seed: u32, j: u32, k: u32) -> V3 {
+    let g = h01(hash2i(k.to_i32(), j.to_i32(), seed))
+    let wide = if j == 0 { 0.34f32 } else if j == 1 { 0.92f32 } else if j == 2 { 1.0f32 } else { 0.66f32 }
+    let y = if j == 0 { -0.5f32 } else if j == 1 { -0.12f32 } else if j == 2 { 0.26f32 } else { 0.5f32 }
+    let a = (k.to_f32() + g * 0.6) / 7.0 * TAU + seed.to_f32()
+    c.add(heading(a, 0.0).scale(r * wide * (0.78 + 0.3 * g))).up(h * y * (if j == 3 { 0.94 + 0.08 * g } else { 0.85 + 0.3 * g }))
+}
+/// A floating stone with a flat green or bare top to land on: top at `c`, `r` wide, hanging `deep` below.
+pub fn Forge.rp_islet(mut b: Forge, c: V3, r: f32, deep: f32, seed: u32, kind: u32, rock: u32) {
+    b.rp_plate(c, r, 0.0, -deep * 0.28, seed, 0.16, kind, 0xffffffff, rock)
+    let t = Solid.new()
+    let seg: u32 = 9
+    let n: u32 = 3
+    for j in 0..n { for k in 0..seg {
+        let q: [V3; 4] = [V3 {}; 4]
+        for e in 0u32..4 {
+            let kk = (k + (if e == 1 || e == 2 { 1u32 } else { 0u32 })) % seg
+            let jj = j + (if e < 2 { 1u32 } else { 0u32 })
+            let g = h01(hash2i(kk.to_i32(), jj.to_i32(), seed + 31))
+            let a = kk.to_f32() / seg.to_f32() * TAU
+            let f = jj.to_f32() / n.to_f32()
+            let wide = if jj == n { 0.03f32 } else { (1.0 - f * 0.86) * (0.8 + 0.34 * g) }
+            q[e.to_u64()] = c.up(-deep * (0.27 + 0.73 * f) - (if jj > 0 && jj < n { (g - 0.5) * deep * 0.16 } else { 0.0f32 })).add(heading(a, 0.0).scale(r * wide * rp_edge(seed, 0.16, a)))
+        }
+        t.quad(q[0], q[1], q[2], q[3])
+    } }
+    b.rp_tri(L_CLIFF, 3, rock)
+    b.ground(G_ROCK)
+    b.rp_put(t)
+}
+/// A standing stone: a split prism of `sides` faces with ledges and a slanted head.
+pub fn Forge.rp_pillar(mut b: Forge, p: V3, r: f32, h: f32, seed: u32, tint: u32) {
+    let sides: u32 = 5 + seed % 3
+    let turn = h01(hash32(seed + 3)) * TAU
+    let rows = clampi((h / 3.4).to_i32(), 2, 6).to_u32()
+    let lean = heading(h01(hash32(seed + 4)) * TAU, 0.0)
+    b.ground(G_ROCK)
+    if b.hard {
+        for k in 0..sides {
+            let u = heading(turn + k.to_f32() / sides.to_f32() * TAU, 0.0)
+            let w = heading(turn + (k + 1).to_f32() / sides.to_f32() * TAU, 0.0)
+            let a = p.mad(u, r * 1.02)
+            let e = p.mad(w, r * 1.02)
+            let f = p.mad(w, r * 0.86).up(h + w.dot(lean) * r * 0.5)
+            let g = p.mad(u, r * 0.86).up(h + u.dot(lean) * r * 0.5)
+            b.s.quad(a.up(-1.0), e.up(-1.0), f, g)
+            b.s.tri(p.up(h), g, f)
+        }
+    }
+    if !b.look { return }
+    for j in 0..rows {
+        let y0 = h * j.to_f32() / rows.to_f32() - (if j == 0 { 1.0f32 } else { 0.0f32 })
+        let y1 = h * (j + 1).to_f32() / rows.to_f32()
+        let g = h01(hash2i(j.to_i32(), 1, seed))
+        let r0 = r * mix(1.03, 0.86, j.to_f32() / rows.to_f32()) * (0.9 + 0.14 * g)
+        let r1 = r0 * 0.96
+        let o = heading(g * 40.0, 0.0).scale(r * 0.07)
+        b.rp_tri(L_CLIFF, 3, rp_shade(tint, 0.86 + 0.26 * g))
+        let last = j + 1 == rows
+        for k in 0..sides {
+            let u = heading(turn + k.to_f32() / sides.to_f32() * TAU, 0.0)
+            let w = heading(turn + (k + 1).to_f32() / sides.to_f32() * TAU, 0.0)
+            let yu = y1 + (if last { u.dot(lean) * r * 0.5 } else { 0.0f32 })
+            let yw = y1 + (if last { w.dot(lean) * r * 0.5 } else { 0.0f32 })
+            let c = p.add(o)
+            let cut = if last { 0.25f32 } else { 0.12f32 }
+            b.m.quad(c.mad(u, r0).up(y0), c.mad(w, r0).up(y0), c.mad(w, r1).up(yw - cut), c.mad(u, r1).up(yu - cut))
+            b.m.quad(c.mad(u, r1).up(yu - cut), c.mad(w, r1).up(yw - cut), c.mad(w, r1 - cut).up(yw), c.mad(u, r1 - cut).up(yu))
+            let i = b.m.vert(c.up(y1), v3(0.0, 1.0, 0.0), 0.0, 0.0)
+            let _ = b.m.vert(c.mad(u, r1 - cut).up(yu), v3(0.0, 1.0, 0.0), 1.0, 0.0)
+            let _ = b.m.vert(c.mad(w, r1 - cut).up(yw), v3(0.0, 1.0, 0.0), 1.0, 1.0)
+            b.m.tri(i, i + 1, i + 2)
+        }
+    }
+}
+/// A great crystal: an uneven six-sided prism drawn to a point, big enough to slam into.
+pub fn Forge.rp_gem(mut b: Forge, p: V3, d: V3, h: f32, r: f32, tint: u32, seed: u32) {
+    let m = M4.along(d, v3(0.3, 0.1, 1.0), p)
+    let t = Solid.new()
+    let neck = 0.62 + 0.14 * h01(hash32(seed))
+    let tip = m.point(v3(r * 0.16, h, r * 0.1))
+    for k in 0u32..6 {
+        let u = rp_gem_at(seed, k)
+        let w = rp_gem_at(seed, (k + 1) % 6)
+        let a = m.point(v3(u.x * r * 0.78, -0.6, u.z * r * 0.78))
+        let e = m.point(v3(w.x * r * 0.78, -0.6, w.z * r * 0.78))
+        let f = m.point(v3(w.x * r, h * (neck + w.y * 0.13), w.z * r))
+        let g = m.point(v3(u.x * r, h * (neck + u.y * 0.13), u.z * r))
+        t.quad(a, e, f, g)
+        t.tri(g, f, tip)
+    }
+    b.m.set(mat4b(M_CRYSTAL, seed & 255, 0, 0), tint)
+    b.ground(G_CRYSTAL)
+    b.rp_put(t)
+}
+fn rp_gem_at(seed: u32, k: u32) -> V3 {
+    let g = h01(hash2i(k.to_i32(), 3, seed))
+    let a = (k.to_f32() + g * 0.5) / 6.0 * TAU
+    v3(sinf(a) * (0.82 + g * 0.3), g - 0.5, cosf(a) * (0.82 + g * 0.3))
+}
+/// A spray of crystals round one big one.
+pub fn Forge.rp_gems(mut b: Forge, p: V3, h: f32, r: f32, n: u32, tint: u32, other: u32, seed: u32) {
+    b.rp_gem(p, v3(0.06, 1.0, 0.03), h, r, tint, seed)
+    let g = Rng { s: seed + 400 }
+    for k in 0..n {
+        let a = (k.to_f32() + g.f() * 0.6) / n.to_f32() * TAU
+        let o = heading(a, 0.0)
+        let s = g.range(0.28, 0.62)
+        b.rp_gem(p.mad(o, r * g.range(0.9, 1.5)), o.scale(g.range(0.35, 0.75)).up(1.0), h * s, r * g.range(0.34, 0.6), if g.chance(0.34) { other } else { tint }, seed + k + 1)
+    }
+}
+
+// ── stone dressing ──────────────────────────────────────────────────────────────────────────────
+/// A ring of blind arches round a drum wall: pilasters, dark glazed openings with gold surrounds and a cornice.
+/// `out` is 1 for the outside face and -1 for the inside. Picture only; the wall itself is the builder's.
+pub fn Forge.rp_arcade(mut b: Forge, c: V3, r: f32, h: f32, a0: f32, a1: f32, n: u32, out: f32, pane: u32, hue: u32) {
+    if !b.look { return }
+    let was = b.rp_soft()
+    let step = (a1 - a0) / n.to_f32()
+    let bay = step * r
+    for k in 0..n + 1 {
+        let a = a0 + step * k.to_f32()
+        let p = c.add(heading(a, 0.0).scale(r + out * 0.1))
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.m.obox(p, a, bay * 0.2, h, 0.9, NO_BASE)
+        b.rp_gold()
+        b.m.obox(p.up(h * 0.66), a, bay * 0.24, 0.16, 1.04, ALL)
+        b.m.obox(p, a, bay * 0.26, 0.4, 1.1, NO_BASE)
+    }
+    for k in 0..n {
+        let a = a0 + step * (k.to_f32() + 0.5)
+        let f = heading(a, 0.0).scale(out)
+        let x = v3(0.0, 1.0, 0.0).cross(f)
+        let p = c.add(heading(a, 0.0).scale(r + out * 0.14))
+        let w = bay * 0.27
+        let y0 = h * 0.14
+        let y1 = h * 0.58
+        // Glass, then a thick gold band that follows its edge.
+        b.m.set(pane, rp_shade(hue, if (k & 1) == 0 { 0.85f32 } else { 1.1f32 }))
+        b.m.quad(p.mad(x, -w).up(y0), p.mad(x, w).up(y0), p.mad(x, w).up(y1), p.mad(x, -w).up(y1))
+        for e in 0..6 {
+            let u = e.to_f32() / 6.0 * PI
+            let v = (e + 1).to_f32() / 6.0 * PI
+            let i = b.m.vert(p.up(y1), f, 0.0, 0.0)
+            let _ = b.m.vert(p.mad(x, cosf(u) * w).up(y1 + sinf(u) * w), f, cosf(u), sinf(u))
+            let _ = b.m.vert(p.mad(x, cosf(v) * w).up(y1 + sinf(v) * w), f, cosf(v), sinf(v))
+            b.m.tri(i, i + 1, i + 2)
+        }
+        b.rp_gold()
+        let q = p.mad(f, 0.12)
+        for e in 0..8 {
+            let (s, t) = if e == 0 { (q.mad(x, w * 1.08).up(y0), q.mad(x, w * 1.08).up(y1)) } else if e == 7 { (q.mad(x, -w * 1.08).up(y1), q.mad(x, -w * 1.08).up(y0)) } else {
+                let u = (e - 1).to_f32() / 6.0 * PI
+                let v = e.to_f32() / 6.0 * PI
+                (q.mad(x, cosf(u) * w * 1.08).up(y1 + sinf(u) * w * 1.08), q.mad(x, cosf(v) * w * 1.08).up(y1 + sinf(v) * w * 1.08))
+            }
+            b.rp_strip(s, t, f, 0.17, 0.16)
+        }
+        b.of(L_MARBLE, 4, 0xfff0f4f8)
+        b.m.obox(p.up(y0 - 0.22), a, w * 2.5, 0.22, 0.7, ALL)
+    }
+    b.rp_band(c, r + out * 0.35, 0.55, h - 0.75, h - 0.35, a0 - step * 0.1, a1 + step * 0.1, n * 2)
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.rp_band(c, r + out * 0.5, 0.8, h - 0.35, h + 0.06, a0 - step * 0.1, a1 + step * 0.1, n * 2)
+    b.hard = was
+}
+/// A flat strip from `s` to `t`, facing `f`, `w` half wide and `d` thick.
+fn Forge.rp_strip(mut b: Forge, s: V3, t: V3, f: V3, w: f32, d: f32) {
+    let x = f.cross(t.sub(s).norm())
+    let u = s.mad(x, w)
+    let v = s.mad(x, -w)
+    let p = t.mad(x, -w)
+    let q = t.mad(x, w)
+    b.m.quad(v, u, q, p)
+    b.m.quad(u, u.mad(f, -d), q.mad(f, -d), q)
+    b.m.quad(v.mad(f, -d), v, p, p.mad(f, -d))
+}
+/// A curved course of stone or metal about `c` at mean radius `r`. Picture only.
+pub fn Forge.rp_band(mut b: Forge, c: V3, r: f32, w: f32, lo: f32, hi: f32, a0: f32, a1: f32, seg: u32) {
+    if !b.look { return }
+    let was = b.rp_soft()
+    b.sector(c, r - w * 0.5, r + w * 0.5, lo, hi, a0, a1, 0.0, seg)
+    b.hard = was
+}
+/// A raised round floor with a gold rim and a ring of light: where anchors and anvils stand.
+pub fn Forge.rp_dais(mut b: Forge, c: V3, r: f32, h: f32, tint: u32) {
+    b.ground(G_MARBLE)
+    b.of(L_TILE, 4, 0xffffffff)
+    // Two shallow treads, low enough to walk up.
+    b.sector(c, 0.0, r + 0.7, -0.6, h * 0.5, 0.0, TAU, 0.0, 28)
+    b.sector(c, 0.0, r, -0.5, h, 0.0, TAU, 0.0, 28)
+    b.rp_gold()
+    b.rp_band(c, r, 0.22, h * 0.5, h + 0.04, 0.0, TAU, 28)
+    b.rp_band(c, r * 0.72, 0.1, h - 0.1, h + 0.025, 0.0, TAU, 28)
+    b.rune(c.up(h + 0.03), r * 0.62, tint)
+}
+/// A slim tower with a gilded spike, for corners and gates.
+pub fn Forge.rp_pinnacle(mut b: Forge, p: V3, r: f32, h: f32) {
+    b.ground(G_MARBLE)
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.drum(p, r, r * 0.92, h, 8)
+    b.rp_gold()
+    let was = b.rp_soft()
+    b.drum(p.up(h * 0.3), r * 1.06, r * 1.06, 0.24, 8)
+    b.drum(p.up(h - 0.5), r * 1.02, r * 1.28, 0.5, 8)
+    b.hard = was
+    b.rp_cone(p.up(h), r * 1.2, r * 3.4, 8, 0.0)
+    if b.look {
+        b.m.ball(p.up(h + r * 3.4), r * 0.16, r * 0.3, r * 0.16, 8)
+        b.rp_light(0xffffd870, 90, 1)
+        for k in 0..4 { b.m.obox(p.add(heading(k.to_f32() * PI * 0.5, 0.0).scale(r * 0.93)).up(h * 0.5), k.to_f32() * PI * 0.5, r * 0.3, h * 0.28, 0.12, ALL) }
+    }
+}
+/// A raised water channel on arches from `p` to `q` (the tops of its ends), down to `low`. You can run along it.
+pub fn Forge.rp_aqueduct(mut b: Forge, p: V3, q: V3, w: f32, low: f32, bays: u32) {
+    let d = q.sub(p)
+    let len = d.flat().length()
+    let yaw = yaw_of(d)
+    let f = d.flat().norm()
+    let x = v3(f.z, 0.0, -f.x)
+    b.ground(G_MARBLE)
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.rp_beam(p.up(-0.6), q.up(-0.6), w, 1.2, 1.0)
+    for s in 0..2 {
+        let o = x.scale((w * 0.5 - 0.3) * (if s == 0 { 1.0f32 } else { -1.0f32 }))
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.rp_beam(p.add(o).up(0.3), q.add(o).up(0.3), 0.6, 0.6, 1.0)
+        b.rp_gold()
+        let was = b.rp_soft()
+        b.rp_beam(p.add(o).up(-0.5).mad(x, if s == 0 { 0.34f32 } else { -0.34f32 }), q.add(o).up(-0.5).mad(x, if s == 0 { 0.34f32 } else { -0.34f32 }), 0.14, 0.3, 1.0)
+        b.hard = was
+    }
+    if b.look {
+        b.glass.set(mat4b(M_WATER, 0, 0, 0), 0xffffffff)
+        let z = w * 0.5 - 0.6
+        b.glass.quad(p.mad(x, z).up(0.22), q.mad(x, z).up(0.22), q.mad(x, -z).up(0.22), p.mad(x, -z).up(0.22))
+    }
+    let bay = len / bays.to_f32()
+    for k in 0..bays + 1 {
+        let c = p.lerp(q, k.to_f32() / bays.to_f32())
+        b.of(L_BLOCK, 4, 0xffffffff)
+        let wide = fmin(bay * 0.28, 1.6)
+        b.box(v3(c.x, low, c.z), yaw, w * 0.82, c.y - low - 1.1, wide)
+        if b.look {
+            b.rp_gold()
+            b.m.obox(v3(c.x, low + (c.y - low) * 0.6, c.z), yaw, w * 0.88, 0.22, wide + 0.24, ALL)
+            b.of(L_MARBLE, 4, 0xffffffff)
+            b.m.obox(v3(c.x, low, c.z), yaw, w * 0.94, 0.7, wide + 0.4, NO_BASE)
+        }
+        if k < bays && b.look {
+            // The arch: a fan of stone between the springing and the channel, on both faces.
+            let m = p.lerp(q, (k.to_f32() + 0.5) / bays.to_f32())
+            let span = bay * 0.5 - wide * 0.5
+            let top = m.y - 1.15
+            let rise = fmin(span, top - low - 0.5)
+            for e in 0..8 {
+                let u = e.to_f32() / 8.0 * PI
+                let v = (e + 1).to_f32() / 8.0 * PI
+                let a = v3(m.x, top - rise, m.z).mad(f, -cosf(u) * span).up(sinf(u) * rise * 0.94)
+                let c = v3(m.x, top - rise, m.z).mad(f, -cosf(v) * span).up(sinf(v) * rise * 0.94)
+                let g = w * 0.38
+                b.of(L_BLOCK, 4, 0xffffffff)
+                b.m.quad(a.mad(x, g), c.mad(x, g), v3(c.x, top + 0.1, c.z).mad(x, g), v3(a.x, top + 0.1, a.z).mad(x, g))
+                b.m.quad(c.mad(x, -g), a.mad(x, -g), v3(a.x, top + 0.1, a.z).mad(x, -g), v3(c.x, top + 0.1, c.z).mad(x, -g))
+                b.m.quad(a.mad(x, -g), c.mad(x, -g), c.mad(x, g), a.mad(x, g))
+                b.rp_gold()
+                b.rp_strip(a.mad(x, g + 0.06).up(0.12), c.mad(x, g + 0.06).up(0.12), x, 0.13, 0.1)
+                b.rp_strip(c.mad(x, -g - 0.06).up(0.12), a.mad(x, -g - 0.06).up(0.12), x.scale(-1.0), 0.13, 0.1)
+            }
+        }
+    }
+}
+
+// ── machinery ───────────────────────────────────────────────────────────────────────────────────
+/// A toothed wheel standing on edge, its face toward `yaw`. Picture only.
+pub fn Forge.rp_gear(mut b: Forge, c: V3, yaw: f32, r: f32, thick: f32, teeth: u32) {
+    if !b.look { return }
+    let f = heading(yaw, 0.0)
+    b.rp_brass()
+    b.rp_wheel(c, f, r * 0.9, r * 0.68, thick, 32)
+    b.rp_wheel(c, f, r * 0.26, 0.0, thick * 1.5, 14)
+    let x = v3(0.0, 1.0, 0.0).cross(f)
+    let t = Solid.new()
+    for k in 0..teeth {
+        let a = k.to_f32() / teeth.to_f32() * TAU
+        let o = x.scale(cosf(a)).up(sinf(a))
+        rp_bar(mut t, c.mad(o, r * 0.86), c.mad(o, r * 1.06), f, TAU * r / teeth.to_f32() * 0.55, thick, 0.8)
+    }
+    for k in 0..6 {
+        let a = k.to_f32() / 6.0 * TAU
+        let o = x.scale(cosf(a)).up(sinf(a))
+        rp_bar(mut t, c.mad(o, r * 0.2), c.mad(o, r * 0.72), f, r * 0.16, thick * 0.7, 0.8)
+    }
+    b.show(t)
+}
+/// A flat annulus with thickness about the axis `f`.
+fn Forge.rp_wheel(mut b: Forge, c: V3, f: V3, r1: f32, r0: f32, thick: f32, seg: u32) {
+    let hint = if absf(f.y) > 0.9 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }
+    let x = hint.cross(f).norm()
+    let y = f.cross(x)
+    for k in 0..seg {
+        let a = k.to_f32() / seg.to_f32() * TAU
+        let e = (k + 1).to_f32() / seg.to_f32() * TAU
+        let u = x.scale(cosf(a)).add(y.scale(sinf(a)))
+        let w = x.scale(cosf(e)).add(y.scale(sinf(e)))
+        let g = c.mad(f, thick * 0.5)
+        let h = c.mad(f, -thick * 0.5)
+        b.m.quad(g.mad(u, r0), g.mad(u, r1), g.mad(w, r1), g.mad(w, r0))
+        b.m.quad(h.mad(u, r1), h.mad(u, r0), h.mad(w, r0), h.mad(w, r1))
+        b.m.quad(h.mad(u, r1), h.mad(w, r1), g.mad(w, r1), g.mad(u, r1))
+        if r0 > 0.01 { b.m.quad(h.mad(w, r0), h.mad(u, r0), g.mad(u, r0), g.mad(w, r0)) }
+    }
+}
+/// A derrick: turned base, latticed mast and a jib toward `yaw` with a load on a chain. Its top is a lookout.
+pub fn Forge.rp_crane(mut b: Forge, p: V3, yaw: f32, h: f32, reach: f32, wood: bool) {
+    let f = heading(yaw, 0.0)
+    let x = v3(f.z, 0.0, -f.x)
+    b.ground(G_METAL)
+    b.rp_brass()
+    b.drum(p, 2.1, 1.8, 1.4, 12)
+    b.rp_gold()
+    b.rp_hoop(p.up(1.4), v3(0.0, 1.0, 0.0), 1.82, 0.14, 24)
+    if wood { b.rp_tri(L_WOOD, 6, 0xffb8c8e0) } else { b.rp_brass() }
+    // The mast is four posts with braces, met as one box.
+    if b.hard { b.s.box(p.up(1.4), yaw, 1.6, h - 1.4, 1.6) }
+    let was = b.rp_soft()
+    for s in 0..4 {
+        let c = p.mad(x, if s % 2 == 0 { 0.7f32 } else { -0.7f32 }).mad(f, if s < 2 { 0.7f32 } else { -0.7f32 })
+        b.rp_beam(c.up(1.2), c.up(h), 0.24, 0.24, 1.0)
+    }
+    let n = ((h - 1.4) / 2.0).to_u32()
+    for k in 0..n {
+        let y = 1.4 + (h - 1.4) * k.to_f32() / n.to_f32()
+        let y1 = 1.4 + (h - 1.4) * (k + 1).to_f32() / n.to_f32()
+        for s in 0u32..4 {
+            let u = if s == 0 { x.add(f) } else if s == 1 { x.sub(f) } else if s == 2 { x.scale(-1.0).sub(f) } else { f.sub(x) }
+            let w = if s == 0 { x.sub(f) } else if s == 1 { x.scale(-1.0).sub(f) } else if s == 2 { f.sub(x) } else { x.add(f) }
+            b.rp_beam(p.mad(u, 0.7).up(if (k + s) % 2 == 0 { y } else { y1 }), p.mad(w, 0.7).up(if (k + s) % 2 == 0 { y1 } else { y }), 0.12, 0.12, 1.0)
+        }
+    }
+    b.hard = was
+    b.box(p.up(h), yaw, 2.6, 0.5, 2.6)
+    let top = p.up(h + 2.6)
+    let tip = p.mad(f, reach).up(h + 3.4)
+    let soft = b.rp_soft()
+    b.rp_beam(p.up(h + 0.4), top.up(1.6), 0.5, 0.5, 0.7)
+    b.hard = soft
+    b.rp_beam(p.mad(f, -reach * 0.3).up(h + 0.8), tip, 0.55, 0.7, 0.55)
+    let off = b.rp_soft()
+    b.rp_iron()
+    b.box(p.mad(f, -reach * 0.3).up(h - 0.3), yaw, 1.5, 1.3, 1.2)
+    b.rp_beam(top.up(1.5), tip, 0.07, 0.07, 1.0)
+    b.rp_beam(top.up(1.5), p.mad(f, -reach * 0.3).up(h + 1.0), 0.07, 0.07, 1.0)
+    b.rp_beam(tip, tip.up(-h * 0.45), 0.08, 0.08, 1.0)
+    b.rp_gold()
+    b.rp_hoop(tip.up(-0.1), x, 0.4, 0.12, 14)
+    b.hard = off
+    b.rp_tri(L_WOOD, 6, 0xffb0c0d8)
+    b.box(tip.up(-h * 0.45 - 1.5), yaw + 0.3, 1.5, 1.5, 1.5)
+}
+/// A chimney stack banded in metal, hot at the lip.
+pub fn Forge.rp_chimney(mut b: Forge, p: V3, r: f32, h: f32) {
+    b.ground(G_METAL)
+    b.rp_tri(L_BLOCK, 4, 0xff7880a0)
+    b.drum(p, r, r * 0.74, h, 14)
+    let was = b.rp_soft()
+    b.rp_brass()
+    for k in 0..5 {
+        let y = h * (0.04 + 0.22 * k.to_f32())
+        let w = mix(r, r * 0.74, y / h) * 1.09
+        b.drum(p.up(y), w, w, 0.5, 14)
+    }
+    b.drum(p.up(h - 0.7), r * 0.86, r * 1.02, 1.0, 14)
+    b.rp_light(0xff3a8cff, 120, 3)
+    b.drum(p.up(h + 0.31), r * 0.72, r * 0.72, 0.03, 12)
+    b.hard = was
+}
+/// A windmill on a stone tower; the sails face `yaw`.
+pub fn Forge.rp_windmill(mut b: Forge, p: V3, yaw: f32, r: f32, h: f32, tint: u32, roof: u32) {
+    b.ground(G_MARBLE)
+    b.rp_tri(L_BLOCK, 4, tint)
+    b.drum(p.up(-1.0), r, r * 0.8, h + 1.0, 12)
+    b.sector(p, 0.0, r * 1.06, h, h + 0.5, 0.0, TAU, 0.0, 12)
+    let f = heading(yaw, 0.0)
+    for k in 0..6 {
+        let a = k.to_f32() / 6.0 * TAU
+        b.box(p.add(heading(a, 0.0).scale(r * 0.92)).up(h + 0.5), a, r * 0.5, 0.7, 0.36)
+    }
+    b.rp_tri(L_WOOD, 6, 0xffa0b0c8)
+    b.drum(p.up(h + 0.5), r * 0.5, r * 0.46, 2.4, 8)
+    b.rp_tri(L_ROOF, 6, roof)
+    b.rp_cone(p.up(h + 2.9), r * 0.78, 2.4, 8, 0.0)
+    let hub = p.up(h + 2.2).mad(f, r * 0.9)
+    let was = b.rp_soft()
+    b.rp_brass()
+    b.rp_beam(p.up(h + 2.2), hub.mad(f, 0.3), 0.34, 0.34, 1.0)
+    let x = v3(f.z, 0.0, -f.x)
+    for k in 0..4 {
+        let a = k.to_f32() * PI * 0.5 + 0.4
+        let o = x.scale(cosf(a)).up(sinf(a))
+        let s = f.cross(o)
+        b.rp_tri(L_WOOD, 6, 0xffa0b0c8)
+        b.rp_beam(hub, hub.mad(o, h * 0.62 + 1.5), 0.2, 0.2, 0.6)
+        if b.look {
+            b.leaf.set(mat4b(M_PLAIN, 210, 0, 0), 0xffd0e4f0)
+            let u = hub.mad(o, 1.3)
+            let v = hub.mad(o, h * 0.62 + 1.2)
+            b.leaf.quad(u.mad(s, 0.1), v.mad(s, 0.1), v.mad(s, 1.35).mad(f, 0.25), u.mad(s, 1.0).mad(f, 0.3))
+            b.rp_beam(u.mad(s, 1.0).mad(f, 0.3), v.mad(s, 1.35).mad(f, 0.25), 0.1, 0.1, 1.0)
+        }
+    }
+    b.hard = was
+}
+/// A timber house with a steep tiled roof, ridge along `yaw`.
+pub fn Forge.rp_house(mut b: Forge, p: V3, yaw: f32, w: f32, h: f32, d: f32, roof: u32) {
+    let f = heading(yaw, 0.0)
+    let x = v3(f.z, 0.0, -f.x)
+    b.ground(G_WOOD)
+    b.rp_tri(L_PLASTER, 5, 0xffe8f0f8)
+    b.box(p.up(-0.3), yaw, w, h + 0.3, d)
+    let was = b.rp_soft()
+    b.rp_tri(L_WOOD, 7, 0xff7088a8)
+    for s in 0..2 { for e in 0..4 {
+        let c = p.mad(x, w * 0.5 * (if s == 0 { 1.0f32 } else { -1.0f32 })).mad(f, d * (e.to_f32() / 3.0 - 0.5))
+        b.rp_beam(c.up(-0.3), c.up(h), 0.26, 0.26, 1.0)
+        if e < 3 { b.rp_beam(c.up(0.2), c.mad(f, d / 3.0).up(h * 0.6), 0.16, 0.16, 1.0) }
+    } }
+    for e in 0..2 {
+        let g = p.mad(f, d * 0.5 * (if e == 0 { 1.0f32 } else { -1.0f32 }))
+        b.rp_beam(g.mad(x, -w * 0.5).up(h * 0.62), g.mad(x, w * 0.5).up(h * 0.62), 0.22, 0.22, 1.0)
+    }
+    b.rp_light(0xff70c0ff, 46, 1)
+    for s in 0..2 { for e in 0..2 { b.box(p.mad(x, w * 0.5 * (if s == 0 { 1.0f32 } else { -1.0f32 })).mad(f, d * (e.to_f32() / 3.0 - 0.17)).up(h * 0.4), yaw, 0.1, h * 0.3, d * 0.14) } }
+    b.hard = was
+    // Roof: a prism wider than the walls.
+    let t = Solid.new()
+    let ev = w * 0.5 + 0.55
+    let z = d * 0.5 + 0.5
+    let rise = w * 0.72
+    let a = p.mad(x, ev).mad(f, z).up(h - 0.35)
+    let c = p.mad(x, ev).mad(f, -z).up(h - 0.35)
+    let e = p.mad(x, -ev).mad(f, -z).up(h - 0.35)
+    let g = p.mad(x, -ev).mad(f, z).up(h - 0.35)
+    let u = p.mad(f, z).up(h + rise)
+    let v = p.mad(f, -z).up(h + rise)
+    t.quad(a, c, v, u)
+    t.quad(e, g, u, v)
+    t.tri(g, a, u)
+    t.tri(c, e, v)
+    t.quad(a, g, e, c)
+    b.rp_tri(L_ROOF, 6, roof)
+    b.rp_put(t)
+    b.rp_tri(L_WOOD, 7, 0xff7088a8)
+    let soft = b.rp_soft()
+    b.rp_beam(u.up(0.05), v.up(0.05), 0.3, 0.3, 1.0)
+    for q in 0..2 {
+        let (k, m) = if q == 0 { (a, u) } else { (g, u) }
+        b.rp_beam(k, m, 0.22, 0.3, 1.0)
+    }
+    b.hard = soft
+}
+/// A cargo crate with corner irons.
+pub fn Forge.rp_crate(mut b: Forge, p: V3, yaw: f32, s: f32, tint: u32) {
+    b.ground(G_WOOD)
+    b.rp_tri(L_WOOD, 8, tint)
+    b.box(p, yaw, s, s, s)
+    if !b.look { return }
+    let f = heading(yaw, 0.0)
+    let x = v3(f.z, 0.0, -f.x)
+    b.rp_brass()
+    for k in 0..4 { b.m.obox(p.mad(x, s * (if k % 2 == 0 { 0.5f32 } else { -0.5f32 })).mad(f, s * (if k < 2 { 0.5f32 } else { -0.5f32 })).up(-0.02), yaw, s * 0.13, s + 0.05, s * 0.13, ALL) }
+    b.m.obox(p.up(s * 0.44), yaw, s * 1.03, s * 0.12, s * 1.03, ALL)
+}
+/// Half a sky-barge's hull, bow toward `yaw`, tipped by `roll`: planks, ribs showing at the break, a slanting deck.
+/// `l` is the length of this half; `w` the beam.
+pub fn Forge.rp_hull(mut b: Forge, p: V3, yaw: f32, pitch: f32, roll: f32, l: f32, w: f32, h: f32, tint: u32) {
+    let f = heading(yaw, pitch)
+    let up = v3(0.0, 1.0, 0.0).about(f, roll)
+    let x = up.cross(f).norm()
+    let y = f.cross(x)
+    let t = Solid.new()
+    let nu: u32 = 8
+    let nv: u32 = 8
+    for i in 0..nu { for j in 0..nv {
+        let q: [V3; 4] = [V3 {}; 4]
+        for e in 0u32..4 {
+            let u = (i + (if e == 1 || e == 2 { 1u32 } else { 0u32 })).to_f32() / nu.to_f32()
+            let v = (j + (if e > 1 { 1u32 } else { 0u32 })).to_f32() / nv.to_f32()
+            q[e.to_u64()] = rp_hull_at(p, f, x, y, l, w, h, u, v)
+        }
+        t.quad(q[0], q[1], q[2], q[3])
+    } }
+    for i in 0..nu {
+        let u = i.to_f32() / nu.to_f32()
+        let v = (i + 1).to_f32() / nu.to_f32()
+        let sink = -h * 0.16
+        t.quad(rp_hull_at(p, f, x, y, l, w, h, u, 0.0).mad(y, sink), rp_hull_at(p, f, x, y, l, w, h, u, 1.0).mad(y, sink), rp_hull_at(p, f, x, y, l, w, h, v, 1.0).mad(y, sink), rp_hull_at(p, f, x, y, l, w, h, v, 0.0).mad(y, sink))
+    }
+    b.ground(G_WOOD)
+    b.rp_tri(L_WOOD, 5, tint)
+    b.rp_put(t)
+    if !b.look { return }
+    // The broken end: dark hold, with ribs standing proud of it.
+    b.rp_plain(0xff18222c, 240, 0)
+    for j in 0..nv {
+        let c = p.mad(y, -h * 0.3)
+        let i = b.m.vert(c, f.scale(-1.0), 0.0, 0.0)
+        let _ = b.m.vert(rp_hull_at(p, f, x, y, l, w, h, 0.0, (j + 1).to_f32() / nv.to_f32()), f.scale(-1.0), 0.0, 0.0)
+        let _ = b.m.vert(rp_hull_at(p, f, x, y, l, w, h, 0.0, j.to_f32() / nv.to_f32()), f.scale(-1.0), 0.0, 0.0)
+        b.m.tri(i, i + 1, i + 2)
+    }
+    let was = b.rp_soft()
+    for k in 0..5 {
+        b.rp_tri(L_WOOD, 6, 0xff8098b8)
+        let u = k.to_f32() * 0.19 - 0.06
+        for j in 0..nv { b.rp_beam(rp_hull_at(p, f, x, y, l, w * 1.03, h * 1.03, u, j.to_f32() / nv.to_f32()), rp_hull_at(p, f, x, y, l, w * 1.03, h * 1.03, u, (j + 1).to_f32() / nv.to_f32()), 0.24, 0.24, 1.0) }
+    }
+    b.rp_gold()
+    for s in 0..2 { for i in 0..nu { b.rp_beam(rp_hull_at(p, f, x, y, l, w, h, i.to_f32() / nu.to_f32(), s.to_f32()), rp_hull_at(p, f, x, y, l, w, h, (i + 1).to_f32() / nu.to_f32(), s.to_f32()), 0.3, 0.34, 1.0) } }
+    b.rp_cone(p.mad(f, l).mad(y, 0.1), 0.5, 2.2, 6, 0.0)
+    b.hard = was
+}
+/// A point on the hull: `u` from the break to the bow, `v` round the section from one gunwale to the other.
+fn rp_hull_at(p: V3, f: V3, x: V3, y: V3, l: f32, w: f32, h: f32, u: f32, v: f32) -> V3 {
+    let a = v * PI
+    let k = 1.0 - u * u * u * 0.97
+    let s = sinf(a)
+    p.mad(f, l * u + u * u * (1.0 - s) * 1.2).mad(x, -cosf(a) * w * 0.5 * k * (0.86 + 0.14 * (1.0 - s))).mad(y, -s * h * (1.0 - u * u * 0.6) + u * u * h * 0.3)
+}
+/// A whole airship, for the far sky: envelope, fins and gondola. Picture only.
+pub fn Forge.rp_airship(mut b: Forge, p: V3, yaw: f32, l: f32, tint: u32) {
+    if !b.look { return }
+    let was = b.rp_soft()
+    let f = heading(yaw, 0.0)
+    let x = v3(f.z, 0.0, -f.x)
+    let from = b.m.v.len()
+    b.rp_plain(tint, 170, 0)
+    b.m.ball(V3 {}, l * 0.17, l * 0.17, l * 0.5, 20)
+    b.rp_gold()
+    for k in 0..5 {
+        let z = (k.to_f32() - 2.0) * l * 0.16
+        b.rp_hoop(v3(0.0, 0.0, z), v3(0.0, 0.0, 1.0), l * 0.172 * (1.0 - sq(z / (l * 0.5))).sqrt(), l * 0.008, 24)
+    }
+    b.rp_tri(L_WOOD, 5, 0xff90a8c8)
+    b.m.obox(v3(0.0, -l * 0.27, 0.0), 0.0, l * 0.09, l * 0.07, l * 0.34, ALL)
+    b.m.turn(from, p, yaw)
+    b.rp_gold()
+    for k in 0..4 { b.rp_beam(p.mad(f, (if k < 2 { 0.13f32 } else { -0.13f32 }) * l).mad(x, (if k % 2 == 0 { 0.04f32 } else { -0.04f32 }) * l).up(-l * 0.2), p.mad(f, (if k < 2 { 0.13f32 } else { -0.13f32 }) * l).mad(x, (if k % 2 == 0 { 0.07f32 } else { -0.07f32 }) * l).up(-l * 0.14), l * 0.008, l * 0.008, 1.0) }
+    b.rp_plain(0xff3858c8, 190, 0)
+    for k in 0..3 {
+        let o = v3(0.0, 1.0, 0.0).about(f, k.to_f32() * 2.09)
+        b.rp_beam(p.mad(f, -l * 0.42).mad(o, l * 0.05), p.mad(f, -l * 0.5).mad(o, l * 0.2), l * 0.012, l * 0.14, 0.7)
+    }
+    b.hard = was
+}
+
+// ── light and wind ──────────────────────────────────────────────────────────────────────────────
+/// The visible stream of a wind-rail through points in the isle's own frame. Feet skim its crest.
+pub fn Forge.rp_stream(mut b: Forge, pts: [V3], r: f32, tint: u32) {
+    if !b.look { return }
+    let n = (pts.len() - 1).to_u32() * 14
+    let seg: u32 = 10
+    for c in 0u32..2 {
+        let w = if c == 0 { r } else { r * 0.42 }
+        b.glass.set(mat4b(M_STREAM, c, 0, 0), if c == 0 { tint } else { 0xffffffe0 })
+        let base = b.glass.count()
+        let run: f32 = 0.0
+        let was = pts[0]
+        for k in 0..n + 1 {
+            let t = k.to_f32() / n.to_f32()
+            let p = curve_at(pts, t)
+            let d = curve_at(pts, fmin(t + 0.01, 1.0)).sub(curve_at(pts, fmax(t - 0.01, 0.0))).norm()
+            let x = v3(0.0, 1.0, 0.0).cross(d).norm()
+            let y = d.cross(x)
+            run += p.sub(was).length()
+            was = p
+            // The mouth flares where the stream leaves its gate and where it lands.
+            let flare = 1.0 + 0.5 * (sq(1.0 - sat(t * 9.0)) + sq(1.0 - sat((1.0 - t) * 9.0)))
+            for j in 0..seg + 1 {
+                let u = j.to_f32() / seg.to_f32()
+                let o = x.scale(cosf(u * TAU)).add(y.scale(sinf(u * TAU)))
+                let _ = b.glass.vert(p.up(-r * 0.8).mad(o, w * flare), o, u, run)
+            }
+        }
+        for k in 0..n { for j in 0..seg {
+            let q = base + k * (seg + 1) + j
+            b.glass.tri(q, q + 1, q + seg + 2)
+            b.glass.tri(q, q + seg + 2, q + seg + 1)
+        } }
+    }
+}
+/// A ring of broken stones that a wind-rail threads: `d` is the way the stream runs, `clear` the free radius.
+pub fn Forge.rp_gate(mut b: Forge, c: V3, d: V3, clear: f32, seed: u32, rock: u32) {
+    let x = v3(0.0, 1.0, 0.0).cross(d).norm()
+    let y = d.cross(x)
+    let n: u32 = 8
+    for k in 0..n {
+        let g = h01(hash2i(k.to_i32(), 11, seed))
+        let a = (k.to_f32() + g * 0.3) / n.to_f32() * TAU
+        let r = 1.15 + g * 1.1
+        b.rp_tri(L_CLIFF, 3, rp_shade(rock, 0.85 + g * 0.3))
+        b.rp_rock(c.add(x.scale(cosf(a) * (clear + r * 1.12))).add(y.scale(sinf(a) * (clear + r * 1.12))).mad(d, (g - 0.5) * 1.6), r, r * 1.7, seed + k)
+    }
+    b.rp_gold()
+    b.rp_hoop(c, d, clear * 0.99, 0.12, 32)
+    b.rp_light(0xffffe060, 150, 1)
+    b.rp_hoop(c, d, clear * 0.9, 0.05, 32)
+}
+/// Where a wind-rail meets the floor: a gilded portal one runs through, facing `d`.
+pub fn Forge.rp_dock(mut b: Forge, p: V3, d: V3) {
+    let f = d.flat().norm()
+    let yaw = yaw_of(f)
+    let x = v3(f.z, 0.0, -f.x)
+    b.ground(G_MARBLE)
+    b.rune(p.up(0.05), 2.1, 0xffffe060)
+    for s in 0u32..2 {
+        let o = p.mad(x, if s == 0 { 2.7f32 } else { -2.7f32 })
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.box(o.up(-0.4), yaw, 1.0, 2.0, 1.2)
+        b.rp_gold()
+        if b.look { b.m.obox(o.up(1.6), yaw, 1.16, 0.2, 1.36, ALL) }
+        b.rp_gem(o.up(1.9), v3(0.0, 1.0, 0.0), 1.5, 0.3, 0xffffe070, 5 + s)
+    }
+    b.rp_gold()
+    b.rp_hoop(p.up(1.0), f, 2.5, 0.16, 36)
+    b.rp_light(0xffffe060, 170, 1)
+    b.rp_hoop(p.up(1.0), f, 2.3, 0.055, 36)
+}
+/// Molten metal down a channel in the floor; `v` runs with the flow.
+pub fn Forge.rp_lava(mut b: Forge, p: V3, q: V3, w: f32) {
+    if !b.look { return }
+    let d = q.sub(p)
+    let f = d.norm()
+    let x = (if absf(f.y) > 0.9 { v3(f.y, 0.0, 0.0) } else { v3(f.z, 0.0, -f.x) }).norm().scale(w * 0.5)
+    b.m.set(mat4b(M_LAVA, 0, 0, 0), 0xff2a7cff)
+    b.m.quad_uv(p.add(x), q.add(x), q.sub(x), p.sub(x), 0.0, 0.0, d.length(), w)
+}
+
+/// Still or sliding water over part of a ring. Picture only.
+pub fn Forge.rp_water(mut b: Forge, c: V3, r0: f32, r1: f32, a0: f32, a1: f32, seg: u32) {
+    if !b.look { return }
+    b.glass.set(mat4b(M_WATER, 0, 0, 0), 0xffffffff)
+    let base = b.glass.count()
+    for k in 0..seg + 1 {
+        let u = heading(mix(a0, a1, k.to_f32() / seg.to_f32()), 0.0)
+        for e in 0..2 {
+            let p = c.mad(u, if e == 0 { r0 } else { r1 })
+            let _ = b.glass.vert(p, v3(0.0, 1.0, 0.0), p.x, p.z)
+        }
+    }
+    for k in 0..seg {
+        let q = base + k * 2
+        b.glass.tri(q, q + 1, q + 3)
+        b.glass.tri(q, q + 3, q + 2)
+    }
+}
+/// A metal trough to slide down, top first: a polished bed between rolled lips that glow.
+pub fn Forge.rp_chute(mut b: Forge, pts: [V3], w: f32, glow: u32) {
+    let n = (pts.len() - 1).to_u32() * 5
+    let bed = Solid.new()
+    let lip = Solid.new()
+    let light = Solid.new()
+    let run: V3 = curve_at(pts, 0.01).sub(curve_at(pts, 0.0)).flat().norm()
+    let p = pts[0]
+    let x = v3(run.z, 0.0, -run.x)
+    for k in 0..n {
+        let t = (k + 1).to_f32() / n.to_f32()
+        let q = curve_at(pts, t)
+        let d = curve_at(pts, fmin(t + 0.01, 1.0)).sub(curve_at(pts, t - 0.01)).flat().norm()
+        let y = v3(d.z, 0.0, -d.x)
+        let g = w * 0.5
+        bed.quad(p.mad(x, g), p.mad(x, -g), q.mad(y, -g), q.mad(y, g))
+        bed.quad(q.mad(y, g).up(-0.6), q.mad(y, -g).up(-0.6), p.mad(x, -g).up(-0.6), p.mad(x, g).up(-0.6))
+        for s in 0..2 {
+            let e: f32 = if s == 0 { 1.0 } else { -1.0 }
+            rp_bar(mut lip, p.mad(x, (g + 0.15) * e).up(-0.12), q.mad(y, (g + 0.15) * e).up(-0.12), v3(0.0, 1.0, 0.0), 0.36, 1.1, 1.0)
+            rp_bar(mut light, p.mad(x, (g - 0.02) * e).up(0.3), q.mad(y, (g - 0.02) * e).up(0.3), v3(0.0, 1.0, 0.0), 0.1, 0.1, 1.0)
+        }
+        p = q
+        x = y
+    }
+    b.ground(G_METAL)
+    b.rp_brass()
+    b.rp_put(bed)
+    b.rp_put(lip)
+    b.rp_light(glow, 120, 2)
+    let was = b.rp_soft()
+    b.rp_put(light)
+    b.rp_brass()
+    for k in 1..pts.len() {
+        // Trestles carry it where it is high.
+        let c = curve_at(pts, k.to_f32() / (pts.len() - 1).to_f32() - 0.08)
+        b.rp_beam(c.up(-0.6), c.up(-fmin(c.y + 0.5, 9.0)), 0.5, 0.5, 1.5)
+    }
+    b.hard = was
+}
+/// A narrow humped bridge with low parapets, a little broken. `hump` lifts its middle.
+pub fn Forge.rp_bridge(mut b: Forge, p: V3, q: V3, w: f32, hump: f32, seed: u32) {
+    let n: u32 = 7
+    let d = q.sub(p).flat().norm()
+    let x = v3(d.z, 0.0, -d.x)
+    b.ground(G_MARBLE)
+    let u = p
+    for k in 0..n {
+        let t = (k + 1).to_f32() / n.to_f32()
+        let v = p.lerp(q, t).up(sinf(t * PI) * hump)
+        let deep = 0.7 + 1.1 * sq(2.0 * t - 1.0 - 1.0 / n.to_f32())
+        b.of(L_TILE, 4, 0xffffffff)
+        b.rp_beam(u.up(-deep * 0.5), v.up(-deep * 0.5), w, deep, 1.0)
+        for s in 0..2 {
+            let e: f32 = if s == 0 { 1.0 } else { -1.0 }
+            // Some of the parapet has fallen, leaving places to be knocked through.
+            if h01(hash2i(k.to_i32(), s.to_i32(), seed)) < 0.28 { continue }
+            b.of(L_MARBLE, 4, 0xffffffff)
+            b.rp_beam(u.mad(x, e * (w * 0.5 - 0.2)).up(0.3), v.mad(x, e * (w * 0.5 - 0.2)).up(0.3), 0.36, 0.66, 1.0)
+            let was = b.rp_soft()
+            b.rp_gold()
+            b.rp_beam(u.mad(x, e * (w * 0.5 - 0.2)).up(0.66), v.mad(x, e * (w * 0.5 - 0.2)).up(0.66), 0.46, 0.1, 1.0)
+            b.hard = was
+        }
+        u = v
+    }
+}
+/// A small temple: a stepped floor, ring of columns and gilded dome.
+pub fn Forge.rp_gazebo(mut b: Forge, p: V3, r: f32, h: f32) {
+    b.ground(G_MARBLE)
+    b.of(L_TILE, 4, 0xffffffff)
+    b.sector(p, 0.0, r + 0.5, -0.6, 0.2, 0.0, TAU, 0.0, 20)
+    b.sector(p, 0.0, r, -0.5, 0.45, 0.0, TAU, 0.0, 20)
+    for k in 0..6 { b.column(p.add(heading(k.to_f32() / 6.0 * TAU + 0.5236, 0.0).scale(r * 0.82)).up(0.45), r * 0.11, h, false) }
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.sector(p, r * 0.66, r, h + 0.45, h + 1.05, 0.0, TAU, 0.0, 20)
+    b.rp_gold()
+    b.rp_band(p, r + 0.02, 0.14, h + 0.6, h + 0.84, 0.0, TAU, 20)
+    b.rp_gold()
+    b.rp_dome(p.up(h + 1.05), r * 0.94, r * 0.62, 0.0, 0.0)
+    b.rp_cone(p.up(h + 1.0 + r * 0.6), r * 0.12, r * 0.5, 8, 0.0)
+}
+/// A timber scaffold of `n` floors, each 3 m up, with planks slanting between them.
+pub fn Forge.rp_scaffold(mut b: Forge, p: V3, yaw: f32, w: f32, n: u32) {
+    let f = heading(yaw, 0.0)
+    let x = v3(f.z, 0.0, -f.x)
+    let h = n.to_f32() * 3.0
+    b.ground(G_WOOD)
+    b.rp_tri(L_WOOD, 7, 0xffa8c0d8)
+    for s in 0..4 {
+        let c = p.mad(x, w * (if s % 2 == 0 { 0.5f32 } else { -0.5f32 })).mad(f, w * (if s < 2 { 0.5f32 } else { -0.5f32 }))
+        b.box(c.up(-0.5), yaw, 0.3, h + 1.6, 0.3)
+    }
+    for k in 1u32..n + 1 {
+        let y = k.to_f32() * 3.0
+        b.rp_tri(L_WOOD, 7, if k % 2 == 0 { 0xffa8c0d8 } else { 0xff90a8c0 })
+        b.box(p.up(y - 0.18), yaw, w + 0.7, 0.18, w + 0.7)
+        let was = b.rp_soft()
+        for s in 0..2 {
+            let g = x.scale(w * (if s == 0 { 0.5f32 } else { -0.5f32 }))
+            b.rp_beam(p.add(g).mad(f, -w * 0.5).up(y - 3.0), p.add(g).mad(f, w * 0.5).up(y), 0.14, 0.14, 1.0)
+            b.rp_beam(p.add(g).mad(f, -w * 0.5).up(y + 1.0), p.add(g).mad(f, w * 0.5).up(y + 1.0), 0.1, 0.14, 1.0)
+        }
+        b.hard = was
+        let side: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+        b.ramp(p.mad(x, side * (w * 0.5 + 1.1)).mad(f, -w * 0.9 * side).up(y - 3.0), p.mad(x, side * (w * 0.5 + 1.1)).mad(f, w * 0.5 * side).up(y), 1.5, 0.2)
+    }
+}
+/// A timber pier on props, `len` long from `p` toward `yaw`.
+pub fn Forge.rp_pier(mut b: Forge, p: V3, yaw: f32, len: f32, w: f32) {
+    let f = heading(yaw, 0.0)
+    let x = v3(f.z, 0.0, -f.x)
+    b.ground(G_WOOD)
+    if b.hard { b.s.box(p.mad(f, len * 0.5).up(-0.4), yaw, w, 0.4, len) }
+    let was = b.rp_soft()
+    let n = (len / 0.62).to_u32()
+    for k in 0..n {
+        let g = h01(hash2i(k.to_i32(), 2, len.to_bits()))
+        b.rp_tri(L_WOOD, 7, rp_shade(0xffa0b8d0, 0.8 + 0.35 * g))
+        b.box(p.mad(f, (k.to_f32() + 0.5) * len / n.to_f32()).mad(x, (g - 0.5) * 0.3).up(-0.2), yaw + (g - 0.5) * 0.04, w, 0.2, len / n.to_f32() * 0.9)
+    }
+    b.rp_tri(L_WOOD, 6, 0xff88a0c0)
+    let m = (len / 3.6).to_u32() + 1
+    for s in 0..2 {
+        let o = x.scale(w * (if s == 0 { 0.42f32 } else { -0.42f32 }))
+        b.rp_beam(p.add(o).up(-0.45), p.add(o).mad(f, len).up(-0.45), 0.3, 0.5, 1.0)
+        for k in 0..m {
+            let c = p.add(o).mad(f, (k.to_f32() + 0.5) * len / m.to_f32())
+            b.rp_beam(c.up(0.9), c.up(-3.4), 0.34, 0.34, 1.0)
+            b.rp_beam(c.up(-3.0), c.mad(f, -2.6).up(-0.6), 0.2, 0.2, 1.0)
+        }
+        b.rp_beam(p.add(o).up(0.75), p.add(o).mad(f, len).up(0.75), 0.1, 0.12, 1.0)
+    }
+    b.rp_light(0xff80d0ff, 120, 3)
+    for s in 0..2 { if b.look { b.m.ball(p.mad(f, len - 0.3).mad(x, w * (if s == 0 { 0.42f32 } else { -0.42f32 })).up(1.2), 0.2, 0.28, 0.2, 8) } }
+    b.hard = was
+}
+/// A great stone pipe one can run through, from `p` to `q` along its axis; `r` is the free radius.
+pub fn Forge.rp_culvert(mut b: Forge, p: V3, q: V3, r: f32) {
+    let d = q.sub(p).norm()
+    let x = v3(d.z, 0.0, -d.x).norm()
+    let y = d.cross(x)
+    b.ground(G_MARBLE)
+    b.of(L_BLOCK, 4, 0xffe0e8e8)
+    let t = Solid.new()
+    let n: u32 = 14
+    for k in 0..n {
+        let u = (k.to_f32() + 0.5) / n.to_f32() * TAU + PI * 0.5 / n.to_f32()
+        let v = u + TAU / n.to_f32()
+        let a = x.scale(cosf(u)).add(y.scale(sinf(u)))
+        let e = x.scale(cosf(v)).add(y.scale(sinf(v)))
+        let g = r + 0.8
+        // A stave or two has fallen out of the crown at the far end.
+        let w = if k % 5 == 2 { p.lerp(q, 0.72) } else { q }
+        t.quad(w.mad(a, r), w.mad(e, r), p.mad(e, r), p.mad(a, r))
+        t.quad(p.mad(a, g), p.mad(e, g), w.mad(e, g), w.mad(a, g))
+        t.quad(p.mad(a, r), p.mad(e, r), p.mad(e, g), p.mad(a, g))
+        t.quad(w.mad(e, r), w.mad(a, r), w.mad(a, g), w.mad(e, g))
+        if k % 5 == 2 || k % 5 == 1 || k % 5 == 3 {
+            t.quad(w.mad(a, r), q.mad(a, r), q.mad(a, g), w.mad(a, g))
+            t.quad(q.mad(e, r), w.mad(e, r), w.mad(e, g), q.mad(e, g))
+        }
+    }
+    b.rp_put(t)
+    b.rp_gold()
+    for k in 0..3 { b.rp_hoop(p.lerp(q, 0.03 + 0.34 * k.to_f32()), d, r + 0.82, 0.2, 32) }
+}

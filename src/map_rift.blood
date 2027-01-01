@@ -1,27 +1,978 @@
-/// Placeholder Aurelia Rift.
+/// Aurelia Rift: seven isles round a citadel, tied together by streams of wind, for the long mode.
+/// North is -Z and east is +X. Every outer isle is built with its own +Z looking at the citadel, so its docks
+/// stand at 0 (citadel), -60 and +60 degrees (neighbours) and its landmark rises at the back.
 namespace shatterdrift
 
-/// How many isles the map has; each is one drawing job.
-pub const RIFT_ISLES: u32 = 1
+/// How many isles the map has; each is one drawing job. The last is scenery beyond the blast zone.
+pub const RIFT_ISLES: u32 = 8
+const RF_NAMES: [str; 8] = ["CROWN CITADEL", "FORGE FOUNDRY", "WHISPERING GARDENS", "SHATTERED QUARRY", "OBSERVATORY SPIRE", "SUNKEN CONDUIT", "AETHER DOCKS", ""]
+/// Compass heading from the citadel, distance, height of the main floor, and radius.
+const RF_SITE: [[f32; 4]; 8] = [[0.0, 0.0, 0.0, 43.0], [210.0, 113.0, -9.0, 31.0], [150.0, 112.0, 9.0, 32.0], [270.0, 108.0, -2.0, 31.0], [90.0, 110.0, 23.0, 28.0], [330.0, 112.0, -28.0, 31.0], [30.0, 114.0, -14.0, 32.0], [0.0, 0.0, 0.0, 0.0]]
+const RF_CYAN: u32 = 0xffffe060
+const RF_TEAL: u32 = 0xffe8e040
+const RF_VIOLET: u32 = 0xffff70b0
+
+/// Where isle `k` rests and how it is turned.
+pub fn rift_site(k: u32) -> (V3, f32) {
+    let s = RF_SITE[k.to_u64()]
+    if k == 0 || k > 6 { return (V3 {}, 0.0) }
+    (rp_at(s[0], s[1], s[2]), (s[0] + 180.0) * RP_DEG)
+}
+fn rf_world(k: u32, p: V3) -> V3 {
+    let s = rift_site(k)
+    M4.yaw(s.0, s.1).point(p)
+}
+fn rf_local(k: u32, p: V3) -> V3 {
+    let s = rift_site(k)
+    rigid_inverse(M4.yaw(s.0, s.1)).point(p)
+}
+/// The floor a wind-rail leaves from, in the isle's frame; `side` 0 faces the citadel, 1 is at -60 and 2 at +60 degrees.
+fn rf_dock(k: u32, side: u32) -> V3 {
+    let r = RF_SITE[k.to_u64()][3] - 5.2
+    rp_at(if side == 0 { 0.0 } else if side == 1 { -60.0 } else { 60.0 }, r, 0.0)
+}
+/// The course of a rail from outer isle `k`: 0 to the citadel, 1 to the next isle round. World space.
+fn rf_course(k: u32, which: u32) -> [V3; 8] {
+    let a = rf_world(k, rf_dock(k, which))
+    let next: [u32; 7] = [0, 3, 1, 5, 2, 6, 4]
+    let b = if which == 0 { rp_at(RF_SITE[k.to_u64()][0], 37.0, 0.0) } else { rf_world(next[k.to_u64()], rf_dock(next[k.to_u64()], 2)) }
+    let ca = rift_site(k).0
+    let cb = if which == 0 { V3 {} } else { rift_site(next[k.to_u64()]).0 }
+    let oa = a.sub(ca).flat().norm()
+    let ob = b.sub(cb).flat().norm()
+    let a1 = a.mad(oa, 8.5).up(1.6)
+    let b1 = b.mad(ob, 8.5).up(1.6)
+    let d = b1.sub(a1).flat().norm()
+    let x = v3(d.z, 0.0, -d.x)
+    let s: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+    let w: f32 = if which == 0 { 6.0 } else { 8.0 }
+    // A long S with a swell in it, so riders rise, lean and drop.
+    [a.up(0.35), a1, a1.lerp(b1, 0.2).mad(x, s * w * 0.75).up(3.2), a1.lerp(b1, 0.42).mad(x, s * w * 0.9).up(2.4), a1.lerp(b1, 0.62).mad(x, -s * w * 0.4).up(-1.6), a1.lerp(b1, 0.82).mad(x, -s * w * 0.75).up(0.4), b1, b.up(0.35)]
+}
+/// The Docks' own loop, out over the abyss behind the isle and back: the crossroads.
+fn rf_loop() -> [V3; 9] {
+    let q: [V3; 9] = [rp_at(84.0, 24.0, 0.35), rp_at(92.0, 33.0, 2.4), rp_at(108.0, 41.0, 6.0), rp_at(136.0, 43.0, 9.5), rp_at(180.0, 41.0, 11.0), rp_at(224.0, 43.0, 8.5), rp_at(252.0, 41.0, 5.0), rp_at(268.0, 33.0, 2.2), rp_at(276.0, 24.0, 0.35)]
+    for k in 0u64..9 { q[k] = rf_world(6, q[k]) }
+    q
+}
+
 /// Builds isle `k`, in its own frame, into `b`.
 pub fn rift_isle(k: u32, mut b: Forge) {
-    b.of(L_TILE, 4, 0xffffffff)
-    b.sector(V3 {}, 6.0, 30.0, -3.0, 0.0, 0.0, TAU, 0.0, 48)
-    b.sector(V3 {}, 30.0, 40.0, -3.0, 2.5, 0.0, PI, 0.0, 24)
-    b.ramp(v3(-24.0, 0.0, -6.0), v3(-24.0, 5.0, 10.0), 5.0, 3.0)
-    for q in 0..4 {
-        let a = q.to_f32() * PI * 0.5 + 0.7
-        b.drum(v3(sinf(a) * 20.0, 0.0, cosf(a) * 20.0), 1.4, 1.2, 9.0, 16)
+    b.rng = Rng { s: 7000 + k * 131 }
+    if k == 0 { rf_citadel(mut b) } else if k == 1 { rf_foundry(mut b) } else if k == 2 { rf_gardens(mut b) } else if k == 3 { rf_quarry(mut b) } else if k == 4 { rf_observatory(mut b) } else if k == 5 { rf_conduit(mut b) } else if k == 6 { rf_docks(mut b) } else { rf_beyond(mut b) }
+    if k > 0 && k < 7 {
+        for w in 0u32..2 { rf_rail_look(k, rf_course(k, w), true, mut b) }
+        for s in 0u32..3 { b.rp_dock(rf_dock(k, s), rf_dock(k, s)) }
+        rf_lifts(k, mut b)
     }
+    if k == 6 { rf_rail_look(6, rf_loop(), false, mut b) }
+}
+fn rf_rail_look(k: u32, w: [V3], gate: bool, mut b: Forge) {
+    let p: Vec<V3> = []
+    for q in w { p.push(rf_local(k, q)) }
+    b.rp_stream(p, 0.8, RF_CYAN)
+    if gate {
+        let t: f32 = 0.345
+        b.rp_gate(curve_at(p, t).up(0.9), curve_at(p, t + 0.01).sub(curve_at(p, t - 0.01)).norm(), 3.0, 50 + k, 0xffc8ccd8)
+    }
+}
+/// The isle's ground and the rock it hangs from.
+fn rf_base(mut b: Forge, r: f32, deep: f32, seed: u32, wob: f32, kind: u32, tint: u32, rock: u32) {
+    b.rp_plate(V3 {}, r, 0.0, -3.4, seed, wob, kind, tint, rock)
+    b.rp_tri(L_CLIFF, 3, rock)
+    b.ground(G_ROCK)
+    b.cliff(v3(0.0, -3.2, 0.0), r * 0.985, deep, seed, |a| rp_edge(seed, wob, a))
+    // Stray stones that broke away and never fell.
+    let g = Rng { s: seed * 7 + 1 }
+    let was = b.rp_soft()
+    for k in 0..14 {
+        b.rp_tri(L_CLIFF, 3, rp_shade(rock, g.range(0.85, 1.15)))
+        let s = g.range(0.4, 1.5)
+        b.rp_rock(rp_at(g.range(66.0, 294.0), r * g.range(1.1, 1.42), g.range(-13.0, 2.0)), s, s * 1.5, seed + k.to_u32())
+    }
+    b.hard = was
+}
+/// Rocks below and about the rim that carry geysers, so a fall can be undone: where they hang, in the isle's frame.
+fn rf_lift(k: u32, i: u32) -> V3 {
+    let r = RF_SITE[k.to_u64()][3]
+    let y = if k == 5 { -6.0f32 } else { -9.5f32 }
+    if k == 0 { return rp_at(60.0 * i.to_f32(), r + 6.5, -10.0) }
+    if k == 6 { return rp_at([46.0f32, -46.0, 122.0, 238.0, 180.0, 0.0][i.to_u64()], r + 6.0, y) }
+    rp_at([28.0f32, -30.0, 102.0, -100.0, 180.0, 0.0][i.to_u64()], r + 6.0, y)
+}
+fn rf_lift_count(k: u32) -> u32 { if k == 0 { 6 } else { 5 } }
+fn rf_lifts(k: u32, mut b: Forge) {
+    for i in 0..rf_lift_count(k) {
+        let p = rf_lift(k, i)
+        b.rp_islet(p, 3.6, 7.0, 300 + k * 10 + i, RP_LAWN, 0xffc8ccd8)
+        b.pad(p.up(0.06), 1.7)
+    }
+}
+
+// ── 0 Crown Citadel ─────────────────────────────────────────────────────────────────────────────
+/// A two-storey ring of arches round the titan's pit, under a spire carried on four flying ribs.
+fn rf_citadel(mut b: Forge) {
+    let rock: u32 = 0xffc4ccdc
+    let o = V3 {}
+    b.rp_collar(o, 29.0, 41.0, -1.1, -4.4, 11, 0.02, RP_PAVED, 0xffd8d0a8, rock)
+    b.rp_collar(o, 39.2, 43.0, 0.0, -4.0, 12, 0.05, RP_LAWN, 0xffffffff, rock)
+    b.rp_tri(L_CLIFF, 3, rock)
+    b.ground(G_ROCK)
+    b.cliff(v3(0.0, -4.0, 0.0), 42.0, 34.0, 12, |a| rp_edge(12, 0.05, a))
+    // The pit.
+    b.ground(G_MARBLE)
+    b.of(L_TILE, 4, 0xffe8ecf4)
+    b.sector(o, 0.0, 18.3, -9.0, -4.0, 0.0, TAU, 0.0, 48)
+    b.rp_gold()
+    b.rp_band(o, 17.5, 0.34, -4.2, -3.94, 0.0, TAU, 64)
+    b.rp_band(o, 11.4, 0.18, -4.2, -3.96, 0.0, TAU, 48)
+    b.rune(v3(0.0, -3.94, 0.0), 10.6, 0xffff9050)
+    b.rune(v3(0.0, -3.92, 0.0), 4.6, RF_CYAN)
+    // Promenade, and causeways over the moat to the six docks.
+    b.of(L_TILE, 4, 0xffffffff)
+    b.sector(o, 29.8, 34.8, -3.0, 0.0, 0.0, TAU, 0.0, 72)
+    b.rp_gold()
+    b.rp_band(o, 34.7, 0.3, -0.3, 0.05, 0.0, TAU, 72)
+    b.rp_band(o, 39.3, 0.24, -0.3, 0.05, 0.0, TAU, 72)
+    for k in 0..6 {
+        let a = (30.0 + 60.0 * k.to_f32()) * RP_DEG
+        b.of(L_TILE, 4, 0xffffffff)
+        b.sector(o, 34.5, 42.0, -3.0, 0.02, a - 0.1, a + 0.1, 0.0, 4)
+        b.rp_water(v3(0.0, -0.32, 0.0), 34.6, 39.4, a + 0.1, a + PI / 3.0 - 0.1, 14)
+        let d = heading(a, 0.0)
+        b.rp_dock(d.scale(37.0), d)
+        b.rail_wall(rp_at(30.0 + 60.0 * k.to_f32() - 7.0, 39.6, 0.0), rp_at(30.0 + 60.0 * k.to_f32() - 14.0, 39.6, 0.0))
+        b.rail_wall(rp_at(30.0 + 60.0 * k.to_f32() + 7.0, 39.6, 0.0), rp_at(30.0 + 60.0 * k.to_f32() + 14.0, 39.6, 0.0))
+    }
+    // Spillways over the rim between aqueducts.
+    for a in [0.0f32, 120.0, 180.0, 240.0] {
+        let u = a * RP_DEG
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.sector(o, 38.8, 43.6, -2.4, 0.3, u - 0.066, u - 0.05, 0.0, 1)
+        b.sector(o, 38.8, 43.6, -2.4, 0.3, u + 0.05, u + 0.066, 0.0, 1)
+        b.rp_water(v3(0.0, 0.05, 0.0), 39.0, 43.6, u - 0.05, u + 0.05, 2)
+        b.fall(rp_at(a, 43.6, 0.05), u, 4.2, 30.0)
+    }
+    // Four bodies of the ring, each with a climb from the pit along its inner face.
+    for k in 0u64..4 {
+        let a0 = [9.5f32, 99.5, 192.5, 279.5][k] * RP_DEG
+        let a1 = [80.5f32, 167.5, 260.5, 350.5][k] * RP_DEG
+        b.ground(G_MARBLE)
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.sector(o, 22.0, 30.0, -6.0, 8.0, a0, a1, 0.0, 20)
+        b.of(L_TILE, 4, 0xffffffff)
+        b.rp_band(o, 26.0, 7.9, 7.0, 8.03, a0, a1, 20)
+        b.rp_gold()
+        b.rp_band(o, 28.9, 0.2, 7.9, 8.07, a0, a1, 24)
+        b.rp_band(o, 23.2, 0.2, 7.9, 8.07, a0, a1, 24)
+        b.rp_arcade(o, 30.0, 8.0, a0 + 0.03, a1 - 0.03, 7, 1.0, mat4b(M_GLOW, 9, 1, 0), 0xffd08838)
+        b.rp_arcade(o, 22.0, 8.0, a0 + 0.03, a1 - 0.03, 5, -1.0, mat4b(M_GLOW, 9, 1, 0), 0xff60a8ff)
+        b.of(L_MARBLE, 4, 0xffffffff)
+        if k % 2 == 0 { b.stairs_arc(o, 18.1, 22.0, -7.0, -4.0, a0, a1, 12.0) } else {
+            b.sector(o, 18.1, 22.0, -7.0, -4.5, a0, a1, 12.0, 20)
+            let p: [V3; 9] = [V3 {}; 9]
+            for e in 0u64..9 {
+                let t = e.to_f32() / 8.0
+                p[e] = v3(sinf(mix(a1, a0, t)) * 20.05, mix(8.0, -3.98, t), cosf(mix(a1, a0, t)) * 20.05)
+            }
+            b.slide(p, 3.5)
+        }
+        // The parapet opens where steps, slides and aqueducts come up.
+        let gap = [40.0f32, 119.0, 220.0, 299.0][k] * RP_DEG
+        b.rail_arc(v3(0.0, 8.0, 0.0), 29.6, a0 + 0.08, gap)
+        b.rail_arc(v3(0.0, 8.0, 0.0), 29.6, gap + 21.0 * RP_DEG, a1 - 0.08)
+        b.rail_arc(v3(0.0, 8.0, 0.0), 22.5, a0 + 0.3, a1 - 0.42)
+        // Gate towers.
+        for e in 0..2 {
+            let u = if e == 0 { a0 + 0.04 } else { a1 - 0.04 }
+            b.rp_pinnacle(heading(u, 0.0).scale(30.6), 1.25, 13.0)
+        }
+    }
+    // Gates: a sloping way down into the pit, and a bridge over it.
+    for a in [0.0f32, 90.0, 270.0] {
+        let d = rp_at(a, 1.0, 0.0)
+        b.of(L_TILE, 4, 0xffffffff)
+        b.ramp(d.scale(17.6).up(-4.0), d.scale(30.2), 9.6, 5.0)
+        let u = a * RP_DEG
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.sector(o, 23.0, 30.0, 6.6, 8.0, u - 0.17, u + 0.17, 0.0, 6)
+        b.rp_gold()
+        b.rp_band(o, 30.1, 0.5, 6.9, 7.3, u - 0.17, u + 0.17, 6)
+        b.rp_band(o, 22.95, 0.4, 6.9, 7.3, u - 0.17, u + 0.17, 6)
+        b.rail_arc(v3(0.0, 8.0, 0.0), 29.6, u - 0.14, u + 0.14)
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.arch(d.scale(31.0), u, 8.0, 9.0, 1.4)
+    }
+    // The Vault's bay: open to the sky, walled behind, its floor above the pit's.
+    b.of(L_TILE, 4, 0xffffffff)
+    b.ramp(v3(0.0, -4.0, -17.6), v3(0.0, 0.0, -23.0), 10.4, 5.0)
+    b.sector(o, 22.8, 30.0, -5.0, 0.0, PI - 0.24, PI + 0.24, 0.0, 6)
+    b.of(L_BLOCK, 4, 0xffffffff)
+    b.sector(o, 29.6, 31.2, -2.0, 12.0, PI - 0.26, PI + 0.26, 0.0, 8)
+    b.rp_arcade(o, 29.6, 11.6, PI - 0.2, PI + 0.2, 3, -1.0, mat4b(M_GLOW, 16, 1, 0), 0xffff70c0)
+    b.rp_gold()
+    b.rp_cone(v3(0.0, 12.0, -30.4), 1.6, 6.0, 8, 0.0)
+    b.rune(v3(0.0, 0.06, -26.2), 2.7, 0xffff70c0)
+    for s in [-1.0f32, 1.0] { b.rp_gems(v3(s * 4.3, 0.0, -28.0), 4.2, 0.6, 4, RF_VIOLET, RF_TEAL, 70) }
+    // Outer ways up: two flights of steps, two slides.
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.stairs_arc(o, 30.0, 33.6, -1.0, 0.0, 101.0 * RP_DEG, 128.5 * RP_DEG, 8.0)
+    b.stairs_arc(o, 30.0, 33.6, -1.0, 0.0, 281.0 * RP_DEG, 308.5 * RP_DEG, 8.0)
+    for s in 0..2 {
+        let a0 = if s == 0 { 51.0f32 } else { 231.0f32 }
+        let p: [V3; 6] = [V3 {}; 6]
+        for e in 0u64..6 {
+            let t = e.to_f32() / 5.0
+            p[e] = rp_at(a0 + 28.0 * t, 31.9, 8.0 * (1.0 - t) + 0.05)
+        }
+        b.slide(p, 3.2)
+    }
+    // Aqueducts, great corner towers, and the ribs that spring from them.
+    for k in 0..4 {
+        let a = 45.0 + 90.0 * k.to_f32()
+        let d = rp_at(a, 1.0, 0.0)
+        b.rp_aqueduct(d.scale(33.8).up(8.0), d.scale(46.0).up(8.0), 3.4, -3.0, 3)
+        b.fall(d.scale(46.2).up(8.1), a * RP_DEG, 2.2, 34.0)
+        b.rp_pinnacle(rp_at(a + 3.4, 45.4, 0.0).up(-2.0), 1.1, 13.0)
+        b.rp_pinnacle(rp_at(a - 3.4, 45.4, 0.0).up(-2.0), 1.1, 13.0)
+        b.rp_pinnacle(rp_at(a, 27.4, 8.0), 2.3, 12.5)
+        let x = v3(d.z, 0.0, -d.x)
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.rp_rib([d.scale(25.8).up(14.0), d.scale(23.5).up(21.5), d.scale(16.0).up(30.0), d.scale(6.6).up(36.0)], x.cross(d), 2.3, 3.6, 0.72, 4)
+        b.rp_gold()
+        let was = b.rp_soft()
+        b.rp_rib([d.scale(24.6).up(15.6), d.scale(22.3).up(22.6), d.scale(15.2).up(30.8), d.scale(6.8).up(36.6)], x.cross(d), 0.7, 3.7, 0.72, 4)
+        b.hard = was
+        // Prongs of the spire.
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.rp_rib([d.scale(6.4).up(34.0), d.scale(5.6).up(48.0), d.scale(4.0).up(63.0), d.scale(3.0).up(80.0)], d, 3.0, 2.2, 0.42, 4)
+        b.rp_gold()
+        let soft = b.rp_soft()
+        b.rp_rib([d.scale(7.0).up(36.0), d.scale(6.2).up(48.0), d.scale(4.5).up(63.0), d.scale(3.3).up(79.0)], d, 0.9, 2.0, 0.42, 4)
+        b.hard = soft
+        let g = rp_at(a + 45.0, 1.0, 0.0)
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.rp_rib([g.scale(7.2).up(35.0), g.scale(7.0).up(44.0), g.scale(5.6).up(56.0)], g, 2.0, 1.5, 0.3, 4)
+        b.rp_gold()
+        b.rp_cone(g.scale(5.6).up(55.6), 0.6, 4.4, 6, 0.0)
+    }
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.sector(o, 3.4, 8.0, 34.4, 36.4, 0.0, TAU, 0.0, 24)
+    b.sector(o, 3.0, 6.2, 48.0, 49.0, 0.0, TAU, 0.0, 20)
+    b.rp_gold()
+    b.rp_band(o, 8.0, 0.5, 34.9, 35.9, 0.0, TAU, 32)
+    b.rp_band(o, 6.2, 0.4, 48.3, 48.8, 0.0, TAU, 24)
+    b.rp_hoop(v3(0.0, 62.0, 0.0), v3(0.0, 1.0, 0.0), 4.5, 0.25, 32)
+    b.rp_light(0xffffd060, 200, 1)
+    b.rp_band(o, 3.5, 0.2, 34.2, 36.6, 0.0, TAU, 24)
+    if b.look {
+        b.m.ball(v3(0.0, 54.0, 0.0), 1.9, 1.9, 1.9, 18)
+        b.glass.set(mat4b(M_STREAM, 2, 0, 0), 0xffffc850)
+        b.glass.tube(v3(0.0, 36.0, 0.0), v3(0.0, 230.0, 0.0), 1.5, 1.5, 14, false)
+        b.glass.set(mat4b(M_STREAM, 3, 0, 0), 0xffffffe0)
+        b.glass.tube(v3(0.0, 36.0, 0.0), v3(0.0, 230.0, 0.0), 0.5, 0.5, 10, false)
+    }
+    // Planting on the rim.
+    let g = Rng { s: 990 }
+    for k in 0..6 {
+        let a = 30.0 + 60.0 * k.to_f32()
+        b.meadow(rp_at(a + 20.0, 41.2, 0.0), 2.2, 0.8)
+        b.meadow(rp_at(a + 38.0, 41.2, 0.0), 2.2, 0.8)
+        b.bush(rp_at(a + 22.0, 41.4, 0.0), g.range(0.9, 1.3))
+        b.bush(rp_at(a + 37.0, 41.4, 0.0), g.range(0.8, 1.2))
+        if k % 2 == 0 { b.tree(rp_at(a + 24.5, 41.0, 0.0), 6.5) }
+        b.lamp(rp_at(a + 10.0, 33.9, 0.0), RF_CYAN)
+    }
+    for k in 0u32..6 {
+        b.rp_islet(rf_lift(0, k), 3.8, 8.0, 310 + k, RP_LAWN, rock)
+        b.pad(rf_lift(0, k).up(0.06), 1.7)
+    }
+}
+
+// ── 1 Forge Foundry ─────────────────────────────────────────────────────────────────────────────
+/// A channel of molten metal between iron kerbs, spilling over the rim where it ends.
+fn rf_melt(mut b: Forge, p: [V3], w: f32, spill: f32) {
+    for k in 1..p.len() {
+        let d = p[k].sub(p[k - 1]).norm()
+        let x = v3(d.z, 0.0, -d.x)
+        b.rp_lava(p[k - 1].mad(d, -w * 0.3).up(0.07), p[k].mad(d, w * 0.3).up(0.07), w)
+        b.ground(G_METAL)
+        b.rp_brass()
+        for s in [-1.0f32, 1.0] { b.rp_beam(p[k - 1].mad(x, s * (w * 0.5 + 0.2)).up(0.1), p[k].mad(x, s * (w * 0.5 + 0.2)).up(0.1), 0.45, 0.6, 1.0) }
+    }
+    let n = p.len() - 1
+    let d = p[n].sub(p[n - 1]).norm()
+    let lip = p[n].mad(d, w * 0.25)
+    b.rp_lava(lip.up(0.07), lip.mad(d, 0.5).up(-1.2), w)
+    b.rp_lava(lip.mad(d, 0.5).up(-1.2), lip.mad(d, 0.7).up(-spill), w * 0.9)
+}
+fn rf_boiler(mut b: Forge, p: V3, r: f32, h: f32) {
+    b.ground(G_METAL)
+    b.rp_brass()
+    b.drum(p.up(-0.3), r, r, h + 0.3, 18)
+    b.rp_gold()
+    b.rp_dome(p.up(h), r * 0.97, r * 0.7, 0.0, 0.0)
+    let was = b.rp_soft()
+    for k in 0..3 { b.drum(p.up(h * (0.05 + 0.42 * k.to_f32())), r * 1.07, r * 1.07, 0.36, 18) }
+    b.drum(p.up(h + r * 0.62), r * 0.24, r * 0.2, 1.3, 10)
+    b.rp_light(0xff48a0ff, 90, 3)
+    for k in 0..6 { b.box(p.add(heading(k.to_f32() * 1.047, 0.0).scale(r * 0.98)).up(h * 0.55), k.to_f32() * 1.047, 0.5, h * 0.16, 0.2) }
+    b.hard = was
+}
+fn rf_foundry(mut b: Forge) {
+    let rock: u32 = 0xff8890a8
+    rf_base(mut b, 31.0, 27.0, 21, 0.07, RP_STONE, 0xff8490a8, rock)
+    // Iron plating laid over the rock, in rings about the anchor's stand.
+    b.ground(G_METAL)
+    b.rp_floor(RP_IRON, 0xffd8dce4)
+    b.sector(V3 {}, 0.0, 12.5, -1.0, 0.25, 0.0, TAU, 0.0, 36)
+    b.rp_gold()
+    b.rp_band(V3 {}, 12.4, 0.3, 0.0, 0.33, 0.0, TAU, 48)
+    b.rp_dais(v3(0.0, 0.25, 0.0), 6.0, 0.7, 0xff50a8ff)
+    for s in [-1.0f32, 1.0] {
+        rf_melt(mut b, [v3(s * 5.5, 0.0, -14.5), v3(s * 11.5, 0.0, -9.5), v3(s * 15.0, 0.0, 0.5), v3(s * 13.0, 0.0, 9.0), v3(s * 16.0, 0.0, 17.0), v3(s * 17.0, 0.0, 26.6)], 2.4, 26.0)
+        // Plates to cross them by.
+        b.ground(G_METAL)
+        b.rp_floor(RP_IRON, 0xffc0c8d8)
+        b.box(v3(s * 14.0, 0.34, 5.0), s * 0.22, 5.6, 0.22, 3.0)
+        b.box(v3(s * 16.4, 0.34, 20.5), s * -0.1, 5.6, 0.22, 3.0)
+    }
+    // The great furnace, its gallery, and bronze aqueducts down either side.
+    let f = v3(0.0, 0.0, -20.0)
+    b.rp_tri(L_BLOCK, 4, 0xff808aa4)
+    b.drum(f.up(-1.0), 7.4, 6.6, 13.0, 20)
+    b.rp_arcade(f, 7.1, 7.2, -1.5, 1.5, 5, 1.0, mat4b(M_GLOW, 120, 3, 0), 0xff2c80ff)
+    b.rp_arcade(f.up(8.0), 6.8, 4.2, 0.0, TAU, 14, 1.0, mat4b(M_GLOW, 80, 3, 0), 0xff2c80ff)
+    b.rp_gold()
+    b.rp_dome(f.up(12.0), 6.9, 5.2, 0.0, 0.0)
+    b.rp_brass()
+    b.drum(f.up(16.8), 1.5, 1.2, 3.4, 12)
+    b.rp_gold()
+    b.rp_cone(f.up(20.2), 1.7, 3.2, 8, 0.0)
+    b.ground(G_METAL)
+    b.rp_floor(RP_IRON, 0xffe0e4f0)
+    b.sector(f, 6.8, 11.0, 7.2, 7.8, -1.9, 1.9, 0.0, 24)
+    b.rp_gold()
+    b.rp_band(f, 11.0, 0.2, 7.3, 7.88, -1.9, 1.9, 24)
+    b.rp_iron()
+    for k in 0..7 { b.drum(f.add(heading(-1.8 + 0.6 * k.to_f32(), 0.0).scale(10.4)).up(-0.5), 0.4, 0.3, 7.8, 8) }
+    b.rail_arc(f.up(7.8), 10.7, -0.9, 0.9)
+    for s in [-1.0f32, 1.0] { b.rp_chute([v3(s * 9.6, 7.82, -22.0), v3(s * 15.5, 7.2, -19.5), v3(s * 21.0, 5.6, -12.5), v3(s * 23.2, 3.9, -3.0), v3(s * 21.8, 1.9, 4.2), v3(s * 18.9, 0.3, 10.0)], 3.6, 0xff50b0ff) }
+    b.rp_brass()
+    b.stairs(v3(-4.4, 0.25, -2.6), v3(-4.4, 7.8, -9.9), 3.4)
+    // Stacks, cranes, boilers and wheels.
+    b.rp_chimney(v3(-11.5, -0.5, -25.0), 1.9, 27.0)
+    b.rp_chimney(v3(9.5, -0.5, -27.2), 2.1, 33.0)
+    b.rp_chimney(v3(14.6, -0.5, -23.2), 1.5, 21.0)
+    b.rp_crane(v3(26.5, 0.0, -3.0), 1.3, 11.0, 11.0, false)
+    b.rp_crane(v3(-26.8, 0.0, -2.0), -0.9, 13.0, 12.0, false)
+    rf_boiler(mut b, v3(7.6, 0.0, 17.5), 2.5, 4.6)
+    rf_boiler(mut b, v3(-7.2, 0.0, 18.5), 2.0, 3.4)
+    rf_boiler(mut b, v3(17.6, 0.0, -3.5), 2.2, 6.0)
+    rf_boiler(mut b, v3(-17.8, 0.0, -2.5), 1.9, 7.4)
+    b.rp_gear(v3(-7.9, 10.4, -15.6), -0.62, 3.0, 0.7, 16)
+    b.rp_gear(v3(-10.6, 14.0, -17.2), -0.62, 2.0, 0.7, 11)
+    b.rp_gear(v3(7.9, 10.6, -15.6), 0.62, 3.4, 0.7, 18)
+    b.rp_gear(v3(-29.3, -3.5, 9.5), -1.26, 6.0, 1.2, 22)
+    b.rp_gear(v3(29.5, -4.5, -8.0), 1.84, 5.0, 1.2, 20)
+    b.rp_brass()
+    b.rp_pipe([v3(9.0, 3.0, 17.5), v3(13.0, 4.2, 12.0), v3(18.5, 5.4, 4.0), v3(17.6, 5.0, -2.0)], 0.34, 6)
+    b.rp_pipe([v3(-8.0, 2.2, 18.5), v3(-13.0, 3.8, 11.0), v3(-18.4, 6.0, 4.0), v3(-17.8, 6.0, -1.5)], 0.3, 6)
+    b.rp_pipe([v3(17.6, 6.5, -5.0), v3(15.5, 9.5, -11.0), v3(10.0, 10.0, -16.0), v3(5.5, 9.0, -17.5)], 0.42, 6)
+    b.rp_pipe([v3(-17.8, 7.5, -4.0), v3(-15.5, 10.5, -10.0), v3(-10.0, 9.0, -15.0), v3(-5.5, 9.0, -17.5)], 0.42, 6)
+    // The ladle tower over the east channel, roofed in gold.
+    let w = v3(22.5, 0.0, 21.0)
+    b.rp_brass()
+    for s in 0..4 { b.box(w.add(v3(if s % 2 == 0 { 2.0f32 } else { -2.0f32 }, -1.0, if s < 2 { 2.0f32 } else { -2.0f32 })), 0.0, 0.8, 10.0, 0.8) }
+    b.box(w.up(4.6), 0.0, 5.6, 0.5, 5.6)
+    b.box(w.up(8.6), 0.0, 5.6, 0.7, 5.6)
+    b.rp_gold()
+    b.rp_cone(w.up(9.3), 4.4, 4.6, 4, PI * 0.25)
+    b.rp_light(0xff3a90ff, 130, 3)
+    let was = b.rp_soft()
+    b.drum(w.up(5.1), 1.5, 1.7, 1.4, 12)
+    b.hard = was
+    for k in 0u32..9 {
+        let p = [v3(-3.0, 0.25, 9.5), v3(21.0, 0.0, 8.0), v3(-22.0, 0.0, 19.0), v3(9.0, 0.25, -6.5), v3(-20.6, 0.0, -14.0), v3(20.4, 0.0, -17.0), v3(2.0, 0.0, 22.0), v3(-24.8, 0.0, 6.0), v3(3.4, 0.0, 15.0)][k.to_u64()]
+        b.rp_crate(p, k.to_f32() * 0.7, 1.3 + 0.2 * (k % 3).to_f32(), 0xff98a8c0)
+    }
+    b.rp_tri(L_CLIFF, 3, 0xff8890a8)
+    b.rubble(v3(-22.0, 0.0, 12.0), 3.0, 8)
+    b.lamp(v3(4.5, 0.0, 24.0), 0xff50b0ff)
+    b.lamp(v3(-4.5, 0.0, 24.0), 0xff50b0ff)
+}
+
+// ── 2 Whispering Gardens ────────────────────────────────────────────────────────────────────────
+fn rf_great_tree(mut b: Forge, p: V3, h: f32) {
+    b.ground(G_WOOD)
+    b.rp_tri(L_BARK, 4, 0xffffffff)
+    if b.hard { b.s.drum(p.up(-1.0), 2.6, 1.7, h * 0.6, 9) }
+    if !b.look { return }
+    let up = v3(0.0, 0.1, 1.0)
+    let g = Rng { s: 4242 }
+    b.m.sweep([p.up(-1.0), p.add(v3(0.3, h * 0.2, 0.2)), p.add(v3(-0.5, h * 0.42, -0.2)), p.add(v3(0.3, h * 0.68, 0.3))], 1.9, 1.8, up, 14, 5, false)
+    for k in 0..9 {
+        // Buttress roots that spill over the terrace.
+        let a = k.to_f32() * 0.698 + g.f() * 0.3
+        let o = heading(a, 0.0)
+        let l = g.range(5.0, 8.4)
+        b.m.sweep([p.mad(o, 0.7).up(h * 0.2), p.mad(o, 2.5).up(1.2), p.mad(o, l * 0.7).up(0.25), p.mad(heading(a + 0.3, 0.0), l).up(-2.2)], 0.62, 0.72, v3(0.1, 1.0, 0.1), 7, 4, false)
+    }
+    for k in 0..15 {
+        let a = k.to_f32() * 2.4
+        let t = k.to_f32() / 15.0
+        let r = h * mix(0.46, 0.05, t * t) * g.range(0.86, 1.12)
+        let y = h * mix(0.60, 1.02, t)
+        let o = heading(a, 0.0)
+        let c = p.mad(o, r).up(y)
+        b.rp_tri(L_BARK, 4, 0xffffffff)
+        if k < 11 { b.m.sweep([p.up(h * (0.34 + 0.02 * k.to_f32())), p.mad(o, r * 0.45).up(mix(h * 0.5, y, 0.5)), c.up(-0.6)], 0.55, 0.55, v3(0.1, 1.0, 0.1), 7, 4, false) }
+        rf_crown(mut b, c, h * g.range(0.17, 0.235), k.to_u32())
+    }
+}
+/// One cloud of leaves: a dark heart and sprays of leaf facing out of it.
+fn rf_crown(mut b: Forge, c: V3, r: f32, seed: u32) {
+    b.rp_plain(0xff1c5a2c, 235, 0)
+    b.m.ball(c.up(-r * 0.06), r * 0.84, r * 0.56, r * 0.84, 10)
+    let g = Rng { s: seed * 97 + 5 }
+    let n: u32 = (r * r * 9.0).to_u32() + 24
+    for k in 0..n {
+        let y = 1.0 - 1.7 * (k.to_f32() + 0.5) / n.to_f32()
+        let a = k.to_f32() * 2.39996
+        let w = fmax(1.0 - y * y, 0.0).sqrt()
+        let d = v3(sinf(a) * w, y, cosf(a) * w)
+        let p = c.add(v3(d.x * r, d.y * r * 0.68, d.z * r)).mad(d, g.range(-0.2, 0.25))
+        let s = g.range(0.75, 1.25)
+        let face = d.add(v3(g.range(-0.5, 0.5), g.range(-0.2, 0.6), g.range(-0.5, 0.5))).norm()
+        let x = face.cross(v3(0.0, 1.0, 0.2)).norm().about(face, g.range(-0.6, 0.6))
+        let v = x.cross(face)
+        b.leaf.set(mat4b(M_LEAF, L_LEAF, 40, 0), rp_shade(0xff68e0b0, mix(0.66, 1.1, sat(y * 0.5 + 0.5)) * g.range(0.86, 1.1)))
+        let i = b.leaf.vert(p.mad(x, -s).mad(v, -s), d, 0.0, 0.0)
+        let _ = b.leaf.vert(p.mad(x, s).mad(v, -s), d, 1.0, 0.0)
+        let _ = b.leaf.vert(p.mad(x, s).mad(v, s), d, 1.0, 1.0)
+        let _ = b.leaf.vert(p.mad(x, -s).mad(v, s), d, 0.0, 1.0)
+        b.leaf.tri(i, i + 1, i + 2)
+        b.leaf.tri(i, i + 2, i + 3)
+    }
+}
+fn rf_gardens(mut b: Forge) {
+    let rock: u32 = 0xffc0cce0
+    rf_base(mut b, 32.0, 30.0, 31, 0.08, RP_LAWN, 0xffffffff, rock)
+    b.rp_plate(v3(0.0, 0.0, -10.0), 18.4, 4.0, -1.0, 32, 0.07, RP_LAWN, 0xffffffff, rock)
+    b.rp_plate(v3(2.0, 0.0, -14.5), 13.0, 8.0, 3.0, 33, 0.08, RP_LAWN, 0xffffffff, rock)
+    b.rp_plate(v3(0.5, 0.0, -18.5), 8.0, 12.5, 7.0, 34, 0.06, RP_LAWN, 0xffffffff, rock)
+    rf_great_tree(mut b, v3(0.5, 12.5, -20.0), 21.0)
+    // Paths.
+    b.ground(G_MARBLE)
+    b.of(L_TILE, 4, 0xffffffff)
+    b.sector(v3(0.0, 0.0, 17.5), 0.0, 5.6, -0.6, 0.12, 0.0, TAU, 0.0, 28)
+    b.rp_gold()
+    b.rp_band(v3(0.0, 0.0, 17.5), 5.5, 0.18, 0.0, 0.17, 0.0, TAU, 28)
+    b.rune(v3(0.0, 0.15, 17.5), 3.8, 0xff90ffb0)
+    for s in 1u32..3 {
+        b.of(L_TILE, 4, 0xfff0f4f4)
+        let e = rf_dock(2, s)
+        b.box(v3(0.0, 0.0, 17.5).lerp(e, 0.6).up(-0.5), yaw_of(e.sub(v3(0.0, 0.0, 17.5))), 3.2, 0.57, e.sub(v3(0.0, 0.0, 17.5)).length() * 0.62)
+    }
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.stairs(v3(-3.0, 0.0, 14.4), v3(-3.0, 4.0, 7.2), 4.0)
+    b.stairs(v3(8.0, 4.0, 4.0), v3(7.0, 8.0, -3.0), 3.6)
+    b.stairs(v3(-4.4, 8.0, -5.2), v3(-3.2, 12.5, -11.8), 3.2)
+    b.rp_dais(v3(-11.0, 4.0, -0.5), 3.4, 0.4, 0xff90ffb0)
+    b.slide([v3(7.5, 12.55, -19.0), v3(13.5, 11.2, -19.0), v3(19.5, 8.0, -14.0), v3(22.4, 4.8, -6.0), v3(20.5, 2.2, 2.5), v3(15.0, 0.25, 9.5)], 3.4)
+    // Water: three drops down the terraces, a pool under each, and a stream to the rim.
+    b.fall(v3(3.8, 12.5, -10.9), 0.2, 2.6, 4.5)
+    b.pool(v3(4.2, 8.02, -8.4), 2.3)
+    b.fall(v3(1.4, 8.0, -1.5), 0.0, 2.6, 4.0)
+    b.pool(v3(1.4, 4.02, 1.2), 2.5)
+    b.fall(v3(3.2, 4.0, 8.2), 0.25, 2.8, 4.0)
+    b.pool(v3(5.6, 0.02, 10.6), 2.9)
+    if b.look {
+        b.glass.set(mat4b(M_WATER, 0, 0, 0), 0xffffffff)
+        let run: [V3; 5] = [v3(7.0, 0.07, 11.5), v3(11.0, 0.07, 15.0), v3(12.0, 0.07, 20.0), v3(14.5, 0.07, 25.0), v3(16.4, 0.05, 29.3)]
+        for k in 0..16 {
+            let p = curve_at(run, k.to_f32() / 16.0)
+            let q = curve_at(run, (k + 1).to_f32() / 16.0)
+            let d = q.sub(p).norm()
+            let x = v3(d.z, 0.0, -d.x).scale(1.15)
+            b.glass.quad(p.add(x), q.add(x), q.sub(x), p.sub(x))
+        }
+        let g = Rng { s: 77 }
+        b.rp_tri(L_ROCK, 4, 0xffe0e4ec)
+        let was = b.rp_soft()
+        for k in 0..30 {
+            let p = curve_at(run, k.to_f32() / 30.0)
+            b.rp_rock(p.add(v3((if k % 2 == 0 { 1.35f32 } else { -1.35f32 }), 0.05, g.range(-0.4, 0.4))), g.range(0.3, 0.6), 0.6, 500 + k.to_u32())
+        }
+        b.hard = was
+    }
+    b.fall(v3(16.6, 0.0, 29.4), 0.5, 2.6, 26.0)
+    b.fall(v3(-30.6, 0.0, -5.0), -1.74, 3.0, 26.0)
+    b.pool(v3(-26.6, 0.03, -4.6), 2.8)
+    // Little temples, and bridges to rocks of their own.
+    b.rp_gazebo(v3(-16.5, 0.0, 11.0), 3.4, 3.6)
+    b.rp_gazebo(v3(22.0, 0.0, 13.0), 3.0, 3.2)
+    b.rp_gazebo(v3(-10.6, 4.0, -18.0), 2.8, 3.2)
+    b.rp_islet(v3(-34.5, 3.6, -18.0), 5.6, 13.0, 36, RP_LAWN, rock)
+    b.rp_bridge(v3(-16.4, 4.0, -13.0), v3(-30.0, 3.6, -16.8), 2.2, 1.3, 5)
+    b.rp_gazebo(v3(-35.6, 3.6, -18.6), 2.6, 3.0)
+    b.rp_islet(v3(33.5, 6.8, -20.0), 5.4, 12.0, 37, RP_LAWN, rock)
+    b.rp_bridge(v3(13.6, 8.0, -16.4), v3(29.0, 6.8, -19.2), 2.0, 1.5, 9)
+    b.tree(v3(34.6, 6.8, -21.4), 8.0)
+    b.rp_gems(v3(31.6, 6.8, -22.4), 2.6, 0.4, 5, RF_TEAL, RF_VIOLET, 88)
+    // Ruined arches left standing on the lawn.
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.arch(v3(-20.4, 0.0, 1.0), 1.2, 4.4, 6.0, 1.4)
+    b.arch(v3(-22.0, 0.0, -4.4), 1.5, 4.0, 5.4, 1.4)
+    b.column(v3(9.6, 0.0, 22.2), 0.6, 4.4, true)
+    b.column(v3(-8.6, 0.0, 23.4), 0.6, 5.6, false)
+    b.column(v3(-6.0, 0.0, 26.0), 0.6, 3.0, true)
+    // Growth on every level.
+    for m in [(v3(-14.0, 0.0, 17.0), 7.0f32), (v3(14.0, 0.0, 20.0), 6.5), (v3(-24.5, 0.0, 6.0), 5.0), (v3(25.6, 0.0, -2.0), 4.0), (v3(-5.5, 4.0, 2.0), 4.5), (v3(-14.5, 4.0, -8.0), 3.4), (v3(-7.0, 8.0, -12.0), 3.6), (v3(11.4, 8.0, -9.0), 3.0), (v3(2.0, 12.5, -15.0), 4.0), (v3(-2.5, 0.0, 25.0), 4.0), (v3(22.0, 0.0, 7.0), 4.0)] { b.meadow(m.0, m.1, 1.0) }
+    let g = Rng { s: 313 }
+    for m in [v3(-25.0, 0.0, 12.0), v3(26.6, 0.0, 6.4), v3(-12.6, 0.0, 22.4), v3(-22.6, 0.0, -13.6), v3(-15.4, 4.0, -4.6), v3(12.4, 8.0, -20.6), v3(-9.4, 8.0, -14.2), v3(8.4, 0.0, 27.2)] { b.tree(m, g.range(6.0, 9.0)) }
+    for k in 0..26 {
+        let a = g.range(0.0, 360.0)
+        if absf(a - 60.0) < 9.0 || absf(a - 300.0) < 9.0 || a < 9.0 || a > 351.0 || absf(a - 29.0) < 6.0 { continue }
+        b.bush(rp_at(a, g.range(27.6, 29.6), 0.0), g.range(0.7, 1.4))
+    }
+    for k in 0..16 { b.bush(v3(0.0, 4.0, -10.0).add(rp_at(-75.0 + 11.0 * k.to_f32(), 17.0, 0.0)), g.range(0.5, 0.9)) }
+    for k in 0..12 {
+        let a = -80.0 + 14.0 * k.to_f32()
+        let o = rp_at(a, 1.0, 0.0)
+        b.ivy(v3(0.0, 3.9, -10.0).mad(o, 18.4 * rp_edge(32, 0.07, a * RP_DEG) + 0.1), o, 2.2, 2.8)
+        b.ivy(v3(2.0, 7.9, -14.5).mad(o, 13.0 * rp_edge(33, 0.08, a * RP_DEG) + 0.1), o, 1.9, 2.6)
+    }
+}
+
+// ── 3 Shattered Quarry ──────────────────────────────────────────────────────────────────────────
+fn rf_quarry(mut b: Forge) {
+    let rock: u32 = 0xffb8a0a4
+    rf_base(mut b, 31.0, 29.0, 41, 0.09, RP_STONE, 0xffc0aeb0, rock)
+    // The crown of crystal at the back: this isle's mark on the sky.
+    b.rp_gem(v3(0.0, 0.0, -20.5), v3(0.02, 1.0, 0.05), 35.0, 5.2, RF_TEAL, 1)
+    b.rp_gem(v3(-7.6, 0.0, -19.4), v3(-0.16, 1.0, 0.04), 24.0, 3.5, RF_TEAL, 2)
+    b.rp_gem(v3(7.0, 0.0, -21.0), v3(0.14, 1.0, -0.03), 26.0, 3.6, 0xfff0d050, 3)
+    b.rp_gem(v3(13.6, 0.0, -18.6), v3(0.3, 1.0, 0.0), 18.0, 2.7, RF_VIOLET, 4)
+    b.rp_gem(v3(-14.0, 0.0, -17.0), v3(-0.34, 1.0, 0.0), 16.0, 2.5, RF_VIOLET, 5)
+    b.rp_gem(v3(3.6, 0.0, -15.2), v3(0.1, 1.0, 0.3), 12.0, 2.0, RF_TEAL, 6)
+    b.rp_gem(v3(-4.0, 0.0, -14.6), v3(-0.16, 1.0, 0.36), 10.0, 1.8, 0xfff0d050, 7)
+    b.rp_gems(v3(25.6, 0.0, -9.0), 8.0, 1.3, 6, RF_TEAL, RF_VIOLET, 20)
+    b.rp_gems(v3(-26.0, 0.0, -6.6), 9.0, 1.4, 6, RF_VIOLET, RF_TEAL, 40)
+    b.rp_gems(v3(12.6, 0.0, 24.8), 3.6, 0.6, 5, RF_VIOLET, RF_TEAL, 60)
+    b.rp_gems(v3(-13.6, 0.0, 24.6), 4.4, 0.7, 5, RF_TEAL, RF_VIOLET, 61)
+    // Roots of the crown, showing through the underside.
+    b.rp_gem(v3(3.0, -9.0, 21.0), v3(0.1, -1.0, 0.5), 15.0, 2.2, RF_TEAL, 8)
+    b.rp_gem(v3(-15.0, -9.0, 12.0), v3(-0.5, -1.0, 0.3), 12.0, 1.9, RF_VIOLET, 9)
+    b.rp_gem(v3(16.0, -10.0, -10.0), v3(0.5, -1.0, -0.2), 16.0, 2.2, RF_TEAL, 10)
+    b.rp_dais(V3 {}, 5.2, 0.6, 0xffffa0d8)
+    // The pillar forest. Each finds its own place, away from paths, marks and its fellows.
+    let g = Rng { s: 1717 }
+    let at: Vec<V3> = []
+    for k in 0..160 {
+        if at.len() >= 26 { break }
+        let p = rp_at(g.range(0.0, 360.0), 8.5 + 19.0 * g.f().sqrt(), 0.0)
+        let ok = p.z > -13.5 && p.sub(v3(17.0, 0.0, 3.0)).length() > 7.6 && p.sub(v3(-19.5, 0.0, -5.0)).length() > 7.4 && p.sub(v3(-9.0, 0.0, -1.0)).length() > 3.9 && p.sub(v3(11.0, 0.0, -4.4)).length() > 3.9 && p.sub(v3(-6.0, 0.0, 14.5)).length() > 4.6 && p.sub(v3(8.5, 0.0, 15.0)).length() > 4.6
+        for s in 0u32..3 {
+            let e = rf_dock(3, s)
+            let t = clampf(p.dot(e) / e.len2(), 0.0, 1.0)
+            if p.sub(e.scale(t)).length() < 3.9 { ok = false }
+        }
+        for q in at { if q.sub(p).length() < 4.7 { ok = false } }
+        if !ok { continue }
+        at.push(p)
+        let n = at.len().to_u32()
+        b.rp_pillar(p, g.range(1.1, 2.1), g.range(4.0, 9.0) + (if n % 3 == 0 { 7.0f32 } else { 0.0f32 }), 600 + n, 0xffc4b0b4)
+        if n % 4 == 1 { b.rp_gems(p.mad(heading(n.to_f32(), 0.0), 2.3), 1.9, 0.34, 4, if n % 8 == 1 { RF_TEAL } else { RF_VIOLET }, RF_VIOLET, 700 + n) }
+    }
+    // Cut stone in steps to climb, the face it came from, and a slide off the ledge opposite.
+    let cut: [V3; 7] = [v3(13.0, 0.0, 5.6), v3(16.0, 0.0, 5.4), v3(19.0, 0.0, 5.0), v3(19.4, 0.0, 1.8), v3(16.4, 0.0, 2.2), v3(13.2, 0.0, 2.0), v3(19.6, 0.0, -1.2)]
+    for k in 0u64..7 {
+        b.ground(G_MARBLE)
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.box(cut[k].up(-0.4), 0.06 * (k % 3).to_f32(), 2.9, [1.6f32, 2.8, 4.0, 5.2, 6.4, 1.2, 6.6][k] + 0.4, 2.9)
+    }
+    b.rp_plate(v3(-19.5, 0.0, -5.0), 5.8, 8.0, -1.0, 43, 0.1, RP_STONE, 0xffc8b8b8, rock)
+    b.slide([v3(-17.0, 8.05, -0.6), v3(-15.0, 6.6, 5.0), v3(-11.4, 3.8, 10.4), v3(-6.0, 1.4, 14.5), v3(0.6, 0.2, 16.6)], 3.2)
+    b.rp_scaffold(v3(21.6, 0.0, 8.4), 0.1, 2.8, 3)
+    b.rp_scaffold(v3(-22.6, 0.0, 4.6), 0.5, 2.6, 2)
+    b.rp_crane(v3(-19.5, 8.0, -7.4), 1.1, 7.0, 9.0, true)
+    b.rp_crane(v3(8.6, 0.0, 27.0), 2.6, 7.0, 7.0, true)
+    b.of(L_BLOCK, 4, 0xffe8dce0)
+    b.wall(v3(4.6, 0.0, -10.6), v3(11.4, 0.0, -8.4), 4.6, 1.3)
+    b.wall(v3(-10.6, 0.0, -9.4), v3(-4.8, 0.0, -11.4), 5.4, 1.3)
+    b.rp_tri(L_ROCK, 4, 0xffc4b4b8)
+    b.rubble(v3(10.5, 0.0, 10.6), 3.0, 9)
+    b.rubble(v3(-9.0, 0.0, -5.6), 3.0, 8)
+    b.rubble(v3(0.0, 0.0, 22.0), 3.0, 6)
+    for k in 0u32..5 { b.rp_crate([v3(23.6, 0.0, 4.4), v3(24.6, 0.0, 6.2), v3(-20.0, 0.0, 9.0), v3(6.0, 0.0, 24.8), v3(4.4, 0.0, 26.0)][k.to_u64()], k.to_f32() * 0.5, 1.2, 0xffa0b0c8) }
+}
+
+// ── 4 Observatory Spire ─────────────────────────────────────────────────────────────────────────
+/// Where the launch cannon aimed at isle `to` stands, in the isle's frame.
+fn rf_gun(to: u32) -> V3 { rp_at([15.0f32, -38.0, -80.0, -15.0, 0.0, 38.0, 80.0][to.to_u64()], 20.5, 0.0) }
+fn rf_observatory(mut b: Forge) {
+    let rock: u32 = 0xffc8c8d8
+    rf_base(mut b, 28.0, 34.0, 51, 0.05, RP_LAWN, 0xffffffff, rock)
+    b.ground(G_MARBLE)
+    b.of(L_TILE, 4, 0xffffffff)
+    b.sector(V3 {}, 0.0, 23.4, -1.0, 0.1, 0.0, TAU, 0.0, 48)
+    b.rp_gold()
+    b.rp_band(V3 {}, 23.3, 0.26, 0.0, 0.17, 0.0, TAU, 64)
+    b.rp_band(v3(0.0, 0.0, 3.0), 11.0, 0.16, 0.0, 0.14, 0.0, TAU, 48)
+    b.rune(v3(0.0, 0.13, 3.0), 10.0, 0xffffc890)
+    b.rp_dais(v3(0.0, 0.1, 3.0), 4.2, 0.5, RF_CYAN)
+    // The tower: a spiral stair, a balcony, an upper drum and the great dome with its telescope.
+    let t = v3(0.0, 0.0, -13.5)
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.sector(t, 0.0, 7.6, -2.0, 14.0, 0.0, TAU, 0.0, 24)
+    b.rp_arcade(t, 7.6, 7.0, 0.0, TAU, 14, 1.0, mat4b(M_GLOW, 14, 1, 0), 0xffe0a048)
+    b.rp_arcade(t.up(7.4), 7.6, 6.2, 0.0, TAU, 14, 1.0, mat4b(M_GLOW, 24, 1, 0), 0xff60b0ff)
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.stairs_arc(t, 7.6, 11.0, -1.0, 0.1, 50.0 * RP_DEG, 290.0 * RP_DEG, 13.9)
+    b.of(L_TILE, 4, 0xffffffff)
+    b.sector(t, 7.4, 11.2, 13.2, 14.0, 290.0 * RP_DEG, 410.0 * RP_DEG, 0.0, 14)
+    b.rp_gold()
+    b.rp_band(t, 11.2, 0.3, 13.3, 14.08, 290.0 * RP_DEG, 410.0 * RP_DEG, 18)
+    for k in 0..5 { b.rp_beam(t.add(rp_at(298.0 + 26.0 * k.to_f32(), 7.6, 9.6)), t.add(rp_at(298.0 + 26.0 * k.to_f32(), 10.8, 13.2)), 0.5, 0.7, 0.8) }
+    b.rail_arc(t.up(14.0), 10.9, 292.0 * RP_DEG, 352.0 * RP_DEG)
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.sector(t, 0.0, 5.6, 13.5, 24.0, 0.0, TAU, 0.0, 20)
+    b.rp_arcade(t.up(14.0), 5.6, 9.6, 0.0, TAU, 10, 1.0, mat4b(M_GLOW, 20, 1, 0), 0xffe0a048)
+    b.of(L_TILE, 4, 0xffffffff)
+    b.sector(t, 0.0, 6.6, 23.6, 24.2, 0.0, TAU, 0.0, 24)
+    b.rp_plain(0xffb07838, 70, 190)
+    b.rp_dome(t.up(24.2), 5.9, 6.2, 0.42, 0.25)
+    b.rp_gold()
+    for k in 0..9 {
+        let a = 0.25 + 0.21 + (TAU - 0.42) * k.to_f32() / 8.0
+        let was = b.rp_soft()
+        for e in 0..7 { b.rp_beam(rp_on_dome(t.up(24.2), 6.0, 6.3, a, e.to_f32() * 0.224), rp_on_dome(t.up(24.2), 6.0, 6.3, a, (e + 1).to_f32() * 0.224), 0.26, 0.26, 1.0) }
+        b.hard = was
+    }
+    b.rp_hoop(t.up(24.5), v3(0.0, 1.0, 0.0), 6.0, 0.3, 40)
+    b.rp_scope(t.up(26.0), heading(0.25, 0.72), 11.5, 1.35)
+    // Rings about the whole head of the tower, as if the sky were wound by them.
+    b.rp_gold()
+    b.rp_hoop(t.up(28.0), v3(0.35, 1.0, 0.2), 10.6, 0.26, 72)
+    b.rp_hoop(t.up(28.0), v3(-0.5, 0.8, 0.3), 12.2, 0.2, 72)
+    b.rp_hoop(t.up(28.0), v3(0.9, 0.35, -0.2), 13.6, 0.16, 72)
+    b.rp_light(RF_CYAN, 160, 1)
+    b.rp_hoop(t.up(28.0), v3(0.35, 1.0, 0.2), 10.2, 0.07, 72)
+    if b.look { for k in 0..3 { b.m.ball(t.up(28.0).add([v3(9.9, -3.5, 0.0), v3(-9.7, -4.8, -5.4), v3(3.5, -9.0, 9.9)][k]), 0.8, 0.8, 0.8, 12) } }
+    // Lesser domes, and the armillary on its own stand.
+    for s in [-1.0f32, 1.0] {
+        let p = v3(s * 15.8, 0.0, -13.6)
+        b.ground(G_MARBLE)
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.drum(p.up(-1.0), 3.5, 3.3, 8.0, 16)
+        b.rp_arcade(p, 3.4, 6.9, 0.0, TAU, 8, 1.0, mat4b(M_GLOW, 16, 1, 0), 0xffe0a048)
+        b.rp_plain(0xffb07838, 70, 190)
+        b.rp_dome(p.up(7.0), 3.5, 3.4, 0.5, s * -0.7)
+        b.rp_gold()
+        b.rp_hoop(p.up(7.1), v3(0.0, 1.0, 0.0), 3.6, 0.2, 32)
+        b.rp_scope(p.up(8.2), heading(s * -0.7, 0.6), 5.6, 0.6)
+    }
+    for s in [-1.0f32, 1.0] {
+        let c = v3(s * 14.6, 0.1, 2.6)
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.ground(G_MARBLE)
+        b.drum(c.up(-0.2), 1.7, 1.2, 1.8, 10)
+        b.rp_gold()
+        b.rp_beam(c.up(1.4), c.up(2.6), 0.5, 0.5, 0.6)
+        let r = if s < 0.0 { 3.3f32 } else { 2.4f32 }
+        for k in 0..4 { b.rp_hoop(c.up(2.4 + r), [v3(0.0, 0.2, 1.0), v3(1.0, 0.3, 0.2), v3(0.5, 1.0, 0.4), v3(-0.6, 0.9, 0.5)][k], r * (1.0 - 0.09 * k.to_f32()), 0.11, 40) }
+        b.rp_light(0xffffd070, 170, 1)
+        if b.look { b.m.ball(c.up(2.4 + r), r * 0.22, r * 0.22, r * 0.22, 14) }
+    }
+    b.slide([v3(7.6, 14.05, -5.2), v3(13.4, 12.6, -2.4), v3(19.4, 9.2, -5.6), v3(22.0, 6.8, -11.6), v3(25.0, 4.2, -6.0), v3(23.0, 2.1, 2.0), v3(17.8, 0.3, 8.0)], 3.2)
+    for to in 0u32..7 {
+        if to == 4 { continue }
+        let p = rf_gun(to)
+        b.ground(G_MARBLE)
+        b.of(L_TILE, 4, 0xffffffff)
+        b.sector(p, 0.0, 2.3, -0.5, 0.35, 0.0, TAU, 0.0, 16)
+        b.rp_gold()
+        b.rp_band(p, 2.3, 0.16, 0.1, 0.4, 0.0, TAU, 16)
+    }
+    for k in 0..5 { b.rp_pinnacle(rp_at(112.0 + 34.0 * k.to_f32(), 24.6, 0.0), 0.85, 5.6) }
+    for a in [47.0f32, -47.0, 27.0, -27.0] { b.rail_wall(rp_at(a - 5.0, 25.6, 0.0), rp_at(a + 5.0, 25.6, 0.0)) }
+    b.fall(rp_at(145.0, 27.8, 0.0), 145.0 * RP_DEG, 2.6, 30.0)
+    b.fall(rp_at(215.0, 27.8, 0.0), 215.0 * RP_DEG, 2.6, 30.0)
+    let g = Rng { s: 51 }
+    for k in 0..18 {
+        let a = 92.0 + 10.2 * k.to_f32()
+        if absf(a - 145.0) < 7.0 || absf(a - 215.0) < 7.0 { continue }
+        b.bush(rp_at(a, 25.8, 0.0), g.range(0.6, 1.2))
+        if k % 5 == 2 { b.tree(rp_at(a + 4.0, 25.2, 0.0), 5.6) }
+    }
+}
+/// A brass telescope pivoted at `p`, looking along `d`.
+pub fn Forge.rp_scope(mut b: Forge, p: V3, d: V3, l: f32, r: f32) {
+    if !b.look { return }
+    b.rp_gold()
+    b.m.tube(p.mad(d, -l * 0.3), p.mad(d, l * 0.25), r * 0.7, r * 0.7, 16, true)
+    b.rp_brass()
+    b.m.tube(p.mad(d, l * 0.2), p.mad(d, l * 0.7), r, r * 1.06, 16, true)
+    b.rp_gold()
+    for k in 0..5 { b.rp_hoop(p.mad(d, l * [-0.3f32, 0.0, 0.2, 0.45, 0.7][k]), d, r * [0.72f32, 0.74, 1.0, 1.04, 1.1][k], r * 0.13, 24) }
+    b.rp_light(0xffffd890, 120, 1)
+    b.m.tube(p.mad(d, l * 0.69), p.mad(d, l * 0.704), r * 0.9, r * 0.9, 16, true)
+}
+
+// ── 5 Sunken Conduit ────────────────────────────────────────────────────────────────────────────
+/// The five stones about the middle one, by heading; the first three carry docks.
+const RF_STONES: [f32; 6] = [0.0, 60.0, 120.0, 180.0, 240.0, 300.0]
+fn rf_conduit(mut b: Forge) {
+    let rock: u32 = 0xffbcc8c4
+    // Low rocks, hardly clear of the cloud, with gaps between them.
+    b.rp_islet(V3 {}, 10.6, 13.0, 71, RP_PAVED, rock)
+    for k in 0u32..6 {
+        let c = rp_at(RF_STONES[k.to_u64()], 23.6, 0.0)
+        b.rp_islet(c, 7.6, 11.0, 72 + k, if k == 1 || k == 4 { RP_LAWN } else { RP_PAVED }, rock)
+        b.rp_water(c.up(0.05), 0.0, 0.1, 0.0, TAU, 3)
+    }
+    b.rp_dais(V3 {}, 4.6, 0.5, RF_CYAN)
+    // A ring canal round the anchor, and spokes of walkway between kerbs.
+    b.rp_water(v3(0.0, 0.07, 0.0), 6.0, 8.0, 0.0, TAU, 40)
+    b.rp_gold()
+    b.rp_band(V3 {}, 8.1, 0.24, -0.1, 0.22, 0.0, TAU, 40)
+    for k in 0u32..6 {
+        let a = RF_STONES[k.to_u64()]
+        if k != 3 { b.rp_bridge(rp_at(a, 9.6, 0.0), rp_at(a, 17.2, 0.0), 3.2, if k % 2 == 0 { 0.5 } else { -1.2 }, 90 + k) }
+        // Between neighbours: half arched causeways, half drowned stepping stones.
+        let p = rp_at(a + 15.5, 23.6, 0.0)
+        let q = rp_at(a + 44.5, 23.6, 0.0)
+        if k % 2 == 0 { b.rp_bridge(p, q, 2.6, 1.4, 100 + k) } else { for e in 0..3 { b.rp_islet(p.lerp(q, 0.2 + 0.3 * e.to_f32()).up(-1.2), 1.5, 3.4, 110 + k * 3 + e.to_u32(), RP_PAVED, rock) } }
+    }
+    // The broken main: one runs from the middle to the far stone through the pipe itself.
+    b.rp_culvert(v3(0.0, 2.35, -8.8), v3(0.0, 2.35, -19.6), 2.7)
+    b.ground(G_MARBLE)
+    b.of(L_TILE, 4, 0xffe8f0f0)
+    b.box(v3(0.0, -0.5, -14.0), 0.0, 3.0, 0.52, 11.6)
+    // The high channel still standing on its piers at the back, its feet in the cloud.
+    let hi: f32 = 9.0
+    for k in 0..4 {
+        let a = 104.0 + 38.0 * k.to_f32()
+        b.rp_aqueduct(rp_at(a, 30.0, hi), rp_at(a + 37.5, 30.0, hi), 3.6, -13.0, 4)
+    }
+    b.fall(rp_at(103.0, 30.0, hi + 0.1), 103.0 * RP_DEG - 1.5, 2.4, 22.0)
+    b.fall(rp_at(257.0, 30.0, hi + 0.1), 257.0 * RP_DEG + 1.5, 2.4, 22.0)
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.slide([rp_at(122.0, 28.2, hi + 0.05), rp_at(119.0, 24.0, 7.2), rp_at(108.0, 20.6, 4.4), rp_at(93.0, 20.4, 2.0), rp_at(76.0, 21.4, 0.3)], 3.0)
+    b.stairs(rp_at(240.0, 19.4, 0.0), rp_at(226.5, 28.0, hi), 3.0)
+    // The mouth: a great ring through which the sky used to drain.
+    b.of(L_MARBLE, 4, 0xffffffff)
+    let m = rp_at(180.0, 31.0, 17.0)
+    let t = Solid.new()
+    for k in 0..18 {
+        if k == 3 || k == 4 { continue }
+        let u = k.to_f32() / 18.0 * TAU
+        let v = (k + 1).to_f32() / 18.0 * TAU
+        rp_bar(mut t, m.add(v3(cosf(u) * 7.4, sinf(u) * 7.4, 0.0)), m.add(v3(cosf(v) * 7.4, sinf(v) * 7.4, 0.0)), v3(0.0, 0.0, 1.0), 1.9, 2.4, 1.0)
+    }
+    b.ground(G_MARBLE)
+    b.rp_put(t)
+    b.rp_gold()
+    b.rp_hoop(m.add(v3(0.0, 0.0, 1.1)), v3(0.0, 0.0, 1.0), 6.5, 0.3, 48)
+    b.rp_hoop(m.add(v3(0.0, 0.0, 1.1)), v3(0.0, 0.0, 1.0), 8.3, 0.24, 48)
+    b.rp_light(RF_CYAN, 150, 1)
+    b.rp_hoop(m.add(v3(0.0, 0.0, 1.25)), v3(0.0, 0.0, 1.0), 7.4, 0.1, 48)
+    b.fall(m.add(v3(0.0, -4.0, 1.4)), 0.0, 6.0, 22.0)
+    // Ruins, growth and glow.
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.arch(rp_at(0.0, 18.4, 0.0), 0.0, 5.0, 8.0, 1.6)
+    b.arch(rp_at(60.0, 29.0, 0.0), 60.0 * RP_DEG, 5.6, 9.0, 1.6)
+    b.arch(rp_at(300.0, 29.0, 0.0), 300.0 * RP_DEG, 5.6, 9.0, 1.6)
+    for k in 0..8 { b.column(rp_at(k.to_f32() * 45.0 + 22.0, 9.3, 0.0), 0.5, [3.2f32, 5.4, 2.0, 5.4, 4.0, 5.4, 1.6, 5.4][k], k % 2 == 0) }
+    b.rp_gems(rp_at(114.0, 27.6, 0.0), 3.4, 0.6, 6, RF_TEAL, RF_VIOLET, 120)
+    b.rp_gems(rp_at(250.0, 27.0, 0.0), 3.8, 0.6, 6, RF_TEAL, RF_VIOLET, 130)
+    b.rp_gems(rp_at(190.0, 24.4, 0.0), 2.4, 0.4, 5, RF_TEAL, RF_TEAL, 140)
+    for a in [52.0f32, 232.0, 172.0] { b.tree(rp_at(a, 27.6, 0.0), 6.4) }
+    for m in [(60.0f32, 23.0f32, 5.0f32), (240.0, 24.0, 5.0)] { b.meadow(rp_at(m.0, m.1, 0.0), m.2, 0.9) }
+    let g = Rng { s: 77 }
+    for k in 0..16 { b.bush(rp_at(RF_STONES[k % 6] + (if k % 2 == 0 { 1.0f32 } else { -1.0f32 }) * g.range(9.0, 14.0), g.range(26.0, 28.4), 0.0), g.range(0.5, 1.0)) }
+    for k in 0..10 {
+        let a = 110.0 + 15.5 * k.to_f32()
+        b.ivy(rp_at(a, 28.1, hi - 0.1), rp_at(a + 180.0, 1.0, 0.0), 1.8, 4.0)
+    }
+}
+
+// ── 6 Aether Docks ──────────────────────────────────────────────────────────────────────────────
+fn rf_docks(mut b: Forge) {
+    let rock: u32 = 0xffc0c8d8
+    rf_base(mut b, 32.0, 27.0, 61, 0.07, RP_LAWN, 0xffffffff, rock)
+    let red: u32 = 0xff7090e0
+    // A paved yard, with timber decks over the grass toward each pier.
+    b.ground(G_MARBLE)
+    b.of(L_TILE, 4, 0xffe8eef4)
+    b.sector(V3 {}, 0.0, 14.0, -1.0, 0.1, 0.0, TAU, 0.0, 36)
+    b.rp_gold()
+    b.rp_band(V3 {}, 13.9, 0.22, 0.0, 0.16, 0.0, TAU, 48)
+    b.rp_dais(v3(0.0, 0.1, 0.0), 4.8, 0.5, RF_CYAN)
+    for k in 0u64..5 {
+        let a = [30.0f32, -30.0, 104.0, 152.0, 256.0][k]
+        b.rp_pier(rp_at(a, 23.0, 0.28), a * RP_DEG, [15.0f32, 15.0, 19.0, 17.0, 19.0][k], 4.4)
+    }
+    // Two halves of the wrecked barge, one rearing out of the turf, and ribs of its balloon.
+    b.rp_hull(v3(1.0, 2.4, -14.0), PI + 0.35, 0.34, 0.3, 17.0, 8.0, 5.2, 0xff90a8c8)
+    b.rp_hull(v3(-15.5, 1.6, -3.5), -2.25, 0.1, -0.5, 13.0, 6.8, 4.4, 0xff8ca4c8)
+    b.rp_tri(L_WOOD, 6, 0xff90a8c8)
+    let ax = heading(0.9, 0.12)
+    for k in 0..6 {
+        let c = v3(13.0, 5.5, -17.5).mad(ax, (k.to_f32() - 2.5) * 3.0)
+        b.rp_brass()
+        b.rp_hoop(c, ax, [3.0f32, 5.0, 6.0, 6.0, 5.0, 3.0][k], 0.22, 28)
+    }
+    for k in 0..7 {
+        let o = v3(0.0, 1.0, 0.0).about(ax, k.to_f32() * 0.9)
+        b.rp_pipe([v3(13.0, 5.5, -17.5).mad(ax, -7.5).mad(o, 3.0), v3(13.0, 5.5, -17.5).mad(ax, -1.5).mad(o, 6.1), v3(13.0, 5.5, -17.5).mad(ax, 1.5).mad(o, 6.1), v3(13.0, 5.5, -17.5).mad(ax, 7.5).mad(o, 3.0)], 0.13, 4)
+        if k == 1 || k == 2 || k == 5 {
+            // Torn canvas still clinging to the frame.
+            b.leaf.set(mat4b(M_PLAIN, 220, 0, 0), 0xff5874d8)
+            let e = v3(0.0, 1.0, 0.0).about(ax, (k + 1).to_f32() * 0.9)
+            if b.look { for s in 0u64..3 {
+                let r: [f32; 4] = [5.0, 6.05, 6.05, 5.0]
+                let c = v3(13.0, 5.5, -17.5)
+                let z0 = (s.to_f32() - 1.5) * 3.0
+                b.leaf.quad(c.mad(ax, z0).mad(o, r[s]), c.mad(ax, z0 + 3.0).mad(o, r[s + 1]), c.mad(ax, z0 + 3.0).mad(e, r[s + 1]), c.mad(ax, z0).mad(e, r[s]))
+            } }
+        }
+    }
+    // Windmills along the back wall, which is broken where the barge came through.
+    for k in 0u64..4 { b.rp_windmill(rp_at([128.0f32, 168.0, 232.0, 315.0][k], [26.0f32, 27.4, 26.6, 26.6][k], 0.0), [128.0f32, 168.0, 232.0, 315.0][k] * RP_DEG + PI, 2.9, [12.0f32, 16.0, 14.0, 9.5][k], 0xfff0f0f4, red) }
+    b.of(L_BLOCK, 4, 0xfff0f0f4)
+    b.wall(rp_at(134.0, 26.4, 0.0), rp_at(143.0, 26.8, 0.0), 5.0, 1.6)
+    b.wall(rp_at(174.0, 27.4, 0.0), rp_at(196.0, 27.0, 0.0), 6.0, 1.6)
+    b.wall(rp_at(214.0, 27.0, 0.0), rp_at(226.0, 26.8, 0.0), 5.0, 1.6)
+    // Stores and the harbourmaster's house.
+    b.rp_house(v3(17.5, 0.0, -4.0), 0.5, 5.0, 4.4, 7.0, red)
+    b.rp_house(v3(-13.5, 0.0, 12.5), -0.8, 4.6, 4.0, 6.4, 0xff6080c8)
+    b.rp_house(v3(12.0, 0.0, 14.0), 0.75, 4.4, 5.2, 5.6, red)
+    b.rp_crane(rp_at(73.0, 26.4, 0.0), 1.5, 10.0, 11.0, true)
+    b.rp_crane(rp_at(-73.0, 26.4, 0.0), -1.9, 12.0, 12.0, true)
+    // Cargo: steps to the roofs and cover in the yard.
+    let box: [[f32; 5]; 16] = [[13.0, 0.1, -8.0, 0.2, 1.8], [13.2, 1.9, -8.2, 0.5, 1.5], [15.0, 0.0, -9.6, 0.1, 1.8], [-9.0, 0.1, 9.2, 0.6, 1.6], [-7.0, 0.1, 10.8, 0.2, 1.4], [-9.0, 1.7, 9.4, 0.9, 1.2], [7.6, 0.1, 10.6, 0.3, 1.7], [8.6, 0.1, 8.4, 0.8, 1.3], [-20.0, 0.0, 8.0, 0.4, 1.8], [-21.6, 0.0, 9.6, 0.1, 1.6], [20.8, 0.0, 9.0, 0.7, 1.7], [5.0, 0.0, 20.0, 0.2, 1.6], [-5.6, 0.0, 19.4, 0.5, 1.8], [-5.4, 1.8, 19.6, 0.1, 1.3], [22.0, 0.0, -12.0, 0.5, 1.8], [-23.0, 0.0, -8.0, 0.3, 1.7]]
+    for k in 0u64..16 { b.rp_crate(v3(box[k][0], box[k][1], box[k][2]), box[k][3], box[k][4], if k % 3 == 0 { 0xffa8b8c8 } else { 0xff90a8c8 }) }
+    b.slide([v3(6.0, 7.05, -11.0), v3(9.5, 5.6, -5.6), v3(10.6, 3.2, 0.8), v3(7.6, 1.2, 6.2), v3(2.4, 0.2, 10.4)], 3.0)
+    b.rp_tri(L_WOOD, 6, 0xffa0b4cc)
+    b.ground(G_WOOD)
+    b.box(v3(5.0, 6.5, -13.4), 0.35, 5.0, 0.5, 5.0)
+    b.rp_beam(v3(7.4, 6.5, -12.0), v3(7.4, -0.5, -12.0), 0.5, 0.5, 1.0)
+    b.rp_beam(v3(3.4, 6.5, -11.2), v3(3.4, -0.5, -11.2), 0.5, 0.5, 1.0)
+    b.banner(v3(-4.0, 0.1, 13.4), 0.0, 6.0, 0xffc89030)
+    b.banner(v3(4.0, 0.1, 13.4), 0.0, 6.0, 0xffc89030)
+    for m in [(v3(-17.0, 0.0, 20.0), 5.0f32), (v3(18.0, 0.0, 19.0), 5.0), (v3(22.0, 0.0, -5.0), 4.0), (v3(-22.0, 0.0, -12.0), 5.0), (v3(-8.0, 0.0, -22.0), 5.0)] { b.meadow(m.0, m.1, 0.8) }
+    let g = Rng { s: 66 }
+    for k in 0..20 {
+        let a = 66.0 + 12.0 * k.to_f32()
+        if absf(a - 104.0) < 8.0 || absf(a - 152.0) < 8.0 || absf(a - 256.0) < 8.0 || absf(a - 276.0) < 8.0 || absf(a - 84.0) < 8.0 { continue }
+        b.bush(rp_at(a, g.range(28.4, 30.0), 0.0), g.range(0.6, 1.3))
+    }
+    b.tree(v3(-19.0, 0.0, 16.6), 7.0)
+    b.tree(v3(24.6, 0.0, -14.0), 7.6)
+    b.fall(rp_at(198.0, 31.6, 0.0), 198.0 * RP_DEG, 3.0, 24.0)
+    b.rp_gems(v3(-26.6, 0.0, -11.6), 3.0, 0.5, 5, RF_TEAL, RF_VIOLET, 160)
+}
+
+// ── 7 what lies beyond ──────────────────────────────────────────────────────────────────────────
+/// Isles nobody can reach and ships going about their business, to give the sky its depth.
+fn rf_beyond(mut b: Forge) {
+    b.hard = false
+    let g = Rng { s: 808 }
+    for k in 0u32..11 {
+        let a = k.to_f32() * 32.7 + g.range(-9.0, 9.0)
+        let p = rp_at(a, g.range(300.0, 460.0), g.range(-26.0, 62.0))
+        let r = g.range(14.0, 34.0)
+        b.rp_islet(p, r, r * 1.5, 900 + k, RP_LAWN, 0xffd0ccd8)
+        b.rp_plate(p, r * 0.62, r * 0.16, -1.0, 930 + k, 0.1, RP_LAWN, 0xffffffff, 0xffd0ccd8)
+        let t = p.up(r * 0.16)
+        if k % 4 == 0 {
+            b.of(L_MARBLE, 2, 0xffffffff)
+            b.drum(t, r * 0.24, r * 0.16, r * 1.1, 10)
+            b.rp_gold()
+            b.rp_cone(t.up(r * 1.1), r * 0.2, r * 0.8, 8, 0.0)
+            for e in 0..5 {
+                b.of(L_MARBLE, 2, 0xffffffff)
+                let q = t.add(heading(e.to_f32() * 1.257, 0.0).scale(r * 0.4))
+                b.drum(q, r * 0.07, r * 0.06, r * 0.5, 8)
+                b.rp_gold()
+                b.rp_cone(q.up(r * 0.5), r * 0.1, r * 0.3, 6, 0.0)
+            }
+        } else if k % 4 == 1 { b.rp_gems(t, r * 1.3, r * 0.17, 8, RF_TEAL, RF_VIOLET, 950 + k) } else if k % 4 == 2 {
+            for e in 0u32..5 { rf_crown(mut b, t.add(heading(e.to_f32() * 1.257, 0.0).scale(r * 0.32)).up(r * 0.34), r * 0.17, 40 + e) }
+        } else {
+            b.rp_aqueduct(t.add(v3(-r * 0.9, r * 0.4, 0.0)), t.add(v3(r * 0.9, r * 0.4, r * 0.2)), r * 0.13, t.y - 1.0, 6)
+        }
+    }
+    for k in 0u32..7 { b.rp_airship(rp_at(k.to_f32() * 51.4 + 17.0, g.range(235.0, 310.0), g.range(8.0, 70.0)), g.range(0.0, TAU), g.range(22.0, 40.0), [0xffd8ecf8u32, 0xff90b0e8, 0xffe8d8c0][(k % 3).to_u64()]) }
+}
+
+// ── the place as the game knows it ──────────────────────────────────────────────────────────────
+/// Sets a mark on whatever floor lies at a place in isle `k`'s frame.
+fn rf_mark(mut a: Arena, kind: u32, k: u32, p: V3, yaw: f32, team: u32) {
+    let w = rf_world(k, p)
+    let t = a.under(w, 2.6, 5.0)
+    a.marks.push(Mark { kind, p: if t.hit { t.p } else { w }, yaw: wrap_pi(yaw + rift_site(k).1), isle: k, team })
 }
 /// Ground, rails, geysers, marks and blast zone.
 pub fn rift(mut a: Arena) {
-    let b = Forge.new(false, true, 1)
-    rift_isle(0, mut b)
-    let _ = a.add("CROWN CITADEL", V3 {}, 0.0, move b.s)
-    for k in 0..6 {
-        let t = k.to_f32() / 6.0 * TAU
-        a.marks.push(Mark { kind: MK_SPAWN, p: v3(sinf(t) * 14.0, 0.1, cosf(t) * 14.0), yaw: t + PI, team: (k / 3).to_u32() })
+    for k in 0..RIFT_ISLES {
+        let b = Forge.new(false, true, 1)
+        if k < 7 { rift_isle(k, mut b) } else {
+            // Scenery has no ground, but the map keeps one entry per isle; two slivers far below stretch its bounds.
+            b.s.tri(v3(-480.0, -300.0, -480.0), v3(-480.0, -300.0, -479.0), v3(-479.0, -300.0, -480.0))
+            b.s.tri(v3(480.0, -300.0, 480.0), v3(480.0, -300.0, 479.0), v3(479.0, -300.0, 480.0))
+        }
+        let s = rift_site(k)
+        let _ = a.add(RF_NAMES[k.to_u64()], s.0, s.1, move b.s)
     }
-    a.geysers.push(Geyser { p: v3(0.0, 0.0, 26.0) })
+    let next: [u32; 7] = [0, 3, 1, 5, 2, 6, 4]
+    for k in 1u32..7 {
+        a.string(rf_course(k, 0), k, 0)
+        a.string(rf_course(k, 1), k, next[k.to_u64()])
+    }
+    a.string(rf_loop(), 6, 6)
+    for k in 0u32..7 {
+        for i in 0..rf_lift_count(k) {
+            let p = rf_world(k, rf_lift(k, i))
+            a.geysers.push(Geyser { p, up: if k == 5 { 22.0 } else { 27.0 }, push: rift_site(k).0.sub(p).flat().norm().scale(5.0), isle: k })
+        }
+    }
+    a.geysers.push(Geyser { p: rf_world(2, v3(13.0, 0.0, 4.6)), isle: 2 })
+    // Squads come down three to an isle.
+    let spot: [[V3; 3]; 7] = [[V3 {}; 3], [v3(0.0, 0.3, 11.0), v3(-3.6, 0.3, 11.4), v3(7.6, 0.3, 8.6)], [v3(0.0, 0.2, 20.0), v3(-3.0, 0.2, 18.0), v3(3.0, 0.2, 18.0)], [v3(0.0, 0.2, 9.4), v3(-2.6, 0.2, 8.4), v3(2.6, 0.2, 8.4)], [v3(0.0, 0.2, 12.0), v3(-3.0, 0.2, 11.4), v3(3.0, 0.2, 11.4)], [v3(0.0, 0.2, 21.6), v3(-2.6, 0.2, 22.6), v3(2.6, 0.2, 22.6)], [v3(0.0, 0.2, 10.0), v3(-3.4, 0.2, 9.0), v3(3.4, 0.2, 9.0)]]
+    for k in 1u32..7 { for i in 0u64..3 { rf_mark(mut a, MK_SPAWN, k, spot[k.to_u64()][i], 0.0, k - 1) } }
+    // Camps, anchors, anvils.
+    let camp: [(u32, V3); 18] = [(0, rp_at(180.0, 33.4, 0.0)), (0, rp_at(0.0, 33.0, 0.0)), (1, v3(-11.4, 0.0, 23.4)), (1, v3(12.4, 0.0, 22.0)), (1, v3(10.0, 0.2, -9.0)), (2, v3(-10.0, 0.0, 17.6)), (2, v3(17.0, 0.0, 8.8)), (2, v3(5.4, 12.5, -15.2)), (3, v3(8.5, 0.0, 15.0)), (3, v3(-9.0, 0.0, -1.0)), (3, v3(11.0, 0.0, -4.4)), (4, v3(-9.0, 0.1, 10.0)), (4, v3(9.6, 0.1, 9.0)), (5, rp_at(60.0, 23.6, 0.0)), (5, rp_at(240.0, 24.6, 0.0)), (6, v3(-3.0, 0.0, 24.0)), (6, v3(-10.0, 0.1, -3.0)), (6, v3(18.6, 0.0, 15.6))]
+    for c in camp { rf_mark(mut a, MK_CAMP, c.0, c.1, 0.0, 0) }
+    let anchor: [V3; 7] = [V3 {}, V3 {}, v3(-11.0, 4.0, -0.5), V3 {}, v3(0.0, 0.0, 3.0), V3 {}, V3 {}]
+    let anvil: [V3; 7] = [rp_at(20.0, 26.0, 8.0), v3(8.0, 0.2, 7.6), v3(-9.0, 0.0, 15.0), v3(-6.0, 0.0, 9.0), v3(-8.4, 0.1, -3.4), rp_at(120.0, 21.4, 0.0), v3(8.6, 0.1, -3.4)]
+    for k in 1u32..7 { rf_mark(mut a, MK_ANCHOR, k, anchor[k.to_u64()], 0.0, 0) }
+    for k in 0u32..7 { rf_mark(mut a, MK_ANVIL, k, anvil[k.to_u64()], yaw_of(anvil[k.to_u64()].scale(-1.0)), 0) }
+    for to in 0u32..7 {
+        if to == 4 { continue }
+        let p = rf_gun(to)
+        rf_mark(mut a, MK_CANNON, 4, p, yaw_of(rf_local(4, rift_site(to).0).sub(p)), to)
+    }
+    rf_mark(mut a, MK_TITAN, 0, v3(0.0, -4.0, 0.0), 0.0, 0)
+    rf_mark(mut a, MK_VAULT, 0, v3(0.0, 0.0, -26.2), 0.0, 0)
+    // Aether shards, wherever there is open floor to run for them.
+    let g = Rng { s: 2024 }
+    for k in 0u32..7 {
+        let got: u32 = 0
+        for _ in 0..90 {
+            if got >= 14 { break }
+            let w = rf_world(k, rp_at(g.range(0.0, 360.0), RF_SITE[k.to_u64()][3] * 0.9 * g.f().sqrt(), 0.0))
+            let t = a.under(w, 15.0, 20.0)
+            if !t.hit || t.isle != k || t.n.y < 0.94 || a.ball(t.p.up(1.15), 1.0).hit { continue }
+            a.marks.push(Mark { kind: MK_SHARD, p: t.p, yaw: g.range(-PI, PI), isle: k, team: 0 })
+            got += 1
+        }
+    }
+    a.mid = V3 {}
+    a.blast_r = 230.0
+    a.floor = -50.0
+    a.sea = -42.0
+    a.ceil = 110.0
 }
