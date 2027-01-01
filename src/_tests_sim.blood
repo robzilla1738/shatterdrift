@@ -167,3 +167,21 @@ test "a parry takes nothing and answers" {
     assert m.f[1].pct == 0.0
     assert m.f[0].pct > 17.0 && m.f[0].p.z < -5.0
 }
+@budget(max_heap_allocs: 0)
+fn tst_ticks(mut m: Match, mut r: Rng, n: u32) {
+    for _ in 0..n {
+        tst_mash(mut m, mut r)
+        m.ev.clear()
+        m.tick()
+    }
+}
+test "a fight takes no memory once under way" {
+    let m = tst_riot(lab_match(1, 0, 1), 4)
+    let r = Rng { s: 4 }
+    for _ in 0..3 {
+        tst_mash(mut m, mut r)
+        m.tick()
+    }
+    tst_ticks(mut m, mut r, 2000)
+    assert m.tick == 2003
+}

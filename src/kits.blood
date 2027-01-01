@@ -60,7 +60,7 @@ fn kit_freedom(f: Fighter) -> f32 {
         _ => 1.0,
     }
 }
-/// Whether a jump may cut this action short: once a blow has landed its weight, its tail can be jumped out of.
+/// Whether a jump may cut this action short: once a blow has landed its weight, its tail can be jump_t out of.
 fn kit_can_jump(f: Fighter) -> bool {
     let w = kit_windup(f.kind, f.act)
     match f.act {
@@ -246,7 +246,7 @@ fn Match.kit_choose(mut m: Match, i: u64) {
     if pressed && !f.carry && (open || f.act == A_DODGE && f.act_t >= 10) {
         let seq: u32 = if f.act == A_BASIC { (f.seq + 1) % 3 } else if f.chain_t < 22 && f.seq < 2 { f.seq + 1 } else { 0 }
         // Kael's string turns into a knee once he has left the ground.
-        if f.kind == H_KAEL && !f.grounded && (f.chain_t < 30 || f.act == A_BASIC) && f.jumped < 30 && f.seq < 2 {
+        if f.kind == H_KAEL && !f.grounded && (f.chain_t < 30 || f.act == A_BASIC) && f.jump_t < 30 && f.seq < 2 {
             m.kit_begin(i, A_KNEE, 2)
             return
         }
@@ -550,7 +550,7 @@ fn Match.kit_surge(mut m: Match, i: u64) {
         let _ = m.kit_cleave(i, f.mid().mad(f.dir.flat().norm(), 0.7), f.dir.flat().norm(), 1.5, -0.1, h, false)
     } else if t == 22 {
         m.f[i].v = f.v.scale(0.42)
-        m.f[i].jumped = 20
+        m.f[i].jump_t = 20
     }
 }
 fn Match.kit_dome(mut m: Match, i: u64) {
@@ -778,14 +778,14 @@ fn Match.kit_cable(mut m: Match, i: u64) {
     if t < 14 && p.held & B_E == 0 { f.latched = true }
     let to = f.hook.sub(f.mid())
     let l = to.length()
-    let off = f.jump_t <= 3 || !f.latched && t >= 14 && p.held & B_E == 0 || f.latched && p.hit & (B_E | B_CROUCH) != 0 || l < 2.0 || t > 130 || f.grounded && t > 12 || !m.open(f.mid(), f.hook.mad(to.norm(), -0.4)) && t > 20
+    let off = f.press_t <= 3 || !f.latched && t >= 14 && p.held & B_E == 0 || f.latched && p.hit & (B_E | B_CROUCH) != 0 || l < 2.0 || t > 130 || f.grounded && t > 12 || !m.open(f.mid(), f.hook.mad(to.norm(), -0.4)) && t > 20
     if off {
         let s = f.v.length()
         f.v = f.v.scale(clampf(1.12, 1.0, 36.0 / fmax(s, 1.0)))
         // Over the lip rather than into it.
         f.v.y = fmax(f.v.y + 3.0, if l < 3.5 { 9.5 } else { 5.0 })
-        f.jump_t = 99
-        f.jumped = 20
+        f.press_t = 99
+        f.jump_t = 20
         f.cut = true
         f.pose(S_AIR)
         f.latched = false
@@ -851,7 +851,7 @@ fn Match.kit_comet(mut m: Match, i: u64) {
         g.end_act()
         g.armor_t = 0.0
         g.refresh()
-        g.jumped = 20
+        g.jump_t = 20
         g.cut = true
         g.pose(S_AIR)
         g.drive = true
@@ -1284,7 +1284,7 @@ fn Match.kit_reel(mut m: Match, i: u64) {
         f.v = d.scale(6.0).up(5.0)
         f.hook_who = NOBODY
         f.pose(S_AIR)
-        f.jumped = 20
+        f.jump_t = 20
         f.cut = true
     }
     m.f[i] = f

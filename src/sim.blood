@@ -224,15 +224,15 @@ fn Match.sim_clock(mut m: Match, i: u64) {
     for k in 0..5 { f.cd[k] = fmax(f.cd[k] - rate, 0.0) }
     if f.safe > 0 { f.safe -= 1 }
     f.state_t += 1
+    f.press_t = tick_on(f.press_t)
     f.jump_t = tick_on(f.jump_t)
-    f.jumped = tick_on(f.jumped)
     f.tech = tick_on(f.tech)
     f.wall_t = tick_on(f.wall_t)
     f.chain_t = tick_on(f.chain_t)
     f.land_t = tick_on(f.land_t)
     f.want_t = tick_on(f.want_t)
     if p.hit & B_JUMP != 0 {
-        f.jump_t = 0
+        f.press_t = 0
         // Hammering the button does not make a tech: a fresh press only counts some time after the last.
         if f.tech > 18 { f.tech = 0 }
     }
@@ -318,8 +318,8 @@ fn Match.sim_tech(mut m: Match, i: u64) {
     f.v = n.scale(8.5).add(go.scale(4.0)).up(JUMP_V * 1.1)
     f.safe = 14
     f.tech = 99
-    f.jump_t = 99
-    f.jumped = 0
+    f.press_t = 99
+    f.jump_t = 0
     f.pct = fmax(f.pct - f.pct * f.mods.tech_heal, 0.0)
     f.act = A_TECH
     f.act_t = 0
@@ -380,7 +380,7 @@ fn Match.sim_body(mut m: Match, i: u64) {
     if f.coyote > 0 && !f.grounded { f.coyote -= 1 }
     f.air_t = if f.grounded { 0 } else { tick_on(f.air_t) }
 
-    if free && f.hero() && kit_can_jump(f) && f.jump_t <= SIM_BUFFER && !(heavy && !f.grounded) { m.sim_leap(i, mut f, go) }
+    if free && f.hero() && kit_can_jump(f) && f.press_t <= SIM_BUFFER && !(heavy && !f.grounded) { m.sim_leap(i, mut f, go) }
     if free && f.hero() && kit_may_climb(f) && m.sim_reach(i, mut f, go) {
         m.f[i] = f
         return
@@ -530,7 +530,7 @@ fn Match.sim_air(mut m: Match, i: u64, mut f: Fighter, go: V3, up: bool, low: bo
         return
     }
     // Gliding: Sera's silks open while jump is held on the way down.
-    let glide = f.kind == H_SERA && up && y < 1.5 && f.jumped > 8 && f.glide > 0.0 && !heavy && !low
+    let glide = f.kind == H_SERA && up && y < 1.5 && f.jump_t > 8 && f.glide > 0.0 && !heavy && !low
     if glide {
         f.pose(S_GLIDE)
         f.glide = fmax(f.glide - TICK / 4.0, 0.0)
@@ -542,7 +542,7 @@ fn Match.sim_air(mut m: Match, i: u64, mut f: Fighter, go: V3, up: bool, low: bo
     let most = if glide { run * 1.3 } else { run }
     if w > 0.05 {
         let wish = go.scale(1.0 / w)
-        let push = SIM_AIR[k] * f.mods.air * (if f.haste_t > 0.0 { 1.3 } else { 1.0 }) * w * (if f.jumped < 12 && f.hops > 0 { 0.35 } else if f.flying { 0.5 } else { 1.0 })
+        let push = SIM_AIR[k] * f.mods.air * (if f.haste_t > 0.0 { 1.3 } else { 1.0 }) * w * (if f.jump_t < 12 && f.hops > 0 { 0.35 } else if f.flying { 0.5 } else { 1.0 })
         let n = h.mad(wish, push * TICK)
         let l = n.length()
         let cap = fmax(s, most)
@@ -559,8 +559,8 @@ fn Match.sim_air(mut m: Match, i: u64, mut f: Fighter, go: V3, up: bool, low: bo
     if s > 20.0 { h = h.scale(1.0 - 0.25 * TICK) }
     // Lighter at the top of a held jump; a jump let go of early is cut short; crouching drops faster.
     let pull = g
-    if heavy { pull = g * 3.0 } else if up && absf(y) < 2.8 && f.jumped < 60 { pull = g * 0.58 } else if low && y < 4.0 { pull = g * 1.7 } else if y < 0.0 { pull = g * 1.22 }
-    if !up && !f.cut && y > 4.0 && f.jumped < 40 && f.jumped > 2 {
+    if heavy { pull = g * 3.0 } else if up && absf(y) < 2.8 && f.jump_t < 60 { pull = g * 0.58 } else if low && y < 4.0 { pull = g * 1.7 } else if y < 0.0 { pull = g * 1.22 }
+    if !up && !f.cut && y > 4.0 && f.jump_t < 40 && f.jump_t > 2 {
         y *= 0.52
         f.cut = true
     }
@@ -580,7 +580,7 @@ fn Match.sim_leap(mut m: Match, i: u64, mut f: Fighter, go: V3) {
     let s = h.length()
     let who = i.to_u32()
     let lift = JUMP_V * (if f.kind == H_BASTION { 0.95 } else { 1.0 })
-    if f.grounded || f.coyote > 0 && f.jumped > SIM_COYOTE {
+    if f.grounded || f.coyote > 0 && f.jump_t > SIM_COYOTE {
         let slid = f.state == S_SLIDE
         // Uphill speed helps, downhill speed is not held against you.
         f.v = h.up(lift + fmax(f.v.y, 0.0) * 0.35)
@@ -636,8 +636,8 @@ fn Match.sim_leap(mut m: Match, i: u64, mut f: Fighter, go: V3) {
 fn sim_off(mut f: Fighter) {
     f.grounded = false
     f.coyote = 0
-    f.jump_t = 99
-    f.jumped = 0
+    f.press_t = 99
+    f.jump_t = 0
     f.cut = false
     f.arc = 0.0
     f.pose(S_AIR)
@@ -816,7 +816,7 @@ fn Match.sim_winds(mut m: Match, i: u64) {
             if d.y > -0.6 && d.y < 2.6 && d.flat().len2() < g.r * g.r && f.state != S_RAIL {
                 f.v = f.v.flat().scale(0.9).add(g.push).up(g.up)
                 sim_off(mut f)
-                f.jump_t = 99
+                f.press_t = 99
                 f.cut = true
                 f.vent_cd = 0.6
                 f.stun = 0
@@ -882,7 +882,7 @@ fn Match.sim_riding(mut m: Match, i: u64, g: Fighter) {
     let top = 26.0 * f.mods.rail
     f.power = toward(f.power, top, 40.0 * TICK)
     let off = gone || f.stun > 0
-    let hop = f.jump_t <= SIM_BUFFER
+    let hop = f.press_t <= SIM_BUFFER
     let d = f.v.norm()
     if !gone && !f.drive {
         f.rail_s += f.rail_dir * f.power * TICK

@@ -128,8 +128,8 @@ pub struct Fighter {
     // Record.
     pub kos: u32 = 0, pub falls: u32 = 0, pub assists: u32 = 0, pub dealt: f32 = 0.0, pub best: f32 = 0.0, pub streak: u32 = 0,
     pub back_t: f32 = 0.0, pub out: bool = false, pub age: f32 = 0.0, pub land_t: u32 = 99, pub foot: f32 = 0.0, pub carry: bool = false,
-    // Kept by the sim. A press waiting to be used (`want` one button, `want_t` ticks old); ticks since a jump left the ground and since the feet did.
-    pub want: u32 = 0, pub want_t: u32 = 99, pub jumped: u32 = 99, pub air_t: u32 = 0, pub cut: bool = false,
+    // Kept by the sim. A press waiting to be used (`want` one button, `want_t` ticks old) and the age of the last press of jump; ticks since the feet left the ground. `jump_t` counts from the last take-off.
+    pub want: u32 = 0, pub want_t: u32 = 99, pub press_t: u32 = 99, pub air_t: u32 = 0, pub cut: bool = false,
     /// Wall hops since standing, the velocity brought into the last wall, and ticks left to answer a hard wall hit with a tech.
     pub hops: u32 = 0, pub wall_v: V3 = V3 {}, pub cling: u32 = 0,
     /// Seconds: until the next ground dash, geyser or pylon, slide boost; left in a cannon's arc; and glide left, 0..1.
