@@ -346,7 +346,7 @@ fn rf_boiler(mut b: Forge, p: V3, r: f32, h: f32) {
     let was = b.rp_soft()
     for k in 0..3 { b.drum(p.up(h * (0.05 + 0.42 * k.to_f32())), r * 1.07, r * 1.07, 0.36, 18) }
     b.drum(p.up(h + r * 0.62), r * 0.24, r * 0.2, 1.3, 10)
-    b.rp_light(0xff1c64ff, 13, 3)
+    b.m.set(mat4b(M_LAVA, 0, 0, 0), 0xff2a7cff)
     for k in 0..6 { b.box(p.add(heading(k.to_f32() * 1.047, 0.0).scale(r * 0.98)).up(h * 0.55), k.to_f32() * 1.047, 0.5, h * 0.16, 0.2) }
     b.hard = was
 }
@@ -369,7 +369,7 @@ fn rf_foundry(mut b: Forge) {
     b.rp_floor(RP_IRON, 0xffd8dce4)
     for k in 0..6 { b.sector(V3 {}, 7.4, 10.5, 0.0, 0.52, k.to_f32() * 1.0472 - 0.17, k.to_f32() * 1.0472 + 0.17, 0.0, 3) }
     for s in [-1.0f32, 1.0] {
-        rf_melt(mut b, [v3(s * 5.5, 0.0, -14.5), v3(s * 11.5, 0.0, -9.5), v3(s * 15.0, 0.0, 0.5), v3(s * 13.0, 0.0, 9.0), v3(s * 16.0, 0.0, 17.0), v3(s * 17.0, 0.0, 26.6)], 3.0, 26.0)
+        rf_melt(mut b, [v3(s * 5.5, 0.0, -14.5), v3(s * 11.5, 0.0, -9.5), v3(s * 15.0, 0.0, 0.5), v3(s * 13.0, 0.0, 9.0), v3(s * 16.0, 0.0, 17.0), v3(s * 17.0, 0.0, 26.6)], 3.7, 26.0)
         // Plates to cross them by.
         b.ground(G_METAL)
         b.rp_floor(RP_IRON, 0xffc0c8d8)
@@ -449,7 +449,7 @@ fn rf_foundry(mut b: Forge) {
     b.box(w.up(8.6), 0.0, 5.6, 0.7, 5.6)
     b.rp_gold()
     b.rp_cone(w.up(9.3), 4.4, 4.6, 4, PI * 0.25)
-    b.rp_light(0xff1c64ff, 16, 3)
+    b.m.set(mat4b(M_LAVA, 0, 0, 0), 0xff2a7cff)
     let was = b.rp_soft()
     b.drum(w.up(5.1), 1.5, 1.7, 1.4, 12)
     b.hard = was
@@ -593,6 +593,17 @@ fn rf_gardens(mut b: Forge) {
     b.of(L_MARBLE, 4, 0xffffffff)
     b.arch(v3(-20.4, 0.0, 1.0), 1.2, 4.4, 6.0, 1.4)
     b.arch(v3(-22.0, 0.0, -4.4), 1.5, 4.0, 5.4, 1.4)
+    // A fallen colonnade down both sides of the brook, so the long lawn has cover.
+    for k in 0u32..8 {
+        let side = if k % 2 == 0 { 1.0f32 } else { -1.0f32 }
+        let p = v3(side * 5.2, 0.0, 14.5 + 3.9 * (k / 2).to_f32())
+        if k == 3 || k == 6 {
+            b.of(L_MARBLE, 4, 0xffffffff)
+            b.ground(G_MARBLE)
+            b.rp_beam(p.add(v3(side * 0.8, 0.45, -1.2)), p.add(v3(side * 3.6, 0.45, 1.0)), 0.95, 0.95, 0.95)
+            b.rp_column(p, 0.5, 1.1)
+        } else { b.rp_column(p, 0.5, 2.6 + 2.4 * h01(hash32(k + 50))) }
+    }
     b.column(v3(9.6, 0.0, 22.2), 0.6, 4.4, true)
     b.rp_column(v3(-8.6, 0.0, 23.4), 0.6, 5.6)
     b.column(v3(-6.0, 0.0, 26.0), 0.6, 3.0, true)
@@ -628,6 +639,14 @@ fn rf_quarry(mut b: Forge) {
     b.rp_gem(v3(-4.0, 0.0, -14.6), v3(-0.16, 1.0, 0.36), 10.0, 1.8, 0xfff0d050, 7)
     b.rp_gems(v3(25.6, 0.0, -9.0), 8.0, 1.3, 6, RF_TEAL, RF_VIOLET, 20)
     b.rp_gems(v3(-26.0, 0.0, -6.6), 9.0, 1.4, 6, RF_VIOLET, RF_TEAL, 40)
+    // Young growth all along the rim, and bigger shards bursting out of the cliff beneath it.
+    for k in 0u32..18 {
+        let a = 20.0 * k.to_f32() + 8.0 * h01(hash32(k + 81))
+        let near = absf(a - 60.0) < 11.0 || absf(a - 300.0) < 11.0 || a < 10.0 || a > 349.0 || absf(a - 317.0) < 9.0
+        let tint = if k % 3 == 0 { RF_VIOLET } else { RF_TEAL }
+        if !near { b.rp_gems(rp_at(a, 28.0 * rp_edge(41, 0.11, a * RP_DEG), -0.2), 1.6 + 2.2 * h01(hash32(k + 7)), 0.42, 4, tint, RF_VIOLET, 800 + k) }
+        if k % 3 == 1 { b.rp_gem(rp_at(a + 9.0, 21.0, -11.0), rp_at(a + 9.0, 0.9, 0.42).norm(), 11.0, 1.5, tint, 830 + k) }
+    }
     b.rp_gems(v3(12.6, 0.0, 24.8), 3.6, 0.6, 5, RF_VIOLET, RF_TEAL, 60)
     b.rp_gems(v3(-13.6, 0.0, 24.6), 4.4, 0.7, 5, RF_TEAL, RF_VIOLET, 61)
     // Roots of the crown, showing through the underside.
