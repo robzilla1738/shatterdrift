@@ -95,7 +95,8 @@ void ha_stuff(inout Mat m,vec3 o,vec3 on,int p,vec3 v){
    m.alb=mix(m.alb,ha_hex(vec3(.62,.42,.27)),.45*smoothstep(.90,.98,x)*smoothstep(.45,.7,big));
   }
   m.n=ha_bump(m.n,h);
- }else if(p==5||p==10||p==15||p==19||p==14){ // woven cloth
+ }else if(p==5||p==10||p==15||p==19||p==14){ // woven cloth; hangings carry their own map
+  if(p==15||p==19)q=vec2(vT.r*.30,vT.g*.60);
   float a=sin(q.x*3800.)*sin(q.y*3800.),t=vn(q*340.);float f=(vn(q*vec2(26.,9.)+big)-.5);
   m.rough=.84;m.alb*=.86+.22*big+.10*(t-.5)*fine;float h=a*.00010*fine*step(px,.0006)+t*.00018*fine+f*.0016*mid_;
   if(p==14){float k=sin((o.x-o.y)*.7071*0.+q.x*1500.);h=k*.0005*fine;m.alb*=.85+.2*k*fine;}
@@ -110,15 +111,15 @@ void ha_finish(inout Mat m,vec3 o){
 }
 // Hair: the paint is a map, root to tip, chance and roundness.
 vec3 ha_hair(inout Mat m,vec3 dark,vec3 lit,vec3 v){
- float t=vT.r,k=vT.g,a=vT.b,fine=1.-smoothstep(.001,.005,HA_PX);float s=vn(vec2(a*7.+k*91.,t*2.2+k*13.)),f=vn(vec2(a*26.+k*57.,t*3.));
+ float t=vT.r,k=vT.g,a=vT.b,fine=1.-smoothstep(.001,.005,HA_PX);float s=vn(vec2(a*7.+k*91.,t*2.2+k*13.)),f=vn(vec2(a*17.+k*57.,t*2.4));
  float q=mix(.5,s*.55+f*.45,.35+.65*fine);m.alb=mix(dark,lit,smoothstep(.25,.95,q)*(.25+.75*smoothstep(.0,.5,t)));m.alb*=.45+.55*smoothstep(0.,.35,t);
- m.rough=.36+.22*f;m.ao*=mix(.45,1.,smoothstep(0.,.45,t));m.n=ha_bump(m.n,(s*.0016+f*.0007)*fine);m.sss=.35;return vec3(t,k,q);
+ m.rough=.46+.20*f;m.ao*=mix(.45,1.,smoothstep(0.,.45,t));m.n=ha_bump(m.n,(s*.0013+f*.0003)*fine);m.sss=.35;return vec3(t,k,q);
 }
 void skin_vane(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
  const vec3 CY=vec3(.03,.62,1.);float px=HA_PX;
  if(part==1){
   vec3 f=(o-vec3(0.,1.59,-.02))/1.10+vec3(0.,.03,-.02);float s=o.x>=0.?1.:-1.;vec2 p=vec2(abs(f.x),f.y)*1000.;mat3 R=ha_turn(on,m.n);vec3 vr=v*R;
-  ha_skin(m,o,on);float front=smoothstep(.15,.55,on.z);
+  ha_skin(m,o,on);m.alb*=vec3(.97,.95,1.12);float front=smoothstep(.15,.55,on.z);
   // Warm middle of the face, cooler jaw, a flush on cheeks, nose and ears.
   m.alb*=mix(vec3(1.),vec3(1.06,.84,.78),.50*exp(-dot(p-vec2(43.,86.),p-vec2(43.,86.))*.0022)*front);
   m.alb*=mix(vec3(1.),vec3(1.05,.80,.74),.45*exp(-dot(p-vec2(0.,80.),p-vec2(0.,80.))*.009)*front);
@@ -566,6 +567,31 @@ pub fn Mesh.ha_shade(mut m: Mesh, v: u64, much: f32, f: |V3| -> f32) {
         k += 8
     }
 }
+/// Lays flat-made pieces onto a shape: what was height over the frame's plane becomes height over the shape.
+/// `bend` says how fast the frame should fall away sideways before it looks for the surface.
+pub fn Mesh.ha_wrap(mut m: Mesh, v: u64, f: HaF, bend: f32, shape: |V3| -> f32) {
+    let k = v
+    while k < m.v.len() {
+        let q = v3(f32.from_bits(m.v[k]), f32.from_bits(m.v[k + 1]), f32.from_bits(m.v[k + 2])).sub(f.o)
+        let x = q.dot(f.x)
+        let y = q.dot(f.y)
+        let at = ha_drop(f.at(x, y, -bend * x * x), 0.0, shape)
+        let g = ha_grad(at, shape)
+        let s = f.x.sub(g.scale(f.x.dot(g))).norm()
+        let u = g.cross(s)
+        let p = at.mad(g, q.dot(f.z))
+        let n = un_oct(f32.from_bits(m.v[k + 4]), f32.from_bits(m.v[k + 5]))
+        let w = s.scale(n.dot(f.x)).mad(u, n.dot(f.y)).mad(g, n.dot(f.z))
+        let uv = oct_u(w)
+        m.v[k] = p.x.to_bits()
+        m.v[k + 1] = p.y.to_bits()
+        m.v[k + 2] = p.z.to_bits()
+        m.v[k + 3] = (pack_n(w, 0.0) & 0xffffff) | (m.v[k + 3] & 0xff000000)
+        m.v[k + 4] = uv.0.to_bits()
+        m.v[k + 5] = uv.1.to_bits()
+        k += 8
+    }
+}
 /// `patch` for pieces a few centimetres across, whose slopes are too small for the shared one to measure.
 pub fn Mesh.ha_patch(mut m: Mesh, nu: u32, nv: u32, flip: bool, f: |f32, f32| -> V3) {
     let base = m.count()
@@ -787,7 +813,7 @@ pub fn build_vane(mut m: Mesh, lod: u32) {
 
 fn va_build_head(mut m: Mesh, lod: u32) {
     let whole = m.v.len()
-    let fine: [f32; 3] = [0.0050, 0.0090, 0.0170]
+    let fine: [f32; 3] = [0.0056, 0.0115, 0.0230]
     let q = m.v.len()
     let i = m.i.len()
     let skin = ha_rgb(0xedbd9e)
@@ -807,7 +833,7 @@ fn va_build_head(mut m: Mesh, lod: u32) {
     q = m.v.len()
     i = m.i.len()
     m.tint = 0xff602000
-    let cap: [f32; 3] = [0.011, 0.016, 0.026]
+    let cap: [f32; 3] = [0.014, 0.024, 0.040]
     surface(mut m, v3(-0.1, 1.600, -0.130), v3(0.100, 1.840, 0.100), cap[lod.to_u64()], 0.0, |p| {
         let s = va_abs(p)
         let d = ellip(s, v3(0.0, 1.722, -0.016), v3(0.0850, 0.0980, 0.1030))
@@ -834,7 +860,7 @@ fn va_build_hair(mut m: Mesh, lod: u32) {
     // how much they stand off the head, and how far up the ends flick.
     let rows: [(f32, f32, f32, f32, f32, f32, f32); 5] = [
         (-0.42, 7.0, 0.060, 0.026, 1.9, 0.12, -0.75), (-0.08, 9.0, 0.072, 0.029, 2.0, 0.22, -0.30), (0.26, 9.0, 0.092, 0.033, 2.05, 0.30, 0.10),
-        (0.62, 9.0, 0.122, 0.036, 2.3, 0.42, 0.50), (1.02, 7.0, 0.150, 0.038, 2.8, 0.60, 0.72)]
+        (0.62, 9.0, 0.122, 0.038, 2.3, 0.36, 0.34), (1.02, 7.0, 0.142, 0.042, 2.8, 0.44, 0.44)]
     for k in 0..5 {
         let w = rows[k]
         let n = w.1.to_u32()
@@ -859,8 +885,8 @@ fn va_build_hair(mut m: Mesh, lod: u32) {
     // The front: thrown up over the goggles and to the side, a few strands falling across them.
     let front: [(f32, f32, V3, V3, f32, f32); 14] = [
         (-1.05, 0.40, v3(-0.026, 0.030, 0.000), v3(-0.030, 0.050, -0.056), 0.027, 0.2), (-0.72, 0.58, v3(-0.022, 0.044, 0.018), v3(-0.044, 0.078, -0.030), 0.030, 0.9),
-        (-0.42, 0.70, v3(-0.006, 0.052, 0.030), v3(-0.016, 0.104, -0.004), 0.032, 0.1), (-0.14, 0.74, v3(0.006, 0.060, 0.034), v3(0.030, 0.128, 0.008), 0.033, 0.95),
-        (0.16, 0.74, v3(0.022, 0.054, 0.036), v3(0.072, 0.108, 0.018), 0.033, 0.3), (0.46, 0.64, v3(0.034, 0.044, 0.030), v3(0.094, 0.074, 0.010), 0.031, 0.8),
+        (-0.42, 0.70, v3(-0.006, 0.052, 0.030), v3(-0.020, 0.092, -0.014), 0.032, 0.1), (-0.14, 0.74, v3(0.006, 0.060, 0.034), v3(0.034, 0.108, -0.002), 0.033, 0.95),
+        (0.16, 0.74, v3(0.022, 0.054, 0.036), v3(0.078, 0.092, 0.010), 0.033, 0.3), (0.46, 0.64, v3(0.034, 0.044, 0.030), v3(0.094, 0.074, 0.010), 0.031, 0.8),
         (0.78, 0.48, v3(0.040, 0.028, 0.018), v3(0.092, 0.044, -0.020), 0.029, 0.1), (1.12, 0.30, v3(0.032, 0.012, 0.000), v3(0.064, 0.016, -0.050), 0.026, 0.7),
         (-0.34, 0.60, v3(-0.014, 0.030, 0.034), v3(-0.050, -0.014, 0.044), 0.018, 0.1), (-0.06, 0.66, v3(0.000, 0.034, 0.040), v3(-0.020, -0.030, 0.056), 0.018, 0.85),
         (0.34, 0.58, v3(0.018, 0.028, 0.036), v3(0.052, -0.020, 0.040), 0.018, 0.3),
@@ -909,7 +935,7 @@ fn va_build_goggles(mut m: Mesh, lod: u32) {
 }
 
 fn va_build_body(mut m: Mesh, lod: u32, r: Rig) {
-    let cell: [f32; 3] = [0.0125, 0.0210, 0.0350]
+    let cell: [f32; 3] = [0.0150, 0.0280, 0.0520]
     let c = cell[lod.to_u64()]
     // Shirt, seen in the jacket's opening and above the belt.
     let q = m.v.len()
@@ -1070,7 +1096,7 @@ fn va_build_scarf(mut m: Mesh, lod: u32) {
     }
     m.bind(q, P_SCARF, |p| va_chain_bone(p))
     q = m.v.len()
-    let c: [f32; 3] = [0.007, 0.012, 0.020]
+    let c: [f32; 3] = [0.0082, 0.0165, 0.0300]
     m.clay(v3(-0.055, 1.425, -0.150), v3(0.055, 1.495, -0.080), c[lod.to_u64()], 0.0, |p| {
         let d = ellip(p, v3(0.0, 1.462, -0.116), v3(0.026, 0.022, 0.020))
         d = smin(d, ellip(p, v3(0.024, 1.458, -0.108), v3(0.022, 0.016, 0.016)), 0.006)
@@ -1097,7 +1123,7 @@ fn va_build_arms(mut m: Mesh, lod: u32, r: Rig) {
     let v0 = m.v.len()
     let i0 = m.i.len()
     let f = va_arm(r.shoulder)
-    let c: [f32; 3] = [0.0122, 0.0200, 0.0320]
+    let c: [f32; 3] = [0.0145, 0.0270, 0.0460]
     let cell = c[lod.to_u64()]
     let q = m.v.len()
     m.clay(v3(-0.085, -0.080, -0.085), v3(0.392, 0.088, 0.085), cell, 0.0, |p| smax(va_sleeve(p), p.x - 0.384, 0.006), |p, n| ha_rgb(0x243052))
@@ -1122,7 +1148,7 @@ fn va_build_arms(mut m: Mesh, lod: u32, r: Rig) {
     m.bind(q, P_GLOW, |p| va_arm_bone(p))
     // Bare forearm.
     q = m.v.len()
-    let fc: [f32; 3] = [0.0115, 0.0150, 0.0260]
+    let fc: [f32; 3] = [0.0130, 0.0210, 0.0360]
     m.clay(v3(0.395, -0.050, -0.050), v3(0.520, 0.050, 0.055), fc[lod.to_u64()], 0.0, |p| {
         let d = limb(p, v3(0.390, 0.0, 0.004), v3(0.530, 0.0, 0.0), 0.0430, 0.0300)
         smin(d, ellip(p, v3(0.420, 0.004, 0.012), v3(0.060, 0.040, 0.036)), 0.020)
@@ -1150,7 +1176,7 @@ fn va_build_arms(mut m: Mesh, lod: u32, r: Rig) {
 }
 /// Glove and fingers. Paint separates hide (dark) from bare skin.
 fn va_build_hand(mut m: Mesh, lod: u32, f: HaF, al: HaF) {
-    let c: [f32; 3] = [0.0060, 0.0105, 0.0175]
+    let c: [f32; 3] = [0.0074, 0.0145, 0.0260]
     let w = f.move_(0.547, 0.0, 0.0)
     let q = m.v.len()
     // Bare fingers first, then the glove a shade thicker, cut off at the first knuckle.
@@ -1253,7 +1279,7 @@ fn va_build_gun(mut m: Mesh, lod: u32, g: HaF, bone: u32) {
 const VA_SOLE: [(f32, f32); 12] = [(-0.0330, -0.0962), (0.0330, -0.0962), (0.0473, -0.0720), (0.0451, -0.0060), (0.0572, 0.0600), (0.0594, 0.1205), (0.0440, 0.1678), (0.0110, 0.1854), (-0.0242, 0.1755), (-0.0462, 0.1315), (-0.0462, 0.0600), (-0.0418, -0.0060)]
 
 fn va_build_legs(mut m: Mesh, lod: u32) {
-    let c: [f32; 3] = [0.0142, 0.0230, 0.0360]
+    let c: [f32; 3] = [0.0180, 0.0320, 0.0560]
     let cell = c[lod.to_u64()]
     let q = m.v.len()
     let i = m.i.len()
@@ -1264,7 +1290,7 @@ fn va_build_legs(mut m: Mesh, lod: u32) {
     let v0 = m.v.len()
     let i0 = m.i.len()
     q = v0
-    let bc: [f32; 3] = [0.0116, 0.0190, 0.0300]
+    let bc: [f32; 3] = [0.0140, 0.0260, 0.0460]
     m.clay(v3(0.030, 0.012, -0.118), v3(0.190, 0.318, 0.204), bc[lod.to_u64()], 0.0, |p| smax(va_boot(p), p.y - 0.305, 0.006), |p, n| ha_rgb(0x30323c))
     m.ha_shade(q, 0.8, |p| va_all(p))
     m.bind(q, P_ARMOUR, |p| va_leg_bone(p))
@@ -1308,6 +1334,24 @@ fn va_build_legs(mut m: Mesh, lod: u32) {
     m.ha_plate(bu, [(-0.022, -0.016), (0.022, -0.016), (0.026, 0.0), (0.022, 0.016), (-0.022, 0.016), (-0.026, 0.0)], 0.0020, 0.0055, 0.004, 4.0, 0.0, 2, 1)
     m.bind(q, P_SILVER, |p| va_leg_bone(p))
 
+    // Toe cap, heel counter and ankle plates, laid on the leather.
+    q = m.v.len()
+    m.tint = ha_rgb(0x596072)
+    let s4 = ha_n(lod, 4, 2, 1)
+    let toe = ha_f(v3(0.116, 0.060, 0.160), v3(0.06, 0.50, 0.86), v3(1.0, 0.0, 0.0))
+    m.ha_plate(toe, [(-0.056, -0.012), (-0.046, -0.034), (0.046, -0.034), (0.056, -0.012), (0.050, 0.026), (0.018, 0.046), (-0.018, 0.046), (-0.050, 0.026)], 0.0028, 0.0070, 0.003, 0.0, 0.0, s4, 3)
+    m.ha_wrap(q, toe, 7.0, |p| va_boot(p))
+    let r = m.v.len()
+    let heel = ha_f(v3(0.108, 0.080, -0.090), v3(0.0, 0.05, -1.0), v3(-1.0, 0.0, 0.0))
+    m.ha_plate(heel, [(-0.056, -0.032), (0.056, -0.032), (0.050, 0.014), (0.022, 0.044), (-0.022, 0.044), (-0.050, 0.014)], 0.0028, 0.0070, 0.003, 0.0, 0.0, s4, 3)
+    m.ha_wrap(r, heel, 9.0, |p| va_boot(p))
+    r = m.v.len()
+    let cuff = ha_f(v3(0.168, 0.235, -0.014), v3(1.0, 0.0, -0.06), v3(0.0, 0.0, 1.0))
+    m.ha_plate(cuff, [(-0.036, 0.058), (-0.032, -0.020), (0.0, -0.046), (0.032, -0.020), (0.036, 0.058), (0.0, 0.072)], 0.0028, 0.0075, 0.003, 0.0, 0.0, s4, 2)
+    m.ha_wrap(r, cuff, 7.0, |p| va_boot(p))
+    m.ha_shade(q, 0.4, |p| va_all(p))
+    m.bind(q, P_STEEL, |p| va_leg_bone(p))
+
     // Knee and shin guards.
     q = m.v.len()
     m.tint = ha_rgb(0x565c6b)
@@ -1316,20 +1360,25 @@ fn va_build_legs(mut m: Mesh, lod: u32) {
     m.ha_plate(kn, [(-0.040, -0.020), (-0.026, -0.068), (0.026, -0.068), (0.040, -0.020), (0.046, 0.030), (0.028, 0.066), (-0.028, 0.066), (-0.046, 0.030)], 0.0040, 0.0830, -0.066, 7.0, 3.4, s2, ha_n(lod, 3, 2, 1))
     m.tint = ha_rgb(0x6d7484)
     m.ha_plate(kn, [(-0.026, -0.014), (-0.016, -0.050), (0.016, -0.050), (0.026, -0.014), (0.028, 0.022), (0.016, 0.044), (-0.016, 0.044), (-0.028, 0.022)], 0.0030, 0.0890, -0.078, 7.0, 3.4, s2, 2)
-    let sh = ha_f(v3(0.1075, 0.285, -0.004), v3(0.04, -0.07, 1.0), v3(1.0, 0.0, 0.0))
+    let sh = ha_f(v3(0.1075, 0.285, 0.060), v3(0.04, -0.07, 1.0), v3(1.0, 0.0, 0.0))
     m.tint = ha_rgb(0x565c6b)
-    m.ha_plate(sh, [(-0.034, 0.090), (-0.044, 0.040), (-0.038, -0.060), (-0.020, -0.090), (0.020, -0.090), (0.038, -0.060), (0.044, 0.040), (0.034, 0.090), (0.0, 0.104)], 0.0040, 0.0720, -0.054, 8.0, 0.8, s2, ha_n(lod, 3, 2, 1))
+    r = m.v.len()
+    m.ha_plate(sh, [(-0.046, 0.090), (-0.056, 0.040), (-0.046, -0.070), (-0.022, -0.104), (0.022, -0.104), (0.046, -0.070), (0.056, 0.040), (0.046, 0.090), (0.0, 0.112)], 0.0040, 0.0120, 0.004, 0.0, 0.0, ha_n(lod, 4, 2, 1), ha_n(lod, 3, 2, 1))
+    m.ha_wrap(r, sh, 7.0, |p| va_shin(p))
     m.ha_shade(q, 0.5, |p| va_all(p))
     m.bind(q, P_STEEL, |p| {
         if p.y > 0.42 { (13u32, 14u32, 0.62f32) } else { va_leg_bone(v3(p.x, fmax(p.y, 0.16), p.z)) }
     })
     q = m.v.len()
     m.tint = ha_rgb(0x38dcff)
-    m.ha_plate(sh.move_(0.0, 0.010, 0.0), [(-0.0045, 0.048), (-0.0045, -0.020), (0.0, -0.034), (0.0045, -0.020), (0.0045, 0.048), (0.0, 0.056)], 0.0008, 0.0735, -0.070, 8.0, 0.8, 1, 1)
+    m.ha_plate(sh.move_(0.0, 0.010, 0.0), [(-0.0045, 0.048), (-0.0045, -0.020), (0.0, -0.034), (0.0045, -0.020), (0.0045, 0.048), (0.0, 0.056)], 0.0008, 0.0135, -0.010, 0.0, 0.0, 2, 1)
+    m.ha_wrap(q, sh, 7.0, |p| va_shin(p))
     m.bind(q, P_GLOW, |_| (14u32, 14u32, 0.0f32))
     m.mirror(v0, i0)
 }
 
+/// The leg below the knee without its folds or the lip of the boot: what a greave is beaten to fit.
+fn va_shin(p: V3) -> f32 { limb(p, v3(0.107, 0.420, 0.000), v3(0.108, 0.190, -0.008), 0.0715, 0.0640) }
 fn va_hips(p: V3) -> f32 { smin(va_torso(p) - 0.004, va_slacks(p), 0.020) }
 /// A soft pouch with a flap, facing out of `f`.
 fn Mesh.ha_pouch(mut m: Mesh, f: HaF, w: f32, h: f32, d: f32, b: f32, lod: u32, part: u32, who: u32, two: u32, k: f32) {
