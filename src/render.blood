@@ -528,8 +528,10 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
     let dir: [V3; 6] = [v3(1.0, 0.0, 0.0), v3(-1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, -1.0, 0.0), v3(0.0, 0.0, 1.0), v3(0.0, 0.0, -1.0)]
     let ups: [V3; 6] = [v3(0.0, -1.0, 0.0), v3(0.0, -1.0, 0.0), v3(0.0, 0.0, 1.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), v3(0.0, -1.0, 0.0)]
     r.g.bind_tex(6, TX_NOCUBE)
-    for q in 0u32..(if r.warm < 2 { 6u32 } else { 1u32 }) {
-        let k = (r.frame + q) % 6
+    // It takes turns with the wide shadow, so no frame pays for both.
+    let faces: u32 = if r.warm < 2 { 6 } else if r.far_age > 0 { 1 } else { 0 }
+    for q in 0..faces {
+        let k = (r.frame / 2 + q) % 6
         let cc = Cam { p: eye, f: dir[k.to_u64()], up: ups[k.to_u64()], fov: PI * 0.5 }
         let cf = frustum_of(cc, 1.0)
         r.view(VW_CUBE + q, M4.perspective(PI * 0.5, 1.0, 0.3, 6000.0).mul(M4.look(eye, cc.f, cc.up)), eye, 1.0, ENV, ENV)
@@ -540,13 +542,13 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
         r.g.use_program(PR_WORLD)
         for i in 0..r.draws.len() {
             let d = r.draws[i]
-            if d.layer < 2 && d.size > 3.0 && cf.sphere(d.mid, d.size) { r.one(d, at[i]) }
+            if d.layer == 0 && d.size > 6.0 && cf.sphere(d.mid, d.size) { r.one(d, at[i]) }
         }
         r.g.state(ST_DEPTH | ST_LEQUAL)
         r.g.use_program(PR_SKY)
         r.g.fullscreen()
     }
-    r.g.mips(TX_ENV)
+    if faces > 0 { r.g.mips(TX_ENV) }
     r.g.bind_tex(6, TX_ENV)
 
     // 4. The solid scene.
@@ -560,12 +562,33 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
     r.g.use_program(PR_HULL)
     r.g.d(1, 1.5 * r.sh.to_f32() / 1080.0 + 0.45, 0.0, 0.0, 0.0)
     for k in 0..r.people.len() { if f.sphere(r.people[k].where_at(), 6.0) { r.someone(k, who[k], cam.p, 0) } }
+    // Nearest first, so what is hidden costs little.
+    let near: Vec<(f32, u64)> = []
+    for k in 0..r.draws.len() {
+        let d = r.draws[k]
+        if d.layer < 2 && f.sphere(d.mid, d.size) {
+            let e = (d.mid.sub(cam.p).length() - d.size, k)
+            near.push(e)
+            let i = near.len() - 1
+            while i > 0 && near[i - 1].0 > e.0 {
+                near[i] = near[i - 1]
+                i -= 1
+            }
+            near[i] = e
+        }
+    }
+    // An isle is one mesh that hides much of itself: its depth goes down first, then only what shows is shaded.
+    r.g.state(OPAQUE | ST_NOCOLOR)
+    r.g.use_program(PR_ZWORLD)
+    for e in near { if r.draws[e.1].layer == 0 { r.one(r.draws[e.1], at[e.1]) } }
+    r.g.state(ST_DEPTH | ST_WRITE | ST_NOCOLOR)
+    for e in near { if r.draws[e.1].layer == 1 { r.one(r.draws[e.1], at[e.1]) } }
     for layer in 0u32..2 {
-        r.g.state(if layer == 0 { OPAQUE } else { ST_DEPTH | ST_WRITE })
+        r.g.state(ST_DEPTH | ST_WRITE | ST_LEQUAL | if layer == 0 { ST_CULL } else { 0 })
         r.g.use_program(PR_WORLD)
-        for k in 0..r.draws.len() {
-            let d = r.draws[k]
-            if d.layer == layer && f.sphere(d.mid, d.size) { r.one(d, at[k]) }
+        for e in near {
+            let d = r.draws[e.1]
+            if d.layer == layer { r.one(d, at[e.1]) }
         }
     }
     r.g.state(ST_DEPTH | ST_LEQUAL)
