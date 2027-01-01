@@ -516,8 +516,8 @@ fn bs_skirt(u: f32, v: f32) -> V3 {
 fn Mesh.bs_on(mut m: Mesh, from: u64, part: u32, bone: u32) { m.bind(from, part, |_| (bone, bone, 0.0f32)) }
 
 pub fn build_bastion(mut m: Mesh, lod: u32) {
-    let cell: f32 = [0.0235f32, 0.037, 0.062][lod.to_u64()]
-    let fine: f32 = [0.0155f32, 0.025, 0.038][lod.to_u64()]
+    let cell: f32 = [0.0258f32, 0.040, 0.064][lod.to_u64()]
+    let fine: f32 = [0.0172f32, 0.027, 0.040][lod.to_u64()]
     let round = hb_q(28, lod, 8)
     // Trunk.
     let a = m.v.len()

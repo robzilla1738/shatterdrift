@@ -24,13 +24,13 @@ void skin_golem(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
   float a=hbf(o*1.9,on),b=hbf(o*8.,on),c=hb3(o*42.,on);
   // Pale stone with smoky veins, weathered and stained from its seams.
   vec3 w=o+(texture(s4,o*.55).rgb-.5)*.55;float ve=abs(texture(s4,w*.42+.31).b-.5);float vein=smoothstep(.030,.0,ve)*.75+smoothstep(.12,.0,ve)*.25;
-  m.alb=mix(vec3(.25,.225,.215),vec3(.60,.545,.465),smoothstep(.22,.72,a*.7+b*.22+c*.08));m.alb=mix(m.alb,vec3(.135,.12,.145),vein*.75);m.rough=.34+.25*b;
+  m.alb=mix(vec3(.25,.225,.215),vec3(.60,.545,.465),smoothstep(.22,.72,a*.7+b*.22+c*.08));m.alb=mix(m.alb,vec3(.135,.12,.145),vein*.75);m.rough=.60+.22*b;
   float dirt=smoothstep(.28,.80,(1.-m.ao)*1.25+b*.38);m.alb=mix(m.alb,vec3(.075,.052,.060),dirt*.85);
   float moss=smoothstep(.60,.72,a*.6+b*.4+on.y*.16-.06)*smoothstep(.35,.85,on.y);m.alb=mix(m.alb,vec3(.085,.13,.030)*(.6+.9*c),moss*.85);m.rough=mix(m.rough,.9,moss);
   m.alb=mix(m.alb,vec3(.86,.83,.76),smoothstep(.42,.60,k.r+b*.35-.20)*.7*(1.-moss));
   // Cracks run everywhere, and those near the heart and the joints burn.
   float q=abs(texture(s4,w*.80+.17).a-.5),q2=min(abs(texture(s4,w*1.7+.63).b-.5),abs(texture(s4,w*.9+.05).a-.38));float heart=exp(-length((o-vec3(0.,1.8,.35))*vec3(1.,.9,.8))*1.5);
-  float lit=clamp(heart*1.35+.30*smoothstep(.45,.75,texture(s4,o*.33+uTime*.008).a)+rage*.25,0.,1.);
+  float lit=(part==5?.25:1.)*clamp(heart*1.35+.30*smoothstep(.45,.75,texture(s4,o*.33+uTime*.008).a)+rage*.25,0.,1.);
   float w1=.013+.011*lit,ln=smoothstep(w1,w1*.35,q),l2=smoothstep(.016,.006,q2)*smoothstep(.45,.75,a+heart*.5),ha=smoothstep(.10,.0,q);
   m.alb*=1.-.90*max(ln,l2*.7);m.alb=mix(m.alb,m.alb*vec3(.55,.34,.70),ha*lit*.8);hbBump(m,(-max(ln,l2*.6)*.018+b*.007+c*.0016)*s);
   m.emi=(mix(vio,mag,.35+.4*sin(o.y*5.+uTime))*ha*ha*.30+mix(mag,vec3(1.,.55,1.),.22)*ln*2.7)*lit*beat;
@@ -43,7 +43,7 @@ void skin_golem(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
   }else{float ex=abs(o.x);g=min(g,abs(o.y-2.700-.02*cos(o.x*12.))-.006);g=min(g,max(abs(ex*.9+abs(o.y-2.615)*1.1-.035)-.005,2.54-o.y));
    // Blind eyes lit from inside, and light weeping down the cheek.
    vec3 f=vec3(ex/2.1,(o.y-2.52)/2.1+1.6,0.);float e=srEye(f);float in_=1.-smoothstep(-.0016,.0008,e);float tear=smoothstep(.010,.002,abs(ex-.066-.006*sin(o.y*60.)))*smoothstep(2.51,2.47,o.y)*smoothstep(2.28,2.40,o.y)*step(.55,o.z);
-   m.emi+=(mix(mag,vec3(1.,.8,1.),.35)*in_*5.5+mag*exp(-max(e,0.)*120.)*.5+mag*tear*1.6)*step(.5,o.z)*beat;m.alb*=1.-in_;}
+   m.emi+=(mix(mag,vec3(1.,.8,1.),.35)*in_*5.5+mag*exp(-max(e,0.)*260.)*.22+mag*tear*1.1)*step(.5,o.z)*beat;m.alb*=1.-in_;}
   float gi=(1.-hbStep(g))*(1.-.8*ln)*(1.-moss);if(gi>.01){vec3 al=m.alb,em=m.emi;float r=m.rough;glGold(m,o,on,.5,s);m.alb=mix(al,m.alb,gi);m.metal=gi;m.rough=mix(r,m.rough,gi);m.emi=mix(em,m.emi,gi);hbBump(m,-gi*.004*s);}
  }else if(part==1)glGold(m,o,on,max(k.r,k.b),s);
  else if(part==2||part==3){
@@ -267,7 +267,7 @@ fn gl_paint(p: V3, n: V3, free: f32, f: |V3| -> f32) -> u32 { hb_clay(p, n, 0.04
 
 pub fn build_golem(mut m: Mesh, lod: u32) {
     let r = rig_of(H_GOLEM)
-    let cell: f32 = [0.0350f32, 0.056, 0.090][lod.to_u64()]
+    let cell: f32 = [0.0385f32, 0.060, 0.092][lod.to_u64()]
     let seg = hb_q(18, lod, 7)
     // Trunk.
     let a = m.v.len()
