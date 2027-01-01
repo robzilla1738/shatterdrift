@@ -6,7 +6,7 @@ namespace shatterdrift
 const LOOK: u64 = 128
 pub struct Synth {
     pub sr: f32, pub hiss: Hiss,
-    pub tones: [Tone; 56], pub airs: [Air; 48], pub bars: [Bar; 56], pub rains: [Rain; 14],
+    pub tones: [Tone; 48], pub airs: [Air; 40], pub bars: [Bar; 44], pub rains: [Rain; 14],
     /// Fresh noise for every voice made of air, where it is being written, and where the next voice will read.
     pub strip: Vec<f32>, pub reel: u64, pub turn: u64,
     /// Left and right of: world, interface, orchestra, hall send, beds, and the front: what belongs to you.
@@ -29,7 +29,7 @@ pub fn Synth.new(sr: f32) -> Synth {
     let strip = Vec.filled<f32>(STRIP_N, 0.0)
     for k in 0..STRIP_N { strip[k] = h.next() }
     Synth {
-        sr: rate, hiss: Hiss {}, tones: [Tone {}; 56], airs: [Air {}; 48], bars: [Bar {}; 56], rains: [Rain {}; 14], strip: move strip, reel: 0, turn: 0, b: [[0.0; 32]; 12], bed: Beds.new(), band: Band.new(rate), hall: Hall.new(rate, 2.9),
+        sr: rate, hiss: Hiss {}, tones: [Tone {}; 48], airs: [Air {}; 40], bars: [Bar {}; 44], rains: [Rain {}; 14], strip: move strip, reel: 0, turn: 0, b: [[0.0; 32]; 12], bed: Beds.new(), band: Band.new(rate), hall: Hall.new(rate, 2.9),
         want: [0.0; 8], now: [0.0; 8], punch: 0.0, deep: 0.0, shade: 0.0, alert: 0.0, done: [0.0; 64], spare: 32, veil: [Svf {}; 4], veil_hz: 18000.0,
         x1: [Svf {}; 2], x2: [0.0; 4], lev: [0.0; 3], dc: [0.0; 4], ring: Vec.filled<f32>(LOOK * 2, 0.0), ri: 0, hold: 1.0, held: 0, gain: 1.0,
     }

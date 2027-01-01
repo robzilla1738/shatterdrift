@@ -3,6 +3,7 @@
 //   env RATE=48000  SECS=60 (menu, fight, finale, game)  PNG=path (spectrogram)  HEAT=0..1  MOOD=n  ONLY=names of cues, comma separated (each, medley)  GAP=seconds (medley)  DESK=0..6 one desk of the orchestra alone
 // `each` renders every cue alone and prints a line for it; `record` keeps what a real bot match says (MODE HERO SEED TIER SKIP=seconds), `replay` mixes it (LOG=path, QUICK=1 without the two stems); `notes` checks tuning.
 const fs = require('fs'), zlib = require('zlib');
+if (process.argv[2] === 'page') return page();
 const [wasm, scene, outPath] = process.argv.slice(2), RATE = +(process.env.RATE || 48000), SECS = +(process.env.SECS || 60), B = 128;
 const mod = new WebAssembly.Module(fs.readFileSync(wasm));
 function mixer(rate = RATE) {
@@ -123,4 +124,65 @@ if (scene === 'menu' || scene === 'fight' || scene === 'finale' || scene === 'mu
   // Everything at once: the finale, a cue list that is always full, every bed.
   const m = mixer(), bed = {}; for (let k = 0; k < 19; k++) bed[k] = k === 0 || k === 2 ? 30 : 1; let i = 0; const ids = [1, 3, 4, 14, 14, 16, 29]; const mem = m.bytes(), [L, R] = m.run(20, () => msg({ mood: 2, heat: 1, bed, cues: Array.from({ length: 4 }, () => ({ id: ids[i++ % 7], mag: 60, pct: 170, p: (i * 7) % 80 })) })); console.log('all at once:', m.cost().text + '; memory grew', m.bytes() - mem); report('storm', L, R);
   const q = mixer(); q.run(30, (t) => msg({ mood: t < 2 ? 1 : 5, cues: t < 1 ? [{ id: 4 }] : [] })); const a = q.cost().n, z = q.run(10, () => msg()); console.log('silence after:', stats(...z).peak, 'dB,', q.cost(a).text);
+}
+
+// ── the page ──
+// Hears the built page in a real browser: does the audio thread really play, does it keep up, and what happens when a
+// browser will not take the worklet? usage: node tools/hear.cjs page <dist> [offline|idle|live|refused|broken ...]     LOG=message log from `hear.cjs record` (offline)
+function page() {
+const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path');
+const [root, ...want] = process.argv.slice(3), todo = want.length ? want : ['offline', 'idle', 'live', 'refused', 'broken']; let csp = null;
+const srv = http.createServer((q, s) => { const u = q.url.split('?')[0]; if (u === '/blank') { s.writeHead(200, { 'content-type': 'text/html' }); return s.end('<!doctype html><title>.</title>'); } const f = path.join(root, u === '/' ? 'index.html' : u); fs.readFile(f, (e, d) => { if (e) { s.writeHead(404); return s.end(); } const h = { 'content-type': f.endsWith('html') ? 'text/html' : f.endsWith('wasm') ? 'application/wasm' : 'application/octet-stream' }; if (csp) h['content-security-policy'] = csp; s.writeHead(200, h); s.end(d); }); }).listen(0);
+const db = (x) => (20 * Math.log10(Math.max(x, 1e-9))).toFixed(1); let bad = 0;
+const say = (ok, name, text) => { if (!ok) bad = 1; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(9) + text); };
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] }), at = `http://localhost:${srv.address().port}/`;
+  if (todo.includes('offline')) {
+    // The same worklet, bytes and messages as the game, drawn into memory as fast as the machine allows.
+    const p = await b.newPage(); await p.goto(at + 'blank'); const log = process.env.LOG && fs.readFileSync(process.env.LOG), secs = log ? Math.min(12, log.length / 1024 / 60) : 12;
+    const r = await p.evaluate(async ({ mixer, log, secs }) => {
+      const bytes = await (await fetch('shatterdrift.wasm')).arrayBuffer(), ctx = new OfflineAudioContext(2, 48000 * secs, 48000), all = log && new Float32Array(Uint8Array.from(atob(log), (c) => c.charCodeAt(0)).buffer);
+      await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([mixer], { type: 'text/javascript' }))); let err = null;
+      const node = new AudioWorkletNode(ctx, 'blood', { outputChannelCount: [2], numberOfInputs: 0, processorOptions: { bytes } }); node.onprocessorerror = () => { err = 'processor error'; }; node.connect(ctx.destination);
+      const tell = (i) => { const m = all ? all.slice(i * 256, i * 256 + 256) : new Float32Array(256); if (!all) { m[0] = m[1] = m[2] = 1; m[4] = 0.6; m[5] = 1; if (i % 30 === 0) { m[55] = 1; m.set([1, 0.95, 0, -1, 1, 50, 150, 48], 56); } } node.port.postMessage(m); };
+      tell(0); for (let i = 1; i < secs * 60; i++) ctx.suspend(i / 60).then(() => { tell(i); ctx.resume(); });
+      const t = performance.now(), out = await ctx.startRendering(), ms = performance.now() - t, L = out.getChannelData(0), R = out.getChannelData(1); let pk = 0, e = 0, first = -1, bad = 0; for (let i = 0; i < L.length; i++) { const v = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (!Number.isFinite(v)) bad++; pk = Math.max(pk, v); e += L[i] * L[i]; if (first < 0 && v > 0.001) first = i; } return { err, pk, rms: Math.sqrt(e / L.length), first, bad, ms, secs };
+    }, { mixer: fs.readFileSync(path.join(__dirname, '../web/mixer.js'), 'utf8'), log: log && log.subarray(0, secs * 60 * 1024).toString('base64'), secs });
+    say(!r.err && !r.bad && r.pk > 0.05 && r.pk < 0.9, 'offline', `peak ${db(r.pk)} dB, rms ${db(r.rms)} dB, first sound at ${(r.first / 48).toFixed(1)} ms, ${r.secs} s drawn in ${(r.ms / 1000).toFixed(2)} s with the messages (${(r.ms / r.secs / 10).toFixed(1)} % of real time)${r.err || ''}`); await p.close();
+  }
+  if (todo.includes('idle')) {
+    // Eight seconds with nothing to play, and eight of the browser's own silence: on a busy machine both run dry, and only the difference is ours.
+    const p = await b.newPage(); await p.goto(at + 'blank'); await p.mouse.click(5, 5); const r = await p.evaluate(async (mixer) => {
+      const bytes = await (await fetch('shatterdrift.wasm')).arrayBuffer(), out = {};
+      for (const k of ['ours', 'theirs', 'ours2', 'theirs2']) {
+        const c = new AudioContext({ latencyHint: 'interactive' }); await c.resume(); let n;
+        if (k[0] === 'o') { await c.audioWorklet.addModule(URL.createObjectURL(new Blob([mixer], { type: 'text/javascript' }))); n = new AudioWorkletNode(c, 'blood', { outputChannelCount: [2], numberOfInputs: 0, processorOptions: { bytes } }); } else n = new ConstantSourceNode(c, { offset: 0 }), n.start();
+        n.connect(c.destination); await new Promise((q) => setTimeout(q, 1000)); const s = c.playbackStats, a = s && { n: s.underrunEvents, u: s.underrunDuration }; await new Promise((q) => setTimeout(q, 4000)); out[k] = s ? [s.underrunEvents - a.n, +(1000 * (s.underrunDuration - a.u)).toFixed(1)] : null; await c.close();
+      } return out;
+    }, fs.readFileSync(path.join(__dirname, '../web/mixer.js'), 'utf8')); console.log('note idle     underruns and ms lost in 2 x 4 s: mixer', JSON.stringify([r.ours, r.ours2]), ' plain silence', JSON.stringify([r.theirs, r.theirs2])); await p.close();
+  }
+  for (const how of ['live', 'refused', 'broken']) {
+    if (!todo.includes(how)) continue; csp = how === 'refused' ? "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self'" : null;
+    const p = await b.newPage({ viewport: { width: 320, height: 180 } }), notes = []; p.on('console', (m) => { if (/worklet|sound|mixer/i.test(m.text())) notes.push(m.text().slice(0, 140)); }); p.on('pageerror', (e) => notes.push('ERR ' + e.message));
+    await p.addInitScript((how) => {
+      window.VM_KEEP = 1;
+      // A listening post on whatever reaches the loudspeaker.
+      const go = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...a) { if (to instanceof AudioDestinationNode && !window.ear) { const ear = window.ear = new AnalyserNode(this.context, { fftSize: 32768 }); go.call(this, ear); window.earCtx = this.context; } return go.call(this, to, ...a); };
+      // The first mixer on the audio thread dies as it is made.
+      if (how === 'broken') { const real = Blob; window.Blob = function (parts, o) { return new real(/registerProcessor/.test(parts[0]) ? ["{ const I = WebAssembly.Instance; let n = 0; WebAssembly.Instance = function (...a) { if (n++ === 0) throw new Error('no memory'); return new I(...a); }; }\n", ...parts] : parts, o); }; }
+    }, how);
+    await p.goto(at); await p.waitForFunction(() => window.vmReady, null, { timeout: 240000 });
+    const before = await p.evaluate(() => !!vm.audio()); await p.mouse.click(160, 90); await p.waitForFunction(() => vm.audio() && vm.audio().state !== 'starting', null, { timeout: 30000 });
+    const r = await p.evaluate(async () => {
+      for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) vm.gl[k] = () => {};
+      const c = earCtx, t0 = performance.now(), a0 = c.currentTime, s0 = c.playbackStats ? { u: c.playbackStats.underrunDuration ?? c.playbackStats.fallbackFramesDuration, n: c.playbackStats.underrunEvents ?? c.playbackStats.fallbackFramesEvents } : null; let pk = 0, e = 0, n = 0; const x = new Float32Array(32768);
+      while (performance.now() - t0 < 9000) { vm.frame(1 / 60); await new Promise((q) => setTimeout(q, 16)); ear.getFloatTimeDomainData(x); for (let i = 0; i < x.length; i += 7) { pk = Math.max(pk, Math.abs(x[i])); e += x[i] * x[i]; n++; } }
+      const s1 = c.playbackStats ? { u: c.playbackStats.underrunDuration ?? c.playbackStats.fallbackFramesDuration, n: c.playbackStats.underrunEvents ?? c.playbackStats.fallbackFramesEvents } : null;
+      return { path: vm.audio().path, state: vm.audio().state, ctx: c.state, rate: c.sampleRate, ran: (c.currentTime - a0) / ((performance.now() - t0) / 1000), pk, rms: Math.sqrt(e / n), stats: s0 && s1 ? { n: s1.n - s0.n, u: s1.u - s0.u } : null };
+    });
+    const ok = !before && r.pk > 0.01 && r.ctx === 'running' && (how === 'refused' ? r.path === 'page' : r.path === 'worklet');
+    say(ok, how, `path ${r.path}, ${r.state}, context ${r.ctx} at ${r.rate} Hz, clock ran at ${(100 * r.ran).toFixed(1)} % of real time, peak ${db(r.pk)} dB, rms ${db(r.rms)} dB, silent before the first press: ${!before}; underruns ${r.stats ? `${r.stats.n}, ${(1000 * r.stats.u).toFixed(1)} ms` : 'not told by this browser'}${notes.length ? '; ' + notes.join(' | ') : ''}`); await p.close();
+  }
+  await b.close(); srv.close(); process.exit(bad);
+})().catch((e) => { console.log(String(e).slice(0, 2000)); process.exit(1); });
 }

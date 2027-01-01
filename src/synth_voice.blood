@@ -75,9 +75,9 @@ pub struct Rain { pub g: f32 = 0.3, pub wait: f32 = 0.0, pub of: u32 = 0, pub n0
 const HUSH: f32 = 0.0009
 /// Length of the strip of noise.
 pub const STRIP_N: u64 = 8192
-const N_TONE: u64 = 56
-const N_AIR: u64 = 48
-const N_BAR: u64 = 56
+const N_TONE: u64 = 48
+const N_AIR: u64 = 40
+const N_BAR: u64 = 44
 const N_RAIN: u64 = 14
 
 @inline fn env_at(t: f32, att: f32, hold: f32, dec: f32) -> f32 {
