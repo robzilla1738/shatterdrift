@@ -155,9 +155,17 @@ pub fn an_frame(a: V3) -> (V3, V3) {
     (u.scale(cosf(a.z)).add(r.scale(sinf(a.z))), f.scale(cosf(a.x)).sub(up.scale(sinf(a.x))))
 }
 
+/// A direction carried along by such a frame.
+pub fn an_frame_dir(a: V3, d: V3) -> V3 {
+    let f = an_frame(a)
+    f.0.cross(f.1).scale(d.x).add(f.0.scale(d.y)).add(f.1.scale(d.z))
+}
+
 /// What the solver needs to know beside the pose: aim in the body's frame, floor under it, ankles already settled.
 @derive(Copy)
 pub struct Place {
+    /// Where the toes of a standing foot point, in the root's frame; nothing for a foot in the air.
+    pub toes: [V3; 2] = [V3 {}, V3 {}],
     pub aim: V3 = V3 { x: 0.0, y: 0.0, z: 1.0 },
     /// Wanted ankles in the body's frame.
     pub foot: [V3; 2] = [V3 {}; 2],
@@ -285,7 +293,7 @@ pub fn Pz.solve(z: Pz, kind: u32, r: Rig, w: Place, mut out: [M4; 32]) {
         out[q + 1] = an_swing(knee0, ank0.sub(knee0).norm(), AN_FWD, g.0, g.1.sub(g.0).norm(), g.2)
         // A planted foot lies on the floor; a free one keeps its own angle to the shin's hang.
         let tp = z.toe[k].x
-        let hd = v3(sinf(out_y), 0.0, cosf(out_y))
+        let hd = if w.toes[k].len2() > 0.5 { w.toes[k] } else { v3(sinf(out_y), 0.0, cosf(out_y)) }
         let fl = AN_UP.lerp(w.n, w.flat[k]).norm()
         let fw = hd.sub(fl.scale(hd.dot(fl))).norm()
         out[q + 2] = an_swing(ank0, AN_UP, AN_FWD, g.1, fl.scale(cosf(tp)).add(fw.scale(sinf(tp))), fw.scale(cosf(tp)).sub(fl.scale(sinf(tp))))

@@ -24,12 +24,14 @@ pub struct Anim {
     pub ph: f32 = 0.0, pub hy: f32 = 0.0, pub back: bool = false, pub walk: bool = false,
     /// The pose wanted last frame; the wall within reach, which hand takes it, and how much; how hard the last landing was.
     pub raw: Pz = Pz {}, pub wall: V3 = V3 {}, pub wall_k: f32 = 0.0, pub thud: f32 = 0.0,
+    /// The way each standing foot points, in the world. It keeps it until it is lifted.
+    pub face: [f32; 2] = [0.0, 0.0],
     /// Bent round a blow: how much, how much it is headed for, and which way the blow went, in the body's frame.
     pub reel: f32 = 0.0, pub reel_to: f32 = 0.0, pub reel_d: V3 = V3 {},
     /// How far the body was last seen from where the sim has it, wearing off.
     pub slip: V3 = V3 {}, pub seen: V3 = V3 {},
     /// Feet: where each stands in the world, whether it does, what it still has to make up, and its next step.
-    pub plant: [V3; 2] = [V3 {}; 2], pub down: [bool; 2] = [false; 2], pub gap: [V3; 2] = [V3 {}; 2], pub shown: [V3; 2] = [V3 {}; 2], pub was_up: bool = true, pub step: [f32; 2] = [1.0; 2], pub floor: [f32; 2] = [0.0; 2], pub sink: f32 = 0.0,
+    pub plant: [V3; 2] = [V3 {}; 2], pub down: [bool; 2] = [false; 2], pub gap: [V3; 2] = [V3 {}; 2], pub shown: [V3; 2] = [V3 {}; 2], pub was_up: bool = true, pub step: [f32; 2] = [1.0; 2], pub floor: [f32; 2] = [0.0; 2], pub sink: f32 = 0.0, pub dip: f32 = 0.0,
     /// Turn of the whole body in the world: tumbling, flips and leans; and the height it turns about.
     pub turn: Qt = Qt {}, pub flip: f32 = 0.0, pub flip_v: f32 = 0.0, pub flip_ax: V3 = V3 { x: 1.0, y: 0.0, z: 0.0 }, pub spin_v: f32 = 0.0, pub piv: f32 = 0.0,
     /// Springs: the knees' give, the trunk against a blow, the lag of loose iron.
@@ -53,7 +55,15 @@ pub fn Anim.pose(mut a: Anim, m: Match, i: u64, dt: f32) { a.pose_at(m, i, dt, 0
 /// moves on every picture and not only on every sixtieth. One held still by a blow stays where it is.
 pub fn Anim.pose_at(mut a: Anim, m: Match, i: u64, dt: f32, ahead: f32) {
     let f = m.f[i]
-    if f.stop == 0 { f.p = f.p.mad(f.v, clampf(ahead, 0.0, TICK)) }
+    if ahead > 0.0 && f.stop == 0 {
+        let go = f.v.scale(fmin(ahead, TICK))
+        // Falling fast, it must not be drawn through the floor it is about to land on.
+        if !f.grounded && go.y < -0.05 {
+            let q = m.a.under(f.p.add(go), 0.6, 0.0)
+            if q.hit { go.y = fmax(go.y, fmin(q.p.y - f.p.y, 0.0)) }
+        }
+        f.p = f.p.add(go)
+    }
     // Only feet near the player look for their own floor.
     let near = f.p.sub(m.f[m.you.to_u64()].p).len2() < 45.0 * 45.0
     a.run(f, m.a, near, i.to_f32() * 1.37, AS_PLAYED, dt)
@@ -357,9 +367,14 @@ fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u3
     for k in 0u64..2 {
         let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
         let tp = z.toe[k].x
-        // Toes stay where they are while the heel peels off.
-        let raise = fmax(sinf(tp), 0.0) * (r.ankle.y * 1.1) * (if up { 1.0f32 } else { 0.0f32 })
-        let own = v3((r.ankle.x + z.foot[k].x * leg) * sx, r.ankle.y + z.foot[k].y * leg + raise, z.foot[k].z * leg)
+        // The foot rolls over its ball as the heel peels off, and over its heel as the toes come down: that end stays where it is.
+        let faces = a.yaw + z.toe[k].y * sx + z.pel.y * 0.9
+        let roll = V3 {}
+        if up {
+            let b: f32 = if tp > 0.0 { leg * 0.17 } else { leg * -0.07 }
+            roll = v3(0.0, b * sinf(tp) - r.ankle.y * (1.0 - cosf(tp)), b * (1.0 - cosf(tp)) + r.ankle.y * sinf(tp))
+        }
+        let own = v3((r.ankle.x + z.foot[k].x * leg) * sx, r.ankle.y + z.foot[k].y * leg, z.foot[k].z * leg)
         let want = if up { f.p.up(a.rise).add(body.dir(own)) } else { a.root.point(own) }
         let bears = up && (if k == 0 { z.lock.x } else { z.lock.y }) > 0.5
         a.tread[k] = false
@@ -375,6 +390,15 @@ fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u3
         want.y += lift
         // Leaving the ground or meeting it, a foot carries on from where it was seen last.
         if fresh { a.gap[k] = V3 {} } else if up != a.was_up { a.gap[k] = a.shown[k].add(f.p).sub(want) }
+        let held = bears && a.down[k] && !fresh
+        if !held || a.step[k] < 1.0 { a.face[k] = faces } else {
+            // No ankle turns further than this.
+            let off = wrap_pi(faces - a.face[k])
+            let far: f32 = if walk { 0.95 } else { 1.10 }
+            if absf(off) > far { a.face[k] = a.face[k] + off - clampf(off, -far, far) }
+        }
+        let over = v3(sinf(a.face[k]) * roll.z, roll.y, cosf(a.face[k]) * roll.z)
+        if up { w.toes[k] = inv.dir(v3(sinf(a.face[k]), 0.0, cosf(a.face[k]))) }
         if bears {
             if !a.down[k] {
                 a.down[k] = true
@@ -387,7 +411,8 @@ fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u3
             let far = d.flat().length()
             // Left too far behind, a foot is picked up and put where it belongs, one at a time; it is never dragged.
             let most = leg * (if walk { 0.27f32 } else if f.act != A_NONE { 0.10f32 } else { 0.17f32 })
-            if a.step[k] >= 1.0 && far > most && (a.step[1 - k] >= 1.0 || far > leg * 0.55) { a.step[k] = 0.0 }
+            let askew = !walk && absf(wrap_pi(faces - a.face[k])) > 0.5
+            if a.step[k] >= 1.0 && (far > most || askew) && (a.step[1 - k] >= 1.0 || far > leg * 0.55) { a.step[k] = 0.0 }
             if a.step[k] < 1.0 {
                 let s0 = a.step[k]
                 a.step[k] = fmin(s0 + dt * (if kind == H_TITAN { 1.6f32 } else if walk { 13.0f32 } else if heavy { 4.2f32 } else if f.act != A_NONE { 11.0f32 } else { 6.5f32 }), 1.0)
@@ -399,13 +424,13 @@ fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u3
             a.plant[k].y = damp(a.plant[k].y, want.y, 30.0, dt)
             let shown = a.plant[k].up(hop)
             a.gap[k] = shown.sub(want)
-            w.foot[k] = inv.point(shown)
+            w.foot[k] = inv.point(shown.add(over))
             a.shown[k] = shown.sub(f.p)
         } else {
             a.down[k] = false
             a.step[k] = 1.0
             a.gap[k] = a.gap[k].scale(expf(-22.0 * dt))
-            w.foot[k] = inv.point(want.add(a.gap[k]))
+            w.foot[k] = inv.point(want.add(a.gap[k]).add(over))
             a.shown[k] = want.add(a.gap[k]).sub(f.p)
         }
         let free = if k == 0 { z.lock.x } else { z.lock.y }
@@ -415,6 +440,21 @@ fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u3
     a.was_up = up
     a.sink = damp(a.sink, clampf(low, -leg * 0.42, 0.0), 12.0, dt)
     z.hip.y += a.sink / leg * 0.85
+    // A foot that stands is not pulled along by a leg too short for the stride: the hips come down to it.
+    let dip: f32 = 0.0
+    if up {
+        let most = (r.hip.sub(r.knee).length() + r.knee.sub(r.ankle).length()) * 0.992
+        for k in 0u64..2 {
+            if !a.down[k] || a.step[k] < 1.0 { continue }
+            let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+            let q = r.pelvis.mad(z.hip, leg).add(an_frame_dir(z.pel, v3(sx * r.hip.x - r.pelvis.x, r.hip.y - r.pelvis.y, r.hip.z - r.pelvis.z)))
+            let d = w.foot[k].sub(q)
+            let flat = fmin(d.x * d.x + d.z * d.z, most * most * 0.9)
+            dip = fmin(dip, d.y + (most * most - flat).sqrt())
+        }
+    }
+    a.dip = damp(a.dip, clampf(dip, -leg * 0.24, 0.0), if dip < a.dip { 60.0 } else { 14.0 }, dt)
+    z.hip.y += a.dip / leg
 
     // ── bones ───────────────────────────────────────────────────────────────────────────────────
     if f.state == S_GRAPPLE || f.act == A_E && kind == H_KAEL && f.hook.len2() > 0.01 && a.at > 2.0 {
