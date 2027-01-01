@@ -162,7 +162,7 @@ pub fn Synth.beds(mut s: Synth) {
         }
         s.hiss = q
         s.bed.spark = if s.bed.spark < 1.0e-9 { 0.0 } else { s.bed.spark }
-        let g = 0.34 + 0.4 * u
+        let g = 0.3 + 0.2 * u
         s.lay_bed(x, was[B_SLIDE] * g, b[B_SLIDE] * g, 0.0, 0.1)
     }
     // Wind-rail: a choir of glass leaning forward.
@@ -321,5 +321,5 @@ pub fn Synth.beds(mut s: Synth) {
 /// How loud air is at a speed.
 @inline fn wind_level(v: f32) -> f32 {
     let u = sat(v / 34.0)
-    u * u * 0.9 + u * 0.12
+    u * u * 0.62 + u * 0.1
 }
