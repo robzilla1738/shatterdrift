@@ -278,40 +278,70 @@ fn pr_pylon(mut m: Mesh) {
     pr_gem(mut m, v3(0.0, 0.20, 0.0), v3(0.0, 1.0, 0.0), 0.10, 0.44, 6, 21, true)
 }
 
-/// Bastion's monolith: seven columns of crystal locked shoulder to shoulder, rock thrown up at their feet, bronze clamps across.
+/// A great standing crystal with flat clean faces: six-sided, flattened, cut off at a slant on top. Lighter at the foot, where its light comes from.
+fn pr_slab(mut m: Mesh, x: f32, w: f32, d: f32, h: f32, slant: f32, lean: f32, foot: u32, head: u32) {
+    let px: [f32; 6] = [0.62, 1.0, 0.62, -0.62, -1.0, -0.62]
+    let pz: [f32; 6] = [1.0, 0.0, -1.0, -1.0, 0.0, 1.0]
+    let lo: [V3; 6] = [V3 {}; 6]
+    let hi: [V3; 6] = [V3 {}; 6]
+    let top: [V3; 6] = [V3 {}; 6]
+    for k in 0..6 {
+        let y = h + slant * px[k] * 0.45
+        lo[k] = v3(x + px[k] * w, -0.3, pz[k] * d)
+        hi[k] = v3(x + px[k] * w + lean * y, y, pz[k] * d)
+        // The crown: a smaller face, tipped toward one end.
+        top[k] = v3(x + px[k] * w * 0.40 + lean * (y + w) - slant * 0.18, y + w * (0.62 - 0.30 * px[k] * slant), pz[k] * d * 0.30)
+    }
+    for k in 0..6 {
+        let j = (k + 1) % 6
+        pr_gem_mat(mut m, foot)
+        let n = lo[j].sub(lo[k]).cross(hi[j].sub(lo[k])).norm()
+        let a = m.vert(lo[k], n, 0.0, 0.0)
+        let b = m.vert(lo[j], n, 1.0, 0.0)
+        pr_gem_mat(mut m, head)
+        let c = m.vert(hi[j], n, 1.0, 1.0)
+        let e = m.vert(hi[k], n, 0.0, 1.0)
+        m.tri(a, b, c)
+        m.tri(a, c, e)
+        pr_gem_mat(mut m, 0xfffff4b8)
+        pr_face(mut m, [hi[k], hi[j], top[j], top[k]])
+    }
+    pr_face(mut m, [top[0], top[1], top[2], top[3], top[4], top[5]])
+}
+/// Bastion's wall: five great crystals shoulder to shoulder, light standing in the seams between them, two bronze shoes holding the foot.
 fn pr_wall(mut m: Mesh) {
-    for k in 0u32..8 {
-        let u = (k.to_f32() - 3.5) / 3.5
-        let q = h01(hash32(k + 400))
-        pr_gem_mat(mut m, if k % 3 == 1 { 0xfff0b848 } else if k == 5 { PC_VIOLET } else { 0xffe8d040 })
-        let h = 4.55 - 0.55 * u * u + 0.55 * (q - 0.5)
-        pr_gem(mut m, v3(u * 3.02, -0.2, (q - 0.5) * 0.22), v3(u * 0.05, 1.0, 0.0), 0.64, h + 0.2, 6, 500 + k * 41, false)
+    let h: [f32; 5] = [3.35, 3.95, 4.20, 3.75, 3.20]
+    for k in 0u64..5 {
+        let u = k.to_f32() - 2.0
+        pr_slab(mut m, u * 1.40, 0.77, 0.46 + 0.07 * (k % 2).to_f32(), h[k], if k % 2 == 0 { 1.0 } else { -1.0 }, u * 0.022, if k == 3 { 0xffffb0d0 } else { 0xfffff080 }, if k == 3 { 0xffe850a0 } else if k == 1 { 0xfff0a030 } else { 0xffe8c030 })
     }
-    for k in 0u32..14 {
-        let q = h01(hash32(k + 900))
+    // Two spurs each side, leaning out.
+    for k in 0u32..4 {
         let s: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
-        let x = (k.to_f32() + 0.5) / 14.0 * 7.0 - 3.5
-        pr_gem_mat(mut m, if k % 4 == 3 { PC_VIOLET } else { 0xffe8d040 })
-        pr_gem(mut m, v3(x, -0.1, s * 0.44), v3((q - 0.5) * 0.7, 1.0, s * (0.35 + 0.4 * q)), 0.13 + 0.09 * q, 0.8 + 1.1 * q, 5, 700 + k * 13, false)
+        let e: f32 = if k < 2 { 1.0 } else { -1.0 }
+        pr_gem_mat(mut m, 0xffe8c030)
+        pr_gem(mut m, v3(e * (1.9 + 0.9 * (k % 2).to_f32()), -0.1, s * 0.42), v3(e * 0.35, 1.0, s * 0.55), 0.20, 1.25, 4, 700 + k * 13, false)
     }
+    // Light in the seams, brightest low down.
+    pr_light(mut m, 0xffffffb0, 150, 1)
+    for k in 0..4 { for s in 0..2 {
+        let z: f32 = if s == 0 { 0.10 } else { -0.10 }
+        let x = (k.to_f32() - 1.5) * 1.40
+        pr_blade(mut m, [v3(x, 0.0, z), v3(x, 1.6, z), v3(x, 3.1, z)], [0.055, 0.035, 0.004], 0.10, v3(1.0, 0.0, 0.0))
+    } }
     pr_marble(mut m)
-    for k in 0u32..12 {
+    for k in 0u32..8 {
         let q = h01(hash32(k + 60))
         let s: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
-        pr_rock(mut m, v3((k.to_f32() + 0.5) / 12.0 * 7.2 - 3.6, 0.05, s * (0.50 + 0.1 * q)), v3(0.42, 0.26 + 0.18 * q, 0.28), 40 + k * 7)
+        pr_rock(mut m, v3((k.to_f32() + 0.5) / 8.0 * 7.0 - 3.5, 0.02, s * (0.52 + 0.1 * q)), v3(0.46, 0.22 + 0.14 * q, 0.28), 40 + k * 7)
     }
-    for k in 0..2 {
-        let y: f32 = if k == 0 { 1.15 } else { 2.75 }
+    for s in 0..2 {
+        let x: f32 = if s == 0 { 3.35 } else { -3.35 }
         pr_metal(mut m, PC_BRONZE, 105)
-        for s in 0..2 {
-            let z: f32 = if s == 0 { 0.66 } else { -0.66 }
-            pr_block(mut m, pr_at(v3(0.0, y, z)), v3(3.25, 0.10, 0.055), 0.03)
-            for b in 0..5 { pr_block(mut m, pr_at(v3((b.to_f32() - 2.0) * 1.5, y, z * 1.06)), v3(0.13, 0.17, 0.06), 0.035) }
-        }
-        for s in 0..2 { pr_block(mut m, pr_at(v3(if s == 0 { 3.28 } else { -3.28 }, y, 0.0)), v3(0.07, 0.12, 0.72), 0.03) }
+        pr_block(mut m, pr_at(v3(x, 0.50, 0.0)), v3(0.20, 0.62, 0.62), 0.07)
+        pr_light(mut m, PC_CYAN, 150, 1)
+        pr_block(mut m, pr_at(v3(x * 1.055, 0.62, 0.0)), v3(0.03, 0.26, 0.07), 0.01)
     }
-    pr_light(mut m, PC_CYAN, 140, 1)
-    for s in 0..2 { for b in 0..4 { pr_block(mut m, pr_at(v3((b.to_f32() - 1.5) * 1.5, 1.15, if s == 0 { 0.722 } else { -0.722 })), v3(0.34, 0.022, 0.006), 0.004) } }
 }
 
 fn pr_bolas(mut m: Mesh) {

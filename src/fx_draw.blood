@@ -17,11 +17,24 @@ pub fn Fx.decal(mut x: Fx, kind: f32, p: V3, n: V3, f: V3, r: f32, len: f32, c: 
     four(mut x.dec, kind, t, seed, reach)
     four3(mut x.dec, n, 0.0)
 }
+/// How strongly to draw a thing of size `r` at `p` that fills `fill` of its outline: less when it looms over the lens, and less when much
+/// is already going on. Also counts it toward this frame's sum.
+fn Fx.room(mut x: Fx, p: V3, r: f32, fill: f32, a: f32) -> f32 {
+    let s = r / fmax(p.sub(x.eye).length(), 0.4)
+    let k = smooth(1.5, 0.5, s)
+    x.load += fmin(0.6 * s * s, 1.0) * fill * a * k
+    k * x.ease
+}
+/// The largest a flash may be: `k` of its distance, so it never fills the lens.
+fn Fx.cap(x: Fx, p: V3, size: f32, k: f32) -> f32 { fmin(size, k * p.sub(x.eye).length()) }
+
 pub fn Fx.shell(mut x: Fx, kind: f32, p: V3, ax: V3, r: f32, h: f32, c: V3, a: f32, t: f32, seed: f32) {
     // Balls show their outline and need a fine skin; the rest make do with a coarse one.
     // A pillar right beside the camera would wall off the fight.
     let dim: f32 = 1.0
     if kind == SH_PILLAR { dim = (0.25 + 0.75 * smooth(1.0, 3.5, p.sub(x.eye).sub(ax.scale(clampf(p.sub(x.eye).dot(ax), -h, 0.0))).length() / fmax(r, 0.1))) }
+    if kind == SH_BLAST || kind == SH_GUARD { dim = x.room(p, r, 0.2, a) } else if kind == SH_CONE { dim = smooth(1.5, 7.0, p.sub(x.eye).length()) }
+    if dim < 0.01 { return }
     if kind < 3.5 {
         four3(mut x.she, p, r)
         four3(mut x.she, ax, h)
@@ -43,7 +56,8 @@ pub fn Fx.disc(mut x: Fx, kind: f32, p: V3, n: V3, turn: f32, r: f32, c: V3, a: 
 /// The next node of a ribbon; `fresh` starts a new one.
 fn Fx.node(mut x: Fx, p: V3, w: f32, c: V3, a: f32, side: V3, u: f32, style: f32, seed: f32, age: f32, fresh: bool) {
     four3(mut x.rib, p, w)
-    four3(mut x.rib, c, a)
+    // What sweeps past the lens fades before it can cross out the picture.
+    four3(mut x.rib, c, a * smooth(0.9, 3.2, p.sub(x.eye).length()))
     four3(mut x.rib, side, u)
     four(mut x.rib, style, seed, age, if fresh { 1.0 } else { 0.0 })
 }
@@ -79,6 +93,9 @@ pub fn Fx.draw(mut x: Fx, m: Match, an: [Anim], mut r: Render, cam: Cam) {
     x.lum.clear()
     x.chi.clear()
     x.lit.clear()
+    // Last frame's sum sets how much each may have in this one.
+    x.ease = mix(x.ease, clampf(0.16 / fmax(x.load, 0.001), 0.22, 1.0), 0.6)
+    x.load = 0.0
     for k in 0..m.f.len() { if m.f[k].alive() && k < an.len() { x.wear(m, an, k, mut r) } }
     for q in m.proj { if !q.dead { x.thrown(m, an, q, mut r) } }
     for z in m.zone { x.zone(m, z, mut r) }
@@ -89,7 +106,7 @@ pub fn Fx.draw(mut x: Fx, m: Match, an: [Anim], mut r: Render, cam: Cam) {
 
     for e in x.echoes {
         let u = e.t / e.life
-        r.people.push(Person { kind: e.kind, root: e.root, bone: e.bone, rim: e.c.scale(0.16), ghost: 0.42 + 0.55 * u, glow: 0.30 * (1.0 - u), flash: 0.0, seed: e.seed })
+        r.people.push(Person { kind: e.kind, root: e.root, bone: e.bone, rim: e.c.scale(0.16), ghost: 0.30 + 0.65 * u, glow: 0.9 * (1.0 - u), flash: 0.0, seed: e.seed })
     }
     // The floor first, then stone, smoke, skins of light, ribbons, sparks, and the great rings over all.
     x.node(V3 {}, 0.0, V3 {}, 0.0, V3 {}, 0.0, 0.0, 0.0, 0.0, true)
@@ -116,7 +133,7 @@ fn send(mut r: Render, v: Vec<f32>, prog: u32, texels: u32, verts: u32, less: u3
 }
 
 /// How bright effect colours are as lamps on stone and skin.
-const FX_LAMP: f32 = 0.28
+const FX_LAMP: f32 = 0.20
 fn Fx.lights(mut x: Fx, mut r: Render) {
     for g in x.glows {
         if g.t < g.life {
@@ -157,7 +174,7 @@ fn Fx.lights(mut x: Fx, mut r: Render) {
             let r1 = fmax(b.r * g, 0.05)
             // Once the front has swept past the lens there is nothing left to bend.
             let near = smooth(1.05, 1.7, b.p.sub(x.eye).length() / (r1 + b.wide * 0.3))
-            let q = Ring { p: b.p, r: r1, wide: b.wide * 0.6, power: b.power * 0.55 * (1.0 - u) * smooth(0.0, 0.08, u + 0.03) * near }
+            let q = Ring { p: b.p, r: r1, wide: b.wide, power: b.power * (1.0 - u) * smooth(0.0, 0.08, u + 0.03) * near }
             let taken = false
             for o in r.rings { if o.p.sub(q.p).len2() < 0.0001 && absf(o.r - q.r) < 0.001 { taken = true } }
             if !taken && q.power > best {
@@ -180,7 +197,7 @@ fn Fx.pools(mut x: Fx, m: Match) {
         // A negative fade gathers instead of dying away.
         let a = s.a * (if s.fade < 0.0 { smooth(0.0, 0.7, u) * smooth(1.0, 0.85, u) } else if s.fade <= 0.01 { 1.0f32 } else if s.fade < 1.0 { smooth(1.0, 1.0 - s.fade, u) } else { (1.0 - u) * (if s.fade > 1.2 { 1.0 - u * 0.5 } else { 1.0f32 }) })
         let p = if s.who != NOBODY && s.who.to_u64() < m.f.len() && s.on == 1 { if s.kind == SH_PILLAR { m.f[s.who.to_u64()].p } else { m.f[s.who.to_u64()].mid() } } else { s.p }
-        if s.on == 0 { x.decal(s.kind, p, s.n, s.f, rad, s.len, s.c, a, u, s.seed, s.reach) } else if s.on == 1 { x.shell(s.kind, p, s.n, rad, s.len, s.c, a, u, s.seed) } else { x.disc(s.kind, p, s.n, s.turn, rad, s.c, a, u, s.seed) }
+        if s.on == 0 { x.decal(s.kind, p, s.n, s.f, rad, s.len, s.c, a, u, s.seed, s.reach) } else if s.on == 1 { x.shell(s.kind, p, s.n, rad, s.len, s.c, a, u, s.seed) } else { x.disc(s.kind, p, s.n, s.turn, rad, s.c, a * x.room(p, rad, if s.kind == DS_GLASS { 0.3 } else { 0.10 }, a), u, s.seed) }
     }
     for k in 0..x.bits.len() {
         let b = x.bits[k]
@@ -193,10 +210,17 @@ fn Fx.pools(mut x: Fx, m: Match) {
             let a = b.a * (1.0 - u * u) * rise
             let w = b.size * (if b.kind == BT_SHARD { 1.0 - 0.75 * u } else { 1.0f32 })
             let v = d.scale(half)
+            let w = x.cap(b.p, w, 0.014)
             if b.kind == BT_SPRAY { x.streak(b.kind, b.p, w, v, b.c, a, true) } else { x.streak(b.kind, b.p, w, v, b.c, a, false) }
         } else {
             let a = b.a * rise * (if b.kind == BT_SMOKE { smooth(1.0, 0.55, u) * smooth(0.0, 0.06, u + 0.02) } else if b.kind == BT_STAR { smooth(1.0, 0.55, u) } else if b.kind == BT_FLAME { smooth(1.0, 0.75, u) } else if b.kind == BT_LEAF { smooth(1.0, 0.85, u) } else if b.kind == BT_MOTE { (1.0 - u) * (0.75 + 0.25 * sinf(x.t * 13.0 + b.seed * 60.0)) } else { 1.0 - u })
-            x.now(b.kind, b.p, b.size, b.rot, if b.kind == BT_LEAF { b.age * 0.35 } else { u }, b.seed, b.c, a)
+            let size = b.size
+            if b.kind == BT_STAR { size = x.cap(b.p, size, 0.26) } else if b.kind == BT_GLOW || b.kind == BT_GLINT { size = x.cap(b.p, size, 0.22) } else if b.kind == BT_SMOKE || b.kind == BT_FLAME {
+                // Smoke thins out as it nears the lens and when there is a lot of it.
+                a *= x.room(b.p, size * 1.6, 0.25, a)
+                if a < 0.02 { continue }
+            }
+            x.now(b.kind, b.p, size, b.rot, if b.kind == BT_LEAF { b.age * 0.35 } else { u }, b.seed, b.c, a)
         }
     }
     for c in x.chips {
@@ -302,30 +326,29 @@ fn Fx.wear(mut x: Fx, m: Match, an: [Anim], k: u64, mut r: Render) {
     let sp = f.v.length()
     let way = if sp > 0.5 { f.v.scale(1.0 / sp) } else { f.look() }
     if f.kind == H_SERA && f.state != S_DEAD {
-        // Six orbs on a leaning ring, each dragging the next by a ribbon of wind.
-        let lean = v3(0.22 + 0.06 * sinf(x.t * 0.9), 1.0, -0.20 * cosf(x.t * 0.7)).norm()
+        // Six beads on a wide leaning ring at her waist, clear of the face, each dragging the next by fine threads of wind.
+        let lean = v3(0.20 + 0.06 * sinf(x.t * 0.9), 1.0, -0.16 * cosf(x.t * 0.7)).norm()
         let (u, w) = fx_square(lean)
-        let o = f.p.up(1.22).mad(f.v, -0.012)
-        let rad = 1.16 + 0.05 * sinf(x.t * 1.3) - (if f.act == A_Q || f.act == A_W { 0.25f32 } else { 0.0f32 })
+        let o = f.p.up(0.98).mad(f.v, -0.012)
+        let rad = 1.52 + 0.05 * sinf(x.t * 1.3) - (if f.act == A_Q || f.act == A_W { 0.3f32 } else { 0.0f32 })
         let turn = x.t * 0.85 + k.to_f32()
         for q in 0..6 {
             let a = turn + q.to_f32() * 1.0472
-            let p = o.add(u.scale(cosf(a) * rad)).add(w.scale(sinf(a) * rad)).up(0.10 * sinf(x.t * 2.0 + q.to_f32() * 2.1))
-            let s: f32 = 0.30 + 0.06 * (q % 3).to_f32()
-            if far < 70.0 { x.place(mut r, PP_ORB, M4.yaw(p, x.t * 1.4 + q.to_f32()).scaled(s), 0.3, [x.t, q.to_f32(), 0.0, 0.0]) }
-            x.now(BT_GLOW, p, 0.34, 0.0, 0.0, 0.0, c, 0.34)
+            let p = o.add(u.scale(cosf(a) * rad)).add(w.scale(sinf(a) * rad)).up(0.08 * sinf(x.t * 2.0 + q.to_f32() * 2.1))
+            x.now(BT_ORB, p, 0.155 + 0.035 * (q % 3).to_f32(), 0.35 * sinf(x.t * 0.8 + q.to_f32()), x.t, q.to_f32() * 0.31, c, 1.0)
         }
-        if far < 70.0 { for s in 0u32..2 {
+        if far < 70.0 { for s in 0u32..3 {
+            // The brightest thread runs just ahead of each bead and dies away behind it.
             for i in 0..49 {
                 let t = i.to_f32() / 48.0
                 let a = turn + t * TAU
-                let wob = 0.07 * sinf(a * 3.0 - x.t * 3.0 + s.to_f32() * 2.6)
-                let p = o.add(u.scale(cosf(a) * (rad + wob))).add(w.scale(sinf(a) * (rad + wob))).up(0.10 * sinf(x.t * 2.0 + t * 12.0 + s.to_f32()))
-                let v = fract(t * 3.0 - x.t * 0.35 + s.to_f32() * 0.5)
-                x.node(p, if s == 0 { 0.075 } else { 0.04 }, c, 0.15 + 0.75 * v * v, V3 {}, t * 7.0, if s == 0 { RB_WIND } else { RB_GLOW }, s.to_f32(), 0.0, i == 0)
+                let wob = (0.03 + 0.05 * s.to_f32()) * sinf(a * 3.0 - x.t * 3.0 + s.to_f32() * 2.6)
+                let p = o.add(u.scale(cosf(a) * (rad + wob))).add(w.scale(sinf(a) * (rad + wob))).up(0.08 * sinf(x.t * 2.0 + t * 12.0) + 0.05 * s.to_f32() * sinf(a * 2.0 + x.t * 1.7))
+                let v = fract(t * (if s == 2 { 2.0f32 } else { 3.0f32 }) - x.t * (if s == 2 { 0.5f32 } else { 0.27f32 }) + s.to_f32() * 0.37)
+                x.node(p, if s == 0 { 0.030 } else { 0.014 }, c.scale(1.25), (0.10 + 1.1 * v * v * v) * (if s == 0 { 1.0 } else { 0.8 }), V3 {}, t * 7.0, RB_GLOW, s.to_f32(), 0.0, i == 0)
             }
         } }
-        x.glow(o, 4.5, c.scale(0.16))
+        x.glow(o, 3.5, c.scale(0.14))
     }
     if f.kind == H_VANE && far < 40.0 && k < an.len() {
         // Live current at both muzzles; more when a slide has charged the next shot.
@@ -342,21 +365,20 @@ fn Fx.wear(mut x: Fx, m: Match, an: [Anim], k: u64, mut r: Render) {
     }
     if f.act == A_R && f.kind == H_VANE && sp > 6.0 {
         // Mach Cleave: a cone of torn air with him at its point.
-        x.shell(SH_CONE, mid.mad(way, 1.5), way.scale(-1.0), 1.7, 4.6, c, 0.9, 0.0, 0.3)
-        x.shell(SH_CONE, mid.mad(way, 1.9), way.scale(-1.0), 0.9, 2.6, v3(7.0, 8.0, 9.5), 0.7, 0.0, 0.7)
-        x.now(BT_GLOW, mid.mad(way, 0.7), 1.3, 0.0, 0.0, 0.0, c, 0.6)
-        x.glow(mid, 9.0, c.scale(1.6))
+        x.shell(SH_CONE, mid.mad(way, 1.5), way.scale(-1.0), 1.5, 4.6, c, 0.9, 0.0, 0.3)
+        x.now(BT_GLINT, mid.mad(way, 1.4), x.cap(mid, 1.1, 0.2), x.t * 9.0, 0.0, 0.0, c, 0.9)
+        x.glow(mid, 6.0, c.scale(1.0))
     }
     if f.act == A_R && f.kind == H_KAEL {
         let dive = f.v.y < -6.0
         if dive {
             x.shell(SH_CONE, mid.mad(way, 1.4), way.scale(-1.0), 1.5, 4.2, c, 1.0, 0.0, 0.2)
-            x.now(BT_GLOW, mid.mad(way, 0.6), 1.7, 0.0, 0.0, 0.0, c, 0.8)
+            x.now(BT_GLOW, mid.mad(way, 0.6), 1.2, 0.0, 0.0, 0.0, c, 0.5)
         } else {
             x.shell(SH_GUARD, mid, v3(0.0, 1.0, 0.0), 1.25, 0.0, v3(9.5, 5.0, 1.0), 0.6, 0.2, 0.0)
             x.now(BT_GLINT, mid, 1.9, x.t, 0.0, 0.0, FX_GOLD, 0.6)
         }
-        x.glow(mid, 12.0, c.scale(2.0))
+        x.glow(mid, 8.0, c.scale(1.1))
         // Where he means to land.
         let g = m.a.ray(mid, if dive { way } else { f.aim }, 60.0)
         if g.hit { x.decal(DC_TELL, g.p, v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0), 4.0, 0.0, if fx_team(m, f.team).z > 9.5 { v3(0.9, 4.2, 7.5) } else { v3(9.5, 1.5, 0.5) }, 0.9, sat(1.0 - g.t / 30.0), 0.0, 1.0) }
@@ -460,43 +482,52 @@ fn Fx.zone(mut x: Fx, m: Match, z: Zone, mut r: Render) {
         let e = sat(z.t / 0.16)
         let y = -4.5 * (1.0 - e) * (1.0 - e) + 0.16 * sinf(sat((z.t - 0.13) / 0.14) * PI)
         x.place(mut r, PP_WALL, M4.yaw(z.p.up(y), yaw_of(z.dir)), 4.6, [z.t, left, 0.0, 0.0])
-        x.decal(DC_CRATER, z.p, up, z.dir, 4.2, 0.0, v3(0.8, 6.0, 7.0), 0.9 * out, 0.15 + 0.5 * z.t / z.life, 0.3, 0.7)
-        x.glow(z.p.up(1.8), 8.0, v3(1.0, 5.0, 5.6).scale(0.55 * out))
+        x.decal(DC_CRATER, z.p, up, z.dir, 4.2, 0.0, v3(0.8, 6.0, 7.0), 0.6 * out, 0.25 + 0.5 * z.t / z.life, 0.3, 0.7)
+        x.glow(z.p.up(1.8), 5.5, v3(1.0, 5.0, 5.6).scale(0.4 * out))
     } else if z.kind == Z_DOME {
         let rad = z.r * (1.0 - (1.0 - in_) * (1.0 - in_)) * (1.0 + 0.008 * sinf(x.t * 19.0))
-        x.shell(SH_DOME, z.p, up, rad, 0.0, v3(3.6, 0.9, 8.0), out, 0.0, 0.0)
-        x.decal(DC_DOME, z.p, up, v3(0.0, 0.0, 1.0), rad, 0.0, v3(4.4, 1.1, 9.0), out, 0.0, 0.4, 2.5)
-        x.now(BT_GLOW, z.p.up(1.0), 2.4, 0.0, 0.0, 0.0, v3(4.0, 1.0, 8.5), 0.5 * out)
-        x.glow(z.p.up(2.5), z.r * 1.3, v3(5.0, 1.6, 10.0).scale(out))
-        // Hoops of weight dropping through it.
-        for k in 0..3 {
-            let h = fract(x.t * 0.9 + k.to_f32() / 3.0)
+        x.shell(SH_DOME, z.p, up, rad, 0.0, v3(3.9, 0.9, 8.4), out, 0.0, 0.0)
+        x.decal(DC_DOME, z.p, up, v3(0.0, 0.0, 1.0), rad, 0.0, v3(4.4, 1.1, 9.0), 0.9 * out, 0.0, 0.4, 2.5)
+        // A dark star at its heart: small, and drinking in the light round it.
+        x.now(BT_GLINT, z.p.up(1.2), 0.9 + 0.15 * sinf(x.t * 13.0), x.t * 1.7, 0.0, 0.0, v3(5.0, 1.3, 9.5), 0.7 * out)
+        x.glow(z.p.up(1.5), 5.0, v3(5.0, 1.6, 10.0).scale(0.6 * out))
+        // One hoop of weight dropping through it, seen from outside.
+        if z.p.sub(x.eye).length() > rad {
+            let h = fract(x.t * 0.8)
             let y = rad * (1.0 - h) * 0.9
-            x.disc(DS_INK, z.p.up(y), up, 0.0, (fmax(rad * rad - y * y, 0.01)).sqrt(), v3(4.4, 1.4, 9.0), 0.35 * out * smooth(0.0, 0.2, h), 0.7, k.to_f32() * 0.3)
+            x.disc(DS_INK, z.p.up(y), up, 0.0, (fmax(rad * rad - y * y, 0.01)).sqrt(), v3(4.4, 1.4, 9.0), 0.5 * out * smooth(0.0, 0.2, h), 0.6, 0.3)
         }
     } else if z.kind == Z_ORB {
         let p = z.p.up(0.08 * sinf(x.t * 2.4))
         x.place(mut r, PP_ORB, M4.yaw(p, x.t * 1.2).scaled(1.0 + 0.04 * sinf(x.t * 5.0)), 0.6, [x.t, 0.0, 0.0, 0.0])
-        x.now(BT_GLOW, p, 1.3, 0.0, 0.0, 0.0, c, 0.45)
+        x.now(BT_GLOW, p, 0.9, 0.0, 0.0, 0.0, c, 0.30)
         let g = m.a.under(z.p, 0.2, 8.0)
         if g.hit { x.decal(DC_PULL, g.p, g.n, v3(0.0, 0.0, 1.0), fmax(z.r, 1.5), 0.0, c, 0.75 * in_, 0.0, 0.0, 0.9) }
         x.disc(DS_WIND, p, v3(sinf(x.t), 1.4, cosf(x.t)).norm(), 0.0, 1.25, c, 0.5, 0.3, 0.2)
-        x.glow(p, 6.5, c.scale(0.7))
+        x.glow(p, 5.0, c.scale(0.5))
     } else if z.kind == Z_UPDRAFT {
-        x.shell(SH_DRAFT, z.p, up, fmax(z.r, 1.4) * 1.2, 15.0, c, 0.45 * in_ * out, 0.0, 0.1)
-        x.shell(SH_DRAFT, z.p, up, fmax(z.r, 1.4) * 0.6, 12.0, c, 0.28 * in_ * out, 0.0, 0.6)
+        x.shell(SH_DRAFT, z.p, up, fmax(z.r, 1.4) * 1.1, 14.0, c, 0.55 * in_ * out, 0.0, 0.1)
         x.decal(DC_STORM, z.p, up, v3(0.0, 0.0, 1.0), fmax(z.r, 1.4) * 1.3, 0.0, c, 0.9 * out, 0.0, 0.0, 0.8)
-        x.glow(z.p.up(1.5), 7.0, c.scale(0.7 * out))
+        x.glow(z.p.up(1.5), 5.0, c.scale(0.5 * out))
     } else if z.kind == Z_TEMPEST {
         let g = m.a.under(z.p, 0.2, 14.0)
         let y = if g.hit { g.p.y } else { z.p.y - 3.0 }
         x.place(mut r, PP_ORB, M4.yaw(z.p, x.t * 7.0).scaled(1.5), 1.0, [x.t, 0.0, 0.0, 0.0])
-        x.shell(SH_STORM, z.p, up, 2.9 * in_ + 0.12 * sinf(x.t * 23.0), 0.0, c, 0.72, 0.0, 0.0)
-        x.shell(SH_FUNNEL, v3(z.p.x, y, z.p.z), up, 5.2 * in_, z.p.y - y + 6.5, c, 0.75, 0.0, 0.3)
-        if g.hit { x.decal(DC_STORM, g.p, g.n, v3(0.0, 0.0, 1.0), z.r * in_, 0.0, c, 0.95, 0.0, 0.0, 1.2) }
-        x.now(BT_GLOW, z.p, 3.0, 0.0, 0.0, 0.0, c, 0.3)
-        x.now(BT_STAR, z.p, 1.1 + 0.3 * sinf(x.t * 31.0), x.t * 3.0, 0.0, fract(floorf(x.t * 15.0) * 0.37), c, 0.7)
-        x.glow(z.p, z.r * 1.2, c.scale(0.9))
+        x.shell(SH_STORM, z.p, up, 2.7 * in_ + 0.08 * sinf(x.t * 23.0), 0.0, c, 0.8, 0.0, 0.0)
+        x.shell(SH_FUNNEL, v3(z.p.x, y, z.p.z), up, 4.4 * in_, z.p.y - y + 5.0, c, 0.55 * smooth(4.0, 9.0, z.p.sub(x.eye).length()), 0.0, 0.3)
+        if g.hit { x.decal(DC_STORM, g.p, g.n, v3(0.0, 0.0, 1.0), z.r * in_, 0.0, c, 0.8, 0.0, 0.0, 1.2) }
+        // Three ribbons of wind wound about the eye.
+        for q in 0u32..3 {
+            let (u, w) = fx_square(v3(sinf(q.to_f32() * 2.1 + x.t * 0.7), 1.3, cosf(q.to_f32() * 2.1 + x.t * 0.7)).norm())
+            for i in 0..29 {
+                let t = i.to_f32() / 28.0
+                let a = -x.t * (7.0 + q.to_f32()) + t * 4.2
+                let r = (3.1 + 0.5 * q.to_f32()) * in_
+                x.node(z.p.add(u.scale(cosf(a) * r)).add(w.scale(sinf(a) * r)), 0.08 * sinf(t * PI), c.scale(1.2), 0.9 * t * smooth(4.0, 8.0, z.p.sub(x.eye).length()), V3 {}, t * 9.0, RB_GLOW, q.to_f32(), 0.0, i == 0)
+            }
+        }
+        x.now(BT_STAR, z.p, x.cap(z.p, 0.75 + 0.2 * sinf(x.t * 31.0), 0.1), x.t * 3.0, 0.0, fract(floorf(x.t * 15.0) * 0.37), c, 0.8)
+        x.glow(z.p, 7.0, c.scale(0.5))
     } else if z.kind == Z_FISSURE {
         let d = z.dir.flat().norm()
         x.decal(DC_FISSURE, z.p, up, d, 2.3, 16.0, c, smooth(0.0, 0.3, left), if z.t < 0.42 { z.t / 0.42 } else { 1.0 + 0.999 * sat((z.t - 0.42) / fmax(z.life - 0.42, 0.1)) }, fract(z.id.to_f32() * 0.317), 1.6)
