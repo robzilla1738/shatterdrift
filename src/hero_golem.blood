@@ -1,0 +1,17 @@
+/// Placeholder body.
+namespace shatterdrift
+pub const GLSL_GOLEM: str = r#"
+void skin_golem(inout Mat m,vec3 o,vec3 on,int part,vec3 v){}
+"#
+pub fn build_golem(mut m: Mesh, lod: u32) {
+    let r = rig_of(H_GOLEM)
+    let from = m.v.len()
+    m.tint = 0xffb0a090
+    for b in 0u64..19 {
+        let q = m.v.len()
+        let p = r.joint(b)
+        let s = r.head.y * 0.05
+        m.ball(p, s, s, s, if lod == 0 { 12 } else { 6 })
+        m.bind(q, 0, |_| (b.to_u32(), b.to_u32(), 0.0f32))
+    }
+}

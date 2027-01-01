@@ -1,0 +1,62 @@
+/// The ruin-builder's kit, shared by both maps: columns, arches, stairs, slides, cliffs, planting, water.
+/// Every piece makes its own picture (`look`) and its own ground (`hard`) from the same numbers. Angles: 0 looks down +Z.
+namespace shatterdrift
+
+/// A fluted marble column with base and capital. Broken ones end in a jagged stump at `h`.
+pub fn Forge.column(mut b: Forge, p: V3, r: f32, h: f32, broken: bool) { b.drum(p, r, r * 0.9, h, 16) }
+/// A free-standing round arch with gold trim, `w` between its feet, `h` to the crown; `yaw` faces through it.
+pub fn Forge.arch(mut b: Forge, p: V3, yaw: f32, w: f32, h: f32, deep: f32) {
+    let x = v3(cosf(yaw), 0.0, -sinf(yaw))
+    b.box(p.mad(x, w * 0.5), yaw, 1.2, h, deep)
+    b.box(p.mad(x, -w * 0.5), yaw, 1.2, h, deep)
+    b.box(p.up(h), yaw, w + 2.4, 1.2, deep)
+}
+/// A wall from a to b, `h` tall.
+pub fn Forge.wall(mut b: Forge, a: V3, e: V3, h: f32, thick: f32) {
+    let d = e.sub(a)
+    b.box(a.lerp(e, 0.5), yaw_of(d), thick, h, d.length())
+}
+/// Steps from the middle of the low edge to the middle of the high edge; the ground beneath is a smooth ramp.
+pub fn Forge.stairs(mut b: Forge, lo: V3, hi: V3, w: f32) { b.ramp(lo, hi, w, 1.5) }
+/// Steps that follow a curve: a ring sector climbing by `rise` from angle a0 to a1.
+pub fn Forge.stairs_arc(mut b: Forge, c: V3, r0: f32, r1: f32, lo: f32, hi: f32, a0: f32, a1: f32, rise: f32) { b.sector(c, r0, r1, lo, hi, a0, a1, rise, 16) }
+/// A polished slide-ramp through centre points (top first), `w` wide, with raised lips and glowing cyan edge strips.
+pub fn Forge.slide(mut b: Forge, pts: [V3], w: f32) { for k in 1..pts.len() { b.ramp(pts[k], pts[k - 1], w, 0.8) } }
+/// A balustrade with turned posts, straight or along an arc. Low enough to vault.
+pub fn Forge.rail_wall(mut b: Forge, a: V3, e: V3) { b.wall(a, e, 1.0, 0.35) }
+pub fn Forge.rail_arc(mut b: Forge, c: V3, r: f32, a0: f32, a1: f32) { b.sector(c, r - 0.18, r + 0.18, 0.0, 1.0, a0, a1, 0.0, ((a1 - a0) * r / 1.5).to_u32() + 1) }
+/// The hanging rock under an isle: outline radius by angle, how deep it reaches, rough and layered. Its top is at y = c.y.
+pub fn Forge.cliff(mut b: Forge, c: V3, r: f32, deep: f32, seed: u32, edge: |f32| -> f32) {
+    for k in 0..24 {
+        let a = k.to_f32() / 24.0 * TAU
+        let e = (k + 1).to_f32() / 24.0 * TAU
+        let u = c.add(heading(a, 0.0).scale(r * edge(a)))
+        let w = c.add(heading(e, 0.0).scale(r * edge(e)))
+        let t = Solid.new()
+        t.tri(c.up(-deep), w, u)
+        if b.look { b.show(t) }
+        if b.hard { b.s.tri(c.up(-deep), w, u) }
+    }
+}
+/// Broken blocks lying about.
+pub fn Forge.rubble(mut b: Forge, c: V3, r: f32, n: u32) {}
+/// Grass and flowers over a disc; `dense` 1 is a lawn. No ground of its own.
+pub fn Forge.meadow(mut b: Forge, c: V3, r: f32, dense: f32) {}
+pub fn Forge.tree(mut b: Forge, p: V3, h: f32) {}
+pub fn Forge.bush(mut b: Forge, p: V3, r: f32) {}
+/// Ivy hanging down a wall: top middle, outward normal, width, length.
+pub fn Forge.ivy(mut b: Forge, p: V3, n: V3, w: f32, h: f32) {}
+/// A round pool flush with the ground.
+pub fn Forge.pool(mut b: Forge, c: V3, r: f32) {}
+/// Water falling from the middle of a lip, facing `yaw`, `w` wide, `h` down; ends in spray.
+pub fn Forge.fall(mut b: Forge, p: V3, yaw: f32, w: f32, h: f32) {}
+/// A banner hanging from a pole.
+pub fn Forge.banner(mut b: Forge, p: V3, yaw: f32, h: f32, tint: u32) {}
+/// A crystal spike leaning along `d`.
+pub fn Forge.crystal(mut b: Forge, p: V3, d: V3, h: f32, r: f32, tint: u32) {}
+/// A glowing geyser pad set in the floor, radius `r`.
+pub fn Forge.pad(mut b: Forge, p: V3, r: f32) {}
+/// A rune ring inlaid in the floor, radius `r`.
+pub fn Forge.rune(mut b: Forge, p: V3, r: f32, tint: u32) {}
+/// A standing lamp with a warm or cyan light.
+pub fn Forge.lamp(mut b: Forge, p: V3, tint: u32) {}

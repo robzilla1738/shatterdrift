@@ -1,0 +1,24 @@
+/// Placeholder menus.
+namespace shatterdrift
+
+pub const SC_TITLE: u32 = 0
+pub const SC_PLAY: u32 = 1
+pub const SC_PAUSE: u32 = 2
+pub const SC_RESULT: u32 = 3
+/// What the player chose.
+@derive(Copy)
+pub struct Choice { pub mode: u32 = 1, pub hero: u32 = 0, pub tier: u32 = 1, pub relic: u32 = 0, pub sens: u32 = 5, pub volume: u32 = 7, pub music: u32 = 6, pub invert: bool = false }
+/// What a menu asks the game to do.
+pub const GO_NOTHING: u32 = 0
+pub const GO_START: u32 = 1
+pub const GO_RESUME: u32 = 2
+pub const GO_TITLE: u32 = 3
+
+pub struct Menu { pub t: f32, pub page: u32, pub pick: Choice, pub sound: u32 }
+pub fn Menu.new() -> Menu { Menu { t: 0.0, page: 0, pick: Choice {}, sound: 0 } }
+/// Runs and draws the menu for `screen`; returns a GO_*.
+pub fn Menu.run(mut u: Menu, screen: u32, i: Input, m: Match, mut r: Render, dt: f32) -> u32 {
+    u.t += dt
+    write(mut r.hud, "SHATTERDRIFT", r.w.to_f32() * 0.5, r.h.to_f32() * 0.3, r.h.to_f32() * 0.09, WHITE, 1.0, 0.5, 1.0, 0.2)
+    if i.tap { if screen == SC_PAUSE { GO_RESUME } else { GO_START } } else { GO_NOTHING }
+}

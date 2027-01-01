@@ -1,0 +1,11 @@
+/// Placeholder interface during play.
+namespace shatterdrift
+pub struct Hud { pub t: f32 }
+pub fn Hud.new() -> Hud { Hud { t: 0.0 } }
+pub fn Hud.hear(mut h: Hud, m: Match) {}
+/// Draws the play interface into `r.hud`, in canvas pixels.
+pub fn Hud.draw(mut h: Hud, m: Match, mut r: Render, cam: Cam, touch: bool, dt: f32) {
+    let f = m.f[m.you.to_u64()]
+    let u = r.h.to_f32() / 1080.0
+    write(mut r.hud, number(f.pct.to_u32()), 60.0 * u, r.h.to_f32() - 160.0 * u, 90.0 * u, WHITE, 1.0, 0.0, 1.0, 0.2)
+}

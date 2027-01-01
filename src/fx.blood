@@ -1,0 +1,15 @@
+/// Placeholder effects.
+namespace shatterdrift
+
+pub struct Fx { pub t: f32 }
+pub fn Fx.new() -> Fx { Fx { t: 0.0 } }
+/// Registers the effect programs (ids from PR_FX up).
+pub fn fx_programs(mut g: Gfx) {}
+/// Turns this tick's events into effects. Runs after every sim tick.
+pub fn Fx.hear(mut x: Fx, m: Match, an: [Anim]) {}
+/// Moves everything on by frame time.
+pub fn Fx.step(mut x: Fx, m: Match, an: [Anim], dt: f32) { x.t += dt }
+/// Writes effects, moving props, lamps and shock-rings into the frame.
+pub fn Fx.draw(mut x: Fx, m: Match, an: [Anim], mut r: Render, cam: Cam) {
+    for q in m.proj { r.draws.push(Draw { r: r.props[PP_ORB.to_u64()], vao: VA_PROPS, m: M4.yaw(q.p, 0.0), mid: q.p, size: 1.0 }) }
+}

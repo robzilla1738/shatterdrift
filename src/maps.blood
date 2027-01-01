@@ -1,0 +1,33 @@
+/// Which maps there are, for the jobs that draw them and the game that stands on them.
+namespace shatterdrift
+
+pub const MAP_COLISEUM: u32 = 0
+pub const MAP_RIFT: u32 = 1
+pub fn map_isles(map: u32) -> u32 { if map == MAP_COLISEUM { COLISEUM_ISLES } else { RIFT_ISLES } }
+pub fn build_isle(map: u32, k: u32, mut b: Forge) { if map == MAP_COLISEUM { coliseum_isle(k, mut b) } else { rift_isle(k, mut b) } }
+/// The ground of a map, ready to fight on.
+pub fn map_arena(map: u32) -> Arena {
+    let a = Arena.none()
+    a.id = map
+    if map == MAP_COLISEUM { coliseum(mut a) } else { rift(mut a) }
+    a
+}
+/// Puts every isle of the arena into the frame.
+pub fn Render.place_map(mut r: Render, a: Arena) {
+    for i in 0..a.isles.len() {
+        if a.isles[i].state > 1 { continue }
+        let k = a.id * 8 + i.to_u32()
+        let q = r.isle[k.to_u64()]
+        let m = a.isles[i].m
+        let mid = a.isles[i].lo.add(a.isles[i].hi).scale(0.5)
+        let d = Draw { r: q.solid, vao: VA_ISLE + k, m, mid: m.point(mid), size: a.isles[i].hi.sub(a.isles[i].lo).length() * 0.5 + 24.0, p: [i.to_f32(), a.isles[i].state.to_f32(), a.isles[i].t, 0.0] }
+        r.draws.push(d)
+        d.r = q.leaf
+        d.layer = 1
+        r.draws.push(d)
+        d.r = q.glass
+        d.layer = 2
+        d.cast = false
+        r.draws.push(d)
+    }
+}

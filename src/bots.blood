@@ -1,0 +1,5 @@
+/// Placeholder minds.
+namespace shatterdrift
+pub struct Minds { pub n: u32 }
+/// Fills the pads of every fighter whose `bot` is set.
+pub fn Match.think(mut m: Match) {}

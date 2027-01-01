@@ -1,0 +1,116 @@
+/// Where isles are built. One description makes both what is seen and what is stood upon: the page's workers
+/// run it for the picture, the game runs it for the ground. Everything is in the isle's own frame.
+namespace shatterdrift
+
+pub struct Forge {
+    /// Opaque, cut-out (drawn from both sides) and see-through parts.
+    pub m: Mesh, pub leaf: Mesh, pub glass: Mesh,
+    pub s: Solid,
+    /// Whether to make the picture, the ground, or both.
+    pub look: bool, pub hard: bool,
+    pub rng: Rng,
+}
+pub fn Forge.new(look: bool, hard: bool, seed: u32) -> Forge { Forge { m: Mesh.new(), leaf: Mesh.new(), glass: Mesh.new(), s: Solid.new(), look, hard, rng: Rng { s: seed } } }
+
+/// Chooses what following parts are made of: a texture layer and its tint.
+pub fn Forge.of(mut b: Forge, layer: u32, per16: u32, tint: u32) { b.m.tex(layer, per16, tint) }
+/// Chooses what following ground sounds and dusts like (`G_*`).
+pub fn Forge.ground(mut b: Forge, kind: u32) { b.s.kind = kind }
+
+pub fn Forge.box(mut b: Forge, p: V3, yaw: f32, w: f32, h: f32, d: f32) {
+    if b.look { b.m.obox(p, yaw, w, h, d, ALL) }
+    if b.hard { b.s.box(p, yaw, w, h, d) }
+}
+pub fn Forge.drum(mut b: Forge, p: V3, r0: f32, r1: f32, h: f32, seg: u32) {
+    if b.look { b.m.tube(p, p.up(h), r0, r1, seg, true) }
+    if b.hard { b.s.drum(p, r0, r1, h, if seg > 12 { 12 } else { seg }) }
+}
+/// A flat-topped ring or disc sector; see `Solid.sector`. `seg` pieces.
+pub fn Forge.sector(mut b: Forge, c: V3, r0: f32, r1: f32, lo: f32, hi: f32, a0: f32, a1: f32, rise: f32, seg: u32) {
+    if b.hard { b.s.sector(c, r0, r1, lo, hi, a0, a1, rise, seg) }
+    if !b.look { return }
+    for k in 0..seg {
+        let t = k.to_f32() / seg.to_f32()
+        let q = (k + 1).to_f32() / seg.to_f32()
+        let a = mix(a0, a1, t)
+        let e = mix(a0, a1, q)
+        let u = v3(sinf(a), 0.0, cosf(a))
+        let w = v3(sinf(e), 0.0, cosf(e))
+        let ya = hi + rise * t
+        let yb = hi + rise * q
+        let i0 = c.mad(u, r0)
+        let i1 = c.mad(w, r0)
+        let o0 = c.mad(u, r1)
+        let o1 = c.mad(w, r1)
+        // The top keeps one flat texture from above so paving runs straight through.
+        let top: [V3; 4] = [i0.up(ya), o0.up(ya), o1.up(yb), i1.up(yb)]
+        let n = top[1].sub(top[0]).cross(top[2].sub(top[0])).norm()
+        let at = b.m.count()
+        for p in top { let _ = b.m.vert(p, n, p.x, p.z) }
+        b.m.tri(at, at + 1, at + 2)
+        if r0 > 0.01 { b.m.tri(at, at + 2, at + 3) }
+        let side = b.m.count()
+        for s in 0..2 {
+            let r = if s == 0 { r1 } else { r0 }
+            for g in 0..4 {
+                let d = if g == 0 || g == 3 { u } else { w }
+                let y = if g < 2 { lo } else if g == 2 { yb } else { ya }
+                let _ = b.m.vert(c.mad(d, r).up(y), if s == 0 { d } else { d.scale(-1.0) }, (if g == 0 || g == 3 { a } else { e }) * r, y)
+            }
+        }
+        b.m.tri(side, side + 1, side + 2)
+        b.m.tri(side, side + 2, side + 3)
+        if r0 > 0.01 {
+            b.m.tri(side + 5, side + 4, side + 7)
+            b.m.tri(side + 5, side + 7, side + 6)
+        }
+        b.m.quad(i0.up(lo), i1.up(lo), o1.up(lo), o0.up(lo))
+        if k == 0 && a1 - a0 < TAU - 0.01 { b.m.quad(i0.up(lo), o0.up(lo), o0.up(ya), i0.up(ya)) }
+        if k + 1 == seg && a1 - a0 < TAU - 0.01 { b.m.quad(o1.up(lo), i1.up(lo), i1.up(yb), o1.up(yb)) }
+    }
+}
+pub fn Forge.ramp(mut b: Forge, lo: V3, hi: V3, w: f32, skirt: f32) {
+    if b.hard { b.s.ramp(lo, hi, w, skirt) }
+    if !b.look { return }
+    let t = Solid.new()
+    t.ramp(lo, hi, w, skirt)
+    b.show(t)
+}
+/// Draws ground triangles as they are, flat shaded.
+pub fn Forge.show(mut b: Forge, t: Solid) {
+    for k in 0..t.v.len() / 3 {
+        let p = t.v[k * 3]
+        let q = t.v[k * 3 + 1]
+        let r = t.v[k * 3 + 2]
+        let n = q.sub(p).cross(r.sub(p)).norm()
+        let x = if absf(n.y) > 0.7 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0).cross(n).norm() }
+        let y = if absf(n.y) > 0.7 { v3(0.0, 0.0, 1.0) } else { v3(0.0, 1.0, 0.0) }
+        let i = b.m.vert(p, n, p.dot(x), p.dot(y))
+        let _ = b.m.vert(q, n, q.dot(x), q.dot(y))
+        let _ = b.m.vert(r, n, r.dot(x), r.dot(y))
+        b.m.tri(i, i + 1, i + 2)
+    }
+}
+
+/// The three parts of one isle's picture inside a shared vertex array.
+@derive(Copy)
+pub struct IsleLook { pub solid: Range = Range {}, pub leaf: Range = Range {}, pub glass: Range = Range {} }
+
+/// Adds a finished isle's picture to the map's single mesh.
+pub fn Mesh.take(mut m: Mesh, b: Forge) -> IsleLook {
+    let out = IsleLook {}
+    for k in 0..3 {
+        let base = m.count()
+        let first = m.mark()
+        if k == 0 { m.join(b.m, base) } else if k == 1 { m.join(b.leaf, base) } else { m.join(b.glass, base) }
+        let r = m.since(first)
+        if k == 0 { out.solid = r } else if k == 1 { out.leaf = r } else { out.glass = r }
+    }
+    out
+}
+fn Mesh.join(mut m: Mesh, b: Mesh, base: u32) {
+    m.v.reserve(b.v.len())
+    m.i.reserve(b.i.len())
+    for x in b.v { m.v.push(x) }
+    for x in b.i { m.i.push(x + base) }
+}

@@ -1,0 +1,102 @@
+/// The whole game: screens, the match, and how a frame is put together.
+namespace shatterdrift
+
+pub struct Game {
+    pub r: Render, pub m: Match, pub an: Vec<Anim>, pub fx: Fx, pub eye: Eye, pub hud: Hud, pub menu: Menu, pub sound: Sound, pub i: Input, pub sky: Sky,
+    pub screen: u32, pub t: f32, pub left: f32, pub stage: u32, pub press: u32, pub dirty: bool,
+    /// Test hooks: a fixed camera, and a fixed light on one body.
+    pub free: bool, pub auto: bool,
+}
+pub fn Game.new(seed: u32, mobile: bool) -> Game {
+    Game {
+        r: Render.new(mobile), m: Match.new(MAP_COLISEUM, MODE_PRISM, Choice {}, seed), an: [], fx: Fx.new(), eye: Eye.new(), hud: Hud.new(), menu: Menu.new(), sound: Sound.new(), i: Input {}, sky: golden_hour(),
+        screen: SC_TITLE, t: 0.0, left: 0.0, stage: 0, press: 0, dirty: false, free: false, auto: true,
+    }
+}
+/// Opens a match with the player's choices.
+pub fn Game.start(mut g: Game, pick: Choice, seed: u32) {
+    g.m = Match.new(if pick.mode == MODE_BREACH { MAP_RIFT } else { MAP_COLISEUM }, pick.mode, pick, seed)
+    g.an.clear()
+    g.fx = Fx.new()
+    g.hud = Hud.new()
+    g.eye = Eye.new()
+    g.eye.yaw = g.m.f[g.m.you.to_u64()].yaw
+    g.screen = SC_PLAY
+    g.auto = false
+    g.left = 0.0
+    g.r.cut = true
+}
+/// One sixtieth of a second of game, and everyone who listens to it.
+pub fn Game.tick(mut g: Game) {
+    let y = g.m.you.to_u64()
+    g.m.f[y].bot = g.auto
+    g.m.ev.clear()
+    g.m.think()
+    g.m.tick()
+    g.m.rule()
+    for k in 0..g.m.pad.len() { g.m.pad[k].hit = 0 }
+    while g.an.len() < g.m.f.len() { g.an.push(Anim {}) }
+    g.fx.hear(g.m, g.an)
+    g.eye.hear(g.m)
+    g.hud.hear(g.m)
+    g.sound.hear(g.m, g.eye.cam)
+}
+pub fn Game.frame(mut g: Game) {
+    let dt = g.i.dt
+    g.t += dt
+    g.r.begin()
+    g.press = 0
+    let run = g.screen != SC_PAUSE
+    if g.screen == SC_PLAY && !g.auto {
+        let k = 0.0011 + 0.00036 * g.menu.pick.sens.to_f32()
+        let flip: f32 = if g.menu.pick.invert { -1.0 } else { 1.0 }
+        g.eye.turn(g.i.mdx * k + g.i.stick[2] * absf(g.i.stick[2]) * dt * 3.4, (g.i.mdy * k + g.i.stick[3] * absf(g.i.stick[3]) * dt * 2.3) * flip)
+        let y = g.m.you.to_u64()
+        g.i.play(mut g.m.pad[y], g.eye.yaw)
+        let aim = g.eye.aim()
+        // What the crosshair rests on, seen from the eye but never behind the hero.
+        let from = g.eye.cam.p.mad(aim, 4.0)
+        g.m.pad[y].aim = aim
+        g.m.pad[y].at = from.mad(aim, g.m.a.ray(from, aim, 80.0).t)
+        if g.i.just(K_ESC) || g.i.just(25) || (g.i.btn_hit >> 9) & 1 == 1 { g.screen = SC_PAUSE }
+    }
+    if run {
+        g.left = fmin(g.left + dt * g.m.pace, 0.1)
+        while g.left >= TICK {
+            g.left -= TICK
+            g.tick()
+        }
+        while g.an.len() < g.m.f.len() { g.an.push(Anim {}) }
+        for k in 0..g.m.f.len() { g.an[k].pose(g.m, k, dt * g.m.pace) }
+        g.fx.step(g.m, g.an, dt * g.m.pace)
+        if !g.free { g.eye.follow(g.m, dt) }
+    }
+    let y = g.m.you.to_u64()
+    g.r.place_map(g.m.a)
+    for k in 0..g.m.f.len() {
+        let f = g.m.f[k]
+        if !f.alive() { continue }
+        let mine = f.team == g.m.f[y].team
+        g.r.people.push(Person {
+            kind: f.kind, root: g.an[k].root, bone: g.an[k].bone, pct: f.pct, flash: if f.stop > 0 && f.stun > 0 { 0.5 } else { 0.0 },
+            rim: if k == y { v3(0.55, 0.95, 1.0) } else if mine { v3(0.25, 0.70, 1.0) } else if f.team == WILD { v3(0.8, 0.4, 1.0) } else { v3(1.0, 0.30, 0.20) },
+            team: f.team.to_f32(), act: f.act.to_f32(), seed: k.to_f32(),
+        })
+    }
+    g.fx.draw(g.m, g.an, mut g.r, g.eye.cam)
+    if g.screen == SC_PLAY { g.hud.draw(g.m, mut g.r, g.eye.cam, g.i.touch, dt) }
+    let look = Look { dt }
+    if g.screen != SC_PLAY || g.auto && !g.free {
+        let go = g.menu.run(g.screen, g.i, g.m, mut g.r, dt)
+        g.press = g.menu.sound
+        if go == GO_START { g.start(g.menu.pick, (g.t * 1000.0).to_u32() + 7) }
+        if go == GO_RESUME { g.screen = SC_PLAY }
+        if go == GO_TITLE {
+            g.start(Choice {}, 5)
+            g.screen = SC_TITLE
+            g.auto = true
+        }
+    }
+    g.r.adapt(dt)
+    g.r.draw(g.eye.cam, g.m.f[y].p, g.sky, g.t, look)
+}

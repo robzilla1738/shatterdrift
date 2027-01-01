@@ -1,0 +1,30 @@
+/// The eye behind the hero: 4.2 m back, 1.8 m above, looking a little down, widening with speed.
+namespace shatterdrift
+
+pub struct Eye {
+    pub cam: Cam, pub yaw: f32, pub pitch: f32, pub dist: f32, pub shake: f32, pub kick: V3, pub t: f32, pub at: V3,
+}
+pub fn Eye.new() -> Eye { Eye { cam: Cam { p: v3(0.0, 4.0, -8.0), f: v3(0.0, 0.0, 1.0) }, yaw: 0.0, pitch: -0.244, dist: 4.2, shake: 0.0, kick: V3 {}, t: 0.0, at: V3 {} } }
+/// Turns with the mouse or stick.
+pub fn Eye.turn(mut e: Eye, dx: f32, dy: f32) {
+    e.yaw = wrap_pi(e.yaw - dx)
+    e.pitch = clampf(e.pitch - dy, -1.25, 1.05)
+}
+/// Where the crosshair points.
+pub fn Eye.aim(e: Eye) -> V3 { heading(e.yaw, e.pitch) }
+/// Takes in what happened this tick.
+pub fn Eye.hear(mut e: Eye, m: Match) {
+    for q in m.ev { if q.kind == E_HIT && (q.who == m.you || q.other == m.you) { e.shake = fmax(e.shake, q.mag * 0.01) } }
+}
+/// Follows fighter `m.you` for one frame.
+pub fn Eye.follow(mut e: Eye, m: Match, dt: f32) {
+    let f = m.f[m.you.to_u64()]
+    e.t += dt
+    e.shake = damp(e.shake, 0.0, 9.0, dt)
+    e.at = f.p.up(1.8)
+    let d = e.aim()
+    let hit = m.a.ray(e.at, d.scale(-1.0), 4.4)
+    e.cam.f = d
+    e.cam.p = e.at.mad(d, -fmin(4.2, hit.t - 0.2)).add(v3(sinf(e.t * 91.0), cosf(e.t * 77.0), 0.0).scale(e.shake * 0.3))
+    e.cam.fov = damp(e.cam.fov, mix(1.02, 1.25, smooth(7.0, 24.0, f.v.length())), 6.0, dt)
+}

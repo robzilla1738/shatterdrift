@@ -1,0 +1,40 @@
+/// Placeholder surfaces. Every texture in the game is computed here, one layer a job.
+namespace shatterdrift
+
+/// White marble slabs, gold-veined and cracked.
+pub const L_MARBLE: u32 = 0
+/// Circular-platform paving: fitted marble tiles with worn joints.
+pub const L_TILE: u32 = 1
+/// Coursed ashlar for walls.
+pub const L_BLOCK: u32 = 2
+pub const L_CLIFF: u32 = 3
+pub const L_ROCK: u32 = 4
+pub const L_GRASS: u32 = 5
+pub const L_DIRT: u32 = 6
+pub const L_BARK: u32 = 7
+pub const L_WOOD: u32 = 8
+pub const L_ROOF: u32 = 9
+/// Patinated bronze plate with rivets.
+pub const L_BRONZE: u32 = 10
+pub const L_PLASTER: u32 = 11
+/// Cut-outs, alpha in the albedo: a spray of leaves, hanging ivy, flowers.
+pub const L_LEAF: u32 = 12
+pub const L_IVY: u32 = 13
+pub const L_BLOOM: u32 = 14
+pub const N_LAYERS: u32 = 15
+
+pub fn tex_size(mobile: bool) -> u32 { if mobile { 256 } else { 512 } }
+
+/// Computes one layer and writes its two uploads: colour + roughness (or cut-out), and normal + height + occlusion.
+pub fn build_layer(mut g: Gfx, layer: u32, size: u32) {
+    let a: Vec<u32> = []
+    let b: Vec<u32> = []
+    for y in 0..size { for x in 0..size {
+        let n = fbm(x.to_f32() / size.to_f32(), y.to_f32() / size.to_f32(), 8, 4, layer)
+        let c: V3 = if layer == L_GRASS || layer >= L_LEAF { v3(0.35, 0.55, 0.22) } else if layer == L_CLIFF || layer == L_ROCK { v3(0.52, 0.44, 0.38) } else if layer == L_BRONZE { v3(0.5, 0.36, 0.2) } else { v3(0.90, 0.87, 0.80) }
+        a.push(rgba(c.x * (0.7 + n * 0.5), c.y * (0.7 + n * 0.5), c.z * (0.7 + n * 0.5), if layer >= L_LEAF { if n > 0.5 { 1.0 } else { 0.0 } } else { 0.6 }))
+        b.push(0xff808080 | 0xff0000)
+    } }
+    g.tex_u32(TX_ALB, size, size, layer, a)
+    g.tex_u32(TX_DET, size, size, layer, b)
+}

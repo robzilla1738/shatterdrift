@@ -1,0 +1,92 @@
+/// Turns the page's raw floats into named presses. Mouse and keyboard, gamepad, or thumbs on glass.
+namespace shatterdrift
+
+// Order of the page's key list.
+pub const K_UP: u64 = 4
+pub const K_LEFT: u64 = 5
+pub const K_DOWN: u64 = 6
+pub const K_RIGHT: u64 = 7
+pub const K_TAB: u64 = 22
+pub const K_ENTER: u64 = 23
+pub const K_ESC: u64 = 24
+
+@derive(Copy)
+pub struct Input {
+    pub dt: f32 = 0.016, pub w: f32 = 1.0, pub h: f32 = 1.0, pub mdx: f32 = 0.0, pub mdy: f32 = 0.0, pub wheel: f32 = 0.0, pub touch: bool = false, pub locked: bool = false,
+    /// Pointer in canvas pixels, whether the main button is down, and whether it went down this frame.
+    pub mx: f32 = 0.0, pub my: f32 = 0.0, pub down: bool = false, pub tap: bool = false,
+    /// Mouse buttons held and newly pressed; keys: 0 up, 1 held, 2 newly pressed.
+    pub held: u32 = 0, pub hit: u32 = 0, pub key: [f32; 48] = [0.0; 48],
+    /// Gamepad: sticks, triggers, buttons held and newly pressed; `pad` once one has been touched.
+    pub stick: [f32; 4] = [0.0; 4], pub trig: [f32; 2] = [0.0; 2], pub btn: u32 = 0, pub btn_hit: u32 = 0, pub pad: bool = false,
+    /// Up to eight touches: id + 1, then x and y in canvas pixels.
+    pub tid: [f32; 8] = [0.0; 8], pub tx: [f32; 8] = [0.0; 8], pub ty: [f32; 8] = [0.0; 8],
+}
+pub fn Input.read(mut i: Input, a: [f32]) {
+    i.dt = a[0]
+    i.w = a[1]
+    i.h = a[2]
+    i.mdx = a[3]
+    i.mdy = a[4]
+    i.held = a[5].to_u32()
+    i.wheel = a[6]
+    i.touch = a[7] > 0.5
+    i.locked = a[8] > 0.5
+    i.hit = a[9].to_u32()
+    i.mx = a[10] * i.w
+    i.my = a[11] * i.h
+    i.down = i.held & 1 != 0
+    i.tap = i.hit & 1 != 0
+    for k in 0..48 { i.key[k] = a[16 + k] }
+    for k in 0..4 { i.stick[k] = if absf(a[64 + k]) < 0.14 { 0.0 } else { a[64 + k] } }
+    i.trig = [a[68], a[69]]
+    let b = a[70].to_u32()
+    i.btn_hit = b & (i.btn ^ 0xffffffff)
+    i.btn = b
+    if b != 0 || absf(i.stick[0]) + absf(i.stick[1]) > 0.5 { i.pad = true }
+    let was = i.tid
+    for k in 0..8 {
+        i.tid[k] = a[80 + k * 3]
+        i.tx[k] = a[81 + k * 3] * i.w
+        i.ty[k] = a[82 + k * 3] * i.h
+    }
+    if i.touch && i.tid[0] > 0.0 {
+        i.mx = i.tx[0]
+        i.my = i.ty[0]
+        i.down = true
+        if was[0] != i.tid[0] { i.tap = true }
+    }
+}
+pub fn Input.on(i: Input, k: u64) -> bool { i.key[k] > 0.5 }
+pub fn Input.just(i: Input, k: u64) -> bool { i.key[k] > 1.5 }
+
+/// Keyboard, mouse and gamepad in play. W A S D move; left button strikes; Q, right button (or F), E and R are the abilities;
+/// Space jumps, Shift dodges, Ctrl or C slides, 1 or X wakes the relic, G uses what is near.
+pub fn Input.play(i: Input, mut p: Pad, yaw: f32) {
+    let x = (if i.on(3) { 1.0f32 } else { 0.0f32 }) - (if i.on(1) { 1.0f32 } else { 0.0f32 }) + i.stick[0]
+    let z = (if i.on(0) { 1.0f32 } else { 0.0f32 }) - (if i.on(2) { 1.0f32 } else { 0.0f32 }) - i.stick[1]
+    let f = heading(yaw, 0.0)
+    // The camera's right hand: +X is left when looking down +Z.
+    let d = f.scale(z).add(v3(-f.z, 0.0, f.x).scale(x))
+    let l = d.length()
+    p.go = if l > 1.0 { d.scale(1.0 / l) } else { d }
+    let held: u32 = 0
+    let hit: u32 = 0
+    let keys: [(u64, u32); 12] = [(8, B_JUMP), (9, B_DODGE), (10, B_CROUCH), (11, B_CROUCH), (12, B_Q), (13, B_E), (14, B_R), (15, B_W), (26, B_RELIC), (30, B_RELIC), (17, B_USE), (16, B_USE)]
+    for q in keys {
+        if i.on(q.0) { held = held | q.1 }
+        if i.just(q.0) { hit = hit | q.1 }
+    }
+    if i.held & 1 != 0 { held = held | B_ATTACK }
+    if i.hit & 1 != 0 { hit = hit | B_ATTACK }
+    if i.held & 2 != 0 { held = held | B_W }
+    if i.hit & 2 != 0 { hit = hit | B_W }
+    // Standard pad: A jump, B dodge, X W-ability, Y ultimate, LB Q, RB E, RT strike, LT slide, up relic, down use.
+    let pads: [(u32, u32); 10] = [(0, B_JUMP), (1, B_DODGE), (2, B_W), (3, B_R), (4, B_Q), (5, B_E), (7, B_ATTACK), (6, B_CROUCH), (12, B_RELIC), (13, B_USE)]
+    for q in pads {
+        if (i.btn >> q.0) & 1 == 1 { held = held | q.1 }
+        if (i.btn_hit >> q.0) & 1 == 1 { hit = hit | q.1 }
+    }
+    p.held = held
+    p.hit = p.hit | hit
+}

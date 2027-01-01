@@ -1,0 +1,3 @@
+/// Placeholder.
+namespace shatterdrift
+pub fn Match.tick(mut m: Match) { m.tick += 1 }

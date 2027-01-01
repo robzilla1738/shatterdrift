@@ -1,0 +1,27 @@
+/// Placeholder Sunspire Coliseum.
+namespace shatterdrift
+
+/// How many isles the map has; each is one drawing job.
+pub const COLISEUM_ISLES: u32 = 1
+/// Builds isle `k`, in its own frame, into `b`.
+pub fn coliseum_isle(k: u32, mut b: Forge) {
+    b.of(L_TILE, 4, 0xffffffff)
+    b.sector(V3 {}, 6.0, 30.0, -3.0, 0.0, 0.0, TAU, 0.0, 48)
+    b.sector(V3 {}, 30.0, 40.0, -3.0, 2.5, 0.0, PI, 0.0, 24)
+    b.ramp(v3(-24.0, 0.0, -6.0), v3(-24.0, 5.0, 10.0), 5.0, 3.0)
+    for q in 0..4 {
+        let a = q.to_f32() * PI * 0.5 + 0.7
+        b.drum(v3(sinf(a) * 20.0, 0.0, cosf(a) * 20.0), 1.4, 1.2, 9.0, 16)
+    }
+}
+/// Ground, rails, geysers, marks and blast zone.
+pub fn coliseum(mut a: Arena) {
+    let b = Forge.new(false, true, 1)
+    coliseum_isle(0, mut b)
+    let _ = a.add("SUNSPIRE", V3 {}, 0.0, move b.s)
+    for k in 0..6 {
+        let t = k.to_f32() / 6.0 * TAU
+        a.marks.push(Mark { kind: MK_SPAWN, p: v3(sinf(t) * 14.0, 0.1, cosf(t) * 14.0), yaw: t + PI, team: (k / 3).to_u32() })
+    }
+    a.geysers.push(Geyser { p: v3(0.0, 0.0, 26.0) })
+}

@@ -1,0 +1,37 @@
+/// Placeholder props: things that are placed, thrown, picked up or carried. One shared vertex array; `PP_*` picks a range.
+namespace shatterdrift
+
+/// Sera's astrolabe orb, and the smaller ones that circle her.
+pub const PP_ORB: u32 = 0
+pub const PP_PYLON: u32 = 1
+pub const PP_WALL: u32 = 2
+pub const PP_BOLAS: u32 = 3
+pub const PP_CHAKRAM: u32 = 4
+pub const PP_HARPOON: u32 = 5
+pub const PP_HOOK: u32 = 6
+pub const PP_ROCK: u32 = 7
+/// Aether shard on the ground.
+pub const PP_SHARD: u32 = 8
+/// An Aether Anchor: dormant monument; its crystal is separate so it can turn and light.
+pub const PP_ANCHOR: u32 = 9
+pub const PP_ANCHOR_GEM: u32 = 10
+pub const PP_ANVIL: u32 = 11
+pub const PP_VAULT: u32 = 12
+pub const PP_HEART: u32 = 13
+pub const PP_CANNON: u32 = 14
+pub const PP_RUBBLE: u32 = 15
+pub const PP_AIRSHIP: u32 = 16
+/// Small rocks that float above geysers.
+pub const PP_PEBBLE: u32 = 17
+pub const N_PROPS: u32 = 18
+
+pub fn build_props(mut m: Mesh) -> [Range; 48] {
+    let out: [Range; 48] = [Range {}; 48]
+    for k in 0u64..N_PROPS.to_u64() {
+        let a = m.mark()
+        m.set(mat4b(M_CRYSTAL, 0, 0, 0), 0xffffe070)
+        m.ball(v3(0.0, 0.3, 0.0), 0.3, 0.3, 0.3, 12)
+        out[k] = m.since(a)
+    }
+    out
+}

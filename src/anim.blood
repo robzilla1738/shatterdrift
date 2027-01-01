@@ -1,0 +1,22 @@
+/// Placeholder: stands everyone in the modelled stance.
+namespace shatterdrift
+
+/// What the animator remembers about one body between frames, and where its hands ended up for effects to start from.
+@derive(Copy)
+pub struct Anim {
+    /// Skin matrices in the body's own frame: rest pose to this frame's pose.
+    pub bone: [M4; 32] = [M4 { m: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] }; 32],
+    /// Body frame to world.
+    pub root: M4 = M4 { m: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] },
+    /// World places: left and right hand (or muzzle, or weapon tip), chest, head, left and right foot.
+    pub hand: [V3; 2] = [V3 {}; 2], pub chest: V3 = V3 {}, pub head: V3 = V3 {}, pub sole: [V3; 2] = [V3 {}; 2],
+}
+/// Poses fighter `i` for this frame. Runs once a frame, after the sim; `dt` is frame time.
+pub fn Anim.pose(mut a: Anim, m: Match, i: u64, dt: f32) {
+    let f = m.f[i]
+    a.root = M4.yaw(f.p, f.yaw)
+    a.chest = f.mid()
+    a.head = f.p.up(TALL[f.kind.to_u64()])
+    a.hand = [a.chest, a.chest]
+    a.sole = [f.p, f.p]
+}

@@ -1,0 +1,129 @@
+/// Skeletons. Every sculpted body shares one list of bones; each kind has its own joint places in the modelled
+/// stance: standing straight, looking down +Z, arms held out and down at forty-five degrees. +X is the body's left.
+namespace shatterdrift
+
+pub const NB: u64 = 32
+pub const J_PELVIS: u64 = 0
+pub const J_SPINE: u64 = 1
+pub const J_CHEST: u64 = 2
+pub const J_NECK: u64 = 3
+pub const J_HEAD: u64 = 4
+/// Left collar, upper arm, forearm, hand; the right side follows at +4.
+pub const J_ARM: u64 = 5
+/// Left thigh, shin, foot; the right side follows at +3.
+pub const J_LEG: u64 = 13
+/// Thirteen bones each kind uses in its own way: scarves, skirts, capes, weapons.
+pub const J_MORE: u64 = 19
+
+@derive(Copy)
+pub struct Rig {
+    pub pelvis: V3, pub spine: V3, pub chest: V3, pub neck: V3, pub head: V3,
+    /// Left side only; the right is its mirror in x. Elbow and wrist follow from the lengths along (R2, -R2, 0).
+    pub collar: V3, pub shoulder: V3, pub upper: f32, pub fore: f32,
+    pub hip: V3, pub knee: V3, pub ankle: V3,
+    /// Extra bones: where each begins, and the bone it hangs from.
+    pub ex: [V3; 13], pub par: [u32; 13],
+}
+pub const HALF: f32 = 0.70710678
+pub fn Rig.elbow(r: Rig) -> V3 { r.shoulder.add(v3(HALF, -HALF, 0.0).scale(r.upper)) }
+pub fn Rig.wrist(r: Rig) -> V3 { r.shoulder.add(v3(HALF, -HALF, 0.0).scale(r.upper + r.fore)) }
+/// Rest place of any bone.
+pub fn Rig.joint(r: Rig, b: u64) -> V3 {
+    if b >= J_MORE { return r.ex[b - J_MORE] }
+    let core: [V3; 5] = [r.pelvis, r.spine, r.chest, r.neck, r.head]
+    if b < 5 { return core[b] }
+    let arm = b < J_LEG
+    let k = if arm { b - J_ARM } else { b - J_LEG }
+    let side: f32 = if arm { if k < 4 { 1.0 } else { -1.0 } } else { if k < 3 { 1.0 } else { -1.0 } }
+    let a: [V3; 4] = [r.collar, r.shoulder, r.elbow(), r.wrist()]
+    let l: [V3; 3] = [r.hip, r.knee, r.ankle]
+    let p = if arm { a[k % 4] } else { l[k % 3] }
+    v3(p.x * side, p.y, p.z)
+}
+
+/// Joint tables.
+pub fn rig_of(kind: u32) -> Rig {
+    let none = V3 {}
+    if kind == H_VANE {
+        // 0-4 scarf from the nape, 5-6 jacket tails left and right, 11 right pistol, 12 left pistol.
+        return Rig {
+            pelvis: v3(0.0, 0.985, 0.0), spine: v3(0.0, 1.085, -0.005), chest: v3(0.0, 1.235, -0.010), neck: v3(0.0, 1.480, -0.015), head: v3(0.0, 1.560, 0.0),
+            collar: v3(0.030, 1.425, -0.010), shoulder: v3(0.182, 1.420, -0.014), upper: 0.285, fore: 0.262,
+            hip: v3(0.095, 0.945, 0.0), knee: v3(0.104, 0.515, 0.012), ankle: v3(0.108, 0.092, -0.008),
+            ex: [v3(0.04, 1.475, -0.085), v3(0.05, 1.395, -0.150), v3(0.06, 1.285, -0.190), v3(0.07, 1.165, -0.215), v3(0.08, 1.035, -0.230),
+                v3(0.095, 0.985, -0.110), v3(-0.095, 0.985, -0.110), none, none, none, none, v3(-0.600, 1.000, 0.030), v3(0.600, 1.000, 0.030)],
+            par: [2, 19, 20, 21, 22, 0, 0, 0, 0, 0, 0, 12, 8],
+        }
+    }
+    if kind == H_KAEL {
+        // 0-3 half cape from the left shoulder, 4-5 waist cloth front and back, 6 grapple winch on the left wrist.
+        return Rig {
+            pelvis: v3(0.0, 1.010, 0.0), spine: v3(0.0, 1.115, -0.005), chest: v3(0.0, 1.275, -0.010), neck: v3(0.0, 1.540, -0.015), head: v3(0.0, 1.620, 0.004),
+            collar: v3(0.035, 1.480, -0.010), shoulder: v3(0.222, 1.470, -0.012), upper: 0.300, fore: 0.275,
+            hip: v3(0.108, 0.965, 0.0), knee: v3(0.120, 0.525, 0.012), ankle: v3(0.126, 0.096, -0.008),
+            ex: [v3(0.150, 1.510, -0.120), v3(0.170, 1.320, -0.175), v3(0.180, 1.110, -0.205), v3(0.185, 0.890, -0.225),
+                v3(0.0, 0.985, 0.125), v3(0.0, 0.985, -0.135), v3(0.600, 1.090, 0.0), none, none, none, none, none, none],
+            par: [2, 19, 20, 21, 0, 0, 7, 0, 0, 0, 0, 0, 0],
+        }
+    }
+    if kind == H_SERA {
+        // 0-3 skirt at the hip: front, back, left, right; 4-7 the same at the knee; 8-9 left sleeve ribbon, 10-11 right; 12 hair.
+        return Rig {
+            pelvis: v3(0.0, 0.965, 0.0), spine: v3(0.0, 1.060, 0.0), chest: v3(0.0, 1.200, -0.008), neck: v3(0.0, 1.430, -0.014), head: v3(0.0, 1.512, 0.0),
+            collar: v3(0.025, 1.375, -0.010), shoulder: v3(0.152, 1.368, -0.012), upper: 0.262, fore: 0.240,
+            hip: v3(0.086, 0.925, 0.0), knee: v3(0.088, 0.500, 0.010), ankle: v3(0.088, 0.100, -0.010),
+            ex: [v3(0.0, 0.930, 0.110), v3(0.0, 0.930, -0.120), v3(0.140, 0.930, 0.0), v3(-0.140, 0.930, 0.0),
+                v3(0.0, 0.520, 0.190), v3(0.0, 0.520, -0.270), v3(0.230, 0.520, -0.030), v3(-0.230, 0.520, -0.030),
+                v3(0.500, 1.020, -0.020), v3(0.560, 0.780, -0.060), v3(-0.500, 1.020, -0.020), v3(-0.560, 0.780, -0.060), v3(0.0, 1.700, -0.110)],
+            par: [0, 0, 0, 0, 19, 20, 21, 22, 7, 27, 11, 29, 4],
+        }
+    }
+    if kind == H_BASTION {
+        // 0-1 shoulder plates left and right, 2-3 smokestacks, 4 chest core, 5 the great harpoon in the right hand, 6-7 hip plates.
+        return Rig {
+            pelvis: v3(0.0, 1.120, 0.0), spine: v3(0.0, 1.260, 0.0), chest: v3(0.0, 1.480, -0.010), neck: v3(0.0, 1.980, 0.030), head: v3(0.0, 2.040, 0.070),
+            collar: v3(0.120, 1.900, -0.020), shoulder: v3(0.480, 1.880, -0.020), upper: 0.460, fore: 0.480,
+            hip: v3(0.235, 1.060, 0.0), knee: v3(0.280, 0.600, 0.030), ankle: v3(0.300, 0.150, -0.020),
+            ex: [v3(0.520, 2.000, -0.020), v3(-0.520, 2.000, -0.020), v3(0.260, 2.050, -0.340), v3(-0.260, 2.050, -0.340), v3(0.0, 1.640, 0.330),
+                v3(-1.190, 1.170, 0.060), v3(0.300, 1.080, 0.060), v3(-0.300, 1.080, 0.060), none, none, none, none, none],
+            par: [5, 9, 2, 2, 2, 12, 0, 0, 0, 0, 0, 0, 0],
+        }
+    }
+    // Golem; the Titan is the same skeleton grown 2.7 times. 0-3 floating back shards, 4 heart.
+    let g = Rig {
+        pelvis: v3(0.0, 1.050, 0.0), spine: v3(0.0, 1.250, 0.0), chest: v3(0.0, 1.600, 0.040), neck: v3(0.0, 2.350, 0.220), head: v3(0.0, 2.400, 0.380),
+        collar: v3(0.200, 2.250, 0.050), shoulder: v3(0.780, 2.220, 0.040), upper: 0.800, fore: 0.820,
+        hip: v3(0.330, 0.980, 0.0), knee: v3(0.400, 0.560, 0.060), ankle: v3(0.430, 0.170, 0.0),
+        ex: [v3(0.400, 2.700, -0.450), v3(-0.400, 2.700, -0.450), v3(0.200, 3.000, -0.300), v3(-0.200, 3.000, -0.300), v3(0.0, 1.800, 0.560), none, none, none, none, none, none, none, none],
+        par: [2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0],
+    }
+    if kind == H_GOLEM { return g }
+    let k: f32 = 2.7
+    g.pelvis = g.pelvis.scale(k)
+    g.spine = g.spine.scale(k)
+    g.chest = g.chest.scale(k)
+    g.neck = g.neck.scale(k)
+    g.head = g.head.scale(k)
+    g.collar = g.collar.scale(k)
+    g.shoulder = g.shoulder.scale(k)
+    g.upper *= k
+    g.fore *= k
+    g.hip = g.hip.scale(k)
+    g.knee = g.knee.scale(k)
+    g.ankle = g.ankle.scale(k)
+    for e in 0..13 { g.ex[e] = g.ex[e].scale(k) }
+    g
+}
+
+/// Marks everything added to a mesh since word `from` as part of a body. `part` tells the shader what it is made of
+/// (each hero file numbers its own); `of` gives the two bones that carry a point and the share of the second.
+pub fn Mesh.bind(mut m: Mesh, from: u64, part: u32, of: |V3| -> (u32, u32, f32)) {
+    let k = from
+    while k < m.v.len() {
+        let p = v3(f32.from_bits(m.v[k]), f32.from_bits(m.v[k + 1]), f32.from_bits(m.v[k + 2]))
+        let w = of(p)
+        m.v[k + 3] = (m.v[k + 3] & 0xffffff) | (snorm(w.2) << 24)
+        m.v[k + 7] = mat4b(M_BODY, w.0, part, w.1)
+        k += 8
+    }
+}

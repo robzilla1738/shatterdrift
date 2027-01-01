@@ -1,0 +1,5 @@
+Package {
+    name: "shatterdrift"
+    src: "src"
+    ffi: Ffi { symbols: ["vm_*"] }
+}

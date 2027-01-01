@@ -1,0 +1,488 @@
+/// Frame construction: what is drawn, into which target, in what order.
+namespace shatterdrift
+
+pub const TX_ALB: u32 = 1
+pub const TX_DET: u32 = 2
+pub const TX_INST: u32 = 3
+pub const TX_SHADOW: u32 = 4
+pub const TX_ENV: u32 = 7
+pub const TX_HDR: u32 = 10
+pub const TX_Z: u32 = 11
+pub const TX_BLOOM: u32 = 13
+pub const TX_LDR: u32 = 19
+pub const TX_CZ: u32 = 21
+pub const TX_TYPE: u32 = 25
+pub const TX_NOISE: u32 = 28
+pub const TX_NOCUBE: u32 = 30
+pub const TX_NO2D: u32 = 31
+
+const PR_WORLD: u32 = 1
+const PR_GLASS: u32 = 2
+const PR_ZWORLD: u32 = 3
+const PR_ZBODY: u32 = 4
+const PR_SKY: u32 = 5
+const PR_BODY: u32 = 6
+const PR_DOWN: u32 = 7
+const PR_UP: u32 = 8
+const PR_FINAL: u32 = 9
+const PR_FXAA: u32 = 10
+const PR_HULL: u32 = 11
+const PR_HUD: u32 = 16
+/// Effects own programs from here up to 59.
+pub const PR_FX: u32 = 40
+
+const FB_MS: u32 = 1
+const FB_HDR: u32 = 2
+/// The same colour as FB_HDR without its depth, so effects can read depth while they blend.
+const FB_FX: u32 = 3
+const FB_BLOOM: u32 = 5
+const FB_LDR: u32 = 11
+const FB_SH0: u32 = 12
+const FB_SH1: u32 = 13
+const FB_CUBE: u32 = 14
+
+const UB_FRAME: u32 = 50
+const UB_VIEW: u32 = 51
+
+/// Vertex arrays: props, one per kind of body, then one per isle of each map (eight apart). Array `v` keeps its vertices in
+/// buffer 100 + 2v and its indices in the next.
+pub const VA_PROPS: u32 = 2
+pub const VA_BODY: u32 = 10
+pub const VA_ISLE: u32 = 20
+
+const OPAQUE: u32 = 7
+/// Blend modes that leave the alpha channel (the motion tag) alone.
+pub const MIX_KEEP: u32 = 1032
+pub const ADD_KEEP: u32 = 1040
+
+@derive(Copy)
+pub struct Cam { pub p: V3, pub f: V3, pub up: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, pub fov: f32 = 1.2 }
+
+/// A moving light.
+@derive(Copy)
+pub struct Lamp { pub p: V3, pub r: f32, pub c: V3 }
+/// A shock-ring that bends the picture as it passes: centre, radius and band width in metres, strength 0..1.
+@derive(Copy)
+pub struct Ring { pub p: V3, pub r: f32, pub wide: f32, pub power: f32 }
+
+/// The light of the day.
+@derive(Copy)
+pub struct Sky { pub sun: V3, pub key: V3, pub zen: V3, pub hor: V3, pub amb: f32 = 1.0, pub exp: f32 = 1.0, pub fog: f32 = 0.0011, pub sea: f32 = -34.0 }
+pub fn golden_hour() -> Sky {
+    Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.77, 0.50).scale(9.5), zen: v3(0.16, 0.34, 0.74), hor: v3(0.98, 0.72, 0.50) }
+}
+
+/// What the lens does this frame.
+@derive(Copy)
+pub struct Look {
+    pub fade: f32 = 0.0, pub grey: f32 = 0.0, pub hurt: f32 = 0.0, pub flash: f32 = 0.0, pub chroma: f32 = 0.0, pub lines: f32 = 0.0, pub bloom: f32 = 0.06, pub vignette: f32 = 0.5,
+    /// Distance in focus and blur strength; 0 keeps everything sharp.
+    pub focus: f32 = 0.0, pub lens: f32 = 0.0, pub blur: f32 = 1.0, pub dt: f32 = 0.016,
+}
+
+/// One thing to draw: part of a vertex array, where it stands, and a ball that holds it.
+@derive(Copy)
+pub struct Draw {
+    pub r: Range, pub vao: u32, pub m: M4, pub mid: V3, pub size: f32 = 1.0,
+    /// Four numbers the vertex and fragment stages read as vI.
+    pub p: [f32; 4] = [0.0; 4],
+    /// 0 opaque, 1 cut-out, 2 see-through.
+    pub layer: u32 = 0, pub cast: bool = true,
+}
+/// One body to draw.
+@derive(Copy)
+pub struct Person {
+    pub kind: u32, pub root: M4, pub bone: [M4; 32], pub pct: f32 = 0.0, pub flash: f32 = 0.0,
+    pub rim: V3 = V3 { x: 0.5, y: 0.9, z: 1.0 }, pub team: f32 = 0.0, pub ghost: f32 = 0.0, pub glow: f32 = 0.0, pub act: f32 = 0.0, pub seed: f32 = 0.0,
+}
+/// A run of effect shapes: `n` instances of `verts` vertices built from the instance texture at texel `base`.
+@derive(Copy)
+pub struct FxRun { pub prog: u32, pub base: u32, pub n: u32, pub verts: u32, pub state: u32 }
+
+pub struct Render {
+    pub g: Gfx, pub mobile: bool, pub w: u32, pub h: u32, pub sw: u32, pub sh: u32, pub scale: f32, pub frame: u32, pub warm: u32, pub slow: f32, pub cut: bool,
+    pub inst: Vec<f32>, pub draws: Vec<Draw>, pub people: Vec<Person>, pub fx: Vec<FxRun>, pub lamps: Vec<Lamp>, pub rings: Vec<Ring>, pub hud: Vec<f32>,
+    /// Where each model begins, filled in as the page's workers finish them.
+    pub props: [Range; 48], pub body: [[Range; 3]; 6], pub isle: [IsleLook; 16],
+}
+pub fn Render.new(mobile: bool) -> Render {
+    Render {
+        g: Gfx { c: [] }, mobile, w: 0, h: 0, sw: 0, sh: 0, scale: if mobile { 0.7 } else { 1.0 }, frame: 0, warm: 0, slow: 0.016, cut: true,
+        inst: [], draws: [], people: [], fx: [], lamps: [], rings: [], hud: [], props: [Range {}; 48], body: [[Range {}; 3]; 6], isle: [IsleLook {}; 16],
+    }
+}
+pub fn Render.texels(r: Render) -> u32 { (r.inst.len() / 4).to_u32() }
+/// Appends four floats to this frame's instance texture.
+pub fn Render.put(mut r: Render, a: f32, b: f32, c: f32, d: f32) {
+    r.inst.push(a)
+    r.inst.push(b)
+    r.inst.push(c)
+    r.inst.push(d)
+}
+pub fn Render.put3(mut r: Render, p: V3, w: f32) { r.put(p.x, p.y, p.z, w) }
+fn Render.rows(mut r: Render, m: M4) { for k in 0..3 { r.put(m.m[k], m.m[4 + k], m.m[8 + k], m.m[12 + k]) } }
+
+fn cat(parts: [str]) -> str {
+    let s: str = ""
+    for p in parts { s.push(p) }
+    s
+}
+
+pub fn Render.programs(mut r: Render) {
+    let vs = cat([G_COMMON, V_WORLD])
+    let vb = cat([G_COMMON, V_BODY])
+    let fs = cat([G_COMMON, G_LIGHT, F_WORLD])
+    let fb = cat([G_COMMON, G_LIGHT, GLSL_VANE, GLSL_BASTION, GLSL_SERA, GLSL_KAEL, GLSL_GOLEM, F_BODY])
+    let fz = cat([G_COMMON, FS_DEPTH])
+    r.g.program(PR_WORLD, "", vs, fs)
+    r.g.program(PR_GLASS, "#define GLASS\n", vs, fs)
+    r.g.program(PR_ZWORLD, "", vs, fz)
+    r.g.program(PR_BODY, "", vb, fb)
+    r.g.program(PR_HULL, "#define HULL\n", vb, fb)
+    r.g.program(PR_ZBODY, "", vb, fz)
+    r.g.program(PR_SKY, "", V_FULL, cat([G_COMMON, G_SKY, F_SKYPASS]))
+    r.g.program(PR_DOWN, "", V_FULL, cat([G_COMMON, F_DOWN]))
+    r.g.program(PR_UP, "", V_FULL, cat([G_COMMON, F_UP]))
+    r.g.program(PR_FINAL, "", V_FULL, cat([G_COMMON, F_FINAL]))
+    r.g.program(PR_FXAA, "", V_FULL, F_FXAA)
+    r.g.program(PR_HUD, "", cat([G_COMMON, V_HUD]), F_HUD)
+    fx_programs(mut r.g)
+}
+
+fn grain(x: u32, y: u32) -> u32 {
+    let a = fract((x & 255).to_f32() * 0.1031)
+    let b = fract((y & 255).to_f32() * 0.1031)
+    let d = a * (b + 33.33) + b * (a + 33.33) + a * (a + 33.33)
+    to_byte(fract((a + d + b + d) * (a + d)))
+}
+fn Render.shadow_size(r: Render) -> u32 { if r.mobile { 1024 } else { 2048 } }
+
+/// Targets whose size never changes, and room for the baked surfaces.
+pub fn Render.fixed_targets(mut r: Render) {
+    let px: Vec<u32> = Vec.with_capacity<u32>(65536)
+    for y in 0u32..256 { for x in 0u32..256 { px.push(grain(x, y) | (grain(x + 1, y) << 8) | (grain(x, y + 1) << 16) | (grain(x + 1, y + 1) << 24)) } }
+    r.g.texture(TX_NOISE, T_2D, F_RGBA8, 256, 256, 1, 1, 0)
+    r.g.tex_u32(TX_NOISE, 256, 256, 0, px)
+    let s = r.shadow_size()
+    r.g.texture(TX_SHADOW, T_ARRAY, F_SHADOW, s, s, 2, 1, S_LINEAR)
+    r.g.target(FB_SH0, 0, 0, TX_SHADOW, 0, 1, s, s)
+    r.g.target(FB_SH1, 0, 0, TX_SHADOW, 1, 1, s, s)
+    r.g.texture(TX_ENV, T_CUBE, F_HDR, 128, 128, 1, 0, S_LINEAR | S_MIPS)
+    for k in 0u32..6 { r.g.target(FB_CUBE + k, TX_ENV, k, 0, 0, 1, 128, 128) }
+    r.g.texture(TX_NOCUBE, T_CUBE, F_RGBA8, 4, 4, 1, 1, S_LINEAR)
+    r.g.texture(TX_NO2D, T_2D, F_RGBA8, 4, 4, 1, 1, S_LINEAR)
+    r.g.texture(TX_INST, T_2D, F_RGBA32F, 512, 256, 1, 1, 0)
+    let t = tex_size(r.mobile)
+    r.g.texture(TX_ALB, T_ARRAY, F_SRGB8, t, t, N_LAYERS, 0, S_LINEAR | S_MIPS | S_REPEAT)
+    r.g.texture(TX_DET, T_ARRAY, F_RGBA8, t, t, N_LAYERS, 0, S_LINEAR | S_MIPS | S_REPEAT)
+}
+fn part(x: u32, d: u32) -> u32 { if x / d < 2 { 2 } else { x / d } }
+pub fn Render.canvas_targets(mut r: Render, w: u32, h: u32) {
+    r.w = w
+    r.h = h
+    let d: u32 = 2
+    for k in 0u32..6 {
+        r.g.texture(TX_BLOOM + k, T_2D, F_HDR, part(w, d), part(h, d), 1, 1, S_LINEAR)
+        r.g.target(FB_BLOOM + k, TX_BLOOM + k, 0, 0, 0, 1, part(w, d), part(h, d))
+        d *= 2
+    }
+    r.g.texture(TX_LDR, T_2D, F_RGBA8, w, h, 1, 1, S_LINEAR)
+    r.g.target(FB_LDR, TX_LDR, 0, 0, 0, 1, w, h)
+    r.cut = true
+    r.scene_targets()
+}
+pub fn Render.scene_targets(mut r: Render) {
+    r.sw = fmax(r.w.to_f32() * r.scale, 16.0).to_u32()
+    r.sh = fmax(r.h.to_f32() * r.scale, 16.0).to_u32()
+    let (a, b) = (r.sw, r.sh)
+    r.g.texture(TX_HDR, T_2D, F_HDR, a, b, 1, 1, S_LINEAR)
+    r.g.texture(TX_Z, T_2D, F_Z24, a, b, 1, 1, 0)
+    r.g.target(FB_HDR, TX_HDR, 0, TX_Z, 0, 1, a, b)
+    r.g.target(FB_FX, TX_HDR, 0, 0, 0, 1, a, b)
+    r.g.target(FB_MS, 0, 0, 0, 0, if r.mobile { 2 } else { 4 }, a, b)
+}
+
+@derive(Copy)
+pub struct Frustum { pub p: [V3; 5], pub d: [f32; 5] }
+pub fn frustum_of(c: Cam, aspect: f32) -> Frustum {
+    let z = c.f.norm()
+    let x = z.cross(c.up).norm()
+    let y = x.cross(z)
+    let t = std.f32.tan(c.fov * 0.5)
+    let h = t * aspect
+    let n: [V3; 5] = [x.add(z.scale(h)).norm(), x.scale(-1.0).add(z.scale(h)).norm(), y.add(z.scale(t)).norm(), y.scale(-1.0).add(z.scale(t)).norm(), z]
+    let d: [f32; 5] = [0.0; 5]
+    for k in 0..5 { d[k] = -n[k].dot(c.p) }
+    Frustum { p: n, d }
+}
+pub fn Frustum.sphere(f: Frustum, p: V3, r: f32) -> bool {
+    for k in 0..5 { if f.p[k].dot(p) + f.d[k] < -r { return false } }
+    true
+}
+
+fn pushv(mut out: Vec<f32>, v: V3, w: f32) {
+    out.push(v.x)
+    out.push(v.y)
+    out.push(v.z)
+    out.push(w)
+}
+fn pushm(mut out: Vec<f32>, m: M4) { for k in 0..16 { out.push(m.m[k]) } }
+
+fn Render.view(mut r: Render, id: u32, vp: M4, p: V3, pass: f32, w: u32, h: u32) {
+    let v: Vec<f32> = []
+    pushm(mut v, vp)
+    pushm(mut v, vp.inverse())
+    pushv(mut v, p, pass)
+    for x in [w.to_f32(), h.to_f32(), 0.0, 0.0] { v.push(x) }
+    r.g.buffer_f32(UB_VIEW + id, 2, v)
+}
+
+/// An orthographic light view snapped to its own texels so shadows do not swim.
+fn light_vp(at: V3, key: V3, ext: f32, size: f32) -> M4 {
+    let z = key
+    let x = v3(0.0, 1.0, 0.0).cross(z).norm()
+    let y = z.cross(x)
+    let step = 2.0 * ext / size
+    let c = x.scale(floorf(at.dot(x) / step) * step).add(y.scale(floorf(at.dot(y) / step) * step)).add(z.scale(at.dot(z)))
+    M4.ortho(ext, ext, 1.0, 500.0).mul(M4.look(c.mad(z, 250.0), z.scale(-1.0), v3(0.0, 1.0, 0.0)))
+}
+const SH_NEAR: f32 = 24.0
+const SH_FAR: f32 = 130.0
+
+fn Render.frame_block(mut r: Render, s: Sky, t: f32, hero: V3, sh0: M4, sh1: M4, dt: f32) {
+    let v: Vec<f32> = Vec.with_capacity<f32>(1024)
+    for x in [t, (r.frame % 64).to_f32(), dt, s.sea] { v.push(x) }
+    pushv(mut v, s.sun, 0.0)
+    pushv(mut v, s.key, s.amb)
+    pushv(mut v, s.zen, s.fog)
+    pushv(mut v, s.hor, s.exp)
+    let n = if r.lamps.len() > 16 { 16u64 } else { r.lamps.len() }
+    let z = r.shadow_size().to_f32()
+    for x in [n.to_f32(), 2.0 * SH_NEAR / z, 2.0 * SH_FAR / z, 1.0 / z] { v.push(x) }
+    pushv(mut v, hero, 0.0)
+    while v.len() < 32 { v.push(0.0) }
+    pushm(mut v, sh0)
+    pushm(mut v, sh1)
+    for k in 0..n {
+        let l = r.lamps[k]
+        pushv(mut v, l.p, l.r)
+        pushv(mut v, l.c, 0.0)
+    }
+    while v.len() < 192 { v.push(0.0) }
+    for k in 0..4 {
+        if k < r.rings.len() {
+            let q = r.rings[k]
+            pushv(mut v, q.p, q.r)
+            for x in [q.power, q.wide, 0.0, 0.0] { v.push(x) }
+        } else { for _ in 0..8 { v.push(0.0) } }
+    }
+    while v.len() < 1024 { v.push(0.0) }
+    r.g.buffer_f32(UB_FRAME, 2, v)
+}
+
+/// Draws one finished frame. `hero` is the place the picture is about.
+pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look) {
+    let aspect = r.sw.to_f32() / r.sh.to_f32()
+    let f = frustum_of(cam, aspect)
+    // Every transform goes to the card in one texture.
+    let at: Vec<u32> = []
+    for k in 0..r.draws.len() {
+        let d = r.draws[k]
+        at.push(r.texels())
+        r.rows(d.m)
+        r.put(d.p[0], d.p[1], d.p[2], d.p[3])
+    }
+    let who: Vec<u32> = []
+    for k in 0..r.people.len() {
+        let q = r.people[k]
+        who.push(r.texels())
+        r.rows(q.root)
+        r.put(q.kind.to_f32(), (k + 1).to_f32(), q.pct, q.flash)
+        r.put3(q.rim, q.team)
+        r.put(q.ghost, q.glow, q.act, q.seed)
+        for b in 0..32 { r.rows(q.bone[b]) }
+    }
+    let hud = r.texels()
+    for x in r.hud { r.inst.push(x) }
+    while r.inst.len() % 2048 != 0 { r.inst.push(0.0) }
+    let rows = (r.inst.len() / 2048).to_u32()
+    if rows > 0 && rows <= 256 {
+        r.g.tex_head(TX_INST, 512, rows, 0, 1, r.inst.len())
+        for x in r.inst { r.g.c.push(x.to_bits()) }
+    }
+    let size = r.shadow_size()
+    let sh0 = light_vp(hero.mad(cam.f.flat(), 9.0), s.sun, SH_NEAR, size.to_f32())
+    let sh1 = light_vp(hero.mad(cam.f.flat(), 70.0), s.sun, SH_FAR, size.to_f32())
+    r.frame_block(s, t, hero, sh0, sh1, look.dt)
+    let vp = M4.perspective(cam.fov, aspect, 0.1, 6000.0).mul(M4.look(cam.p, cam.f, cam.up))
+    r.view(0, vp, cam.p, 0.0, r.sw, r.sh)
+    r.g.bind_ubo(0, UB_FRAME)
+    for q in [(0u32, TX_ALB), (1, TX_DET), (2, TX_INST), (6, TX_ENV), (8, TX_TYPE), (16, TX_NOISE)] { r.g.bind_tex(q.0, q.1) }
+
+    // 1. Shadows.
+    r.g.bind_tex(3, 0)
+    for c in 0u32..2 {
+        r.view(2 + c, if c == 0 { sh0 } else { sh1 }, cam.p, 0.0, size, size)
+        r.g.bind_target(FB_SH0 + c, size, size)
+        r.g.clear(2)
+        r.g.state(ST_DEPTH | ST_WRITE | ST_OFFSET | ST_NOCOLOR)
+        r.g.bind_ubo(1, UB_VIEW + 2 + c)
+        r.g.use_program(PR_ZWORLD)
+        let reach = if c == 0 { SH_NEAR * 2.0 } else { SH_FAR * 2.2 }
+        for k in 0..r.draws.len() {
+            let d = r.draws[k]
+            if d.layer < 2 && d.cast && d.mid.sub(hero).length() < reach + d.size { r.one(d, at[k]) }
+        }
+        if c == 0 {
+            r.g.use_program(PR_ZBODY)
+            for k in 0..r.people.len() { r.someone(k, who[k], cam.p, 1) }
+        }
+    }
+    r.g.bind_tex(3, TX_SHADOW)
+
+    // 2. The sky as surfaces reflect it.
+    if r.warm < 2 {
+        r.g.bind_tex(6, TX_NOCUBE)
+        let dir: [V3; 6] = [v3(1.0, 0.0, 0.0), v3(-1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, -1.0, 0.0), v3(0.0, 0.0, 1.0), v3(0.0, 0.0, -1.0)]
+        let ups: [V3; 6] = [v3(0.0, -1.0, 0.0), v3(0.0, -1.0, 0.0), v3(0.0, 0.0, 1.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), v3(0.0, -1.0, 0.0)]
+        r.g.state(0)
+        r.g.use_program(PR_SKY)
+        for k in 0u32..6 {
+            r.view(4 + k, M4.perspective(PI * 0.5, 1.0, 0.3, 6000.0).mul(M4.look(cam.p, dir[k.to_u64()], ups[k.to_u64()])), cam.p, 1.0, 128, 128)
+            r.g.bind_target(FB_CUBE + k, 128, 128)
+            r.g.bind_ubo(1, UB_VIEW + 4 + k)
+            r.g.fullscreen()
+        }
+        r.g.mips(TX_ENV)
+        r.g.bind_tex(6, TX_ENV)
+    }
+
+    // 3. The scene.
+    r.g.bind_ubo(1, UB_VIEW)
+    r.g.bind_target(FB_MS, r.sw, r.sh)
+    r.g.clear(3)
+    for layer in 0u32..2 {
+        r.g.state(if layer == 0 { OPAQUE } else { ST_DEPTH | ST_WRITE })
+        r.g.use_program(PR_WORLD)
+        for k in 0..r.draws.len() {
+            let d = r.draws[k]
+            if d.layer == layer && f.sphere(d.mid, d.size) { r.one(d, at[k]) }
+        }
+    }
+    r.g.state(ST_DEPTH | ST_WRITE)
+    r.g.use_program(PR_BODY)
+    for k in 0..r.people.len() { if f.sphere(r.people[k].where_at(), 6.0) { r.someone(k, who[k], cam.p, 0) } }
+    r.g.state(OPAQUE | ST_FRONT)
+    r.g.use_program(PR_HULL)
+    r.g.d(1, 0.006, 0.0, 0.0, 0.0)
+    for k in 0..r.people.len() { if f.sphere(r.people[k].where_at(), 6.0) { r.someone(k, who[k], cam.p, 0) } }
+    r.g.state(ST_DEPTH | ST_LEQUAL)
+    r.g.use_program(PR_SKY)
+    r.g.fullscreen()
+    r.g.state(ST_DEPTH | MIX_KEEP)
+    r.g.use_program(PR_GLASS)
+    for k in 0..r.draws.len() {
+        let d = r.draws[k]
+        if d.layer == 2 && f.sphere(d.mid, d.size) { r.one(d, at[k]) }
+    }
+    r.g.resolve(FB_MS, FB_HDR, r.sw, r.sh)
+
+    // 4. Effects blend over the resolved picture, reading depth to soften where they meet things.
+    r.g.bind_target(FB_FX, r.sw, r.sh)
+    r.g.bind_tex(11, TX_Z)
+    for q in r.fx {
+        r.g.state(q.state)
+        r.g.use_program(q.prog)
+        r.g.d(0, q.base.to_f32(), 0.0, 0.0, 0.0)
+        r.g.draw_none(q.verts, q.n)
+    }
+
+    // 5. Bloom.
+    r.g.state(0)
+    r.g.use_program(PR_DOWN)
+    let d: u32 = 1
+    for k in 0u32..6 {
+        r.g.bind_target(FB_BLOOM + k, part(r.w, d * 2), part(r.h, d * 2))
+        r.g.bind_tex(10, if k == 0 { TX_HDR } else { TX_BLOOM + k - 1 })
+        r.g.d(0, 1.0 / part(r.w, d).to_f32(), 1.0 / part(r.h, d).to_f32(), if k == 0 { 1.0 } else { 0.0 }, 0.0)
+        r.g.fullscreen()
+        d *= 2
+    }
+    r.g.state(ST_ADD)
+    r.g.use_program(PR_UP)
+    for q in 0u32..5 {
+        let k = 4 - q
+        let e: u32 = 2 << k
+        r.g.bind_target(FB_BLOOM + k, part(r.w, e), part(r.h, e))
+        r.g.bind_tex(10, TX_BLOOM + k + 1)
+        r.g.d(0, 0.7 / part(r.w, e * 2).to_f32(), 0.7 / part(r.h, e * 2).to_f32(), 0.92, 0.0)
+        r.g.fullscreen()
+    }
+
+    // 6. Grade, clean up, interface.
+    r.g.state(0)
+    r.g.bind_target(FB_LDR, r.w, r.h)
+    r.g.bind_tex(10, TX_HDR)
+    r.g.bind_tex(13, TX_BLOOM)
+    r.g.use_program(PR_FINAL)
+    r.g.d(0, look.bloom, look.chroma, look.lines, look.flash)
+    r.g.d(1, look.fade, look.grey, look.hurt, look.vignette)
+    r.g.fullscreen()
+    r.g.bind_target(0, r.w, r.h)
+    r.g.bind_tex(10, TX_LDR)
+    r.g.use_program(PR_FXAA)
+    r.g.fullscreen()
+    let nh = (r.hud.len() / 12).to_u32()
+    if nh > 0 {
+        r.g.state(ST_ALPHA)
+        r.g.use_program(PR_HUD)
+        r.g.d(0, hud.to_f32(), r.w.to_f32(), r.h.to_f32(), 0.0)
+        r.g.draw_none(6, nh)
+    }
+    r.cut = false
+    r.frame += 1
+    r.warm += 1
+}
+fn Render.one(mut r: Render, d: Draw, at: u32) {
+    r.g.d(0, at.to_f32(), 0.0, 0.0, 0.0)
+    r.g.draw(d.vao, d.r.first, d.r.count, 1)
+}
+fn Person.where_at(q: Person) -> V3 { v3(q.root.m[12], q.root.m[13] + 1.2, q.root.m[14]) }
+fn Render.someone(mut r: Render, k: u64, at: u32, eye: V3, least: u64) {
+    let q = r.people[k]
+    let d = q.where_at().sub(eye).length() / (if q.kind == H_TITAN { 4.0f32 } else { 1.0f32 })
+    let lod: u64 = if d < 14.0 { 0 } else if d < 40.0 { 1 } else { 2 }
+    let g = r.body[q.kind.to_u64()][if lod < least { least } else { lod }]
+    r.g.d(0, at.to_f32(), 0.0, 0.0, 0.0)
+    r.g.draw(VA_BODY + q.kind, g.first, g.count, 1)
+}
+
+/// Trades pixels for smoothness when a device falls behind.
+pub fn Render.adapt(mut r: Render, dt: f32) {
+    if r.warm < 40 { return }
+    r.slow = mix(r.slow, dt, 0.04)
+    let want: f32 = if r.slow > 0.0215 { r.scale * 0.88 } else if r.slow < 0.0095 && r.slow > 0.0 { r.scale * 1.06 } else { r.scale }
+    let next = clampf(want, 0.42, 1.0)
+    if absf(next - r.scale) > 0.03 && r.warm > 150 {
+        r.scale = next
+        r.scene_targets()
+        r.warm = 60
+        r.slow = 0.016
+    }
+}
+/// Forgets last frame's lists.
+pub fn Render.begin(mut r: Render) {
+    r.inst.clear()
+    r.draws.clear()
+    r.people.clear()
+    r.fx.clear()
+    r.lamps.clear()
+    r.rings.clear()
+    r.hud.clear()
+}
+/// Hands a finished mesh to the card as vertex array `v`.
+pub fn Gfx.mesh(mut g: Gfx, v: u32, m: Mesh) {
+    g.buffer_u32(100 + v * 2, 0, m.v)
+    g.buffer_u32(101 + v * 2, 1, m.i)
+    g.vao(v, 100 + v * 2, 101 + v * 2, 32, MESH_ATTRS)
+}

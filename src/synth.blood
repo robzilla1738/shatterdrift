@@ -1,0 +1,8 @@
+/// Placeholder mixer.
+namespace shatterdrift
+pub struct Synth { pub sr: f32, pub ph: f32 }
+pub fn Synth.new(sr: f32) -> Synth { Synth { sr, ph: 0.0 } }
+/// Takes one frame's message from the game.
+pub fn Synth.listen(mut s: Synth, p: [f32]) {}
+/// Fills interleaved stereo.
+pub fn Synth.render(mut s: Synth, mut out: [f32]) { for k in 0..out.len() { out[k] = 0.0 } }

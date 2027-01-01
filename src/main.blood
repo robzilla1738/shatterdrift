@@ -1,0 +1,218 @@
+/// Shatterdrift's entry points. The page calls `vm_open` once, then `vm_step` and `vm_pull` every frame.
+namespace shatterdrift
+
+@export("vm_open")
+pub fn vm_open(seed: u32, mobile: u32) -> u64 { std.hot.box_new<Game>(move Game.new(seed, mobile != 0)) }
+
+// Jobs: everything drawn or sculpted at start-up. None depends on another, so the page can spread them over several
+// copies of this module. Layers, typeface, props, six bodies, then isles of both maps.
+const JB_TYPE: u32 = N_LAYERS
+const JB_PROPS: u32 = N_LAYERS + 1
+const JB_BODY: u32 = N_LAYERS + 2
+const JB_ISLE: u32 = N_LAYERS + 8
+@export("vm_jobs")
+pub fn vm_jobs() -> u32 { JB_ISLE + COLISEUM_ISLES + RIFT_ISLES }
+
+fn note(mut out: Vec<u32>, r: Range) {
+    out.push(r.first)
+    out.push(r.count)
+}
+/// Does job `k`. The words begin with how many notes follow (kept by the game, see `vm_accept`), then GPU commands.
+/// One past the last finishes the set once all of them are in place.
+@export("vm_job")
+pub fn vm_job(k: u32, mobile: u32, mut out: [u32]) -> u32 {
+    let g = Gfx { c: [] }
+    let keep: Vec<u32> = []
+    let small = mobile != 0
+    if k < N_LAYERS { build_layer(mut g, k, tex_size(small)) } else if k == JB_TYPE { build_type(mut g, TX_TYPE, if small { 768 } else { 1024 }) } else if k == JB_PROPS {
+        let m = Mesh.new()
+        let r = build_props(mut m)
+        for q in r { note(mut keep, q) }
+        g.mesh(VA_PROPS, m)
+    } else if k < JB_ISLE {
+        let kind = k - JB_BODY
+        let m = Mesh.new()
+        for lod in 0u32..3 {
+            let a = m.mark()
+            build_body(kind, mut m, if small { lod + 1 } else { lod })
+            note(mut keep, m.since(a))
+        }
+        g.mesh(VA_BODY + kind, m)
+    } else if k < vm_jobs() {
+        let n = k - JB_ISLE
+        let (map, i) = if n < COLISEUM_ISLES { (MAP_COLISEUM, n) } else { (MAP_RIFT, n - COLISEUM_ISLES) }
+        let b = Forge.new(true, false, 1 + n)
+        build_isle(map, i, mut b)
+        let m = Mesh.new()
+        let q = m.take(b)
+        note(mut keep, q.solid)
+        note(mut keep, q.leaf)
+        note(mut keep, q.glass)
+        keep.push(map * 8 + i)
+        g.mesh(VA_ISLE + map * 8 + i, m)
+    } else {
+        g.mips(TX_ALB)
+        g.mips(TX_DET)
+    }
+    let n = 1 + keep.len() + g.c.len()
+    if n > out.len() { return 0 }
+    out[0] = keep.len().to_u32()
+    for i in 0..keep.len() { out[1 + i] = keep[i] }
+    let o = 1 + keep.len()
+    for i in 0..g.c.len() { out[o + i] = g.c[i] }
+    n.to_u32()
+}
+fn build_body(kind: u32, mut m: Mesh, lod: u32) {
+    if kind == H_VANE { build_vane(mut m, lod) } else if kind == H_BASTION { build_bastion(mut m, lod) } else if kind == H_SERA { build_sera(mut m, lod) } else if kind == H_KAEL { build_kael(mut m, lod) } else {
+        let from = m.v.len()
+        build_golem(mut m, lod)
+        if kind == H_TITAN {
+            let k = from
+            while k < m.v.len() {
+                for e in 0..3 { m.v[k + e] = (f32.from_bits(m.v[k + e]) * 2.7).to_bits() }
+                k += 8
+            }
+        }
+    }
+}
+fn range_in(a: [u32], i: u64) -> Range { Range { first: a[i * 2], count: a[i * 2 + 1] } }
+/// Remembers where the parts of a finished model begin.
+@export("vm_accept")
+pub fn vm_accept(h: u64, k: u32, a: [u32]) {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return }
+    defer { std.hot.box_put<Game>(h, move g) }
+    if k == JB_PROPS { for i in 0..a.len() / 2 { g.r.props[i] = range_in(a, i) } } else if k >= JB_BODY && k < JB_ISLE { for i in 0..3 { g.r.body[(k - JB_BODY).to_u64()][i] = range_in(a, i) } } else if k >= JB_ISLE && a.len() == 7 {
+        g.r.isle[a[6].to_u64()] = IsleLook { solid: range_in(a, 0), leaf: range_in(a, 1), glass: range_in(a, 2) }
+    }
+}
+@export("vm_needs")
+pub fn vm_needs(id: u32) -> u32 { 1 }
+
+@export("vm_step")
+pub fn vm_step(h: u64, input: [f32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    defer { std.hot.box_put<Game>(h, move g) }
+    if g.stage == 0 {
+        g.r.programs()
+        g.r.fixed_targets()
+        g.stage = 1
+        return g.r.g.c.len().to_u32()
+    }
+    g.i.read(input)
+    let w = input[1].to_u32()
+    let hh = input[2].to_u32()
+    if w != g.r.w || hh != g.r.h { g.r.canvas_targets(w, hh) }
+    // Nothing is drawn until the models are in.
+    if g.r.body[0][0].count == 0 { return g.r.g.c.len().to_u32() }
+    g.frame()
+    g.r.g.c.len().to_u32()
+}
+@export("vm_pull")
+pub fn vm_pull(h: u64, mut out: [u32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    defer { std.hot.box_put<Game>(h, move g) }
+    let n = g.r.g.c.len()
+    if n > out.len() { return 0 }
+    for i in 0..n { out[i] = g.r.g.c[i] }
+    g.r.g.c.clear()
+    n.to_u32()
+}
+/// Bit 0: the game wants the mouse pointer.
+@export("vm_want")
+pub fn vm_want(h: u64) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    defer { std.hot.box_put<Game>(h, move g) }
+    if g.screen == SC_PLAY && !g.auto { 1 } else { 0 }
+}
+
+/// Sixteen words the page keeps between visits.
+@export("vm_save")
+pub fn vm_save(h: u64, mut out: [u32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    defer { std.hot.box_put<Game>(h, move g) }
+    if !g.dirty { return 0 }
+    g.dirty = false
+    for k in 0..16 { out[k] = 0 }
+    let c = g.menu.pick
+    let q: [u32; 9] = [1, c.mode, c.hero, c.tier, c.relic, c.sens, c.volume, c.music, if c.invert { 1 } else { 0 }]
+    for k in 0..9 { out[k] = q[k] }
+    16
+}
+@export("vm_restore")
+pub fn vm_restore(h: u64, a: [u32]) {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return }
+    defer { std.hot.box_put<Game>(h, move g) }
+    if a.len() < 16 || a[0] != 1 { return }
+    g.menu.pick = Choice { mode: a[1] % 3, hero: a[2] % 4, tier: a[3] % 3, relic: a[4] % 4, sens: a[5] % 11, volume: a[6] % 11, music: a[7] % 11, invert: a[8] == 1 }
+}
+
+// The mixer lives in its own copy of this module on the audio thread.
+@export("vm_audio_open")
+pub fn vm_audio_open(rate: f32) -> u64 { std.hot.box_new<Synth>(move Synth.new(rate)) }
+@export("vm_listen")
+pub fn vm_listen(h: u64, p: [f32]) {
+    let .Some(s) = std.hot.try_box_take<Synth>(h) else { return }
+    defer { std.hot.box_put<Synth>(h, move s) }
+    s.listen(p)
+}
+@export("vm_audio")
+pub fn vm_audio(h: u64, mut out: [f32]) {
+    let .Some(s) = std.hot.try_box_take<Synth>(h) else { return }
+    defer { std.hot.box_put<Synth>(h, move s) }
+    s.render(mut out)
+}
+@export("vm_sound")
+pub fn vm_sound(h: u64, mut out: [f32]) {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return }
+    defer { std.hot.box_put<Game>(h, move g) }
+    g.sound.tell(g.m, g.eye.cam, if g.auto && g.screen == SC_PLAY { SC_TITLE } else { g.screen }, g.menu.pick, g.press, g.i.dt, mut out)
+}
+
+/// Test hook. First number says what:
+/// 0 free camera: eye xyz, target xyz, field of view in degrees. 1 give the camera back.
+/// 2 start: mode, hero, tier, autopilot, seed. 3 run unseen: seconds. 4 title. 5 put fighter: who, xyz, yaw.
+/// 6 set fighter: who, percent, state, action, action tick, seq. 7 push fighter: who, velocity xyz. 8 hide the interface.
+@export("vm_debug")
+pub fn vm_debug(h: u64, a: [f32]) {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return }
+    defer { std.hot.box_put<Game>(h, move g) }
+    let c = a[0].to_u32()
+    let who = a[1].to_u64()
+    if c == 0 {
+        g.free = true
+        g.eye.cam.p = v3(a[1], a[2], a[3])
+        g.eye.cam.f = v3(a[4], a[5], a[6]).sub(g.eye.cam.p).norm()
+        g.eye.cam.fov = a[7] * PI / 180.0
+    } else if c == 1 { g.free = false } else if c == 2 {
+        g.start(Choice { mode: a[1].to_u32(), hero: a[2].to_u32(), tier: a[3].to_u32() }, a[5].to_u32())
+        g.auto = a[4] > 0.5
+    } else if c == 3 { for _ in 0..(a[1] * 60.0).to_u32() { g.tick() } } else if c == 4 {
+        g.start(Choice {}, 5)
+        g.screen = SC_TITLE
+        g.auto = true
+        g.free = false
+    } else if c == 5 && who < g.m.f.len() {
+        g.m.f[who].p = v3(a[2], a[3], a[4])
+        g.m.f[who].v = V3 {}
+        g.m.f[who].yaw = a[5]
+    } else if c == 6 && who < g.m.f.len() {
+        g.m.f[who].pct = a[2]
+        g.m.f[who].state = a[3].to_u32()
+        g.m.f[who].act = a[4].to_u32()
+        g.m.f[who].act_t = a[5].to_u32()
+        g.m.f[who].seq = a[6].to_u32()
+    } else if c == 7 && who < g.m.f.len() {
+        g.m.f[who].v = v3(a[2], a[3], a[4])
+        g.m.f[who].grounded = false
+    }
+}
+/// Test hook: twelve numbers about fighter `i`.
+@export("vm_peek")
+pub fn vm_peek(h: u64, i: u32, mut o: [f32]) {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return }
+    defer { std.hot.box_put<Game>(h, move g) }
+    if i.to_u64() >= g.m.f.len() { return }
+    let f = g.m.f[i.to_u64()]
+    let q: [f32; 16] = [f.p.x, f.p.y, f.p.z, f.v.x, f.v.y, f.v.z, f.pct, f.state.to_f32(), f.act.to_f32(), f.kos.to_f32(), f.falls.to_f32(), f.kind.to_f32(), f.team.to_f32(), f.level.to_f32(), g.m.t, g.r.scale]
+    for k in 0..16 { if k < o.len() { o[k] = q[k] } }
+}

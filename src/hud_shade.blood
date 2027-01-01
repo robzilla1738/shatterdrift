@@ -1,0 +1,27 @@
+/// The interface's own shader: every shape is one rectangle that knows what to draw inside itself.
+/// Three texels a shape: (x, y, w, h), (colour, alpha), (kind, three parameters).
+namespace shatterdrift
+
+pub const V_HUD: str = r#"
+uniform highp sampler2D s2;out vec2 vQ;out vec2 vZ;flat out vec4 vC;flat out vec4 vK;
+vec4 inst(int k){return texelFetch(s2,ivec2(k&511,k>>9),0);}
+void main(){int b=int(D[0].x)+gl_InstanceID*3;vec4 r=inst(b);vC=inst(b+1);vK=inst(b+2);int v=gl_VertexID;vec2 q=vec2(v==1||v==2||v==4?1.:0.,v==2||v==4||v==5?1.:0.);
+ vZ=r.zw;vec2 p;vQ=q;int k=int(vK.x+.5);
+ if(k==3){vec2 c=(q-.5)*(r.zw+2.);vQ=c;float s=sin(vK.y),o=cos(vK.y);p=r.xy+vec2(c.x*o-c.y*s,c.x*s+c.y*o);}
+ else if(k==1){p=r.xy+q*r.zw;p.x+=(1.-q.y-.1702)*r.w*vK.w;}
+ else{vec2 e=vec2(1.5);p=r.xy-e+q*(r.zw+2.*e);vQ=p-r.xy;if(k==0)p.x+=(r.w-vQ.y)*vK.z;}
+ gl_Position=vec4(p.x/D[0].y*2.-1.,1.-p.y/D[0].z*2.,0.,1.);}
+"#
+pub const F_HUD: str = r#"
+in vec2 vQ;in vec2 vZ;flat in vec4 vC;flat in vec4 vK;out vec4 O;uniform sampler2D s8;
+void main(){int k=int(vK.x+.5);float a=1.;
+ if(k==0){vec2 h=vZ*.5;float r=min(vK.y,min(h.x,h.y));vec2 d=abs(vQ-h)-h+r;float s=length(max(d,0.))+min(max(d.x,d.y),0.)-r;a=clamp(.5-s,0.,1.);if(vK.w>0.)a*=clamp(s+vK.w+.5,0.,1.);}
+ else if(k==1){int g=int(vK.y+.5);vec2 u=(vec2(g&7,g>>3)+vec2(vQ.x,1.-vQ.y))/8.;vec2 t=texture(s8,u).rg;float d=vK.z>.5?t.r:t.g;float w=max(fwidth(d)*.62,.004);a=smoothstep(.5-w,.5+w,d);
+  // a breath of shadow so light type holds on any background
+  float sh=smoothstep(.12,.5,vK.z>.5?t.r:max(t.g,t.r*.8))*.42*step(.5,vC.g);float A=a+sh*(1.-a);O=vec4(vC.rgb*a*vC.a,A*vC.a);return;}
+ else if(k==2){vec2 h=vZ*.5;vec2 q=(vQ-h)/h.x;float r=length(q);float an=atan(q.x,-q.y)/6.28318;float w=1.5/h.x;float c=(vK.z+vK.w)*.5,e=(vK.w-vK.z)*.5;float t=abs(fract(an-c+.5)-.5);a=smoothstep(1.,1.-w,r)*smoothstep(vK.y-w,vK.y,r)*clamp((e-t)*6.28318*r*h.x+.5,0.,1.);}
+ else if(k==3){vec2 d=vZ*.5-abs(vQ);a=clamp(d.x+.5,0.,1.)*clamp(d.y+.5,0.,1.);}
+ else if(k==4){float r=length((vQ-vZ*.5)/(vZ*.5));a=pow(max(1.-r,0.),1.6);}
+ else{vec2 q=vQ/vZ;a=mix(vK.y,vK.z,clamp(vK.w>.5?q.x:q.y,0.,1.));}
+ a*=vC.a;O=vec4(vC.rgb*a,a);}
+"#

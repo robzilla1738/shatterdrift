@@ -1,0 +1,15 @@
+/// Placeholder rules.
+namespace shatterdrift
+pub struct Rules { pub over: bool, pub score: [u32; 6] }
+
+pub fn Match.new(map: u32, mode: u32, pick: Choice, seed: u32) -> Match {
+    let m = Match { f: [], pad: [], proj: [], zone: [], ev: [], a: move map_arena(map), rng: Rng { s: seed }, tick: 0, t: 0.0, you: 0, next_id: 1, pace: 1.0, pace_t: 0.0, mode, rules: Rules { over: false, score: [0; 6] }, minds: Minds { n: 0 } }
+    for k in 0u32..6 {
+        let p = m.a.marks[k.to_u64() % m.a.marks.len()]
+        m.f.push(Fighter { kind: (pick.hero + k) % 4, team: k / 3, slot: k % 3, p: p.p, yaw: p.yaw, tier: pick.tier })
+        m.pad.push(Pad {})
+    }
+    m
+}
+/// Referees one tick: after `tick`, decides spawns, scores and the end.
+pub fn Match.rule(mut m: Match) {}

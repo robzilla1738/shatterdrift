@@ -1,0 +1,8 @@
+/// Placeholder: what should be heard, told to the mixer once a frame as 256 numbers.
+namespace shatterdrift
+pub struct Sound { pub t: f32 }
+pub fn Sound.new() -> Sound { Sound { t: 0.0 } }
+/// Collects cues from this tick's events.
+pub fn Sound.hear(mut s: Sound, m: Match, cam: Cam) {}
+/// Writes the frame's message. `screen` is an SC_*; `press` a menu sound (0 none).
+pub fn Sound.tell(mut s: Sound, m: Match, cam: Cam, screen: u32, pick: Choice, press: u32, dt: f32, mut out: [f32]) { for k in 0..out.len() { out[k] = 0.0 } }

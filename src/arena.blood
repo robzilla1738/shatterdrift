@@ -1,0 +1,437 @@
+/// The ground everyone stands on: floating isles of triangles in their own frames (so they can tilt and drift),
+/// wind-rails between them, geysers, and the marks the game modes look for.
+namespace shatterdrift
+
+/// Triangles for bodies to meet, kept apart from the ones the eye sees.
+pub struct Solid { pub v: Vec<V3>, pub k: Vec<u32>, pub kind: u32 }
+
+// What a surface is, for footsteps and dust.
+pub const G_MARBLE: u32 = 0
+pub const G_GRASS: u32 = 1
+pub const G_METAL: u32 = 2
+pub const G_WATER: u32 = 3
+pub const G_ROCK: u32 = 4
+pub const G_CRYSTAL: u32 = 5
+pub const G_WOOD: u32 = 6
+
+pub fn Solid.new() -> Solid { Solid { v: [], k: [], kind: 0 } }
+/// Counter-clockwise seen from outside.
+pub fn Solid.tri(mut s: Solid, a: V3, b: V3, c: V3) {
+    if b.sub(a).cross(c.sub(a)).len2() < 1.0e-8 { return }
+    s.v.push(a)
+    s.v.push(b)
+    s.v.push(c)
+    s.k.push(s.kind)
+}
+pub fn Solid.quad(mut s: Solid, a: V3, b: V3, c: V3, d: V3) {
+    s.tri(a, b, c)
+    s.tri(a, c, d)
+}
+/// A box standing on `p`, turned by `yaw`.
+pub fn Solid.box(mut s: Solid, p: V3, yaw: f32, w: f32, h: f32, d: f32) {
+    let c = cosf(yaw)
+    let n = sinf(yaw)
+    let x = v3(c * w * 0.5, 0.0, -n * w * 0.5)
+    let z = v3(n * d * 0.5, 0.0, c * d * 0.5)
+    let up = v3(0.0, h, 0.0)
+    let a = p.sub(x).add(z)
+    let b = p.add(x).add(z)
+    let e = p.add(x).sub(z)
+    let f = p.sub(x).sub(z)
+    s.quad(a, b, b.add(up), a.add(up))
+    s.quad(b, e, e.add(up), b.add(up))
+    s.quad(e, f, f.add(up), e.add(up))
+    s.quad(f, a, a.add(up), f.add(up))
+    s.quad(a.add(up), b.add(up), e.add(up), f.add(up))
+    s.quad(f, e, b, a)
+}
+/// An upright column or drum; `r1` is the radius at the top.
+pub fn Solid.drum(mut s: Solid, p: V3, r0: f32, r1: f32, h: f32, seg: u32) {
+    let top = v3(p.x, p.y + h, p.z)
+    for k in 0..seg {
+        let a = k.to_f32() / seg.to_f32() * TAU
+        let b = (k + 1).to_f32() / seg.to_f32() * TAU
+        let u = v3(sinf(a), 0.0, cosf(a))
+        let w = v3(sinf(b), 0.0, cosf(b))
+        s.quad(p.mad(u, r0), p.mad(w, r0), top.mad(w, r1), top.mad(u, r1))
+        s.tri(top, top.mad(u, r1), top.mad(w, r1))
+        s.tri(p, p.mad(w, r0), p.mad(u, r0))
+    }
+}
+/// A flat-topped ring sector from angle a0 to a1 (0 looks down +Z, turning toward +X), y from `lo` to `hi`.
+/// `rise` lifts the far end, which makes ramps that follow a curve. The top, both walls, ends and underside are all there.
+pub fn Solid.sector(mut s: Solid, c: V3, r0: f32, r1: f32, lo: f32, hi: f32, a0: f32, a1: f32, rise: f32, seg: u32) {
+    for k in 0..seg {
+        let t = k.to_f32() / seg.to_f32()
+        let q = (k + 1).to_f32() / seg.to_f32()
+        let a = mix(a0, a1, t)
+        let b = mix(a0, a1, q)
+        let u = v3(sinf(a), 0.0, cosf(a))
+        let w = v3(sinf(b), 0.0, cosf(b))
+        let ya = v3(0.0, hi + rise * t, 0.0)
+        let yb = v3(0.0, hi + rise * q, 0.0)
+        let yl = v3(0.0, lo, 0.0)
+        let i0 = c.mad(u, r0)
+        let i1 = c.mad(w, r0)
+        let o0 = c.mad(u, r1)
+        let o1 = c.mad(w, r1)
+        s.quad(i0.add(ya), o0.add(ya), o1.add(yb), i1.add(yb))
+        s.quad(o0.add(yl), o1.add(yl), o1.add(yb), o0.add(ya))
+        if r0 > 0.01 { s.quad(i1.add(yl), i0.add(yl), i0.add(ya), i1.add(yb)) }
+        s.quad(i0.add(yl), i1.add(yl), o1.add(yl), o0.add(yl))
+        if k == 0 { s.quad(i0.add(yl), o0.add(yl), o0.add(ya), i0.add(ya)) }
+        if k + 1 == seg { s.quad(o1.add(yl), i1.add(yl), i1.add(yb), o1.add(yb)) }
+    }
+}
+/// A straight ramp from the middle of its low edge to the middle of its high edge; `skirt` is how far its sides reach down.
+pub fn Solid.ramp(mut s: Solid, a: V3, b: V3, w: f32, skirt: f32) {
+    let f = v3(b.x - a.x, 0.0, b.z - a.z).norm()
+    let x = v3(f.z, 0.0, -f.x).scale(w * 0.5)
+    let dn = v3(0.0, -skirt, 0.0)
+    let p = a.add(x)
+    let q = a.sub(x)
+    let r = b.sub(x)
+    let t = b.add(x)
+    s.quad(q, p, t, r)
+    s.quad(p, p.add(dn), t.add(dn), t)
+    s.quad(q.add(dn), q, r, r.add(dn))
+    s.quad(t, t.add(dn), r.add(dn), r)
+    s.quad(q.add(dn), p.add(dn), p, q)
+    s.quad(p.add(dn), q.add(dn), r.add(dn), t.add(dn))
+}
+
+@derive(Copy)
+pub struct Touch { pub hit: bool = false, pub t: f32 = 1.0e9, pub p: V3 = V3 {}, pub n: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, pub isle: u32 = 0, pub kind: u32 = 0 }
+
+pub struct Isle {
+    pub name: str, pub at: V3, pub turn: f32,
+    /// Isle frame to world, its inverse, and where it was a tick ago.
+    pub m: M4, pub inv: M4, pub was: M4,
+    /// Bounds in the isle's own frame, and a radius about its origin that holds everything.
+    pub lo: V3, pub hi: V3, pub r: f32,
+    pub v: Vec<V3>, pub n: Vec<V3>, pub k: Vec<u32>,
+    pub cell: f32, pub nx: u32, pub nz: u32, pub start: Vec<u32>, pub list: Vec<u32>,
+    /// 0 at rest, 1 cracking and drifting, 2 gone. `t` seconds since it was severed; `lean` which way it tips and floats off.
+    pub state: u32, pub t: f32, pub lean: V3, pub safe_r: f32,
+}
+
+pub struct Rail { pub p: Vec<V3>, pub s: Vec<f32>, pub len: f32, pub a: u32, pub b: u32, pub live: bool }
+@derive(Copy)
+pub struct Geyser { pub p: V3, pub r: f32 = 1.6, pub up: f32 = 24.0, pub push: V3 = V3 {}, pub isle: u32 = 0, pub orbit: f32 = 0.0 }
+
+// Marks the modes look for.
+pub const MK_SPAWN: u32 = 0
+pub const MK_CAMP: u32 = 1
+pub const MK_ANCHOR: u32 = 2
+pub const MK_ANVIL: u32 = 3
+pub const MK_CANNON: u32 = 4
+pub const MK_TITAN: u32 = 5
+pub const MK_VAULT: u32 = 6
+pub const MK_SHARD: u32 = 7
+/// `p` is in world space at rest; `team` is a side for spawns and a target isle for cannons.
+@derive(Copy)
+pub struct Mark { pub kind: u32, pub p: V3, pub yaw: f32 = 0.0, pub isle: u32 = 0, pub team: u32 = 0 }
+
+pub struct Arena {
+    pub isles: Vec<Isle>, pub rails: Vec<Rail>, pub geysers: Vec<Geyser>, pub marks: Vec<Mark>,
+    /// Blast zone: outer radius about `mid`, floor and ceiling heights.
+    pub mid: V3, pub blast_r: f32, pub floor: f32, pub ceil: f32,
+    /// Top of the cloud sea, for drawing.
+    pub sea: f32, pub id: u32,
+}
+pub fn Arena.none() -> Arena { Arena { isles: [], rails: [], geysers: [], marks: [], mid: V3 {}, blast_r: 90.0, floor: -42.0, ceil: 60.0, sea: -34.0, id: 99 } }
+
+/// Takes the triangles of one isle, given in its own frame, and sorts them into a grid.
+pub fn Arena.add(mut a: Arena, name: str, at: V3, turn: f32, move s: Solid) -> u32 {
+    let lo = v3(1.0e9, 1.0e9, 1.0e9)
+    let hi = v3(-1.0e9, -1.0e9, -1.0e9)
+    let r: f32 = 0.0
+    for p in s.v {
+        lo = v3(fmin(lo.x, p.x), fmin(lo.y, p.y), fmin(lo.z, p.z))
+        hi = v3(fmax(hi.x, p.x), fmax(hi.y, p.y), fmax(hi.z, p.z))
+        r = fmax(r, p.len2())
+    }
+    let cell: f32 = 3.0
+    let nx = ((hi.x - lo.x) / cell).to_u32() + 1
+    let nz = ((hi.z - lo.z) / cell).to_u32() + 1
+    let count: Vec<u32> = Vec.filled<u32>((nx * nz + 1).to_u64(), 0)
+    let nt = s.v.len() / 3
+    let n: Vec<V3> = Vec.with_capacity<V3>(nt)
+    let list: Vec<u32> = []
+    for pass in 0..2 {
+        for t in 0..nt {
+            let p = s.v[t * 3]
+            let q = s.v[t * 3 + 1]
+            let w = s.v[t * 3 + 2]
+            if pass == 0 { n.push(q.sub(p).cross(w.sub(p)).norm()) }
+            let x0 = ((fmin(p.x, fmin(q.x, w.x)) - lo.x - 0.02) / cell).to_i32()
+            let x1 = ((fmax(p.x, fmax(q.x, w.x)) - lo.x + 0.02) / cell).to_i32()
+            let z0 = ((fmin(p.z, fmin(q.z, w.z)) - lo.z - 0.02) / cell).to_i32()
+            let z1 = ((fmax(p.z, fmax(q.z, w.z)) - lo.z + 0.02) / cell).to_i32()
+            for z in clampi(z0, 0, nz.to_i32() - 1)..clampi(z1, 0, nz.to_i32() - 1) + 1 {
+                for x in clampi(x0, 0, nx.to_i32() - 1)..clampi(x1, 0, nx.to_i32() - 1) + 1 {
+                    let c = (z.to_u32() * nx + x.to_u32()).to_u64()
+                    if pass == 0 { count[c + 1] += 1 } else {
+                        list[count[c].to_u64()] = t.to_u32()
+                        count[c] += 1
+                    }
+                }
+            }
+        }
+        if pass == 0 {
+            for c in 1..count.len() { count[c] += count[c - 1] }
+            list = Vec.filled<u32>(count[count.len() - 1].to_u64(), 0)
+        }
+    }
+    // The second pass pushed every start on by its own length; put them back.
+    let c = count.len() - 1
+    while c > 0 {
+        count[c] = count[c - 1]
+        c -= 1
+    }
+    count[0] = 0
+    let m = M4.yaw(at, turn)
+    a.isles.push(Isle { name: name.clone(), at, turn, m, inv: rigid_inverse(m), was: m, lo, hi, r: r.sqrt() + 0.5, v: s.v.clone(), n: move n, k: s.k.clone(), cell, nx, nz, start: move count, list: move list, state: 0, t: 0.0, lean: V3 {}, safe_r: 0.0 })
+    (a.isles.len() - 1).to_u32()
+}
+@inline pub fn clampi(x: i32, lo: i32, hi: i32) -> i32 { if x < lo { lo } else if x > hi { hi } else { x } }
+/// Undoes a turn and a move, without scale.
+pub fn rigid_inverse(m: M4) -> M4 {
+    let t = v3(m.m[12], m.m[13], m.m[14])
+    let x = v3(m.m[0], m.m[1], m.m[2])
+    let y = v3(m.m[4], m.m[5], m.m[6])
+    let z = v3(m.m[8], m.m[9], m.m[10])
+    M4 { m: [x.x, y.x, z.x, 0.0, x.y, y.y, z.y, 0.0, x.z, y.z, z.z, 0.0, -x.dot(t), -y.dot(t), -z.dot(t), 1.0] }
+}
+
+/// Where a ray meets one triangle, if its front side.
+@inline fn ray_tri(o: V3, d: V3, a: V3, b: V3, c: V3, n: V3) -> f32 {
+    let dn = d.dot(n)
+    if dn > -0.00001 { return -1.0 }
+    let t = a.sub(o).dot(n) / dn
+    if t < 0.0 { return -1.0 }
+    let p = o.mad(d, t)
+    if b.sub(a).cross(p.sub(a)).dot(n) < -0.0005 || c.sub(b).cross(p.sub(b)).dot(n) < -0.0005 || a.sub(c).cross(p.sub(c)).dot(n) < -0.0005 { return -1.0 }
+    t
+}
+
+fn Isle.ray(s: Isle, o: V3, d: V3, far: f32) -> Touch {
+    let out = Touch { t: far }
+    // Clip to the box first.
+    let t0: f32 = 0.0
+    let t1 = far
+    for k in 0..3 {
+        let (p, q, lo, hi) = if k == 0 { (o.x, d.x, s.lo.x, s.hi.x) } else if k == 1 { (o.y, d.y, s.lo.y, s.hi.y) } else { (o.z, d.z, s.lo.z, s.hi.z) }
+        if absf(q) < 0.000001 {
+            if p < lo - 0.05 || p > hi + 0.05 { return out }
+        } else {
+            let a = (lo - 0.05 - p) / q
+            let b = (hi + 0.05 - p) / q
+            t0 = fmax(t0, fmin(a, b))
+            t1 = fmin(t1, fmax(a, b))
+        }
+    }
+    if t0 > t1 { return out }
+    let e = o.mad(d, t0)
+    let x = clampi(floorf((e.x - s.lo.x) / s.cell).to_i32(), 0, s.nx.to_i32() - 1)
+    let z = clampi(floorf((e.z - s.lo.z) / s.cell).to_i32(), 0, s.nz.to_i32() - 1)
+    let sx: i32 = if d.x > 0.0 { 1 } else { -1 }
+    let sz: i32 = if d.z > 0.0 { 1 } else { -1 }
+    let big: f32 = 1.0e9
+    let dx = if absf(d.x) < 0.000001 { big } else { s.cell / absf(d.x) }
+    let dz = if absf(d.z) < 0.000001 { big } else { s.cell / absf(d.z) }
+    let nx = if absf(d.x) < 0.000001 { big } else { (s.lo.x + (x + (if sx > 0 { 1 } else { 0 })).to_f32() * s.cell - o.x) / d.x }
+    let nz = if absf(d.z) < 0.000001 { big } else { (s.lo.z + (z + (if sz > 0 { 1 } else { 0 })).to_f32() * s.cell - o.z) / d.z }
+    for _ in 0..512 {
+        let c = (z.to_u32() * s.nx + x.to_u32()).to_u64()
+        for q in s.start[c]..s.start[c + 1] {
+            let k = s.list[q.to_u64()].to_u64()
+            let t = ray_tri(o, d, s.v[k * 3], s.v[k * 3 + 1], s.v[k * 3 + 2], s.n[k])
+            if t >= 0.0 && t < out.t { out = Touch { hit: true, t, n: s.n[k], kind: s.k[k] } }
+        }
+        let next = fmin(nx, nz)
+        if out.hit && out.t <= next || next > t1 { break }
+        if nx < nz {
+            x += sx
+            nx += dx
+        } else {
+            z += sz
+            nz += dz
+        }
+        if x < 0 || z < 0 || x >= s.nx.to_i32() || z >= s.nz.to_i32() { break }
+    }
+    out
+}
+
+/// First solid thing along a ray. `d` must be a unit vector.
+pub fn Arena.ray(a: Arena, o: V3, d: V3, far: f32) -> Touch {
+    let best = Touch { t: far }
+    for i in 0..a.isles.len() {
+        let c = v3(a.isles[i].m.m[12], a.isles[i].m.m[13], a.isles[i].m.m[14]).sub(o)
+        let along = clampf(c.dot(d), 0.0, best.t)
+        let r = a.isles[i].r
+        if c.mad(d, -along).len2() < r * r && a.isles[i].state < 2 {
+            let q = a.isles[i].ray(a.isles[i].inv.point(o), a.isles[i].inv.dir(d), best.t)
+            if q.hit {
+                best = q
+                best.n = a.isles[i].m.dir(q.n)
+                best.isle = i.to_u32()
+            }
+        }
+    }
+    best.p = o.mad(d, best.t)
+    best
+}
+/// The floor under a point, looked for from `up` above it to `down` below. `t` is the drop from the start of the look.
+pub fn Arena.under(a: Arena, p: V3, up: f32, down: f32) -> Touch { a.ray(v3(p.x, p.y + up, p.z), v3(0.0, -1.0, 0.0), up + down) }
+/// Whether nothing solid stands between two points.
+pub fn Arena.clear(a: Arena, p: V3, q: V3) -> bool {
+    let d = q.sub(p)
+    let l = d.length()
+    l < 0.01 || !a.ray(p, d.scale(1.0 / l), l - 0.05).hit
+}
+
+/// The closest point of a triangle.
+fn nearest(p: V3, a: V3, b: V3, c: V3) -> V3 {
+    let ab = b.sub(a)
+    let ac = c.sub(a)
+    let ap = p.sub(a)
+    let d1 = ab.dot(ap)
+    let d2 = ac.dot(ap)
+    if d1 <= 0.0 && d2 <= 0.0 { return a }
+    let bp = p.sub(b)
+    let d3 = ab.dot(bp)
+    let d4 = ac.dot(bp)
+    if d3 >= 0.0 && d4 <= d3 { return b }
+    let vc = d1 * d4 - d3 * d2
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 { return a.mad(ab, d1 / (d1 - d3)) }
+    let cp = p.sub(c)
+    let d5 = ab.dot(cp)
+    let d6 = ac.dot(cp)
+    if d6 >= 0.0 && d5 <= d6 { return c }
+    let vb = d5 * d2 - d1 * d6
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 { return a.mad(ac, d2 / (d2 - d6)) }
+    let va = d3 * d6 - d5 * d4
+    if va <= 0.0 && d4 - d3 >= 0.0 && d5 - d6 >= 0.0 { return b.mad(c.sub(b), (d4 - d3) / ((d4 - d3) + (d5 - d6))) }
+    let k = 1.0 / (va + vb + vc)
+    a.mad(ab, vb * k).mad(ac, vc * k)
+}
+
+/// The deepest overlap of a ball with the ground: `t` is the depth, `n` the way out. Only front faces push.
+pub fn Arena.ball(a: Arena, p: V3, r: f32) -> Touch {
+    let out = Touch { t: 0.0 }
+    for i in 0..a.isles.len() {
+        let c = v3(a.isles[i].m.m[12], a.isles[i].m.m[13], a.isles[i].m.m[14])
+        let rr = a.isles[i].r + r
+        if c.sub(p).len2() > rr * rr || a.isles[i].state > 1 { continue }
+        let q = a.isles[i].inv.point(p)
+        let lo = a.isles[i].lo
+        let hi = a.isles[i].hi
+        if q.x < lo.x - r || q.y < lo.y - r || q.z < lo.z - r || q.x > hi.x + r || q.y > hi.y + r || q.z > hi.z + r { continue }
+        let cell = a.isles[i].cell
+        let nx = a.isles[i].nx
+        let nz = a.isles[i].nz
+        let x0 = clampi(((q.x - r - lo.x) / cell).to_i32(), 0, nx.to_i32() - 1).to_u32()
+        let x1 = clampi(((q.x + r - lo.x) / cell).to_i32(), 0, nx.to_i32() - 1).to_u32()
+        let z0 = clampi(((q.z - r - lo.z) / cell).to_i32(), 0, nz.to_i32() - 1).to_u32()
+        let z1 = clampi(((q.z + r - lo.z) / cell).to_i32(), 0, nz.to_i32() - 1).to_u32()
+        for z in z0..z1 + 1 {
+            for x in x0..x1 + 1 {
+                let g = (z * nx + x).to_u64()
+                for e in a.isles[i].start[g]..a.isles[i].start[g + 1] {
+                    let k = a.isles[i].list[e.to_u64()].to_u64()
+                    let n = a.isles[i].n[k]
+                    let v0 = a.isles[i].v[k * 3]
+                    let h = q.sub(v0).dot(n)
+                    if h < -r * 0.5 || h > r { continue }
+                    let w = nearest(q, v0, a.isles[i].v[k * 3 + 1], a.isles[i].v[k * 3 + 2])
+                    let d = q.sub(w)
+                    let l = d.length()
+                    if l < r {
+                        // Behind the face, go out through it; before it, straight away from the nearest point.
+                        let (depth, way) = if h < 0.0 { (r - h, n) } else if l > 0.0001 { (r - l, d.scale(1.0 / l)) } else { (r, n) }
+                        if depth > out.t { out = Touch { hit: true, t: depth, n: a.isles[i].m.dir(way), p: a.isles[i].m.point(w), isle: i.to_u32(), kind: a.isles[i].k[k] } }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Strings a smooth rail through the given points.
+pub fn Arena.string(mut a: Arena, pts: [V3], from: u32, to: u32) {
+    let p: Vec<V3> = []
+    let s: Vec<f32> = []
+    let n = (pts.len() - 1) * 24
+    let len: f32 = 0.0
+    for k in 0..n + 1 {
+        let q = curve_at(pts, k.to_f32() / n.to_f32())
+        if k > 0 { len += q.sub(p[p.len() - 1]).length() }
+        p.push(q)
+        s.push(len)
+    }
+    a.rails.push(Rail { p: move p, s: move s, len, a: from, b: to, live: true })
+}
+/// Place and direction of travel at `s` metres along.
+pub fn Rail.at(r: Rail, s: f32) -> (V3, V3) {
+    let x = clampf(s, 0.0, r.len - 0.001)
+    let lo: u64 = 0
+    let hi = r.s.len() - 1
+    while hi - lo > 1 {
+        let mid = (lo + hi) / 2
+        if r.s[mid] <= x { lo = mid } else { hi = mid }
+    }
+    let d = r.p[hi].sub(r.p[lo])
+    (r.p[lo].mad(d, (x - r.s[lo]) / fmax(r.s[hi] - r.s[lo], 0.0001)), d.norm())
+}
+/// The closest place on any live rail: which, how far along, and how far away.
+pub fn Arena.rail_near(a: Arena, p: V3, r: f32) -> (u32, f32, f32) {
+    let best = (0u32, 0.0f32, r)
+    for i in 0..a.rails.len() {
+        if !a.rails[i].live { continue }
+        for k in 0..a.rails[i].p.len() {
+            let d = a.rails[i].p[k].sub(p).length()
+            if d < best.2 { best = (i.to_u32(), a.rails[i].s[k], d) }
+        }
+    }
+    best
+}
+
+/// Tips and drifts severed isles for one tick. Ninety seconds take an isle out of reach.
+pub fn Arena.drift(mut a: Arena, dt: f32) {
+    for i in 0..a.isles.len() {
+        let s = a.isles[i].state
+        if s != 1 { continue }
+        a.isles[i].t += dt
+        let t = a.isles[i].t
+        let w = a.isles[i].lean
+        // A jolt, then a slow lean to twelve degrees while it floats away and, near the end, sinks.
+        let tip = 0.2094 * smooth(0.0, 24.0, t) + sinf(t * 1.1) * 0.006 * smooth(0.0, 3.0, t)
+        let go = 46.0 * smooth(6.0, 110.0, t) + 6.0 * sq(fmax(t - 78.0, 0.0) / 12.0)
+        let drop = -4.0 * smooth(0.0, 30.0, t) - 60.0 * sq(fmax(t - 82.0, 0.0) / 12.0)
+        let y = M4.yaw(V3 {}, a.isles[i].turn)
+        // Turn about the level axis square to `lean`, so the far side goes down.
+        let ax = v3(w.z, 0.0, -w.x)
+        let bx = v3(y.m[0], y.m[1], y.m[2]).about(ax, tip)
+        let by = v3(0.0, 1.0, 0.0).about(ax, tip)
+        let bz = v3(y.m[8], y.m[9], y.m[10]).about(ax, tip)
+        let shake = if t < 2.5 { sinf(t * 61.0) * 0.12 * (2.5 - t) } else { 0.0f32 }
+        a.isles[i].was = a.isles[i].m
+        a.isles[i].m = M4.basis(bx, by, bz, a.isles[i].at.mad(w, go).add(v3(shake, drop + shake, 0.0)))
+        a.isles[i].inv = rigid_inverse(a.isles[i].m)
+        if t > 96.0 { a.isles[i].state = 2 }
+    }
+}
+/// How far a point riding isle `k` moved this tick.
+pub fn Arena.carried(a: Arena, k: u32, p: V3) -> V3 {
+    let i = k.to_u64()
+    if i >= a.isles.len() || a.isles[i].state != 1 { return V3 {} }
+    a.isles[i].m.point(rigid_inverse(a.isles[i].was).point(p)).sub(p)
+}
+/// A mark's place now, wherever its isle has gone.
+pub fn Arena.place(a: Arena, k: Mark) -> V3 {
+    let i = k.isle.to_u64()
+    if i >= a.isles.len() || a.isles[i].state == 0 { return k.p }
+    a.isles[i].m.point(rigid_inverse(M4.yaw(a.isles[i].at, a.isles[i].turn)).point(k.p))
+}

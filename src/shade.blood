@@ -1,0 +1,187 @@
+/// Shader text. GPUs only accept shading language, so it lives in Blood constants; Blood assembles the variants
+/// and drives every pass. Uniform words are laid out in `Render.frame_block`.
+namespace shatterdrift
+
+pub const G_COMMON: str = r#"
+layout(std140) uniform Frame { vec4 F[256]; };
+layout(std140) uniform View { mat4 VP; mat4 iVP; vec4 cam; vec4 vp; };
+uniform vec4 D[8];
+#define uTime F[0].x
+#define uFrm F[0].y
+#define uDt F[0].z
+#define uSea F[0].w
+#define uKey F[1].xyz
+#define uKeyC F[2].rgb
+#define uAmb F[2].w
+#define uZen F[3].rgb
+#define uFog F[3].w
+#define uHor F[4].rgb
+#define uExp F[4].w
+#define uDyn int(F[5].x)
+#define uTexN F[5].y
+#define uTexF F[5].z
+#define uShPx F[5].w
+#define uHero F[6]
+#define uSh0 mat4(F[8],F[9],F[10],F[11])
+#define uSh1 mat4(F[12],F[13],F[14],F[15])
+// Moving lights: F[16+2k] place and radius, F[17+2k] colour. Shock rings: F[48+2k] place and radius, F[49+2k] strength, width.
+#define PI 3.14159265
+#define IGN fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*uFrm,vec2(.06711056,.00583715))))
+float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
+float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
+// Value noise in one fetch: a texel of s16 holds its cell's four corners.
+uniform highp sampler2D s16;
+float vn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec4 k=texelFetch(s16,ivec2(i)&255,0);vec2 e=mix(k.xz,k.yw,f.x);return mix(e.x,e.y,f.y);}
+float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+17.1;a*=.5;}return s;}
+float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+vec3 unoct(vec2 e){vec3 n=vec3(e,1.-abs(e.x)-abs(e.y));float t=max(-n.z,0.);n.x+=n.x>=0.?-t:t;n.y+=n.y>=0.?-t:t;return normalize(n);}
+"#
+
+/// Light arriving from a direction: late gold sun over a sea of cloud.
+pub const G_SKY: str = r#"
+vec3 sky(vec3 d){
+ float mu=max(dot(d,uKey),0.);
+ vec3 c=mix(uHor,uZen,1.-exp(-max(d.y,0.)*3.2));
+ c+=uKeyC*(.030*pow(mu,6.)+.10*pow(mu,48.)+9.*smoothstep(.9993,.9997,mu));
+ vec2 q=d.xz/(abs(d.y)+.12);float w=smoothstep(.45,.85,fb(q*1.3+uTime*.004));
+ c=mix(c,uHor*.8+uKeyC*.09*(1.+2.*pow(mu,8.)),w*.55*smoothstep(-.02,.2,d.y));
+ if(d.y<0.){float n=fb(q*2.2+uTime*.01);c=mix(c,mix(uHor*.75,uHor*.9+uKeyC*.16,n),smoothstep(0.,-.06,d.y));}
+ return c;
+}
+"#
+
+/// Vertex stage for isles and props. Each draw reads its transform from the instance texture: three rows, then four free numbers.
+pub const V_WORLD: str = r#"
+layout(location=0) in vec3 aP;layout(location=1) in vec4 aN;layout(location=2) in vec2 aU;layout(location=3) in vec4 aT;layout(location=4) in vec4 aM;
+uniform highp sampler2D s2;
+out vec3 vP;out vec3 vN;out vec2 vU;out vec4 vT;flat out vec4 vM;flat out vec4 vI;out vec3 vO;out vec3 vL;
+vec4 inst(int k){return texelFetch(s2,ivec2(k&511,k>>9),0);}
+void main(){
+ int b=int(D[0].x)+gl_InstanceID*4;vec4 r0=inst(b),r1=inst(b+1),r2=inst(b+2);vI=inst(b+3);
+ vec3 p=aP,n=aN.xyz;int id=int(aM.x+.5);vO=aP;vL=n;
+ if(id==4||id==5){float w=id==5?aU.y:aM.z/255.;p.xz+=w*w*vec2(sin(uTime*1.9+p.x*.6+p.z*.4),cos(uTime*1.4+p.z*.7))*.10;}
+ if(id==10){float w=aU.y;p+=n*sin(uTime*2.3-aU.y*3.+p.x)*.12*w;}
+ vec4 q=vec4(p,1.);p=vec3(dot(r0,q),dot(r1,q),dot(r2,q));n=normalize(vec3(dot(r0.xyz,n),dot(r1.xyz,n),dot(r2.xyz,n)));
+ vP=p;vN=n;vU=aU;vT=aT;vM=aM;gl_Position=VP*vec4(p,1.);
+}
+"#
+
+/// Vertex stage for sculpted bodies: root rows, (kind, tag, percent, flash), (rim colour, team), (ghost, glow, act, seed), then 32 bones of three rows.
+pub const V_BODY: str = r#"
+layout(location=0) in vec3 aP;layout(location=1) in vec4 aN;layout(location=2) in vec2 aU;layout(location=3) in vec4 aT;layout(location=4) in vec4 aM;
+uniform highp sampler2D s2;
+out vec3 vP;out vec3 vN;out vec2 vU;out vec4 vT;flat out vec4 vM;flat out vec4 vI;out vec3 vO;out vec3 vL;flat out vec4 vR;flat out vec4 vG;
+vec4 inst(int k){return texelFetch(s2,ivec2(k&511,k>>9),0);}
+void main(){
+ int b=int(D[0].x)+gl_InstanceID*102;vec4 r0=inst(b),r1=inst(b+1),r2=inst(b+2);vI=inst(b+3);vR=inst(b+4);vG=inst(b+5);
+ int ba=b+6+int(aM.y+.5)*3,bb=b+6+int(aM.w+.5)*3;vec4 m0=mix(inst(ba),inst(bb),aN.w),m1=mix(inst(ba+1),inst(bb+1),aN.w),m2=mix(inst(ba+2),inst(bb+2),aN.w);
+ vec3 n=unoct(aU);vO=aP;vL=n;vec4 h=vec4(aP,1.);
+#ifdef HULL
+ h.xyz+=n*D[1].x;
+#endif
+ vec3 p=vec3(dot(m0,h),dot(m1,h),dot(m2,h));n=normalize(vec3(dot(m0.xyz,n),dot(m1.xyz,n),dot(m2.xyz,n)));
+ vec4 q=vec4(p,1.);p=vec3(dot(r0,q),dot(r1,q),dot(r2,q));n=normalize(vec3(dot(r0.xyz,n),dot(r1.xyz,n),dot(r2.xyz,n)));
+ vP=p;vN=n;vU=aU;vT=aT;vM=aM;gl_Position=VP*vec4(p,1.);
+}
+"#
+
+/// Lighting shared by every lit surface: physically based response under a two-band painted ramp.
+pub const G_LIGHT: str = r#"
+in vec3 vP;in vec3 vN;in vec2 vU;in vec4 vT;flat in vec4 vM;flat in vec4 vI;in vec3 vO;in vec3 vL;out vec4 O;
+uniform sampler2DArray s0;uniform sampler2DArray s1;uniform highp sampler2DArrayShadow s3;uniform samplerCube s6;
+struct Mat{vec3 alb;float rough;float metal;vec3 n;vec3 emi;float ao;float sss;};
+float shadow(vec3 p,vec3 n){
+ if(dot(n,uKey)<=-.1)return 0.;
+ for(int c=0;c<2;c++){
+  vec3 q=((c==0?uSh0:uSh1)*vec4(p+n*(c==0?uTexN:uTexF)*2.2,1.)).xyz*.5+.5;
+  if(all(greaterThan(q,vec3(.02,.02,0.)))&&all(lessThan(q,vec3(.98,.98,1.)))){
+   float s=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)s+=texture(s3,vec4(q.xy+vec2(x,y)*uShPx*1.15,float(c),q.z-.0006));return s/9.;
+  }
+ }
+ return 1.;
+}
+float D_ggx(float nh,float a){float a2=a*a;float d=nh*nh*(a2-1.)+1.;return a2/(PI*d*d+1e-6);}
+float V_sm(float nl,float nv,float a){float k=a*.5;return .25/((nl*(1.-k)+k)*(nv*(1.-k)+k)+1e-4);}
+vec3 envF(vec3 f0,float r,float nv){vec4 c0=vec4(-1.,-.0275,-.572,.022),c1=vec4(1.,.0425,1.04,-.04);vec4 q=r*c0+c1;float a=min(q.x*q.x,exp2(-9.28*nv))*q.x+q.y;vec2 ab=vec2(-1.04,1.04)*a+q.zw;return f0*ab.x+ab.y;}
+// Two soft bands: lit and shaded, with a warm edge between them.
+vec3 ramp(float nl,float sh){float t=smoothstep(.02,.16,nl)*.78+smoothstep(.35,.85,nl)*.22;t*=sh;return mix(vec3(t),vec3(t,t*.82,t*.66),4.*t*(1.-t)*.5);}
+vec3 fogged(vec3 c,vec3 p){vec3 r=p-cam.xyz;float d=length(r);r/=max(d,.001);float o=d*uFog*(1.+2.*exp(-max(p.y-uSea,0.)*.06));float a=1.-exp(-o);float g=pow(max(dot(r,uKey),0.),6.);return mix(c,uHor*.85+uKeyC*.09*g,a);}
+vec3 shade(Mat m,vec3 p,vec3 ng){
+ vec3 v=normalize(cam.xyz-p);float nv=max(dot(m.n,v),.02),ro=clamp(m.rough,.05,1.),a=max(ro*ro,.004);
+ vec3 f0=mix(vec3(.04),m.alb,m.metal),dif=m.alb*(1.-m.metal);
+ float nl=dot(m.n,uKey),sh=shadow(p,ng);vec3 h=normalize(v+uKey);
+ vec3 c=dif*ramp(nl,sh)*uKeyC/PI;
+ float sp=min(D_ggx(max(dot(m.n,h),0.),a)*V_sm(max(nl,0.),nv,a),30.)*max(nl,0.);c+=uKeyC*sh*sp*(f0+(1.-f0)*pow(1.-max(dot(v,h),0.),5.));
+ c+=dif*m.sss*uKeyC*sh*pow(max(dot(-v,uKey),0.),3.)*.25;
+ vec3 amb=mix(uHor*.55+uKeyC*.035,uZen*1.15+uHor*.25,m.n.y*.5+.5);c+=dif*amb*uAmb*m.ao;
+ for(int i=0;i<uDyn;i++){vec4 l=F[16+i*2];vec3 d=l.xyz-p;float q=length(d);if(q<l.w){d/=q;float e=1.-q/l.w;c+=(dif*max(dot(m.n,d)*.7+.3,0.)+f0*D_ggx(max(dot(m.n,normalize(v+d)),0.),max(a,.05))*.2)*F[17+i*2].rgb*e*e*m.ao;}}
+ vec3 r=reflect(-v,m.n);c+=textureLod(s6,r,ro*6.).rgb*envF(f0,ro,nv)*mix(1.,m.ao,.8);
+ return c+m.emi;
+}
+void tex(inout Mat m,int layer,vec2 uv,vec3 T,vec3 B,vec3 N,vec3 tint,float rb){
+ vec4 a=texture(s0,vec3(uv,layer)),d=texture(s1,vec3(uv,layer));m.alb=a.rgb*tint;m.rough=clamp(a.a+rb,.05,1.);vec2 nx=d.xy*2.-1.;m.n=normalize(T*nx.x+B*nx.y+N*sqrt(max(1.-dot(nx,nx),.05)));m.ao=d.w;
+}
+"#
+
+/// Sculpted bodies. Each hero file adds its own `skin_*`.
+pub const F_BODY: str = r#"
+flat in vec4 vR;flat in vec4 vG;
+void main(){
+#ifdef HULL
+ O=vec4(vR.rgb*.03,1.);return;
+#else
+ int k=int(vI.x+.5),part=int(vM.z+.5);vec3 N=normalize(vN),V=normalize(cam.xyz-vP);
+ Mat m;m.alb=pow(vT.rgb,vec3(2.2));m.rough=.6;m.metal=0.;m.n=N;m.emi=vec3(0);m.ao=vT.a;m.sss=0.;
+ vec3 on=normalize(vL);
+ if(k==0)skin_vane(m,vO,on,part,V);else if(k==1)skin_bastion(m,vO,on,part,V);else if(k==2)skin_sera(m,vO,on,part,V);else if(k==3)skin_kael(m,vO,on,part,V);else skin_golem(m,vO,on,part,V);
+ vec3 c=shade(m,vP,N);float f=pow(1.-max(dot(N,V),0.),3.);
+ c+=vR.rgb*f*(.9+.6*max(dot(N,uKey),0.))*.8;c=mix(c,vec3(6.),vI.w*.7);
+ O=vec4(fogged(c,vP),1.-vI.y/32.);
+#endif
+}
+"#
+
+pub const FS_DEPTH: str = r#"
+in vec3 vP;in vec3 vN;in vec2 vU;in vec4 vT;flat in vec4 vM;flat in vec4 vI;in vec3 vO;in vec3 vL;uniform sampler2DArray s0;
+void main(){if(vM.x>3.5&&vM.x<4.5&&texture(s0,vec3(vU,vM.y)).a<.4)discard;}
+"#
+pub const V_FULL: str = r#"
+out vec2 vU;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vU=p;gl_Position=vec4(p*2.-1.,1.,1.);}
+"#
+pub const F_SKYPASS: str = r#"
+in vec2 vU;out vec4 O;
+void main(){vec4 a=iVP*vec4(vU*2.-1.,1.,1.);O=vec4(sky(normalize(a.xyz/a.w-cam.xyz)),1.);}
+"#
+pub const F_DOWN: str = r#"
+in vec2 vU;out vec4 O;uniform sampler2D s10;
+void main(){vec2 h=D[0].xy;vec3 c=texture(s10,vU).rgb*4.;c+=texture(s10,vU-h).rgb+texture(s10,vU+h).rgb+texture(s10,vU+vec2(h.x,-h.y)).rgb+texture(s10,vU-vec2(h.x,-h.y)).rgb;c/=8.;
+ if(D[0].z>.5){c=min(c,vec3(60.));float l=lum(c)*uExp;c*=smoothstep(.9,3.2,l);c/=1.+lum(c)*uExp*.035;}O=vec4(c,1.);}
+"#
+pub const F_UP: str = r#"
+in vec2 vU;out vec4 O;uniform sampler2D s10;
+void main(){vec2 h=D[0].xy;vec3 c=vec3(0);c+=texture(s10,vU+vec2(-h.x*2.,0)).rgb+texture(s10,vU+vec2(h.x*2.,0)).rgb+texture(s10,vU+vec2(0,-h.y*2.)).rgb+texture(s10,vU+vec2(0,h.y*2.)).rgb;c+=2.*(texture(s10,vU+vec2(-h.x,h.y)).rgb+texture(s10,vU+h).rgb+texture(s10,vU+vec2(h.x,-h.y)).rgb+texture(s10,vU-h).rgb);O=vec4(c/12.*D[0].z,1.);}
+"#
+/// D[0]: bloom, chroma, speed lines, flash. D[1]: fade, grey, hurt, vignette.
+pub const F_FINAL: str = r#"
+in vec2 vU;out vec4 O;uniform sampler2D s10;uniform sampler2D s13;
+vec3 film(vec3 x){x*=.62;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+void main(){vec2 c=vU-.5;float r2=dot(c,c);vec2 k=c*r2*D[0].y;
+ vec3 h=vec3(texture(s10,vU-k).r,texture(s10,vU).g,texture(s10,vU+k).b)+texture(s13,vU).rgb*D[0].x;h*=uExp*(1.-r2*D[1].w);
+ float an=atan(c.y,c.x);float ln=smoothstep(.55,1.,vn(vec2(an*22.,uTime*14.)))*smoothstep(.10,.5,r2)*D[0].z;h+=ln*.8;
+ vec3 o=pow(film(h),vec3(1./2.2));float l=dot(o,vec3(.2126,.7152,.0722));o=mix(vec3(l),o,1.12-D[1].y);o=mix(o,vec3(1.),D[0].w);o=mix(o,o*vec3(1.1,.4,.5),D[1].z*smoothstep(.05,.4,r2));o*=1.-D[1].x;
+ O=vec4(o+(h21(gl_FragCoord.xy+fract(uTime)*97.)-.5)*.008,dot(o,vec3(.299,.587,.114)));}
+"#
+pub const F_FXAA: str = r#"
+in vec2 vU;out vec4 O;uniform sampler2D s10;
+void main(){
+ vec2 p=1./vec2(textureSize(s10,0));vec4 m=texture(s10,vU);
+ float nw=texture(s10,vU+vec2(-1,1)*p).a,ne=texture(s10,vU+p).a,sw=texture(s10,vU-p).a,se=texture(s10,vU+vec2(1,-1)*p).a;
+ float lo=min(m.a,min(min(nw,ne),min(sw,se))),hi=max(m.a,max(max(nw,ne),max(sw,se)));
+ vec2 d=vec2(-((nw+ne)-(sw+se)),(nw+sw)-(ne+se));d.x=-((nw+ne)-(sw+se));
+ float rd=max((nw+ne+sw+se)*.03125,.0078125);float rc=1./(min(abs(d.x),abs(d.y))+rd);d=clamp(d*rc,-8.,8.)*p;
+ vec3 a=.5*(texture(s10,vU-d*.1667).rgb+texture(s10,vU+d*.1667).rgb);vec3 b=a*.5+.25*(texture(s10,vU-d*.5).rgb+texture(s10,vU+d*.5).rgb);float lb=dot(b,vec3(.299,.587,.114));
+ vec3 c=(lb<lo||lb>hi)?a:b;if(hi-lo<max(.03,hi*.09)){vec3 n=(texture(s10,vU+vec2(p.x,0)).rgb+texture(s10,vU-vec2(p.x,0)).rgb+texture(s10,vU+vec2(0,p.y)).rgb+texture(s10,vU-vec2(0,p.y)).rgb)*.25;c=m.rgb+(m.rgb-n)*.35;}
+ O=vec4(c,1.);
+}
+"#
