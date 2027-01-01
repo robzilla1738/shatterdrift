@@ -1,17 +1,1395 @@
-/// Placeholder body.
+/// VANE, the kinetic striker, and the modelling bench he shares with Kael: machined plates, turned parts, straps that lie
+/// on a sculpted body, locks of hair, and the shader for skin, eyes, leather, cloth and metal.
 namespace shatterdrift
+
+// What a piece is made of. Shared by both heroes' shaders; the number travels in the vertex's part byte.
+pub const P_FACE: u32 = 1
+pub const P_SKIN: u32 = 2
+pub const P_HAIR: u32 = 3
+pub const P_COAT: u32 = 4
+pub const P_SHIRT: u32 = 5
+pub const P_SILVER: u32 = 6
+pub const P_STRAP: u32 = 7
+pub const P_BRASS: u32 = 8
+pub const P_STEEL: u32 = 9
+pub const P_SLACKS: u32 = 10
+pub const P_ARMOUR: u32 = 11
+pub const P_GLOW: u32 = 12
+pub const P_LENS: u32 = 13
+pub const P_KNIT: u32 = 14
+pub const P_SCARF: u32 = 15
+pub const P_COLLAR: u32 = 16
+pub const P_HIDE: u32 = 17
+pub const P_EMBER: u32 = 18
+pub const P_CAPE: u32 = 19
+
 pub const GLSL_VANE: str = r#"
-void skin_vane(inout Mat m,vec3 o,vec3 on,int part,vec3 v){}
+// Size of a pixel in metres on the model; fine detail fades out before it can shimmer.
+#define HA_PX length(fwidth(vO))
+// Turns directions in the modelled pose into the world as it is now.
+mat3 ha_turn(vec3 on,vec3 n){
+ vec3 a=dFdx(vO)+dFdy(vO)*.37,b=dFdx(vP)+dFdy(vP)*.37;a-=on*dot(a,on);b-=n*dot(b,n);a=normalize(a+vec3(1e-7,0.,0.));b=normalize(b+vec3(1e-7,0.,0.));
+ return mat3(b,n,cross(b,n))*transpose(mat3(a,on,cross(a,on)));
+}
+// Normal of a surface raised by h metres.
+vec3 ha_bump(vec3 n,float h){
+ vec3 x=dFdx(vP),y=dFdy(vP),r=cross(y,n),s=cross(n,x);float d=dot(x,r);
+ return normalize(abs(d)*n-sign(d)*(dFdx(h)*r+dFdy(h)*s)+n*1e-12);
+}
+vec2 ha_uv(vec3 o,vec3 on){vec3 a=abs(on);return a.y>max(a.x,a.z)?o.xz:a.x>a.z?o.zy:o.xy;}
+float ha_seg(vec2 p,vec2 a,vec2 b){vec2 q=b-a;return length(p-a-q*clamp(dot(p-a,q)/dot(q,q),0.,1.));}
+float ha_line(float d,float w,float px){return 1.-smoothstep(w-px,w+px,d);}
+vec3 ha_hex(vec3 c){return pow(c,vec3(2.2));}
+// Energy in the seams: slow breathing and a brighter bead running along s.
+float ha_pulse(float s){return .78+.22*sin(uTime*2.1+s*3.)+1.1*pow(.5+.5*sin(s*9.-uTime*3.4),24.)+vG.y*1.2;}
+// One eye. p: millimetres from its middle, x outward. Returns coverage; fills colour and a lash and lid paint around it.
+void ha_eye(inout Mat m,vec2 p,float side,vec3 iris,vec2 look,float up,float lo,mat3 R,vec3 vr){
+ float px=max(HA_PX*700.,.12);p/=1.20;px/=1.20;p.y-=p.x*.07;float u=p.x/15.2,u2=u*u;
+ float yu=up*(1.-pow(abs(u+.10)*.92,2.3))-.25,yl=-lo*(1.-pow(abs(u-.14)*.90,2.2))-.1;
+ float d=min(yu-p.y,p.y-yl);float in_=smoothstep(-px,px,d)*step(abs(u),1.1);
+ // Lids: a fold above, soft shade in the socket, flushed rims.
+ float crease=abs(p.y-(yu+3.3+u*.5));m.alb*=1.-.34*exp(-crease*crease*.8)*smoothstep(1.15,.6,abs(u));
+ m.alb*=mix(vec3(1.),vec3(.80,.66,.62),.55*exp(-max(-d,0.)*.33)*smoothstep(1.5,.9,abs(u)));
+ // The ball.
+ vec3 w=vec3(.80,.79,.78)*(.50+.50*smoothstep(-.3,4.2,yu-p.y))*(1.-.22*smoothstep(.5,1.,abs(u)));w=mix(w,vec3(.72,.42,.38),.5*smoothstep(-.78,-1.02,u));
+ vec2 q=p-vec2(look.x*side,look.y)-vec2(vr.x*side,vr.y)*.55;float r=length(q),ir=6.9,a=atan(q.y,q.x);
+ float ray=.5+.5*vn(vec2(a*7.+20.,r*.45));
+ vec3 ic=iris*(.34+.85*ray*smoothstep(1.2,5.,r))*(1.15-.55*smoothstep(-3.5,4.5,q.y));ic+=iris*1.5*exp(-dot(q-vec2(.8*side,-3.),q-vec2(.8*side,-3.))*.13);
+ ic*=1.-.86*smoothstep(ir-1.5,ir-.1,r);ic=mix(vec3(.012,.014,.02),ic,smoothstep(2.3-px,2.5+px,r));
+ w=mix(w,ic*(.45+.55*smoothstep(-.2,3.2,yu-p.y)),smoothstep(px,-px,r-ir));
+ m.alb=mix(m.alb,w,in_);m.rough=mix(m.rough,.16,in_);m.sss*=1.-in_;m.ao=mix(m.ao,1.,in_*.7);
+ vec2 g=p-vec2(-1.9*side-look.x*-side*.6,2.4);float gl=smoothstep(1.55+px,1.25-px,length(g*vec2(1.,.85)))+.55*smoothstep(.95+px,.6-px,length(p-vec2(2.5*side+look.x*side,-2.3)));
+ m.emi+=in_*(gl*vec3(1.9,1.8,1.7)+iris*.10*smoothstep(ir,ir-2.,r)*smoothstep(2.,4.,r));
+ // Lashes: a heavy dark line above that lengthens outward, a light one below.
+ float t=mix(1.15,1.75,smoothstep(-.9,1.,u));float e=p.y-yu;float lash=smoothstep(-.55-px,-.2,e)*smoothstep(t+px,t-px,e)*smoothstep(1.22,1.08,abs(u-.06));
+ float wing=ha_line(ha_seg(p,vec2(13.4,.3),vec2(15.6,-.4)),mix(1.0,.3,smoothstep(13.,15.8,p.x)),px)*step(12.5,p.x);
+ float lw=smoothstep(.55+px,.2,abs(p.y-yl+.25))*smoothstep(-.3,.6,u)*smoothstep(1.1,.95,abs(u))*.6;
+ m.alb=mix(m.alb,vec3(.016,.012,.014),max(max(lash,wing),lw));m.emi*=1.-max(lash,wing);
+}
+// A brow: tapering arch through three points, combed outward.
+void ha_brow(inout Mat m,vec2 p,vec2 a,vec2 b,vec2 c,float w,vec3 col){
+ float px=max(HA_PX*700.,.15);float t=clamp((p.x-a.x)/(c.x-a.x),0.,1.),k=(b.x-a.x)/(c.x-a.x);
+ float y=t<k?mix(a.y,b.y,sin(t/k*1.5708)):mix(c.y,b.y,cos((t-k)/(1.-k)*1.5708));
+ float h=w*mix(1.,.10,smoothstep(.55,1.,t))*smoothstep(-.02,.10,t);float s=vn(vec2(p.x*.95-p.y*.8,p.y*.45+p.x*.1)*1.1);
+ float d=abs(p.y-y)+s*.9-.45;float cov=smoothstep(h+px,h-px-.25,d)*step(a.x-1.,p.x)*step(p.x,c.x+1.);m.alb=mix(m.alb,col*(.6+.6*s),cov*.985);m.sss*=1.-cov;m.rough=mix(m.rough,.6,cov);
+}
+// Skin that is not a face: warm in the thin places, a little grain.
+void ha_skin(inout Mat m,vec3 o,vec3 on){
+ float n=vn(ha_uv(o,on)*90.);m.alb*=.95+.10*n;m.rough=.50+.08*n;m.sss=.55;
+ m.alb=mix(m.alb,m.alb*vec3(1.10,.84,.78),.35*(1.-m.ao));
+}
+// Everything both heroes wear. Paint in the vertices says the colour; this says what it is made of.
+void ha_stuff(inout Mat m,vec3 o,vec3 on,int p,vec3 v){
+ float px=HA_PX,fine=1.-smoothstep(.0007,.0030,px),mid_=1.-smoothstep(.002,.010,px);vec2 q=ha_uv(o,on);
+ float big=vn(q*23.)*.6+vn(q*61.)*.4;
+ if(p==6||p==8||p==9){ // worked metal: brushed along the piece, tarnish in the hollows, bright worn edges from the paint
+  float br=vn(q*vec2(900.,70.))*.5+vn(q.yx*vec2(310.,45.))*.5,w=smoothstep(.55,.85,big);
+  m.metal=p==6?.90:.92;m.rough=(p==6?.30:p==8?.34:.38)+.16*(br-.5)*fine+.20*w;m.alb*=.86+.20*br*fine+.10*big;m.alb=mix(m.alb,m.alb*vec3(.55,.50,.48),w*.45+.35*(1.-m.ao));
+  m.n=ha_bump(m.n,(br-.5)*.00022*fine-w*.0005*mid_);
+ }else if(p==7||p==17||p==11){ // leather, and hard rubber
+  float g=vn(q*620.)*.6+vn(q*290.)*.4,cr=abs(vn(q*85.)-.5);float h=g*.00032*fine;
+  m.rough=p==11?.52:.50;m.rough+=.16*(g-.5)*fine+.12*(big-.5);m.alb*=.80+.34*big;m.alb*=1.-.22*smoothstep(.06,.0,cr)*mid_*float(p!=11);
+  if(p==7){ // straps carry a map: stitching down both edges, darker rolled rims
+   float x=abs(vT.r*2.-1.),y=vT.g*1.28;m.alb=ha_hex(vec3(.365,.215,.135))*(.74+.42*big);
+   float st=ha_line(abs(x-.66)*.016,.0011,px*.7)*step(.38,fract(y*120.));m.alb*=1.-.40*smoothstep(.80,1.,x)-.25*ha_line(abs(x-.66)*.016,.0022,px)*fine;m.alb=mix(m.alb,ha_hex(vec3(.72,.58,.40)),st*fine*.85);h+=st*.0006*fine;
+   m.alb=mix(m.alb,ha_hex(vec3(.62,.42,.27)),.45*smoothstep(.90,.98,x)*smoothstep(.45,.7,big));
+  }
+  m.n=ha_bump(m.n,h);
+ }else if(p==5||p==10||p==15||p==19||p==14){ // woven cloth
+  float a=sin(q.x*3800.)*sin(q.y*3800.),t=vn(q*340.);float f=(vn(q*vec2(26.,9.)+big)-.5);
+  m.rough=.84;m.alb*=.86+.22*big+.10*(t-.5)*fine;float h=a*.00010*fine*step(px,.0006)+t*.00018*fine+f*.0016*mid_;
+  if(p==14){float k=sin((o.x-o.y)*.7071*0.+q.x*1500.);h=k*.0005*fine;m.alb*=.85+.2*k*fine;}
+  m.n=ha_bump(m.n,h);m.sss=p==15||p==19?.6:.12;
+ }else if(p==12){ // light behind a lens
+  vec3 c=m.alb;float e=ha_pulse(o.y*4.+o.x*3.);m.emi=c*c*(2.2*e);m.alb=c*.4;m.rough=.25;m.emi+=vec3(.22)*pow(max(dot(m.n,v),0.),3.)*e;
+ }else if(p==13){m.rough=.06;m.metal=.35;}
+}
+void ha_finish(inout Mat m,vec3 o){
+ // A painter's gradient: warmer and lighter toward the head, cooler by the feet.
+ float h=smoothstep(.1,1.75,o.y);m.alb*=mix(vec3(.84,.88,.98),vec3(1.07,1.03,.98),h);m.alb=max(m.alb,vec3(0.));
+}
+// Hair: the paint is a map, root to tip, chance and roundness.
+vec3 ha_hair(inout Mat m,vec3 dark,vec3 lit,vec3 v){
+ float t=vT.r,k=vT.g,a=vT.b,fine=1.-smoothstep(.001,.005,HA_PX);float s=vn(vec2(a*7.+k*91.,t*2.2+k*13.)),f=vn(vec2(a*26.+k*57.,t*3.));
+ float q=mix(.5,s*.55+f*.45,.35+.65*fine);m.alb=mix(dark,lit,smoothstep(.25,.95,q)*(.25+.75*smoothstep(.0,.5,t)));m.alb*=.45+.55*smoothstep(0.,.35,t);
+ m.rough=.36+.22*f;m.ao*=mix(.45,1.,smoothstep(0.,.45,t));m.n=ha_bump(m.n,(s*.0016+f*.0007)*fine);m.sss=.35;return vec3(t,k,q);
+}
+void skin_vane(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
+ const vec3 CY=vec3(.03,.62,1.);float px=HA_PX;
+ if(part==1){
+  vec3 f=(o-vec3(0.,1.59,-.02))/1.10+vec3(0.,.03,-.02);float s=o.x>=0.?1.:-1.;vec2 p=vec2(abs(f.x),f.y)*1000.;mat3 R=ha_turn(on,m.n);vec3 vr=v*R;
+  ha_skin(m,o,on);float front=smoothstep(.15,.55,on.z);
+  // Warm middle of the face, cooler jaw, a flush on cheeks, nose and ears.
+  m.alb*=mix(vec3(1.),vec3(1.06,.84,.78),.50*exp(-dot(p-vec2(43.,86.),p-vec2(43.,86.))*.0022)*front);
+  m.alb*=mix(vec3(1.),vec3(1.05,.80,.74),.45*exp(-dot(p-vec2(0.,80.),p-vec2(0.,80.))*.009)*front);
+  m.alb*=mix(vec3(1.),vec3(.90,.90,.95),.55*smoothstep(52.,22.,p.y)*smoothstep(-12.,10.,p.y));
+  m.alb*=mix(vec3(1.),vec3(1.1,.72,.66),.5*smoothstep(72.,80.,p.x)*smoothstep(60.,90.,p.y));
+  if(on.z>.1&&f.z>.03){
+   ha_brow(m,p-vec2(0.,s>0.?1.6:0.),vec2(6.5,125.),vec2(43.,142.5),vec2(59.,133.),6.0,vec3(.012,.011,.014));
+   ha_eye(m,p-vec2(34.,115.),s,vec3(.02,.34,.78),vec2(.8,.4),s>0.?5.7:5.1,4.4,R,vr);
+   // Nose: soft side planes, nostrils; a lit tip.
+   float nd=length((p-vec2(6.8,73.5))*vec2(1.,1.7));m.alb*=1.-.80*smoothstep(3.6,1.6,nd)*smoothstep(-.1,-.5,on.y);
+   // Mouth: one corner higher than the other.
+   vec2 q=vec2(f.x,f.y)*1000.;float c=55.3-1.2*exp(-q.x*q.x*.03)+.0032*q.x*q.x*(q.x>0.?1.9:.55)+(q.x>0.?.085*q.x:0.);float w=25.5-(q.x<0.?2.:0.);float e=abs(q.x)/w;
+   float ul=5.6*(1.-e*e)*(1.-.18*exp(-q.x*q.x*.16)),ll=7.0*(1.-e*e);float dy=q.y-c;
+   float lip=smoothstep(ul+.9,ul-.9,dy)*smoothstep(-ll-1.3,-ll+.9,dy)*smoothstep(1.,.86,e);m.alb=mix(m.alb,m.alb*(dy>0.?vec3(.78,.48,.46):vec3(.98,.60,.57)),lip*.85);m.rough=mix(m.rough,.38,lip*.6);
+   float ln=ha_line(abs(dy),mix(1.05,.35,e),max(px*700.,.25))*smoothstep(1.06,.98,e);m.alb=mix(m.alb,vec3(.055,.016,.016),ln*.92);
+   float cn=length(q-vec2(q.x>0.?w+1.:-w-1.,c));m.alb*=1.-.38*exp(-cn*cn*.16);m.alb*=1.-.20*exp(-pow((dy+ll+2.6)*.42,2.))*smoothstep(14.,5.,abs(q.x));
+   // The crease a smirk folds into the cheek.
+   float sm=ha_seg(q,vec2(28.5,60.),vec2(24.5,73.));m.alb*=1.-.20*exp(-sm*sm*.28);
+  }
+ }else if(part==2){ha_skin(m,o,on);}
+ else if(part==3){
+  vec3 h=ha_hair(m,vec3(.0045,.005,.009),vec3(.026,.030,.050),v);float tip=smoothstep(.55,.95,h.x+(h.z-.5)*.35)*smoothstep(.52,.60,h.y);
+  m.alb=mix(m.alb,vec3(.02,.40,.62),tip);m.emi+=CY*tip*(.55+.5*h.z);
+ }else if(part==4){ // flight jacket: pebbled navy leather, seams, glowing piping
+  vec2 q=ha_uv(o,on);ha_stuff(m,o,on,17,v);m.rough+=.06;float fine=1.-smoothstep(.0007,.003,px),x=abs(o.x),arm=smoothstep(.0,.02,x-.215+(o.y-1.30)*.0);float h=0.;
+  vec3 a=vec3(x-.182,o.y-1.42,o.z+.014);float al=dot(a,vec3(.70711,-.70711,0.));
+  if(al<.03||x<.19){
+   float d;if(o.z>0.){vec2 r=vec2(x,o.y);d=min(ha_seg(r,vec2(.100,1.262),vec2(.083,1.205)),ha_seg(r,vec2(.083,1.205),vec2(.100,1.112)));
+    float sm=min(abs(x-.118-(o.y-1.2)*.10),abs(o.y-1.285+x*.25));m.alb*=1.-.62*ha_line(sm,.0015,px);h-=.0006*ha_line(sm,.003,px);
+    float pk=ha_seg(r,vec2(.108,1.150),vec2(.137,1.162));m.alb*=1.-.6*ha_line(pk,.0025,px);}
+   else{vec2 r=vec2(x,o.y);d=min(ha_seg(r,vec2(0.,1.150),vec2(.075,1.245)),ha_seg(r,vec2(.075,1.245),vec2(.105,1.330)));d=min(d,ha_seg(r,vec2(0.,1.105),vec2(.100,1.165))+.0008);
+    float sm=min(abs(x),abs(o.y-1.362+x*.12));m.alb*=1.-.62*ha_line(sm,.0015,px);h-=.0006*ha_line(sm,.003,px);}
+   float g=ha_line(d,.0036,px);m.alb*=1.-.55*ha_line(d,.0075,px);m.emi+=CY*g*2.0*ha_pulse(o.y*3.);m.emi+=CY*.10*exp(-d*70.);h-=.0015*ha_line(d,.0055,px);
+   float hem=smoothstep(1.106,1.100,o.y);m.alb*=1.-.22*hem;h+=.0008*hem;
+  }else{float sm=min(abs(a.z+.002),abs(al-.245));m.alb*=1.-.45*ha_line(sm,.0012,px);h-=.0006*ha_line(sm,.003,px);}
+  m.n=normalize(m.n+ha_bump(m.n,h)-m.n);
+ }else if(part==6){ // shoulder leaves: his mark, lit from behind
+  ha_stuff(m,o,on,6,v);vec3 a=vec3(abs(o.x)-.182,o.y-1.42,o.z+.014);vec2 r=vec2(dot(a,vec3(.70711,-.70711,0.))-.046,abs(a.z));
+  float d=max(min(ha_seg(r,vec2(-.022,0.),vec2(-.008,.021)),min(ha_seg(r,vec2(-.008,.021),vec2(.016,.021)),ha_seg(r,vec2(.004,0.),vec2(.016,.010)))),(1.36-o.y)*9.);
+  if(a.y>-.10){m.alb*=1.-.6*ha_line(d,.0052,px);m.emi+=CY*1.6*ha_line(d,.0026,px)*ha_pulse(o.z*4.);}
+ }else if(part==16){ // the collar's lining: a lit lattice under glass
+  vec2 q=vec2(atan(o.x,o.z+.015)*.085,o.y)*95.;vec2 c=abs(fract(mat2(1.,0.,.577,1.155)*q)-.5);float e=min(min(c.x,c.y),abs(c.x-c.y));
+  float l=ha_line(e,.045,px*95.);float n=vn(q*.6+uTime*.25);m.alb=vec3(.01,.16,.24);m.rough=.22;m.emi=vec3(.0,.42,.80)*(.10+.22*n*n+1.3*l*(.35+.9*n))*(.8+vG.y*.8)*vT.a;
+ }else if(part==13){ // goggle glass: sky in it, and a pale sweep of scratch
+  ha_stuff(m,o,on,part,v);m.alb=vec3(.30,.46,.55);float g=smoothstep(.006,.0,abs(fract((o.x+o.y)*19.)-.5)*.05);m.emi+=vec3(.05,.10,.13)+vec3(.20,.26,.30)*g;
+ }else ha_stuff(m,o,on,part,v);
+ if(part==15){float u=abs(vT.r*2.-1.),e=ha_line(abs(u-.84)*.042,.0016,px),w=vn(vec2(vT.r*5.,vT.g*2.5+1.));m.alb=mix(vec3(.006,.17,.22),vec3(.02,.36,.41),vT.g)*(.55+.9*w);m.emi+=CY*e*.8*ha_pulse(vT.g*3.);}
+ ha_finish(m,o);
+}
 "#
+// ── modelling bench shared by Vane and Kael ─────────────────────────────────────────────────────
+
+/// A place to model in: an origin and three axes, `z` facing out of the piece.
+@derive(Copy)
+pub struct HaF { pub x: V3, pub y: V3, pub z: V3, pub o: V3 }
+/// From an origin, the facing and a hint for `x`.
+pub fn ha_f(o: V3, z: V3, x: V3) -> HaF {
+    let n = z.norm()
+    let y = n.cross(x).norm()
+    HaF { x: y.cross(n), y: y, z: n, o: o }
+}
+@inline pub fn HaF.at(f: HaF, a: f32, b: f32, c: f32) -> V3 { f.o.mad(f.x, a).mad(f.y, b).mad(f.z, c) }
+@inline pub fn HaF.dir(f: HaF, a: f32, b: f32, c: f32) -> V3 { f.x.scale(a).mad(f.y, b).mad(f.z, c) }
+/// The same axes somewhere else, given in its own coordinates.
+pub fn HaF.move_(f: HaF, a: f32, b: f32, c: f32) -> HaF { HaF { x: f.x, y: f.y, z: f.z, o: f.at(a, b, c) } }
+/// Turned in its own plane.
+pub fn HaF.spin(f: HaF, a: f32) -> HaF {
+    let c = cosf(a)
+    let s = sinf(a)
+    HaF { x: f.dir(c, s, 0.0), y: f.dir(-s, c, 0.0), z: f.z, o: f.o }
+}
+/// Mirrored across the body.
+pub fn HaF.other(f: HaF) -> HaF {
+    HaF { x: v3(-f.x.x, f.x.y, f.x.z), y: v3(-f.y.x, f.y.y, f.y.z), z: v3(-f.z.x, f.z.y, f.z.z), o: v3(-f.o.x, f.o.y, f.o.z) }
+}
+
+/// Scales a paint colour, keeping its occlusion.
+pub fn ha_lift(c: u32, k: f32) -> u32 {
+    let r = fmin((c & 255).to_f32() * k, 255.0).to_u32()
+    let g = fmin(((c >> 8) & 255).to_f32() * k, 255.0).to_u32()
+    let b = fmin(((c >> 16) & 255).to_f32() * k, 255.0).to_u32()
+    r | (g << 8) | (b << 16) | (c & 0xff000000)
+}
+/// Paint from 0xRRGGBB.
+pub fn ha_rgb(c: u32) -> u32 { ((c >> 16) & 255) | (c & 0xff00) | ((c & 255) << 16) | 0xff000000 }
+
+/// A triangle that turns itself to face its normals.
+pub fn Mesh.ha_tri(mut m: Mesh, a: u32, b: u32, c: u32, n: V3) {
+    let p = m.ha_p(a)
+    if m.ha_p(b).sub(p).cross(m.ha_p(c).sub(p)).dot(n) >= 0.0 { m.tri(a, b, c) } else { m.tri(a, c, b) }
+}
+pub fn Mesh.ha_p(m: Mesh, k: u32) -> V3 {
+    let q = k.to_u64() * 8
+    v3(f32.from_bits(m.v[q]), f32.from_bits(m.v[q + 1]), f32.from_bits(m.v[q + 2]))
+}
+pub fn Mesh.ha_quad(mut m: Mesh, a: V3, b: V3, c: V3, d: V3, n: V3) {
+    let i = m.skin(a, n)
+    let _ = m.skin(b, n)
+    let _ = m.skin(c, n)
+    let _ = m.skin(d, n)
+    m.ha_tri(i, i + 1, i + 2, n)
+    m.ha_tri(i, i + 2, i + 3, n)
+}
+
+/// A machined plate: a polygon raised to `h`, with a lit chamfer and sides going down to `-d`. `bx` and `by` bow it
+/// like a shell. The outline may run either way round but must see its own middle.
+pub fn Mesh.ha_plate(mut m: Mesh, f: HaF, pts: [(f32, f32)], bev: f32, h: f32, d: f32, bx: f32, by: f32, sub: u32, rings: u32) {
+    let n = pts.len()
+    let tint = m.tint
+    let edge = ha_lift(tint, 1.35)
+    let low = ha_lift(tint, 0.72)
+    let cx: f32 = 0.0
+    let cy: f32 = 0.0
+    let area: f32 = 0.0
+    for k in 0..n {
+        let a = pts[k]
+        let b = pts[(k + 1) % n]
+        cx += a.0
+        cy += a.1
+        area += a.0 * b.1 - b.0 * a.1
+    }
+    cx /= n.to_f32()
+    cy /= n.to_f32()
+    let s: f32 = if area > 0.0 { 1.0 } else { -1.0 }
+    for k in 0..n {
+        let p0 = pts[(k + n - 1) % n]
+        let p1 = pts[k]
+        let p2 = pts[(k + 1) % n]
+        let p3 = pts[(k + 2) % n]
+        let e0 = ha_out(p0, p1, s)
+        let e1 = ha_out(p1, p2, s)
+        let e2 = ha_out(p2, p3, s)
+        let q1 = ha_in(p1, e0, e1, bev)
+        let q2 = ha_in(p2, e1, e2, bev)
+        let en = f.dir(e1.0, e1.1, 0.0)
+        for j in 0..sub {
+            let t0 = j.to_f32() / sub.to_f32()
+            let t1 = (j + 1).to_f32() / sub.to_f32()
+            let a = (mix(p1.0, p2.0, t0), mix(p1.1, p2.1, t0))
+            let b = (mix(p1.0, p2.0, t1), mix(p1.1, p2.1, t1))
+            let ia = (mix(q1.0, q2.0, t0), mix(q1.1, q2.1, t0))
+            let ib = (mix(q1.0, q2.0, t1), mix(q1.1, q2.1, t1))
+            let za = bx * a.0 * a.0 + by * a.1 * a.1
+            let zb = bx * b.0 * b.0 + by * b.1 * b.1
+            let nb = f.dir(2.0 * bx * a.0, 2.0 * by * a.1, 1.0).norm()
+            m.tint = edge
+            m.ha_quad(ha_bow(f, ia, h, bx, by), ha_bow(f, ib, h, bx, by), f.at(b.0, b.1, h - bev - zb), f.at(a.0, a.1, h - bev - za), nb.add(en).norm())
+            if h - bev + d > 0.0005 {
+                m.tint = low
+                m.ha_quad(f.at(a.0, a.1, h - bev - za), f.at(b.0, b.1, h - bev - zb), f.at(b.0, b.1, -d - zb), f.at(a.0, a.1, -d - za), en)
+            }
+            m.tint = tint
+            for r in 0..rings {
+                let r0 = r.to_f32() / rings.to_f32()
+                let r1 = (r + 1).to_f32() / rings.to_f32()
+                let w: [(f32, f32); 4] = [(mix(cx, ia.0, r0), mix(cy, ia.1, r0)), (mix(cx, ia.0, r1), mix(cy, ia.1, r1)), (mix(cx, ib.0, r1), mix(cy, ib.1, r1)), (mix(cx, ib.0, r0), mix(cy, ib.1, r0))]
+                let i0 = m.count()
+                for e in 0..4 { let _ = m.skin(ha_bow(f, w[e], h, bx, by), f.dir(2.0 * bx * w[e].0, 2.0 * by * w[e].1, 1.0).norm()) }
+                m.ha_tri(i0, i0 + 1, i0 + 2, f.z)
+                if r > 0 { m.ha_tri(i0, i0 + 2, i0 + 3, f.z) }
+            }
+        }
+    }
+    m.tint = tint
+}
+fn ha_bow(f: HaF, p: (f32, f32), h: f32, bx: f32, by: f32) -> V3 { f.at(p.0, p.1, h - bx * p.0 * p.0 - by * p.1 * p.1) }
+fn ha_out(a: (f32, f32), b: (f32, f32), s: f32) -> (f32, f32) {
+    let x = b.0 - a.0
+    let y = b.1 - a.1
+    let l = fmax((x * x + y * y).sqrt(), 0.000001) * s
+    (y / l, -x / l)
+}
+fn ha_in(p: (f32, f32), a: (f32, f32), b: (f32, f32), bev: f32) -> (f32, f32) {
+    let k = bev / fmax(1.0 + a.0 * b.0 + a.1 * b.1, 0.35)
+    (p.0 - (a.0 + b.0) * k, p.1 - (a.1 + b.1) * k)
+}
+/// The same plate on both sides of its plane: a slab `w` thick either way.
+pub fn Mesh.ha_slab(mut m: Mesh, f: HaF, pts: [(f32, f32)], bev: f32, w: f32) {
+    m.ha_plate(f, pts, bev, w, 0.0, 0.0, 0.0, 1, 1)
+    let back: Vec<(f32, f32)> = []
+    for q in pts { back.push((-q.0, q.1)) }
+    m.ha_plate(HaF { x: f.x.scale(-1.0), y: f.y, z: f.z.scale(-1.0), o: f.o }, back, bev, w, 0.0, 0.0, 0.0, 1, 1)
+}
+
+/// A block with every edge chamfered.
+pub fn Mesh.ha_box(mut m: Mesh, f: HaF, hx: f32, hy: f32, hz: f32, bev: f32) {
+    let tint = m.tint
+    let h: [f32; 3] = [hx, hy, hz]
+    let corner = v3(hx, hy, hz)
+    for ax in 0u64..3 {
+        let u = (ax + 1) % 3
+        let v = (ax + 2) % 3
+        for side in 0..2 {
+            let s: f32 = if side == 0 { 1.0 } else { -1.0 }
+            let n: [f32; 3] = [0.0; 3]
+            n[ax] = s
+            let p: [V3; 4] = [V3 {}; 4]
+            let q: [(f32, f32); 4] = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            for e in 0..4 {
+                let c: [f32; 3] = [0.0; 3]
+                c[ax] = s * h[ax]
+                c[u] = q[e].0 * (h[u] - bev)
+                c[v] = q[e].1 * (h[v] - bev)
+                p[e] = f.at(c[0], c[1], c[2])
+            }
+            m.tint = tint
+            m.ha_quad(p[0], p[1], p[2], p[3], f.dir(n[0], n[1], n[2]))
+            // The edge this face shares with the next axis, on both of its ends.
+            m.tint = ha_lift(tint, 1.35)
+            for t in 0..2 {
+                let k: f32 = if t == 0 { 1.0 } else { -1.0 }
+                let c: [V3; 4] = [V3 {}; 4]
+                for e in 0..4 {
+                    let w: [f32; 3] = [0.0; 3]
+                    let far: f32 = if e == 0 || e == 3 { -1.0 } else { 1.0 }
+                    w[v] = far * (h[v] - bev)
+                    w[ax] = s * (if e < 2 { h[ax] } else { h[ax] - bev })
+                    w[u] = k * (if e < 2 { h[u] - bev } else { h[u] })
+                    c[e] = f.at(w[0], w[1], w[2])
+                }
+                let g: [f32; 3] = [0.0; 3]
+                g[ax] = s
+                g[u] = k
+                m.ha_quad(c[0], c[1], c[2], c[3], f.dir(g[0], g[1], g[2]).norm())
+            }
+        }
+    }
+    for k in 0u32..8 {
+        let x: f32 = if k & 1 == 0 { 1.0 } else { -1.0 }
+        let y: f32 = if k & 2 == 0 { 1.0 } else { -1.0 }
+        let z: f32 = if k & 4 == 0 { 1.0 } else { -1.0 }
+        let n = f.dir(x, y, z).norm()
+        let i = m.skin(f.at(x * hx, y * (hy - bev), z * (hz - bev)), n)
+        let _ = m.skin(f.at(x * (hx - bev), y * hy, z * (hz - bev)), n)
+        let _ = m.skin(f.at(x * (hx - bev), y * (hy - bev), z * hz), n)
+        m.ha_tri(i, i + 1, i + 2, n)
+    }
+    m.tint = tint
+}
+
+/// Turns a profile of (radius, height) about the frame's `z`. Each step of the profile is its own clean facet ring.
+pub fn Mesh.ha_turned(mut m: Mesh, f: HaF, prof: [(f32, f32)], seg: u32) {
+    for k in 1..prof.len() {
+        let a = prof[k - 1]
+        let b = prof[k]
+        let dr = b.0 - a.0
+        let dz = b.1 - a.1
+        let l = fmax((dr * dr + dz * dz).sqrt(), 0.000001)
+        let i0 = m.count()
+        for i in 0..seg + 1 {
+            let t = i.to_f32() / seg.to_f32() * TAU
+            let c = cosf(t)
+            let s = sinf(t)
+            let n = f.dir(c * dz / l, s * dz / l, -dr / l)
+            let _ = m.skin(f.at(c * a.0, s * a.0, a.1), n)
+            let _ = m.skin(f.at(c * b.0, s * b.0, b.1), n)
+        }
+        for i in 0..seg {
+            let q = i0 + i * 2
+            let t = (i.to_f32() + 0.5) / seg.to_f32() * TAU
+            let n = f.dir(cosf(t) * dz / l, sinf(t) * dz / l, -dr / l)
+            if a.0 > 0.00001 { m.ha_tri(q, q + 2, q + 1, n) }
+            if b.0 > 0.00001 { m.ha_tri(q + 1, q + 2, q + 3, n) }
+        }
+    }
+}
+
+/// Lowest of three: a vertex count that shrinks with the level of detail.
+pub fn ha_n(lod: u32, a: u32, b: u32, c: u32) -> u32 { if lod == 0 { a } else if lod == 1 { b } else { c } }
+
+/// The way out of a shape at `p`.
+pub fn ha_grad(p: V3, f: |V3| -> f32) -> V3 {
+    let e: f32 = 0.003
+    let d = f(p)
+    v3(f(v3(p.x + e, p.y, p.z)) - d, f(v3(p.x, p.y + e, p.z)) - d, f(v3(p.x, p.y, p.z + e)) - d).norm()
+}
+/// Slides a point to lie `off` above a shape.
+pub fn ha_drop(p: V3, off: f32, f: |V3| -> f32) -> V3 {
+    let q = p
+    for _ in 0..4 { q = q.mad(ha_grad(q, f), -(f(q) - off) * 0.9) }
+    q
+}
+/// A working frame resting on a shape near `p`, `x` along `t`.
+pub fn ha_rest(p: V3, t: V3, off: f32, f: |V3| -> f32) -> HaF {
+    let q = ha_drop(p, off, f)
+    ha_f(q, ha_grad(q, f), t)
+}
+
+/// A leather strap laid on a shape along a chain of points. Its paint is a map: red across, green metres along / 1.28.
+pub fn Mesh.ha_strap(mut m: Mesh, pts: [V3], w: f32, th: f32, off: f32, steps: u32, f: |V3| -> f32) {
+    let lat: [f32; 4] = [-1.0, -0.72, 0.72, 1.0]
+    let base = m.count()
+    let run: f32 = 0.0
+    let last = V3 {}
+    for k in 0..steps + 1 {
+        let t = k.to_f32() / steps.to_f32()
+        let c = curve_at(pts, t)
+        if k > 0 { run += c.sub(last).length() }
+        last = c
+        let g = ha_grad(c, f)
+        let tan = curve_at(pts, fmin(t + 0.01, 1.0)).sub(curve_at(pts, fmax(t - 0.01, 0.0)))
+        tan = tan.sub(g.scale(tan.dot(g))).norm()
+        let s = tan.cross(g).norm()
+        let p: [V3; 4] = [V3 {}; 4]
+        let n: [V3; 4] = [V3 {}; 4]
+        for e in 0..4 {
+            p[e] = ha_drop(c.mad(s, lat[e] * w), off, f)
+            n[e] = ha_grad(p[e], f)
+        }
+        let al = to_byte(fmin(run / 1.28, 1.0)) << 8
+        // Seven words across: side, chamfer, top, chamfer, side, each with its own facing.
+        let row: [(V3, V3, f32); 8] = [
+            (p[0].mad(n[0], -th), s.scale(-1.0), 0.0), (p[0].mad(n[0], th * 0.55), s.scale(-1.0), 0.0),
+            (p[0].mad(n[0], th * 0.55), n[0].sub(s).norm(), 0.02), (p[1].mad(n[1], th), n[1].mad(s, -0.25).norm(), 0.14),
+            (p[2].mad(n[2], th), n[2].mad(s, 0.25).norm(), 0.86), (p[3].mad(n[3], th * 0.55), n[3].add(s).norm(), 0.98),
+            (p[3].mad(n[3], th * 0.55), s, 1.0), (p[3].mad(n[3], -th), s, 1.0)]
+        for e in 0..8 {
+            m.tint = to_byte(row[e].2) | al | 0xff800000
+            let _ = m.skin(row[e].0, row[e].1)
+        }
+        if k > 0 {
+            for e in 0u32..7 {
+                if e != 1 && e != 5 {
+                    let i = base + (k - 1) * 8 + e
+                    let nn = row[e.to_u64()].1.add(row[e.to_u64() + 1].1)
+                    m.ha_tri(i, i + 1, i + 9, nn)
+                    m.ha_tri(i, i + 9, i + 8, nn)
+                }
+            }
+        }
+    }
+}
+
+/// A pointed lock of hair from `a` toward `c`, pulled by `b`; `up` is its broad side. Paint is a map: red from root to tip,
+/// green its own chance number, blue round it.
+pub fn Mesh.ha_lock(mut m: Mesh, a: V3, b: V3, c: V3, w: f32, th: f32, up: V3, luck: f32, seg: u32, steps: u32) {
+    let base = m.count()
+    // One broad side for the whole lock, square to the line from root to tip, so it never twists.
+    let chord = c.sub(a).norm()
+    let flat_ = up.sub(chord.scale(up.dot(chord)))
+    if flat_.length() < 0.35 { flat_ = flat_.add(v3(0.0, 1.0, 0.0).sub(chord.scale(chord.y))) }
+    for k in 0..steps + 1 {
+        let t = k.to_f32() / steps.to_f32()
+        let p = a.scale(sq(1.0 - t)).mad(b, 2.0 * t * (1.0 - t)).mad(c, t * t)
+        let tan = b.sub(a).scale(1.0 - t).mad(c.sub(b), t).norm()
+        let s = tan.cross(flat_.norm()).norm()
+        let o = s.cross(tan)
+        let e = fmax(t - 0.28, 0.0) / 0.72
+        let r = mix(0.72, 1.0, smooth(0.0, 0.3, t)) * (1.0 - e * (0.45 + 0.55 * e)) + 0.015
+        for i in 0..seg + 1 {
+            let u = i.to_f32() / seg.to_f32()
+            let x = cosf(u * TAU)
+            let y = sinf(u * TAU)
+            m.tint = to_byte(t) | (to_byte(luck) << 8) | (to_byte(absf(x)) << 16) | 0xff000000
+            let _ = m.skin(p.mad(s, x * w * r).mad(o, y * th * r), s.scale(x * th).mad(o, y * w).mad(tan, 0.25 * th).norm())
+        }
+    }
+    for k in 0..steps {
+        for i in 0..seg {
+            let q = base + k * (seg + 1) + i
+            let n = un_oct(f32.from_bits(m.v[q.to_u64() * 8 + 4]), f32.from_bits(m.v[q.to_u64() * 8 + 5]))
+            m.ha_tri(q, q + 1, q + seg + 2, n)
+            m.ha_tri(q, q + seg + 2, q + seg + 1, n)
+        }
+    }
+}
+
+/// Moves everything sculpted since word `v` from bench coordinates into a frame.
+pub fn Mesh.ha_place(mut m: Mesh, v: u64, f: HaF) {
+    let k = v
+    while k < m.v.len() {
+        let p = f.at(f32.from_bits(m.v[k]), f32.from_bits(m.v[k + 1]), f32.from_bits(m.v[k + 2]))
+        let n = un_oct(f32.from_bits(m.v[k + 4]), f32.from_bits(m.v[k + 5]))
+        let q = f.dir(n.x, n.y, n.z)
+        let uv = oct_u(q)
+        m.v[k] = p.x.to_bits()
+        m.v[k + 1] = p.y.to_bits()
+        m.v[k + 2] = p.z.to_bits()
+        m.v[k + 3] = (pack_n(q, 0.0) & 0xffffff) | (m.v[k + 3] & 0xff000000)
+        m.v[k + 4] = uv.0.to_bits()
+        m.v[k + 5] = uv.1.to_bits()
+        k += 8
+    }
+}
+/// Bends points after sculpting, for what symmetry cannot say: a raised brow, one corner of a mouth.
+pub fn Mesh.ha_warp(mut m: Mesh, v: u64, f: |V3| -> V3) {
+    let k = v
+    while k < m.v.len() {
+        let p = f(v3(f32.from_bits(m.v[k]), f32.from_bits(m.v[k + 1]), f32.from_bits(m.v[k + 2])))
+        m.v[k] = p.x.to_bits()
+        m.v[k + 1] = p.y.to_bits()
+        m.v[k + 2] = p.z.to_bits()
+        k += 8
+    }
+}
+/// Throws away triangles nobody can see, then the points they leave behind.
+pub fn Mesh.ha_cull(mut m: Mesh, v: u64, i: u64, gone: |V3| -> bool) {
+    let base = (v / 8).to_u32()
+    let n = (m.count() - base).to_u64()
+    let to: Vec<u32> = Vec.filled<u32>(n, 0xffffffff)
+    let w = i
+    let r = i
+    let top = base
+    // Points move down in order, so none is overwritten before it is read.
+    for k in 0..n { to[k] = if gone(m.ha_p(base + k.to_u32())) { 1 } else { 0 } }
+    let keep: Vec<u32> = Vec.filled<u32>(n, 0)
+    while r < m.i.len() {
+        let a = m.i[r]
+        let b = m.i[r + 1]
+        let c = m.i[r + 2]
+        if to[(a - base).to_u64()] + to[(b - base).to_u64()] + to[(c - base).to_u64()] < 3 {
+            m.i[w] = a
+            m.i[w + 1] = b
+            m.i[w + 2] = c
+            keep[(a - base).to_u64()] = 1
+            keep[(b - base).to_u64()] = 1
+            keep[(c - base).to_u64()] = 1
+            w += 3
+        }
+        r += 3
+    }
+    while m.i.len() > w { let _ = m.i.pop() ?? 0 }
+    for k in 0..n {
+        if keep[k] == 1 {
+            let s = v + k * 8
+            let d = top.to_u64() * 8
+            for e in 0..8 { m.v[d + e] = m.v[s + e] }
+            to[k] = top
+            top += 1
+        }
+    }
+    while m.v.len() > top.to_u64() * 8 { let _ = m.v.pop() ?? 0 }
+    for q in i..w { m.i[q] = to[(m.i[q] - base).to_u64()] }
+}
+/// Bakes the shade of the whole figure into the paint's alpha: how soon `f`, a rough body, closes over each point.
+pub fn Mesh.ha_shade(mut m: Mesh, v: u64, much: f32, f: |V3| -> f32) {
+    let k = v
+    while k < m.v.len() {
+        let p = v3(f32.from_bits(m.v[k]), f32.from_bits(m.v[k + 1]), f32.from_bits(m.v[k + 2]))
+        let n = un_oct(f32.from_bits(m.v[k + 4]), f32.from_bits(m.v[k + 5]))
+        let d = f(p)
+        let o = fmax(0.03 - (f(p.mad(n, 0.03)) - d), 0.0) / 0.03 * 0.45 + fmax(0.10 - (f(p.mad(n, 0.10)) - d), 0.0) / 0.10 * 0.55
+        let a = (m.v[k + 6] >> 24).to_f32() / 255.0 * clampf(1.0 - o * much, 0.12, 1.0)
+        m.v[k + 6] = (m.v[k + 6] & 0xffffff) | (to_byte(a) << 24)
+        k += 8
+    }
+}
+/// `patch` for pieces a few centimetres across, whose slopes are too small for the shared one to measure.
+pub fn Mesh.ha_patch(mut m: Mesh, nu: u32, nv: u32, flip: bool, f: |f32, f32| -> V3) {
+    let base = m.count()
+    let e: f32 = 0.004
+    for j in 0..nv + 1 {
+        for i in 0..nu + 1 {
+            let u = i.to_f32() / nu.to_f32()
+            let v = j.to_f32() / nv.to_f32()
+            let du = f(fmin(u + e, 1.0), v).sub(f(fmax(u - e, 0.0), v)).scale(1000.0)
+            let dv = f(u, fmin(v + e, 1.0)).sub(f(u, fmax(v - e, 0.0))).scale(1000.0)
+            let n = du.cross(dv).norm()
+            let _ = m.skin(f(u, v), if flip { n.scale(-1.0) } else { n })
+        }
+    }
+    let w = nu + 1
+    for j in 0..nv {
+        for i in 0..nu {
+            let a = base + j * w + i
+            if flip {
+                m.tri(a, a + w, a + w + 1)
+                m.tri(a, a + w + 1, a + 1)
+            } else {
+                m.tri(a, a + 1, a + w + 1)
+                m.tri(a, a + w + 1, a + w)
+            }
+        }
+    }
+}
+/// `sweep` at the same small scale.
+pub fn Mesh.ha_cord(mut m: Mesh, pts: [V3], ra: f32, rb: f32, up: V3, seg: u32, per: u32) {
+    let steps = (pts.len() - 1).to_u32() * per
+    m.ha_patch(seg, steps, false, |u, v| {
+        let c = curve_at(pts, v)
+        let t = curve_at(pts, fmin(v + 0.01, 1.0)).sub(curve_at(pts, fmax(v - 0.01, 0.0))).norm()
+        let s = up.cross(t).norm()
+        let q = t.cross(s)
+        c.add(s.scale(cosf(u * TAU) * ra)).add(q.scale(sinf(u * TAU) * rb))
+    })
+}
+/// Repaints everything since word `v`, keeping its shade.
+pub fn Mesh.ha_dye(mut m: Mesh, v: u64, c: u32) {
+    let k = v
+    while k < m.v.len() {
+        m.v[k + 6] = (m.v[k + 6] & 0xff000000) | (c & 0xffffff)
+        k += 8
+    }
+}
+/// Swells everything since word `v` about a point, for heads drawn larger than life.
+pub fn Mesh.ha_swell(mut m: Mesh, v: u64, c: V3, k: f32) { m.ha_warp(v, |p| c.add(p.sub(c).scale(k))) }
+// ── VANE ────────────────────────────────────────────────────────────────────────────────────────
+
+const VA_HEAD: f32 = 1.56
+@inline fn va_abs(p: V3) -> V3 { v3(absf(p.x), p.y, p.z) }
+
+/// Head and neck. `p` is in body space; symmetric.
+fn va_face(w: V3) -> f32 {
+    let p = v3(absf(w.x), w.y - VA_HEAD, w.z)
+    let d = ellip(p, v3(0.0, 0.160, -0.014), v3(0.0765, 0.0910, 0.0960))
+    d = smin(d, ellip(p, v3(0.0, 0.108, 0.016), v3(0.0640, 0.0830, 0.0680)), 0.030)
+    // Jaw: a clean corner under the ear running to a narrow, square chin.
+    d = smin(d, limb(p, v3(0.0440, 0.0635, -0.008), v3(0.0115, 0.0235, 0.0590), 0.0165, 0.0150), 0.024)
+    d = smin(d, ellip(p, v3(0.0, 0.0215, 0.0655), v3(0.0165, 0.0130, 0.0150)), 0.014)
+    d = smin(d, ellip(p, v3(0.0465, 0.0930, 0.0460), v3(0.0200, 0.0120, 0.0220)), 0.020)
+    // The hollow under the cheekbone.
+    d = smax(d, -ellip(p, v3(0.0730, 0.0620, 0.0560), v3(0.0150, 0.0240, 0.0240)), 0.026)
+    d = smin(d, limb(p, v3(0.0100, 0.1340, 0.0795), v3(0.0500, 0.1390, 0.0590), 0.0105, 0.0095), 0.018)
+    d = smin(d, ellip(p, v3(0.0, 0.0520, 0.0630), v3(0.0270, 0.0250, 0.0250)), 0.020)
+    d = smax(d, -ellip(p, v3(0.0340, 0.1150, 0.0965), v3(0.0215, 0.0125, 0.0150)), 0.012)
+    d = smin(d, p.sub(v3(0.0325, 0.1145, 0.0605)).length() - 0.0195, 0.004)
+    let n = limb(p, v3(0.0, 0.1300, 0.0790), v3(0.0, 0.0860, 0.1015), 0.0058, 0.0074)
+    n = smin(n, p.sub(v3(0.0, 0.0800, 0.1030)).length() - 0.0090, 0.010)
+    n = smin(n, p.sub(v3(0.0080, 0.0760, 0.0930)).length() - 0.0060, 0.014)
+    d = smin(d, n, 0.016)
+    // Lips, and the line between them.
+    d = smin(d, limb(p, v3(0.0, 0.0590, 0.0868), v3(0.0230, 0.0560, 0.0752), 0.0044, 0.0026), 0.006)
+    d = smin(d, limb(p, v3(0.0, 0.0490, 0.0857), v3(0.0175, 0.0515, 0.0770), 0.0058, 0.0034), 0.006)
+    d = smax(d, -limb(p, v3(0.0, 0.0543, 0.0935), v3(0.0250, 0.0558, 0.0800), 0.0017, 0.0012), 0.004)
+    // Ears.
+    let e = ellip(p.sub(v3(0.0785, 0.1080, -0.0130)).about(v3(0.0, 1.0, 0.0), -0.42), V3 {}, v3(0.0075, 0.0300, 0.0185))
+    e = smax(e, -ellip(p, v3(0.0910, 0.1110, -0.0070), v3(0.0090, 0.0190, 0.0110)), 0.006)
+    d = smin(d, e, 0.006)
+    smin(d, limb(p, v3(0.0, -0.1000, -0.0190), v3(0.0, 0.0500, -0.0240), 0.0510, 0.0450), 0.020)
+}
+/// How much larger than life the head is drawn, and about which point.
+pub const HA_BIG: f32 = 1.10
+pub const HA_NAPE: V3 = V3 { x: 0.0, y: 1.590, z: -0.020 }
+fn va_torso(w: V3) -> f32 {
+    let p = va_abs(w)
+    let d = ellip(p, v3(0.0, 1.285, -0.012), v3(0.150, 0.172, 0.100))
+    d = smin(d, ellip(p, v3(0.070, 1.335, 0.036), v3(0.078, 0.062, 0.055)), 0.040)
+    d = smin(d, ellip(p, v3(0.0, 1.110, 0.000), v3(0.120, 0.115, 0.084)), 0.050)
+    d = smin(d, ellip(p, v3(0.0, 0.985, -0.006), v3(0.136, 0.095, 0.098)), 0.050)
+    smin(d, limb(p, v3(0.020, 1.478, -0.026), v3(0.140, 1.428, -0.018), 0.050, 0.042), 0.035)
+}
+/// Outside of the jacket, closed down the front; straps and plates rest on it.
+fn va_coat(w: V3) -> f32 {
+    let p = va_abs(w)
+    let d = va_torso(w) - 0.020 - 0.012 * smooth(1.26, 1.12, w.y)
+    d = smin(d, limb(p, v3(0.120, 1.418, -0.014), v3(0.190, 1.405, -0.014), 0.066, 0.061), 0.040)
+    // Cloth gathers above the hem and under the arm.
+    d + 0.0032 * sinf(w.y * 105.0 + sinf(p.x * 31.0 + w.z * 24.0) * 1.7) * smooth(1.235, 1.13, w.y) * smooth(1.085, 1.12, w.y)
+}
+/// How far the jacket stands open at height `y`.
+fn va_open(y: f32) -> f32 { mix(0.040, 0.030, smooth(1.08, 1.20, y)) + 0.050 * smooth(1.26, 1.46, y) }
+/// Arm bench: x from the shoulder joint down the arm, y to the outside, z to the front.
+fn va_arm(h: V3) -> HaF { HaF { x: v3(HALF, -HALF, 0.0), y: v3(HALF, HALF, 0.0), z: v3(0.0, 0.0, 1.0), o: h } }
+fn va_sleeve(p: V3) -> f32 {
+    let d = limb(p, v3(-0.020, -0.004, 0.0), v3(0.265, 0.0, 0.002), 0.0585, 0.0490)
+    d = smin(d, limb(p, v3(0.265, 0.0, 0.002), v3(0.385, 0.0, 0.004), 0.0490, 0.0520), 0.020)
+    d = smin(d, ellip(p, v3(0.030, 0.006, 0.0), v3(0.072, 0.061, 0.067)), 0.030)
+    let a = atan2f(p.z, p.y)
+    d + 0.0042 * sinf(p.x * 112.0 + sinf(a * 2.0 + 0.7) * 2.2) * smooth(0.20, 0.27, p.x) + 0.0022 * sinf(p.x * 61.0 + sinf(a * 2.0) * 1.6) * smooth(0.06, 0.12, p.x) * smooth(0.26, 0.20, p.x)
+}
+fn va_slacks(w: V3) -> f32 {
+    let p = va_abs(w)
+    let d = ellip(p, v3(0.0, 0.985, -0.006), v3(0.143, 0.075, 0.104))
+    let l = limb(p, v3(0.092, 0.925, 0.002), v3(0.104, 0.530, 0.010), 0.0890, 0.0640)
+    l = smin(l, ellip(p, v3(0.070, 0.940, -0.045), v3(0.076, 0.085, 0.072)), 0.040)
+    l = smin(l, limb(p, v3(0.104, 0.530, 0.008), v3(0.107, 0.250, -0.012), 0.0620, 0.0550), 0.030)
+    l = smin(l, ellip(p, v3(0.107, 0.385, -0.022), v3(0.058, 0.110, 0.054)), 0.030)
+    let a = atan2f(p.z, p.x - 0.104)
+    // Folds: pulled round the knee, piled on the boot, drawn tight across the hip.
+    l = l + 0.0052 * sinf(w.y * 96.0 + sinf(a * 2.0 + 0.5) * 2.0) * (smooth(0.66, 0.57, w.y) * smooth(0.40, 0.49, w.y) + smooth(0.37, 0.31, w.y)) + 0.0030 * sinf(w.y * 46.0 + p.x * 55.0 + w.z * 30.0) * smooth(0.64, 0.74, w.y) * smooth(0.96, 0.86, w.y)
+    smin(d, l, 0.030)
+}
+/// Ankle boot, left foot at x = 0.108.
+fn va_boot(w: V3) -> f32 {
+    let p = v3(w.x - 0.108, w.y, w.z + 0.004).scale(1.0 / 1.12)
+    let d = limb(p, v3(0.0, 0.285, -0.010), v3(0.0, 0.130, -0.012), 0.0570, 0.0490)
+    d = smin(d, ellip(p, v3(0.0, 0.062, -0.030), v3(0.0450, 0.0560, 0.0520)), 0.030)
+    d = smin(d, limb(p, v3(0.0, 0.085, 0.000), v3(0.004, 0.056, 0.085), 0.0470, 0.0400), 0.030)
+    d = smin(d, ellip(p, v3(0.006, 0.046, 0.110), v3(0.0470, 0.0400, 0.0560)), 0.020)
+    smax(d, 0.024 - p.y, 0.006) * 1.12
+}
+/// The whole figure in a few strokes, for shade where parts come close.
+fn va_all(w: V3) -> f32 {
+    let p = va_abs(w)
+    let d = va_coat(w)
+    d = fmin(d, ellip(p, v3(0.0, 1.715, 0.0), v3(0.082, 0.105, 0.100)))
+    d = fmin(d, limb(p, v3(0.0, 1.44, -0.02), v3(0.0, 1.60, -0.02), 0.060, 0.052))
+    d = fmin(d, limb(p, v3(0.182, 1.420, -0.014), v3(0.454, 1.148, -0.012), 0.062, 0.052))
+    d = fmin(d, limb(p, v3(0.454, 1.148, -0.012), v3(0.640, 0.962, 0.0), 0.042, 0.034))
+    d = fmin(d, limb(p, v3(0.092, 0.925, 0.002), v3(0.104, 0.530, 0.010), 0.086, 0.060))
+    d = fmin(d, limb(p, v3(0.104, 0.530, 0.008), v3(0.108, 0.120, -0.012), 0.058, 0.050))
+    d = fmin(d, limb(p, v3(0.108, 0.050, -0.030), v3(0.114, 0.050, 0.110), 0.048, 0.044))
+    fmin(d, ellip(p, v3(0.0, 0.985, -0.006), v3(0.143, 0.085, 0.104)))
+}
+
+// Which bones carry a point.
+fn ha_head_bone(p: V3) -> (u32, u32, f32) { (3, 4, smooth(1.495, 1.575, p.y + fmax(p.z, 0.0) * 1.4)) }
+fn va_torso_bone(p: V3) -> (u32, u32, f32) {
+    if p.y < 1.10 { return (0, 1, smooth(0.99, 1.10, p.y)) }
+    if p.y < 1.27 { return (1, 2, smooth(1.13, 1.27, p.y)) }
+    let x = absf(p.x)
+    (2, if p.x > 0.0 { 6 } else { 10 }, 0.55 * smooth(0.125, 0.215, x) * smooth(1.27, 1.36, p.y))
+}
+fn va_arm_bone(p: V3) -> (u32, u32, f32) {
+    let x = (absf(p.x) - 0.182) * HALF - (p.y - 1.420) * HALF
+    if x < 0.14 { return (5, 6, smooth(-0.055, 0.055, x)) }
+    if x < 0.42 { return (6, 7, smooth(0.235, 0.335, x)) }
+    (7, 8, smooth(0.520, 0.560, x))
+}
+fn va_leg_bone(p: V3) -> (u32, u32, f32) {
+    let l: u32 = if p.x > 0.0 { 13 } else { 16 }
+    let x = absf(p.x)
+    if p.y > 0.74 { return (0, l, smooth(0.985, 0.850, p.y - (x - 0.06) * 0.35 + fmax(-p.z, 0.0) * 0.2)) }
+    if p.y > 0.24 { return (l, l + 1, smooth(0.580, 0.450, p.y)) }
+    (l + 1, l + 2, smooth(0.150, 0.085, p.y))
+}
+
+/// The hand closed round a grip, in bench space with the wrist at x = 0. Knuckle row along z.
+fn ha_fist(p: V3, k: f32) -> f32 {
+    let d = limb(p, v3(-0.060, 0.0, 0.0), v3(0.006, 0.001, 0.0), 0.0345, 0.0295)
+    d = smin(d, ha_slabby(p, v3(0.048, 0.003, 0.002), v3(0.036, 0.0095, 0.034), 0.0085), 0.018)
+    d = smin(d, ellip(p, v3(0.034, -0.010, 0.030), v3(0.026, 0.016, 0.017)), 0.014)
+    let z: [f32; 4] = [0.0325, 0.0115, -0.0090, -0.0285]
+    for i in 0u64..4 {
+        let r = (if i == 3 { 0.0086f32 } else { 0.0099f32 }) * k
+        let f = if i == 0 { 1.0e9f32 } else {
+            let a = limb(p, v3(0.080, 0.006, z[i]), v3(0.097, -0.018, z[i]), r * 1.06, r)
+            let b = limb(p, v3(0.097, -0.018, z[i]), v3(0.084, -0.046, z[i]), r, r * 0.95)
+            let c = limb(p, v3(0.084, -0.046, z[i]), v3(0.056, -0.053, z[i]), r * 0.95, r * 0.82)
+            smin(smin(a, b, 0.003), c, 0.003)
+        }
+        if i == 0 {
+            // The first finger reaches along to the trigger.
+            f = limb(p, v3(0.080, 0.006, z[0]), v3(0.109, -0.010, z[0] + 0.005), r * 1.06, r)
+            f = smin(f, limb(p, v3(0.109, -0.010, z[0] + 0.005), v3(0.107, -0.032, z[0] + 0.004), r, r * 0.84), 0.003)
+        }
+        d = smin(d, f, 0.0055)
+    }
+    let t = limb(p, v3(0.018, -0.008, 0.032), v3(0.046, -0.034, 0.045), 0.0135, 0.0115)
+    t = smin(t, limb(p, v3(0.046, -0.034, 0.045), v3(0.078, -0.046, 0.043), 0.0112, 0.0090), 0.004)
+    smin(d, t, 0.008)
+}
+fn ha_slabby(p: V3, c: V3, h: V3, r: f32) -> f32 {
+    let q = v3(absf(p.x - c.x) - h.x, absf(p.y - c.y) - h.y, absf(p.z - c.z) - h.z)
+    v3(fmax(q.x, 0.0), fmax(q.y, 0.0), fmax(q.z, 0.0)).length() + fmin(fmax(q.x, fmax(q.y, q.z)), 0.0) - r
+}
+
+/// A frame buckle with its bar.
+fn Mesh.ha_buckle(mut m: Mesh, f: HaF, w: f32, h: f32, t: f32) {
+    m.ha_box(f.move_(0.0, h, 0.0), w + t, t, t, t * 0.35)
+    m.ha_box(f.move_(0.0, -h, 0.0), w + t, t, t, t * 0.35)
+    m.ha_box(f.move_(w, 0.0, 0.0), t, h - t, t, t * 0.35)
+    m.ha_box(f.move_(-w, 0.0, 0.0), t, h - t, t, t * 0.35)
+    m.ha_box(f.move_(0.0, 0.0, t * 0.6), t * 0.8, h, t * 0.6, t * 0.3)
+}
+fn Mesh.ha_stud(mut m: Mesh, f: HaF, r: f32, seg: u32) { m.ha_turned(f, [(r, -r), (r, r * 0.35), (r * 0.62, r * 0.75), (0.0, r * 0.75)], seg) }
+
 pub fn build_vane(mut m: Mesh, lod: u32) {
     let r = rig_of(H_VANE)
-    let from = m.v.len()
-    m.tint = 0xffb0a090
-    for b in 0u64..19 {
-        let q = m.v.len()
-        let p = r.joint(b)
-        let s = r.head.y * 0.05
-        m.ball(p, s, s, s, if lod == 0 { 12 } else { 6 })
-        m.bind(q, 0, |_| (b.to_u32(), b.to_u32(), 0.0f32))
+    va_build_head(mut m, lod)
+    va_build_body(mut m, lod, r)
+    va_build_arms(mut m, lod, r)
+    va_build_legs(mut m, lod)
+    va_build_gear(mut m, lod)
+}
+
+fn va_build_head(mut m: Mesh, lod: u32) {
+    let whole = m.v.len()
+    let fine: [f32; 3] = [0.0050, 0.0090, 0.0170]
+    let q = m.v.len()
+    let i = m.i.len()
+    let skin = ha_rgb(0xedbd9e)
+    surface(mut m, v3(-0.1, 1.462, -0.120), v3(0.096, 1.822, 0.124), fine[lod.to_u64()], 0.0, |p| va_face(p), |p, n| skin)
+    // Nothing of the scalp shows under the hair.
+    m.ha_cull(q, i, |p| p.y > 1.755 - fmax(-p.z, 0.0) * 1.1 - (if p.z < 0.045 { 0.012f32 } else { 0.0f32 }) && p.z < 0.075 || p.y < 1.490)
+    m.ha_shade(q, 0.55, |p| va_all(p))
+    // A half smile and one brow a little higher.
+    m.ha_warp(q, |p| {
+        let s = smooth(0.006, 0.026, p.x) * smooth(0.055, 0.036, absf(p.x)) * smooth(0.035, 0.070, p.z)
+        let c = smooth(0.022, 0.006, absf(p.y - 1.6175))
+        v3(p.x + 0.0015 * s * c, p.y + 0.0044 * s * c, p.z - 0.0008 * s * c)
+    })
+    m.bind(q, P_FACE, |p| ha_head_bone(p))
+
+    // Scalp under the locks.
+    q = m.v.len()
+    i = m.i.len()
+    m.tint = 0xff602000
+    let cap: [f32; 3] = [0.011, 0.016, 0.026]
+    surface(mut m, v3(-0.1, 1.600, -0.130), v3(0.100, 1.840, 0.100), cap[lod.to_u64()], 0.0, |p| {
+        let s = va_abs(p)
+        let d = ellip(s, v3(0.0, 1.722, -0.016), v3(0.0850, 0.0980, 0.1030))
+        d = smax(d, (1.752 - p.y) * 0.8 + (p.z - 0.018) * 0.62, 0.010)
+        smax(d, 1.625 - p.y + fmax(p.z + 0.02, 0.0) * 1.3, 0.010)
+    }, |p, n| 0xff803048)
+    m.bind(q, P_HAIR, |_| (4u32, 4u32, 0.0f32))
+    va_build_hair(mut m, lod)
+    va_build_goggles(mut m, lod)
+    m.ha_swell(whole, HA_NAPE, HA_BIG)
+}
+
+/// A place on the scalp: `a` round from the brow toward the left ear, `e` up toward the crown.
+fn va_scalp(a: f32, e: f32, out: f32) -> V3 {
+    let d = v3(sinf(a) * cosf(e), sinf(e), cosf(a) * cosf(e))
+    v3(d.x * (0.080 + out), 1.722 + d.y * (0.092 + out), -0.014 + d.z * (0.098 + out))
+}
+fn va_build_hair(mut m: Mesh, lod: u32) {
+    let q = m.v.len()
+    let seg = ha_n(lod, 8, 5, 4)
+    let st = ha_n(lod, 7, 4, 2)
+    let rng = Rng { s: 77 }
+    // Rows from the nape to the crown: how high they start, how many, how long and broad, how far round they reach,
+    // how much they stand off the head, and how far up the ends flick.
+    let rows: [(f32, f32, f32, f32, f32, f32, f32); 5] = [
+        (-0.42, 7.0, 0.060, 0.026, 1.9, 0.12, -0.75), (-0.08, 9.0, 0.072, 0.029, 2.0, 0.22, -0.30), (0.26, 9.0, 0.092, 0.033, 2.05, 0.30, 0.10),
+        (0.62, 9.0, 0.122, 0.036, 2.3, 0.42, 0.50), (1.02, 7.0, 0.150, 0.038, 2.8, 0.60, 0.72)]
+    for k in 0..5 {
+        let w = rows[k]
+        let n = w.1.to_u32()
+        for j in 0..n {
+            let u = (j.to_f32() + 0.5 + rng.range(-0.28, 0.28)) / n.to_f32() * 2.0 - 1.0
+            let a = PI + u * w.4
+            let root = va_scalp(a, w.0 + rng.range(-0.08, 0.08), -0.006)
+            let out = va_scalp(a, w.0, 1.0).sub(va_scalp(a, w.0, 0.0)).norm()
+            // Combed back from the brow and thrown toward his left by the wind he lives in.
+            // At the back it lies against the skull, rising above the strap and falling below it.
+            let back = smooth(0.25, 0.95, -out.z)
+            let sweep = v3(0.34 + out.x * 0.25, w.6 * (1.0 + back * 0.5), mix(if k == 0 { -0.20f32 } else if k == 1 { -0.55 } else { -0.85 }, if k < 2 { 0.05f32 } else { -0.16 }, back)).norm()
+            let off = w.5 * (1.0 - 0.35 * back)
+            let len = w.2 * rng.range(0.78, 1.28)
+            let mid_ = root.mad(out, len * (0.20 + off * 0.45)).mad(sweep, len * 0.42)
+            let tip = mid_.mad(out, len * (off * 0.45 - 0.05)).mad(sweep, len * 0.50).add(v3(rng.range(-0.016, 0.018), rng.range(-0.004, 0.030) * (0.4 + w.5), rng.range(-0.010, 0.010)))
+            // Only a few locks were ever dipped in the charge.
+            let dip = if rng.chance(0.26) && k > 0 { rng.range(0.62, 1.0) } else { rng.range(0.0, 0.50) }
+            m.ha_lock(root, mid_, tip, w.3 * rng.range(0.80, 1.20) * (if lod == 2 { 1.15f32 } else { 1.0f32 }), 0.0125, out, dip, seg, st)
+        }
     }
+    // The front: thrown up over the goggles and to the side, a few strands falling across them.
+    let front: [(f32, f32, V3, V3, f32, f32); 14] = [
+        (-1.05, 0.40, v3(-0.026, 0.030, 0.000), v3(-0.030, 0.050, -0.056), 0.027, 0.2), (-0.72, 0.58, v3(-0.022, 0.044, 0.018), v3(-0.044, 0.078, -0.030), 0.030, 0.9),
+        (-0.42, 0.70, v3(-0.006, 0.052, 0.030), v3(-0.016, 0.104, -0.004), 0.032, 0.1), (-0.14, 0.74, v3(0.006, 0.060, 0.034), v3(0.030, 0.128, 0.008), 0.033, 0.95),
+        (0.16, 0.74, v3(0.022, 0.054, 0.036), v3(0.072, 0.108, 0.018), 0.033, 0.3), (0.46, 0.64, v3(0.034, 0.044, 0.030), v3(0.094, 0.074, 0.010), 0.031, 0.8),
+        (0.78, 0.48, v3(0.040, 0.028, 0.018), v3(0.092, 0.044, -0.020), 0.029, 0.1), (1.12, 0.30, v3(0.032, 0.012, 0.000), v3(0.064, 0.016, -0.050), 0.026, 0.7),
+        (-0.34, 0.60, v3(-0.014, 0.030, 0.034), v3(-0.050, -0.014, 0.044), 0.018, 0.1), (-0.06, 0.66, v3(0.000, 0.034, 0.040), v3(-0.020, -0.030, 0.056), 0.018, 0.85),
+        (0.34, 0.58, v3(0.018, 0.028, 0.036), v3(0.052, -0.020, 0.040), 0.018, 0.3),
+        (-1.22, 0.16, v3(-0.008, 0.000, 0.010), v3(-0.002, -0.058, 0.016), 0.018, 0.1), (1.22, 0.16, v3(0.008, 0.000, 0.010), v3(0.002, -0.058, 0.016), 0.018, 0.1),
+        (-0.90, 0.95, v3(-0.020, 0.050, -0.006), v3(-0.030, 0.082, -0.060), 0.034, 0.3)]
+    for k in 0..14 {
+        let w = front[k]
+        let root = va_scalp(w.0, w.1, -0.006)
+        let out = va_scalp(w.0, w.1, 1.0).sub(va_scalp(w.0, w.1, 0.0)).norm()
+        m.ha_lock(root, root.add(w.2), root.add(w.3), w.4, 0.0120, out.add(v3(0.0, 0.0, 0.3)).norm(), w.5, seg, st)
+    }
+    m.bind(q, P_HAIR, |_| (4u32, 4u32, 0.0f32))
+}
+fn va_build_goggles(mut m: Mesh, lod: u32) {
+    let seg = ha_n(lod, 22, 12, 7)
+    for side in 0..2 {
+        let f = ha_f(v3(0.0355, 1.7480, 0.0840), v3(0.34, 0.50, 1.0), v3(1.0, 0.0, -0.30))
+        if side == 1 { f = f.other() }
+        let q = m.v.len()
+        m.tint = ha_rgb(0xb98a4a)
+        m.ha_turned(f, [(0.0300, -0.018), (0.0335, -0.008), (0.0335, 0.004), (0.0315, 0.0065), (0.0275, 0.0065), (0.0255, 0.0040), (0.0255, 0.0015)], seg)
+        m.bind(q, P_BRASS, |_| (4u32, 4u32, 0.0f32))
+        q = m.v.len()
+        m.tint = ha_rgb(0x4a2f22)
+        m.ha_turned(f, [(0.0285, -0.030), (0.0325, -0.016), (0.0325, -0.008)], seg)
+        m.bind(q, P_HIDE, |_| (4u32, 4u32, 0.0f32))
+        q = m.v.len()
+        m.tint = 0xffffffff
+        m.ha_turned(f, [(0.0258, 0.0016), (0.0200, 0.0044), (0.0110, 0.0062), (0.0, 0.0068)], seg)
+        m.bind(q, P_LENS, |_| (4u32, 4u32, 0.0f32))
+        q = m.v.len()
+        m.tint = ha_rgb(0xd2a763)
+        if lod == 0 { for k in 0..4 {
+            let a = k.to_f32() * 1.5708 + 0.785
+            m.ha_stud(f.move_(cosf(a) * 0.0295, sinf(a) * 0.0295, 0.0065), 0.0022, 6)
+        } }
+        m.bind(q, P_BRASS, |_| (4u32, 4u32, 0.0f32))
+    }
+    let q = m.v.len()
+    m.tint = ha_rgb(0xb98a4a)
+    m.ha_box(ha_f(v3(0.0, 1.7470, 0.0935), v3(0.0, 0.42, 1.0), v3(1.0, 0.0, 0.0)), 0.0085, 0.0050, 0.0040, 0.0015)
+    m.bind(q, P_BRASS, |_| (4u32, 4u32, 0.0f32))
+    q = m.v.len()
+    m.ha_strap([v3(0.062, 1.748, 0.058), v3(0.086, 1.742, 0.010), v3(0.084, 1.736, -0.045), v3(0.050, 1.732, -0.100), v3(0.0, 1.730, -0.118), v3(-0.050, 1.732, -0.100), v3(-0.084, 1.736, -0.045), v3(-0.086, 1.742, 0.010), v3(-0.062, 1.748, 0.058)], 0.0115, 0.0030, 0.0125, ha_n(lod, 26, 14, 8), |p| ellip(p, v3(0.0, 1.722, -0.016), v3(0.0850, 0.0980, 0.1030)))
+    m.bind(q, P_STRAP, |_| (4u32, 4u32, 0.0f32))
+}
+
+fn va_build_body(mut m: Mesh, lod: u32, r: Rig) {
+    let cell: [f32; 3] = [0.0125, 0.0210, 0.0350]
+    let c = cell[lod.to_u64()]
+    // Shirt, seen in the jacket's opening and above the belt.
+    let q = m.v.len()
+    let i = m.i.len()
+    surface(mut m, v3(-0.2, 1.000, -0.125), v3(0.200, 1.490, 0.115), c * 1.1, 0.0, |p| va_torso(p) - 0.002 + 0.0022 * sinf(p.y * 88.0 + sinf(absf(p.x) * 30.0) * 1.4) * smooth(1.20, 1.10, p.y), |p, n| ha_rgb(0xa9a9b2))
+    m.ha_cull(q, i, |p| p.y > 1.135 && (absf(p.x) > va_open(p.y) + 0.035 || p.z < 0.0))
+    m.ha_shade(q, 0.9, |p| va_coat(p) + (if p.z > 0.0 { 0.0f32 } else { 0.01f32 }))
+    m.bind(q, P_SHIRT, |p| va_torso_bone(p))
+    // Jacket: cropped, zipped open.
+    q = m.v.len()
+    i = m.i.len()
+    surface(mut m, v3(-0.27, 1.066, -0.160), v3(0.268, 1.492, 0.140), c, 0.0, |p| {
+        let d = va_coat(p)
+        let x = absf(p.x)
+        d = smax(d, 1.084 - 0.016 * smooth(0.0, 0.08, p.z) - p.y, 0.008)
+        d = smax(d, p.y - 1.462 - x * 0.10 + fmax(p.z, 0.0) * 0.42, 0.006)
+        if p.z > 0.0 { d = smax(d, (va_open(p.y) - x) * 0.9, 0.007) }
+        d
+    }, |p, n| ha_rgb(0x243052))
+    m.ha_cull(q, i, |p| va_coat(p) < -0.022)
+    m.ha_shade(q, 0.8, |p| va_all(p))
+    m.bind(q, P_COAT, |p| va_torso_bone(p))
+
+    // Zip: silver teeth down both edges.
+    for side in 0..2 {
+        q = m.v.len()
+        m.tint = ha_rgb(0xb9bdc6)
+        let s: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let z: [V3; 6] = [V3 {}; 6]
+        for k in 0..6 {
+            let y = 1.086 + k.to_f32() * 0.064
+            z[k] = ha_drop(v3((va_open(y) - 0.002) * s, y, 0.11), -0.0005, |p| va_coat(p))
+        }
+        m.ha_cord(z, 0.0042, 0.0042, v3(0.0, 0.0, 1.0), ha_n(lod, 6, 4, 3), ha_n(lod, 5, 3, 1))
+        m.bind(q, P_KNIT, |p| va_torso_bone(p))
+    }
+    // Waistband and plackets, sewn on in heavier hide; they also keep the cut edges crisp.
+    let n = ha_n(lod, 40, 20, 9)
+    q = m.v.len()
+    let belt: [V3; 13] = [V3 {}; 13]
+    for k in 0..13 {
+        let a = mix(0.30, TAU - 0.30, k.to_f32() / 12.0)
+        belt[k] = v3(sinf(a) * 0.165, 1.094 - 0.016 * smooth(0.0, 0.08, cosf(a) * 0.12), cosf(a) * 0.125)
+    }
+    m.ha_strap(belt, 0.0190, 0.0050, 0.0, n, |p| va_coat(p))
+    m.ha_dye(q, ha_rgb(0x2b395c))
+    m.ha_shade(q, 0.7, |p| va_all(p))
+    m.bind(q, P_COAT, |p| va_torso_bone(p))
+    q = m.v.len()
+    for side in 0..2 {
+        let s: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let z: [V3; 8] = [V3 {}; 8]
+        for k in 0..8 {
+            let y = 1.080 + k.to_f32() * 0.0475
+            z[k] = v3((va_open(y) + 0.012) * s, y, 0.11)
+        }
+        m.ha_strap(z, 0.0125, 0.0042, 0.0, ha_n(lod, 16, 8, 4), |p| va_coat(p))
+    }
+    m.ha_dye(q, ha_rgb(0x2b395c))
+    m.ha_shade(q, 0.7, |p| va_all(p))
+    m.bind(q, P_COAT, |p| va_torso_bone(p))
+    // A dark roll-neck under it all.
+    q = m.v.len()
+    m.tint = ha_rgb(0x2c303c)
+    let neck = HaF { x: v3(1.0, 0.0, 0.0), y: v3(0.0, 0.16, -1.0).norm(), z: v3(0.0, 1.0, 0.16).norm(), o: v3(0.0, 1.440, -0.012) }
+    m.ha_turned(neck, [(0.0900, -0.010), (0.0760, 0.020), (0.0650, 0.046), (0.0625, 0.082), (0.0600, 0.086), (0.0550, 0.084)], ha_n(lod, 24, 14, 8))
+    m.ha_shade(q, 0.6, |p| va_all(p))
+    m.bind(q, P_KNIT, |_| (2u32, 3u32, 0.25f32))
+    va_build_collar(mut m, lod)
+    va_build_harness(mut m, lod)
+    va_build_scarf(mut m, lod)
+}
+
+/// The standing collar: `u` runs from the right lapel round the nape to the left, `v` up; `t` is 0 on the outside, 1 within.
+fn va_collar(u: f32, v: f32, t: f32) -> V3 {
+    let a = u * 2.62
+    let k = smooth(0.52, 1.0, absf(u))
+    let hgt = mix(0.106, 0.122, smooth(0.0, 0.6, absf(u))) - 0.030 * smooth(0.80, 1.0, absf(u))
+    let rad = 0.0760 + v * (0.020 + 0.018 * smooth(0.2, 0.7, absf(u))) - t * 0.0075
+    let y = 1.462 - 0.064 * k + hgt * v * (1.0 + 0.10 * k)
+    let x = sinf(a) * rad * (1.0 + 0.10 * k)
+    let z = -0.024 - cosf(a) * (rad * 0.98 + 0.030 * k * (1.0 - v * 0.35))
+    v3(x, y - t * 0.0006, z)
+}
+fn va_build_collar(mut m: Mesh, lod: u32) {
+    let nu = ha_n(lod, 34, 16, 8)
+    let nv = ha_n(lod, 6, 3, 1)
+    let q = m.v.len()
+    m.tint = ha_rgb(0x243052)
+    m.ha_patch(nu, nv, true, |u, v| va_collar(u * 2.0 - 1.0, v, 0.0))
+    m.bind(q, P_COAT, |_| (2u32, 3u32, 0.12f32))
+    q = m.v.len()
+    m.tint = 0xffffffff
+    m.ha_patch(nu, nv, false, |u, v| va_collar(u * 2.0 - 1.0, v, 1.0))
+    m.ha_shade(q, 1.0, |p| smin(ellip(p, v3(0.0, 1.43, 0.0), v3(0.11, 0.05, 0.10)), limb(p, v3(0.0, 1.44, -0.02), v3(0.0, 1.60, -0.02), 0.060, 0.052), 0.02))
+    m.bind(q, P_COLLAR, |_| (2u32, 3u32, 0.12f32))
+    // Rolled leather edge, with the ends closed.
+    q = m.v.len()
+    m.tint = ha_rgb(0x36476f)
+    let e: [V3; 15] = [V3 {}; 15]
+    e[0] = va_collar(-1.0, 0.0, 0.5)
+    e[14] = va_collar(1.0, 0.0, 0.5)
+    for k in 1..14 { e[k] = va_collar(((k - 1).to_f32() / 6.0 - 1.0) * 1.0, 1.0, 0.5) }
+    m.ha_cord(e, 0.0054, 0.0054, v3(0.0, 1.0, 0.13), ha_n(lod, 7, 5, 3), ha_n(lod, 4, 2, 1))
+    m.bind(q, P_COAT, |_| (2u32, 3u32, 0.12f32))
+}
+
+fn va_build_harness(mut m: Mesh, lod: u32) {
+    let n = ha_n(lod, 44, 20, 9)
+    let th: f32 = 0.0042
+    let q = m.v.len()
+    // Right shoulder, across the chest to the left ribs, round the back and up again.
+    m.ha_strap([v3(-0.090, 1.480, -0.020), v3(-0.094, 1.440, 0.080), v3(-0.086, 1.350, 0.130), v3(-0.030, 1.275, 0.130), v3(0.050, 1.205, 0.115), v3(0.125, 1.155, 0.050), v3(0.130, 1.160, -0.060), v3(0.050, 1.230, -0.130), v3(-0.045, 1.330, -0.130), v3(-0.088, 1.430, -0.095), v3(-0.090, 1.480, -0.020)], 0.0165, th, 0.0005, n, |p| va_coat(p))
+    // Left shoulder loop, under the arm.
+    m.ha_strap([v3(0.094, 1.480, -0.020), v3(0.100, 1.440, 0.080), v3(0.106, 1.360, 0.120), v3(0.120, 1.295, 0.100), v3(0.160, 1.270, 0.020), v3(0.140, 1.280, -0.080), v3(0.090, 1.340, -0.130), v3(0.088, 1.430, -0.100), v3(0.094, 1.480, -0.020)], 0.0145, th, 0.0005, n, |p| va_coat(p))
+    // Short strap closing the right side.
+    m.ha_strap([v3(-0.086, 1.350, 0.130), v3(-0.120, 1.300, 0.100), v3(-0.165, 1.270, 0.010), v3(-0.130, 1.270, -0.090), v3(-0.020, 1.305, -0.130)], 0.0140, th, 0.0005, n * 2 / 3, |p| va_coat(p))
+    m.ha_shade(q, 0.5, |p| va_all(p))
+    m.bind(q, P_STRAP, |p| va_torso_bone(p))
+    if lod < 2 {
+        q = m.v.len()
+        m.tint = ha_rgb(0xc89a55)
+        let at: [(V3, V3, f32); 6] = [(v3(-0.0905, 1.405, 0.10), v3(0.05, -1.0, 0.0), 0.0195), (v3(-0.060, 1.308, 0.13), v3(0.8, -1.0, 0.0), 0.0195), (v3(0.018, 1.232, 0.12), v3(1.0, -0.9, 0.0), 0.0195), (v3(0.103, 1.395, 0.11), v3(0.05, -1.0, 0.0), 0.0175), (v3(0.000, 1.285, -0.13), v3(1.0, -0.95, 0.0), 0.0195), (v3(0.1, 1.33, -0.13), v3(0.3, -1.0, 0.0), 0.0175)]
+        for k in 0..6 { m.ha_buckle(ha_rest(at[k].0, at[k].1, th + 0.003, |p| va_coat(p)), 0.0125, at[k].2, 0.0026) }
+        m.bind(q, P_BRASS, |p| va_torso_bone(p))
+    }
+}
+/// Two tails of a scarf knotted at the nape, hanging down their own bones.
+fn va_build_scarf(mut m: Mesh, lod: u32) {
+    let nu = ha_n(lod, 7, 4, 2)
+    let nv = ha_n(lod, 22, 12, 5)
+    let chain: [V3; 6] = [v3(0.04, 1.475, -0.108), v3(0.05, 1.395, -0.158), v3(0.06, 1.285, -0.192), v3(0.07, 1.165, -0.215), v3(0.08, 1.035, -0.230), v3(0.09, 0.930, -0.238)]
+    let q = m.v.len()
+    for tail in 0..2 {
+        let s: f32 = if tail == 0 { 1.0 } else { -1.0 }
+        let len: f32 = if tail == 0 { 1.0 } else { 0.80 }
+        {
+            let from = m.count()
+            m.ha_patch(nu, nv, tail == 1, |u, v| {
+                let t = v * len
+                // The end is cut to a swallow's tail.
+                let cut = 0.050 * (1.0 - absf(u * 2.0 - 1.0)) * smooth(0.80, 1.0, v)
+                let c = curve_at(chain, fmax(t - cut, 0.0))
+                let w = mix(0.018, 0.043, smooth(0.0, 0.45, v)) * (1.0 - 0.10 * v)
+                let x = (u * 2.0 - 1.0) * s
+                let fold = 0.008 * sinf(x * 3.4 + v * 7.0 + s) * smooth(0.0, 0.25, v)
+                v3(c.x - 0.045 + s * (0.018 + 0.034 * v) + x * w, c.y + 0.006 * x * s, c.z + fold + (if tail == 0 { 0.0f32 } else { 0.011f32 }))
+            })
+            let k = from
+            while k < m.count() {
+                let j = (k - from)
+                let u = (j % (nu + 1)).to_f32() / nu.to_f32()
+                let v = (j / (nu + 1)).to_f32() / nv.to_f32()
+                m.v[k.to_u64() * 8 + 6] = to_byte(u) | (to_byte(v) << 8) | 0xffff0000
+                k += 1
+            }
+        }
+    }
+    m.bind(q, P_SCARF, |p| va_chain_bone(p))
+    q = m.v.len()
+    let c: [f32; 3] = [0.007, 0.012, 0.020]
+    m.clay(v3(-0.055, 1.425, -0.150), v3(0.055, 1.495, -0.080), c[lod.to_u64()], 0.0, |p| {
+        let d = ellip(p, v3(0.0, 1.462, -0.116), v3(0.026, 0.022, 0.020))
+        d = smin(d, ellip(p, v3(0.024, 1.458, -0.108), v3(0.022, 0.016, 0.016)), 0.006)
+        d = smin(d, ellip(p, v3(-0.024, 1.458, -0.108), v3(0.022, 0.016, 0.016)), 0.006)
+        d + 0.0016 * sinf(p.x * 300.0 + p.y * 160.0)
+    }, |p, n| 0xffff3080)
+    m.bind(q, P_SCARF, |_| (2u32, 2u32, 0.0f32))
+}
+fn va_chain_bone(p: V3) -> (u32, u32, f32) {
+    let y: [f32; 6] = [1.475, 1.395, 1.285, 1.165, 1.035, 0.900]
+    // Each link turns about its own top, so a point halfway down a link belongs to it alone.
+    for k in 0u64..5 {
+        if p.y > y[k + 1] || k == 4 {
+            let b = (19 + k).to_u32()
+            let t = (y[k] - p.y) / (y[k] - y[k + 1])
+            if t < 0.5 { return (if k == 0 { 2 } else { b - 1 }, b, 0.5 + t) }
+            return (b, if k == 4 { b } else { b + 1 }, if k == 4 { 0.0 } else { t - 0.5 })
+        }
+    }
+    (23, 23, 0.0)
+}
+
+fn va_build_arms(mut m: Mesh, lod: u32, r: Rig) {
+    let v0 = m.v.len()
+    let i0 = m.i.len()
+    let f = va_arm(r.shoulder)
+    let c: [f32; 3] = [0.0122, 0.0200, 0.0320]
+    let cell = c[lod.to_u64()]
+    let q = m.v.len()
+    m.clay(v3(-0.085, -0.080, -0.085), v3(0.392, 0.088, 0.085), cell, 0.0, |p| smax(va_sleeve(p), p.x - 0.384, 0.006), |p, n| ha_rgb(0x243052))
+    m.ha_place(q, f)
+    m.ha_shade(q, 0.8, |p| va_all(p))
+    m.bind(q, P_COAT, |p| va_arm_bone(p))
+    // Ribbed cuff, pushed up the forearm.
+    let seg = ha_n(lod, 26, 14, 8)
+    q = m.v.len()
+    m.tint = ha_rgb(0xc9c5c0)
+    let al = HaF { x: f.y, y: f.z, z: f.x, o: f.at(0.0, 0.0, 0.004) }
+    m.ha_turned(al, [(0.0500, 0.372), (0.0575, 0.378), (0.0590, 0.392), (0.0575, 0.408), (0.0520, 0.414), (0.0390, 0.413)], seg)
+    m.bind(q, P_KNIT, |p| va_arm_bone(p))
+    // Light band round the upper arm, set in a dark seat.
+    q = m.v.len()
+    m.tint = ha_rgb(0x1a2236)
+    m.ha_turned(al.move_(0.0, 0.0, 0.0), [(0.0560, 0.152), (0.0620, 0.155), (0.0620, 0.183), (0.0560, 0.186)], seg)
+    m.bind(q, P_ARMOUR, |p| va_arm_bone(p))
+    q = m.v.len()
+    m.tint = ha_rgb(0x38dcff)
+    m.ha_turned(al, [(0.0615, 0.161), (0.0640, 0.163), (0.0640, 0.175), (0.0615, 0.177)], seg)
+    m.bind(q, P_GLOW, |p| va_arm_bone(p))
+    // Bare forearm.
+    q = m.v.len()
+    let fc: [f32; 3] = [0.0115, 0.0150, 0.0260]
+    m.clay(v3(0.395, -0.050, -0.050), v3(0.520, 0.050, 0.055), fc[lod.to_u64()], 0.0, |p| {
+        let d = limb(p, v3(0.390, 0.0, 0.004), v3(0.530, 0.0, 0.0), 0.0430, 0.0300)
+        smin(d, ellip(p, v3(0.420, 0.004, 0.012), v3(0.060, 0.040, 0.036)), 0.020)
+    }, |p, n| ha_rgb(0xe8b595))
+    m.ha_place(q, f)
+    m.ha_shade(q, 0.9, |p| va_all(p))
+    m.bind(q, P_SKIN, |p| va_arm_bone(p))
+    va_build_hand(mut m, lod, f, al)
+    // Shoulder armour: three overlapping silver leaves.
+    q = m.v.len()
+    m.tint = ha_rgb(0xb4bccb)
+    let pf = HaF { x: f.x, y: f.z.scale(-1.0), z: f.y, o: f.at(0.030, 0.000, 0.0) }
+    let sub = ha_n(lod, 4, 2, 1)
+    let rg = ha_n(lod, 4, 2, 1)
+    m.ha_plate(pf.move_(0.062, 0.0, 0.0), [(-0.040, -0.052), (0.030, -0.054), (0.052, -0.030), (0.052, 0.030), (0.030, 0.054), (-0.040, 0.052)], 0.0035, 0.0735, -0.058, 2.0, 8.2, sub, rg)
+    m.ha_plate(pf.move_(0.012, 0.0, 0.0), [(-0.058, -0.050), (-0.030, -0.066), (0.028, -0.066), (0.050, -0.034), (0.050, 0.034), (0.028, 0.066), (-0.030, 0.066), (-0.058, 0.050)], 0.0040, 0.0860, -0.066, 3.4, 7.6, sub, rg)
+    m.ha_shade(q, 0.5, |p| va_all(p))
+    m.bind(q, P_SILVER, |p| { let w = va_arm_bone(p)
+        (5u32, 6u32, fmax(w.2, 0.6) * 0.9) })
+    m.mirror(v0, i0)
+    // Guns hang from bones of their own, so they are built on each side rather than mirrored.
+    va_build_gun(mut m, lod, HaF { x: f.x, y: f.z, z: f.y.scale(-1.0), o: r.ex[12] }, 31)
+    let g = HaF { x: f.x, y: f.z, z: f.y.scale(-1.0), o: r.ex[12] }.other()
+    va_build_gun(mut m, lod, g, 30)
+}
+/// Glove and fingers. Paint separates hide (dark) from bare skin.
+fn va_build_hand(mut m: Mesh, lod: u32, f: HaF, al: HaF) {
+    let c: [f32; 3] = [0.0060, 0.0105, 0.0175]
+    let w = f.move_(0.547, 0.0, 0.0)
+    let q = m.v.len()
+    // Bare fingers first, then the glove a shade thicker, cut off at the first knuckle.
+    m.clay(v3(0.020, -0.068, -0.042), v3(0.124, 0.006, 0.058), c[lod.to_u64()], 0.0, |p| smax(ha_fist(p, 1.0), 0.072 - p.x - fmax(-p.y - 0.020, 0.0) * 2.0, 0.003), |p, n| ha_rgb(0xe8b595))
+    m.ha_place(q, w)
+    m.bind(q, P_SKIN, |_| (8u32, 8u32, 0.0f32))
+    q = m.v.len()
+    m.clay(v3(-0.066, -0.046, -0.052), v3(0.112, 0.030, 0.060), c[lod.to_u64()], 0.0, |p| smax(smax(ha_fist(p, 1.0) - 0.0026, -0.052 - p.x, 0.003), (p.x - 0.088) * 0.75 - (p.y + 0.014) * 0.66, 0.002), |p, n| ha_rgb(0x33303a))
+    m.ha_place(q, w)
+    m.bind(q, P_HIDE, |p| va_arm_bone(p))
+    let seg = ha_n(lod, 20, 11, 7)
+    q = m.v.len()
+    m.tint = ha_rgb(0x2a2831)
+    m.ha_turned(al, [(0.0330, 0.492), (0.0385, 0.495), (0.0385, 0.518), (0.0340, 0.521)], seg)
+    m.bind(q, P_HIDE, |p| va_arm_bone(p))
+    q = m.v.len()
+    m.tint = ha_rgb(0xb9bec8)
+    m.ha_box(w.move_(-0.041, 0.039, 0.0), 0.011, 0.003, 0.009, 0.0012)
+    // Armoured back of the hand.
+    m.tint = ha_rgb(0x59606e)
+    let bk = HaF { x: f.x, y: f.z.scale(-1.0), z: f.y, o: w.at(0.040, 0.000, 0.000) }
+    m.ha_plate(bk, [(-0.024, -0.016), (-0.010, -0.026), (0.026, -0.030), (0.032, 0.0), (0.026, 0.028), (-0.010, 0.024), (-0.024, 0.014)], 0.0020, 0.0270, -0.016, 1.0, 5.0, ha_n(lod, 2, 1, 1), 2)
+    m.bind(q, P_STEEL, |p| va_arm_bone(p))
+    if lod < 2 {
+        q = m.v.len()
+        m.tint = ha_rgb(0x38dcff)
+        let z: [f32; 4] = [0.0325, 0.0115, -0.0090, -0.0285]
+        for k in 0..4 { m.ha_plate(HaF { x: f.x, y: f.z.scale(-1.0), z: f.dir(0.45, 1.0, 0.0).norm(), o: w.at(0.0835, 0.006, z[k]) }, [(-0.0075, -0.0035), (0.0, -0.0055), (0.0075, -0.0035), (0.0075, 0.0035), (0.0, 0.0055), (-0.0075, 0.0035)], 0.0012, 0.0155, -0.009, 0.0, 0.0, 1, 1) }
+        m.bind(q, P_GLOW, |_| (8u32, 8u32, 0.0f32))
+    }
+}
+
+/// An arc revolver. `f`: x down the barrel, y up over the sights, z to the palm; origin at the gun's bone.
+fn va_build_gun(mut m: Mesh, lod: u32, g: HaF, bone: u32) {
+    let f = g.move_(0.0, 0.0, 0.026)
+    let seg = ha_n(lod, 18, 10, 6)
+
+    let q = m.v.len()
+    // Steel frame under everything, back strap to muzzle.
+    m.tint = ha_rgb(0x6f7888)
+    m.ha_slab(f, [(-0.046, 0.030), (-0.030, 0.012), (0.074, 0.012), (0.086, 0.020), (0.212, 0.020), (0.224, 0.030), (0.224, 0.044), (0.090, 0.046), (0.088, 0.030), (0.020, 0.030), (0.012, 0.050), (0.008, 0.088), (-0.016, 0.092), (-0.034, 0.074)], 0.0028, 0.0170)
+    m.ha_slab(f, [(0.010, 0.082), (0.228, 0.080), (0.232, 0.086), (0.226, 0.094), (0.060, 0.097), (0.006, 0.097)], 0.0022, 0.0085)
+    m.ha_slab(f.move_(0.095, 0.0325, 0.0), [(0.0, -0.006), (0.100, -0.006), (0.104, 0.0), (0.100, 0.007), (0.0, 0.007)], 0.0018, 0.0200)
+    // Sights and hammer.
+    m.ha_slab(f, [(0.196, 0.093), (0.222, 0.093), (0.218, 0.105), (0.208, 0.105)], 0.0012, 0.0032)
+    m.ha_slab(f, [(0.006, 0.094), (0.032, 0.094), (0.026, 0.104), (0.008, 0.106)], 0.0014, 0.0060)
+    m.ha_slab(f, [(-0.030, 0.076), (-0.018, 0.086), (-0.030, 0.104), (-0.046, 0.110), (-0.050, 0.102), (-0.038, 0.092)], 0.0014, 0.0045)
+    if lod < 2 { m.ha_cord([f.at(0.010, 0.014, 0.0), f.at(0.016, -0.014, 0.0), f.at(0.040, -0.024, 0.0), f.at(0.062, -0.014, 0.0), f.at(0.066, 0.014, 0.0)], 0.0034, 0.0050, f.z, 6, ha_n(lod, 4, 2, 1))
+        m.ha_slab(f, [(0.034, 0.014), (0.042, 0.014), (0.040, -0.004), (0.046, -0.014), (0.040, -0.014), (0.034, -0.004)], 0.0010, 0.0030) }
+    // Muzzle collar.
+    let b = HaF { x: f.y, y: f.z, z: f.x, o: f.at(0.0, 0.0630, 0.0) }
+    m.ha_turned(b, [(0.0140, 0.222), (0.0205, 0.224), (0.0225, 0.227), (0.0225, 0.240), (0.0205, 0.244), (0.0150, 0.244), (0.0130, 0.238)], seg)
+    // Cylinder.
+    m.ha_turned(b.move_(-0.004, 0.0, 0.0), [(0.0120, 0.018), (0.0270, 0.018), (0.0300, 0.021), (0.0300, 0.078), (0.0270, 0.083), (0.0120, 0.083)], seg)
+    m.ha_turned(b, [(0.0155, 0.083), (0.0155, 0.096), (0.0190, 0.097), (0.0190, 0.102), (0.0110, 0.102)], seg)
+    m.bind(q, P_STEEL, |_| (bone, bone, 0.0f32))
+    // Bronze shroud with a window over the coil, and bronze cheeks at the back.
+    q = m.v.len()
+    m.tint = ha_rgb(0xa9683a)
+    m.ha_slab(f, [(0.164, 0.044), (0.224, 0.044), (0.224, 0.084), (0.100, 0.086), (0.096, 0.078), (0.158, 0.077), (0.164, 0.072)], 0.0030, 0.0215)
+    m.ha_slab(f, [(-0.028, 0.034), (0.008, 0.034), (0.006, 0.060), (-0.006, 0.070), (-0.024, 0.068)], 0.0020, 0.0195)
+    m.bind(q, P_BRASS, |_| (bone, bone, 0.0f32))
+    // Grip.
+    q = m.v.len()
+    m.tint = ha_rgb(0x6b3f2a)
+    m.ha_slab(f, [(-0.036, 0.018), (0.010, 0.014), (0.008, -0.020), (-0.004, -0.070), (-0.006, -0.094), (-0.044, -0.090), (-0.042, -0.050), (-0.034, -0.010)], 0.0050, 0.0145)
+    m.bind(q, P_HIDE, |_| (bone, bone, 0.0f32))
+    q = m.v.len()
+    m.tint = ha_rgb(0x7c8494)
+    m.ha_slab(f, [(-0.003, -0.090), (-0.003, -0.100), (-0.046, -0.097), (-0.046, -0.086)], 0.0020, 0.0165)
+    if lod == 0 { for side in 0..2 {
+        let s: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let at: [(f32, f32, f32, f32); 5] = [(-0.014, 0.050, 0.0195, 0.0045), (0.105, 0.0325, 0.0200, 0.0032), (0.190, 0.0325, 0.0200, 0.0032), (-0.020, -0.012, 0.0145, 0.0036), (0.212, 0.052, 0.0215, 0.0028)]
+        for k in 0..5 { m.ha_stud(HaF { x: f.x.scale(s), y: f.y, z: f.z.scale(s), o: f.at(at[k].0, at[k].1, at[k].2 * s) }, at[k].3, 8) }
+    } }
+    m.bind(q, P_STEEL, |_| (bone, bone, 0.0f32))
+    // Light: the coil, slots in the cylinder, vents and the bore.
+    q = m.v.len()
+    m.tint = ha_rgb(0x3ad4ff)
+    m.ha_turned(b, [(0.0085, 0.098), (0.0085, 0.168)], ha_n(lod, 10, 7, 5))
+    if lod < 2 { for k in 0..6 {
+        let z = 0.106 + k.to_f32() * 0.0100
+        m.ha_turned(b, [(0.0085, z - 0.0036), (0.0135, z - 0.0012), (0.0135, z + 0.0012), (0.0085, z + 0.0036)], ha_n(lod, 12, 7, 5))
+    }
+    for k in 0..6 {
+        let a = k.to_f32() * TAU / 6.0
+        let o = b.move_(-0.004, 0.0, 0.050)
+        let out = o.dir(cosf(a), sinf(a), 0.0)
+        m.ha_box(ha_f(o.at(cosf(a) * 0.0295, sinf(a) * 0.0295, 0.0), out, f.x), 0.0200, 0.0042, 0.0018, 0.0012)
+    }
+    for side in 0..2 {
+        let s: f32 = if side == 0 { 1.0 } else { -1.0 }
+        for k in 0..2 { m.ha_box(HaF { x: f.dir(1.0, 0.25, 0.0).norm(), y: f.dir(-0.25, 1.0, 0.0).norm().scale(s), z: f.z.scale(s), o: f.at(0.178 + k.to_f32() * 0.013, 0.066, 0.0215 * s) }, 0.0030, 0.0085, 0.0006, 0.0003) }
+    } }
+    m.ha_turned(b, [(0.0135, 0.2385), (0.0060, 0.2350), (0.0, 0.2350)], seg)
+    m.bind(q, P_GLOW, |_| (bone, bone, 0.0f32))
+}
+
+/// Sole of a left boot, looking up from below: x outward, y forward.
+const VA_SOLE: [(f32, f32); 12] = [(-0.0330, -0.0962), (0.0330, -0.0962), (0.0473, -0.0720), (0.0451, -0.0060), (0.0572, 0.0600), (0.0594, 0.1205), (0.0440, 0.1678), (0.0110, 0.1854), (-0.0242, 0.1755), (-0.0462, 0.1315), (-0.0462, 0.0600), (-0.0418, -0.0060)]
+
+fn va_build_legs(mut m: Mesh, lod: u32) {
+    let c: [f32; 3] = [0.0142, 0.0230, 0.0360]
+    let cell = c[lod.to_u64()]
+    let q = m.v.len()
+    let i = m.i.len()
+    surface(mut m, v3(-0.21, 0.215, -0.135), v3(0.205, 1.060, 0.120), cell, 0.0, |p| smax(smax(va_slacks(p), 0.232 - p.y, 0.006), p.y - 1.030, 0.006), |p, n| ha_rgb(0x454a5c))
+    m.ha_shade(q, 0.85, |p| va_all(p))
+    m.bind(q, P_SLACKS, |p| va_leg_bone(p))
+
+    let v0 = m.v.len()
+    let i0 = m.i.len()
+    q = v0
+    let bc: [f32; 3] = [0.0116, 0.0190, 0.0300]
+    m.clay(v3(0.030, 0.012, -0.118), v3(0.190, 0.318, 0.204), bc[lod.to_u64()], 0.0, |p| smax(va_boot(p), p.y - 0.305, 0.006), |p, n| ha_rgb(0x30323c))
+    m.ha_shade(q, 0.8, |p| va_all(p))
+    m.bind(q, P_ARMOUR, |p| va_leg_bone(p))
+    // Sole: rubber, a seam of light, a welt.
+    let up = HaF { x: v3(1.0, 0.0, 0.0), y: v3(0.0, 0.0, 1.0), z: v3(0.0, 1.0, 0.0), o: v3(0.108, 0.0, 0.0) }
+    let sb = ha_n(lod, 3, 2, 1)
+    q = m.v.len()
+    m.tint = ha_rgb(0x23252d)
+    m.ha_plate(up, VA_SOLE, 0.0030, 0.0140, 0.0, 0.0, 0.0, sb, 1)
+    let wide: [(f32, f32); 12] = VA_SOLE
+    for k in 0..12 { wide[k] = (wide[k].0 * 1.02, wide[k].1 * 1.01) }
+    m.ha_plate(up.move_(0.0, 0.0, 0.0), wide, 0.0040, 0.0400, -0.0285, 0.0, 0.0, sb, 1)
+    m.ha_shade(q, 0.3, |p| va_all(p))
+    m.bind(q, P_ARMOUR, |_| (14u32, 15u32, 1.0f32))
+    q = m.v.len()
+    m.tint = ha_rgb(0x38dcff)
+    for k in 0..12 { wide[k] = (wide[k].0 * 0.975, wide[k].1 * 0.985) }
+    m.ha_plate(up, wide, 0.0010, 0.0300, -0.0120, 0.0, 0.0, sb, 1)
+    // Ankle jet rings, heel jets, the slit in the shin.
+    let seg = ha_n(lod, 20, 11, 6)
+    let an = ha_f(v3(0.1560, 0.135, -0.012), v3(1.0, 0.05, -0.10), v3(0.0, 0.0, 1.0))
+    m.ha_turned(an, [(0.0190, 0.0060), (0.0190, 0.0090), (0.0135, 0.0090), (0.0135, 0.0060)], seg)
+    m.ha_turned(an, [(0.0060, 0.0080), (0.0045, 0.0098), (0.0, 0.0098)], ha_n(lod, 10, 6, 4))
+    let jet = ha_f(v3(0.108, 0.175, -0.068), v3(0.0, -0.80, -0.60), v3(1.0, 0.0, 0.0))
+    for k in 0..2 { m.ha_turned(jet.move_(k.to_f32() * 0.036 - 0.018, 0.0, 0.0), [(0.0120, 0.0235), (0.0050, 0.0140), (0.0, 0.0140)], ha_n(lod, 12, 7, 5)) }
+    m.bind(q, P_GLOW, |p| va_leg_bone(p))
+    q = m.v.len()
+    m.tint = ha_rgb(0x6b7382)
+    m.ha_turned(an, [(0.0290, -0.014), (0.0290, 0.0040), (0.0260, 0.0078), (0.0200, 0.0078), (0.0200, 0.0055), (0.0125, 0.0055), (0.0125, 0.0078), (0.0065, 0.0078)], seg)
+    for k in 0..2 { m.ha_turned(jet.move_(k.to_f32() * 0.036 - 0.018, 0.0, 0.0), [(0.0100, -0.020), (0.0155, -0.012), (0.0165, 0.018), (0.0145, 0.026), (0.0120, 0.026), (0.0110, 0.020)], ha_n(lod, 12, 7, 5)) }
+    m.bind(q, P_STEEL, |p| va_leg_bone(p))
+
+    // Straps over the instep and the shaft.
+    q = m.v.len()
+    m.ha_strap([v3(0.050, 0.045, 0.045), v3(0.066, 0.105, 0.065), v3(0.110, 0.128, 0.070), v3(0.152, 0.105, 0.062), v3(0.166, 0.045, 0.045)], 0.0150, 0.0040, 0.0005, ha_n(lod, 14, 8, 5), |p| va_boot(p))
+    m.ha_strap([v3(0.108, 0.262, 0.060), v3(0.170, 0.262, -0.010), v3(0.108, 0.262, -0.080), v3(0.046, 0.262, -0.010), v3(0.108, 0.262, 0.060)], 0.0110, 0.0040, 0.0005, ha_n(lod, 20, 11, 6), |p| va_boot(p))
+    m.bind(q, P_STRAP, |p| va_leg_bone(p))
+    q = m.v.len()
+    m.tint = ha_rgb(0xc2c7d0)
+    let bu = ha_rest(v3(0.112, 0.120, 0.075), v3(1.0, 0.0, 0.0), 0.003, |p| va_boot(p))
+    m.ha_plate(bu, [(-0.022, -0.016), (0.022, -0.016), (0.026, 0.0), (0.022, 0.016), (-0.022, 0.016), (-0.026, 0.0)], 0.0020, 0.0055, 0.004, 4.0, 0.0, 2, 1)
+    m.bind(q, P_SILVER, |p| va_leg_bone(p))
+
+    // Knee and shin guards.
+    q = m.v.len()
+    m.tint = ha_rgb(0x565c6b)
+    let kn = ha_f(v3(0.104, 0.522, 0.0), v3(0.06, 0.04, 1.0), v3(1.0, 0.0, 0.0))
+    let s2 = ha_n(lod, 3, 2, 1)
+    m.ha_plate(kn, [(-0.040, -0.020), (-0.026, -0.068), (0.026, -0.068), (0.040, -0.020), (0.046, 0.030), (0.028, 0.066), (-0.028, 0.066), (-0.046, 0.030)], 0.0040, 0.0830, -0.066, 7.0, 3.4, s2, ha_n(lod, 3, 2, 1))
+    m.tint = ha_rgb(0x6d7484)
+    m.ha_plate(kn, [(-0.026, -0.014), (-0.016, -0.050), (0.016, -0.050), (0.026, -0.014), (0.028, 0.022), (0.016, 0.044), (-0.016, 0.044), (-0.028, 0.022)], 0.0030, 0.0890, -0.078, 7.0, 3.4, s2, 2)
+    let sh = ha_f(v3(0.1075, 0.285, -0.004), v3(0.04, -0.07, 1.0), v3(1.0, 0.0, 0.0))
+    m.tint = ha_rgb(0x565c6b)
+    m.ha_plate(sh, [(-0.034, 0.090), (-0.044, 0.040), (-0.038, -0.060), (-0.020, -0.090), (0.020, -0.090), (0.038, -0.060), (0.044, 0.040), (0.034, 0.090), (0.0, 0.104)], 0.0040, 0.0720, -0.054, 8.0, 0.8, s2, ha_n(lod, 3, 2, 1))
+    m.ha_shade(q, 0.5, |p| va_all(p))
+    m.bind(q, P_STEEL, |p| {
+        if p.y > 0.42 { (13u32, 14u32, 0.62f32) } else { va_leg_bone(v3(p.x, fmax(p.y, 0.16), p.z)) }
+    })
+    q = m.v.len()
+    m.tint = ha_rgb(0x38dcff)
+    m.ha_plate(sh.move_(0.0, 0.010, 0.0), [(-0.0045, 0.048), (-0.0045, -0.020), (0.0, -0.034), (0.0045, -0.020), (0.0045, 0.048), (0.0, 0.056)], 0.0008, 0.0735, -0.070, 8.0, 0.8, 1, 1)
+    m.bind(q, P_GLOW, |_| (14u32, 14u32, 0.0f32))
+    m.mirror(v0, i0)
+}
+
+fn va_hips(p: V3) -> f32 { smin(va_torso(p) - 0.004, va_slacks(p), 0.020) }
+/// A soft pouch with a flap, facing out of `f`.
+fn Mesh.ha_pouch(mut m: Mesh, f: HaF, w: f32, h: f32, d: f32, b: f32, lod: u32, part: u32, who: u32, two: u32, k: f32) {
+    let q = m.v.len()
+    m.tint = ha_rgb(0x5d3a27)
+    m.ha_box(f.move_(0.0, 0.0, d), w, h, d, 0.005)
+    m.tint = ha_rgb(0x6c4630)
+    m.ha_plate(f.move_(0.0, h * 0.42, d * 2.0), [(-w - 0.003, h * 0.66), (-w - 0.003, -h * 0.30), (-w * 0.45, -h * 0.72), (w * 0.45, -h * 0.72), (w + 0.003, -h * 0.30), (w + 0.003, h * 0.66)], 0.0022, 0.0050, 0.002, 0.0, 0.0, 1, 1)
+    m.ha_box(f.move_(0.0, h + 0.002, d + 0.002), w + 0.003, 0.0035, d + 0.005, 0.0018)
+    m.bind(q, part, |_| (who, two, k))
+    if lod < 2 {
+        q = m.v.len()
+        m.tint = ha_rgb(0xc89a55)
+        m.ha_stud(f.move_(0.0, h * 0.02, d * 2.0 + 0.005), 0.0045, 8)
+        m.bind(q, P_BRASS, |_| (who, two, k))
+    }
+}
+fn va_build_gear(mut m: Mesh, lod: u32) {
+    let n = ha_n(lod, 40, 20, 9)
+    let q = m.v.len()
+    let ring: [V3; 13] = [V3 {}; 13]
+    for k in 0..13 {
+        let a = k.to_f32() / 12.0 * TAU + 0.1
+        ring[k] = v3(sinf(a) * 0.155, 1.024 - 0.008 * cosf(a), cosf(a) * 0.115)
+    }
+    m.ha_strap(ring, 0.0210, 0.0052, 0.0010, n, |p| va_hips(p))
+    // Second belt slung low over the right hip.
+    for k in 0..13 {
+        let a = k.to_f32() / 12.0 * TAU + 0.1
+        ring[k] = v3(sinf(a) * 0.165, 0.972 + sinf(a) * 0.034, cosf(a) * 0.125)
+    }
+    m.ha_strap(ring, 0.0150, 0.0046, 0.0030, n, |p| va_hips(p))
+    m.ha_shade(q, 0.4, |p| va_all(p))
+    m.bind(q, P_STRAP, |_| (0u32, 0u32, 0.0f32))
+    // Thigh straps and a drop case on the right leg.
+    q = m.v.len()
+    for e in 0..2 {
+        let y = 0.760 - e.to_f32() * 0.085
+        let t: [V3; 9] = [V3 {}; 9]
+        for k in 0..9 {
+            let a = k.to_f32() / 8.0 * TAU
+            t[k] = v3(-0.098 + sinf(a) * 0.090, y + sinf(a) * 0.006, 0.006 + cosf(a) * 0.090)
+        }
+        m.ha_strap(t, 0.0125, 0.0042, 0.0010, ha_n(lod, 26, 13, 7), |p| va_slacks(v3(fmin(p.x, -0.012), p.y, p.z)))
+    }
+    m.ha_strap([v3(-0.150, 0.955, 0.030), v3(-0.176, 0.900, 0.018), v3(-0.188, 0.830, 0.010)], 0.0125, 0.0042, 0.0020, ha_n(lod, 6, 4, 2), |p| va_slacks(p))
+    m.ha_shade(q, 0.4, |p| va_all(p))
+    m.bind(q, P_STRAP, |p| va_leg_bone(v3(-0.1, fmin(p.y, 0.80), 0.0)))
+    m.ha_pouch(ha_f(v3(-0.166, 0.735, 0.004), v3(-1.0, 0.10, 0.10), v3(0.0, 0.0, 1.0)), 0.034, 0.074, 0.016, 0.0, lod, P_HIDE, 16, 16, 0.0)
+    // Pouches on the belts.
+    m.ha_pouch(ha_f(v3(-0.140, 0.985, 0.060), v3(-0.80, 0.0, 0.60), v3(0.60, 0.0, 0.80)), 0.027, 0.040, 0.015, 0.0, lod, P_HIDE, 0, 0, 0.0)
+    m.ha_pouch(ha_f(v3(-0.158, 0.985, -0.012), v3(-1.0, 0.0, -0.05), v3(0.0, 0.0, 1.0)), 0.027, 0.040, 0.015, 0.0, lod, P_HIDE, 0, 0, 0.0)
+    m.ha_pouch(ha_f(v3(0.142, 1.005, -0.060), v3(0.82, 0.0, -0.58), v3(0.58, 0.0, 0.82)), 0.030, 0.034, 0.014, 0.0, lod, P_HIDE, 0, 0, 0.0)
+    m.ha_pouch(ha_f(v3(-0.050, 1.010, -0.116), v3(-0.25, 0.0, -1.0), v3(1.0, 0.0, 0.0)), 0.038, 0.034, 0.016, 0.0, lod, P_HIDE, 0, 0, 0.0)
+    // Buckle.
+    q = m.v.len()
+    m.tint = ha_rgb(0xb9bfca)
+    let bu = ha_rest(v3(0.0, 1.016, 0.11), v3(1.0, 0.0, 0.0), 0.0060, |p| va_hips(p))
+    m.ha_plate(bu, [(-0.034, -0.022), (-0.014, -0.022), (-0.008, -0.016), (0.008, -0.016), (0.014, -0.022), (0.034, -0.022), (0.038, 0.0), (0.034, 0.022), (0.014, 0.022), (0.008, 0.016), (-0.008, 0.016), (-0.014, 0.022), (-0.034, 0.022), (-0.038, 0.0)], 0.0022, 0.0060, 0.004, 2.0, 0.0, 1, 1)
+    m.ha_box(bu.move_(0.0, 0.0, 0.006), 0.010, 0.007, 0.004, 0.0015)
+    if lod < 2 { for k in 0..2 { m.ha_buckle(ha_rest(v3(-0.105 - 0.030 * k.to_f32(), 0.760 - 0.085 * k.to_f32(), 0.08), v3(1.0, 0.0, 0.0), 0.0050, |p| va_slacks(p)), 0.010, 0.0145, 0.0024) } }
+    m.bind(q, P_SILVER, |p| va_leg_bone(v3(-0.1, if p.y > 0.9 { 1.2 } else { 0.76 }, 0.0)))
 }
