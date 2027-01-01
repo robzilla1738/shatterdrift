@@ -22,7 +22,7 @@ pub struct Synth {
 pub fn Synth.new(sr: f32) -> Synth {
     let rate = clampf(sr, 8000.0, 192000.0)
     Synth {
-        sr: rate, hiss: Hiss {}, tones: [Tone {}; 56], airs: [Air {}; 48], bars: [Bar {}; 56], rains: [Rain {}; 14], b: [[0.0; 32]; 10], bed: Beds.new(), band: Band.new(rate), hall: Hall.new(rate, 2.3),
+        sr: rate, hiss: Hiss {}, tones: [Tone {}; 56], airs: [Air {}; 48], bars: [Bar {}; 56], rains: [Rain {}; 14], b: [[0.0; 32]; 10], bed: Beds.new(), band: Band.new(rate), hall: Hall.new(rate, 2.9),
         want: [0.0; 8], now: [0.0; 8], punch: 0.0, deep: 0.0, done: [0.0; 64], spare: 32, veil: [Svf {}; 4], veil_hz: 18000.0,
         x1: [Svf {}; 2], x2: [0.0; 4], lev: [0.0; 3], dc: [0.0; 4], ring: Vec.filled<f32>(LOOK * 2, 0.0), ri: 0, hold: 1.0, held: 0, gain: 1.0,
     }
@@ -79,7 +79,7 @@ fn Synth.slice(mut s: Synth) {
     let vt = tune(s.veil_hz, 0.75, s.sr)
     let g0 = s.gate(old)
     let g1 = s.gate(s.now)
-    let mus = s.now[SN_MUSIC] * dip * 0.92
+    let mus = s.now[SN_MUSIC] * dip * 0.8
     let eff = s.now[SN_EFFECT]
     let bedg = 0.44 * eff * (1.0 - 0.6 * stop) * (0.4 + 0.6 * dip)
     let l: [f32; 32] = [0.0; 32]
@@ -97,8 +97,8 @@ fn Synth.slice(mut s: Synth) {
     }
     s.hall.run(hl, hr, mut l, mut r, s.sr)
     for k in 0..n {
-        l[k] += sy_soft(s.b[0][k] * 0.62) * 1.05 * eff + s.b[2][k] * eff
-        r[k] += sy_soft(s.b[1][k] * 0.62) * 1.05 * eff + s.b[3][k] * eff
+        l[k] += sy_soft(s.b[0][k] * 0.62) * 0.86 * eff + s.b[2][k] * eff
+        r[k] += sy_soft(s.b[1][k] * 0.62) * 0.86 * eff + s.b[3][k] * eff
     }
     for k in 0..4 { s.veil[k].rest() }
     s.master(l, r, g0, g1)

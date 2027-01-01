@@ -139,7 +139,7 @@ const ECHO_N: u64 = 65536
 
 pub struct Band {
     pub sr: f32, pub song: Vec<Song>,
-    pub mood: u32, pub next: u32, pub heat: f32, pub want_heat: f32,
+    pub mood: u32, pub next: u32, pub asked: u32, pub heat: f32, pub want_heat: f32,
     /// Where we are: place in the running order, sixteenth within the song, and time since the last one.
     pub slot: u64, pub step: u32, pub clock: f32, pub gap: f32, pub on: bool, pub at: u64, pub key: u32, pub bpm: f32, pub beat: u32, pub resting: f32,
     pub ch: Chord, pub held: [f32; 5], pub h: Hiss,
@@ -171,7 +171,7 @@ pub fn Band.new(sr: f32) -> Band {
     song.push(mu_song(WON, WON_CH, ST_FANFARE, TUNE_HORN))
     song.push(mu_song(LOST, LOST_CH, ST_LAMENT, TUNE_HORN))
     Band {
-        sr, song: move song, mood: MOOD_HUSH, next: MOOD_HUSH, heat: 0.0, want_heat: 0.0, slot: 0, step: 0, clock: 0.0, gap: 0.0, on: false, at: 0, key: 0, bpm: 92.0, beat: 0, resting: 0.0,
+        sr, song: move song, mood: MOOD_HUSH, next: MOOD_HUSH, asked: MOOD_HUSH, heat: 0.0, want_heat: 0.0, slot: 0, step: 0, clock: 0.0, gap: 0.0, on: false, at: 0, key: 0, bpm: 92.0, beat: 0, resting: 0.0,
         ch: Chord {}, held: [0.0; 5], h: Hiss { s: 99 }, v: [Bow {}; 44], bus: [[0.0; 32]; 12], pl: [Pluck {}; 14], wire: Vec.filled<f32>(N_PLUCK * PLUCK_N, 0.0), hl: [0.0; 32], hr: [0.0; 32],
         cho: Vec.filled<f32>(8192, 0.0), ci: 0, cph: 0.0, ct: [300.0; 4], echo: Vec.filled<f32>(ECHO_N * 2, 0.0), ei: 0, elen: sr * 0.4, ef: [Svf {}; 2], mouth: [Svf {}; 8], body: [Svf {}; 6], desk: [0.0; 8],
     }
@@ -179,7 +179,9 @@ pub fn Band.new(sr: f32) -> Band {
 /// What the game would like to hear. Changes wait for a bar line, except an ending, which will not.
 pub fn Band.ask(mut b: Band, mood: u32, heat: f32) {
     b.want_heat = heat
-    if mood == b.next { return }
+    // Only a change counts: after an ending has run its course the same request must not start it again.
+    if mood == b.asked { return }
+    b.asked = mood
     b.next = mood
 }
 fn Band.order(b: Band) -> (u32, u32) {
@@ -219,6 +221,7 @@ pub fn Synth.play_band(mut s: Synth) {
         s.band.resting -= dt
         if s.band.resting <= 0.0 {
             s.band.mood = MOOD_MENU
+            s.band.next = MOOD_MENU
             s.begin(0)
         }
     }

@@ -75,9 +75,9 @@ fn Synth.c_hit(mut s: Synth, c: Cue) {
     q.g = c.g * (0.5 + 0.5 * size)
     s.punch = fmax(s.punch, q.g * (0.25 + 0.75 * m))
     // Crack: the first three thousandths of a second.
-    s.air(q, Air { g: 0.55 + 0.35 * m, f0: 6200.0 - 2400.0 * m, f1: 1900.0, ft: 0.006, q: 0.7, dec: 0.018 + 0.022 * m, att: 0.0004, send: 0.12 })
+    s.air(q, Air { g: 0.7 + 0.3 * m, f0: 6200.0 - 2400.0 * m, f1: 1900.0, ft: 0.006, q: 0.7, dec: 0.018 + 0.022 * m, att: 0.0004, send: 0.12 })
     // Knock: knuckle on chest.
-    s.tone(q, Tone { g: 0.5, f0: 420.0 - 140.0 * m, f1: 130.0 - 30.0 * m, ft: 0.012, dec: 0.07 + 0.05 * m, ratio: 1.47, idx: 3.2, idt: 0.018, drive: 0.8 })
+    s.tone(q, Tone { g: 0.72, f0: 420.0 - 140.0 * m, f1: 130.0 - 30.0 * m, ft: 0.012, dec: 0.07 + 0.05 * m, ratio: 1.47, idx: 3.2, idt: 0.018, drive: 0.8 })
     // Slap of air.
     s.air(q, Air { g: 0.62, f0: 1500.0 - 500.0 * m, f1: 240.0, ft: 0.03, q: 0.8, dec: 0.07 + 0.14 * m, shape: AIR_LOW })
     if bolt && m < 0.5 {
@@ -85,7 +85,7 @@ fn Synth.c_hit(mut s: Synth, c: Cue) {
         s.air(q, Air { g: 0.34, f0: 4600.0, q: 2.0, dec: 0.13, grit: 900.0 })
     } else {
         // Thump: the body of the blow. Longer, lower and louder the harder it lands.
-        s.tone(q, Tone { g: 0.6 + 0.45 * m, f0: 176.0 - 46.0 * m, f1: 64.0 - 20.0 * m, ft: 0.022 + 0.03 * m, dec: 0.15 + 0.42 * m, idx: 0.9, idt: 0.03, drive: 0.5 + 1.2 * m, send: 0.1 })
+        s.tone(q, Tone { g: (0.6 + 0.45 * m) * (0.55 + 0.45 * smooth(0.1, 0.7, p)), f0: 176.0 - 46.0 * m, f1: 64.0 - 20.0 * m, ft: 0.022 + 0.03 * m, dec: 0.15 + 0.42 * m, idx: 0.9, idt: 0.03, drive: 0.5 + 1.2 * m, send: 0.1 })
     }
     if m > 0.3 { s.air(q, Air { g: 0.34 * m, f0: 900.0, f1: 120.0, ft: 0.14, q: 0.6, dec: 0.35 + 0.5 * m, shape: AIR_LOW, att: 0.01, send: 0.5 }) }
     // Sub: only the unstable are hit this deep.

@@ -141,8 +141,8 @@ pub fn Hall.run(mut h: Hall, inl: [f32; 32], inr: [f32; 32], mut outl: [f32; 32]
             h.lp[q] += (y - h.lp[q]) * 0.52 + 1.0e-20
             t[q] = h.lp[q] * h.g[q]
         }
-        outl[k] += (t[0] - t[2] + t[4] - t[6]) * 0.6
-        outr[k] += (t[1] - t[3] + t[5] - t[7]) * 0.6
+        outl[k] += (t[0] - t[2] + t[4] - t[6]) * 0.75
+        outr[k] += (t[1] - t[3] + t[5] - t[7]) * 0.75
         // Every delay hears every other.
         for q in 0..4 {
             let a = t[q]

@@ -1,0 +1,130 @@
+/// What must always hold of the mixer, whatever it is told.
+namespace shatterdrift
+
+fn ta_message(mut t: std.Tape, mut p: [f32]) {
+    for k in 0..256 { p[k] = 0.0 }
+    p[SN_MASTER] = 1.0
+    p[SN_MUSIC] = 1.0
+    p[SN_EFFECT] = 1.0
+    p[SN_HEAT] = t.pick(101).to_f32() / 100.0
+    p[SN_MOOD] = t.pick(7).to_f32()
+    p[SN_STOP] = t.pick(2).to_f32()
+    p[SN_MUFFLE] = t.pick(11).to_f32() / 10.0
+    for k in 0..N_BEDS {
+        p[SN_BEDS + k] = if t.pick(3) == 0 { t.pick(40).to_f32() } else { 0.0 }
+        p[SN_BEDS + N_BEDS + k] = t.pick(21).to_f32() / 10.0 - 1.0
+    }
+    let n = t.pick(5)
+    p[SN_COUNT] = n.to_f32()
+    for k in 0..n {
+        let o = SN_CUES + k * CUE_LEN
+        p[o] = t.pick(64).to_f32()
+        p[o + 1] = t.pick(11).to_f32() / 10.0
+        p[o + 2] = t.pick(21).to_f32() / 10.0 - 1.0
+        p[o + 3] = t.pick(200).to_f32()
+        p[o + 4] = 1.0
+        p[o + 5] = t.pick(120).to_f32()
+        p[o + 6] = t.pick(300).to_f32()
+        p[o + 7] = t.pick(96).to_f32()
+    }
+}
+test "any message stays finite and under the ceiling" (seed: u64, mut t: std.Tape) {
+    let s = Synth.new(48000.0)
+    let p: [f32; 256] = [0.0; 256]
+    let out: [f32; 1600] = [0.0; 1600]
+    for _ in 0..4 {
+        ta_message(mut t, mut p)
+        s.listen(p)
+        s.render(mut out)
+        for k in 0..1600 { assert out[k] >= -0.9 && out[k] <= 0.9 }
+    }
+}
+test "numbers that are not numbers do no harm" {
+    let s = Synth.new(44100.0)
+    let p: [f32; 256] = [0.0; 256]
+    let nan = f32.from_bits(0x7fc00000)
+    for k in 0..256 { p[k] = nan }
+    let out: [f32; 2048] = [0.0; 2048]
+    s.listen(p)
+    s.render(mut out)
+    for k in 0..2048 { assert absf(out[k]) <= 0.9 }
+}
+test "the same messages make the same sound, in blocks of any size" {
+    let a = Synth.new(48000.0)
+    let b = Synth.new(48000.0)
+    let p: [f32; 256] = [0.0; 256]
+    p[SN_MASTER] = 1.0
+    p[SN_EFFECT] = 1.0
+    p[SN_MUSIC] = 1.0
+    p[SN_MOOD] = 1.0
+    p[SN_COUNT] = 1.0
+    p[SN_CUES] = Q_SHATTER.to_f32()
+    p[SN_CUES + 1] = 1.0
+    p[SN_CUES + 4] = 1.0
+    a.listen(p)
+    b.listen(p)
+    let x: [f32; 1200] = [0.0; 1200]
+    let y: [f32; 50] = [0.0; 50]
+    a.render(mut x)
+    for k in 0..24 {
+        b.render(mut y)
+        for j in 0..50 { assert y[j] == x[k * 50 + j] }
+    }
+}
+@budget(max_heap_allocs: 0)
+fn ta_play(mut s: Synth, p: [f32], mut out: [f32]) {
+    s.listen(p)
+    s.render(mut out)
+}
+test "playing takes no memory" {
+    let s = Synth.new(48000.0)
+    let p: [f32; 256] = [0.0; 256]
+    p[SN_MUSIC] = 1.0
+    p[SN_EFFECT] = 1.0
+    p[SN_MOOD] = 2.0
+    p[SN_HEAT] = 1.0
+    p[SN_COUNT] = 1.0
+    p[SN_CUES + 1] = 1.0
+    p[SN_CUES + 4] = 1.0
+    for k in 0..N_BEDS { p[SN_BEDS + k] = 1.0 }
+    let out: [f32; 1600] = [0.0; 1600]
+    for k in 0..40 {
+        p[SN_CUES] = (k + 1).to_f32()
+        ta_play(mut s, p, mut out)
+    }
+}
+/// Every tune fills its bars exactly, and every chord line has a chord for each half bar.
+test "the score adds up" {
+    let b = Band.new(48000.0)
+    for s in b.song {
+        assert s.chord.len() == (s.bars * 2).to_u64()
+        let end: u32 = 0
+        for n in s.note {
+            assert n.at >= end && n.len > 0
+            assert n.key >= 60.0 && n.key <= 84.0
+            end = n.at + n.len
+        }
+        assert end <= s.bars * 16
+    }
+    for q in MENU_ORDER { assert q.0.to_u64() < b.song.len() }
+    for q in FIGHT_ORDER { assert q.0.to_u64() < b.song.len() }
+    for q in FINALE_ORDER { assert q.0.to_u64() < b.song.len() }
+}
+/// Long notes that fall on a strong beat belong to the chord under them, or lean on it by a step that resolves.
+test "the tune agrees with the harmony" {
+    let b = Band.new(48000.0)
+    for s in b.song {
+        let clash: u32 = 0
+        let long: u32 = 0
+        for n in s.note {
+            if n.len < 8 || n.at % 8 != 0 { continue }
+            long += 1
+            let c = s.chord[(n.at / 8).to_u64()]
+            let pc = (n.key + 0.5).to_u32() % 12
+            let inside = false
+            for k in 0..4 { inside = inside || (c.root + c.of[k]) % 12 == pc }
+            if !inside { clash += 1 }
+        }
+        assert clash * 4 <= long
+    }
+}
