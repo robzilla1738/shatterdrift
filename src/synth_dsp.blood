@@ -49,8 +49,8 @@ pub struct Svf { pub a: f32 = 0.0, pub b: f32 = 0.0 }
 @derive(Copy)
 pub struct Tune { pub k: f32 = 1.0, pub a1: f32 = 0.0, pub a2: f32 = 0.0, pub a3: f32 = 0.0 }
 pub fn tune(hz: f32, q: f32, sr: f32) -> Tune {
-    let w = PI * clampf(hz, 12.0, sr * 0.46) / sr
-    let g = sinf(w) / cosf(w)
+    let w = 0.5 * clampf(hz, 12.0, sr * 0.46) / sr
+    let g = sy_sin(w) / sy_sin(w + 0.25)
     let k = 1.0 / q
     let a1 = 1.0 / (1.0 + g * (g + k))
     Tune { k, a1, a2: g * a1, a3: g * g * a1 }
@@ -165,4 +165,72 @@ pub fn Hall.run(mut h: Hall, inl: [f32; 32], inr: [f32; 32], mut outl: [f32; 32]
         let at = h.i & (HALL_N - 1)
         for q in 0..8 { h.d[q * HALL_N + at] = t[q] * 0.35355339 + (if q & 1 == 0 { l } else { r }) * 0.5 }
     }
+}
+
+// ── four at a time ──────────────────────────────────────────────────────────────────────────────
+@inline(always) pub fn all4(x: f32) -> simd<f32, 4> { std.simd.f32x4.splat(x) }
+/// Distance to the nearest whole number, -0.5..0.5: adding a large number rounds, taking it away leaves the rest.
+@inline(always) fn part4(x: simd<f32, 4>) -> simd<f32, 4> {
+    let big = all4(12582912.0)
+    x - ((x + big) - big)
+}
+/// `sy_sin` for four phases.
+@inline(always) pub fn sin4(t: simd<f32, 4>) -> simd<f32, 4> {
+    let r = part4(t - all4(0.25))
+    let f = all4(0.25) - std.simd.f32x4.max(r, -r)
+    let z = f * f
+    f * (all4(6.2831853) - z * (all4(41.341702) - z * (all4(81.605249) - z * (all4(76.70586) - z * all4(42.05869)))))
+}
+@inline(always) pub fn soft4(x: simd<f32, 4>) -> simd<f32, 4> {
+    let c = std.simd.f32x4.min(std.simd.f32x4.max(x, all4(-1.5)), all4(1.5))
+    c - all4(0.148148) * c * c * c
+}
+@inline(always) pub fn wrap4(p: simd<f32, 4>) -> simd<f32, 4> { std.simd.f32x4.select(p >= all4(1.0), p - all4(1.0), p) }
+/// `sy_saw` for four phases of one wave; `per` is samples in a turn, one over `d`.
+@inline(always) pub fn saw4(p: simd<f32, 4>, d: f32, per: f32) -> simd<f32, 4> {
+    let y = p + p - all4(1.0)
+    let a = p * all4(per)
+    let b = (p - all4(1.0)) * all4(per)
+    let up = std.simd.f32x4.select(p < all4(d), a + a - a * a - all4(1.0), all4(0.0))
+    let dn = std.simd.f32x4.select(p > all4(1.0 - d), b * b + b + b + all4(1.0), all4(0.0))
+    y - up - dn
+}
+/// Four filters side by side, each with its own tuning.
+@derive(Copy)
+pub struct Tune4 { pub k: simd<f32, 4>, pub a1: simd<f32, 4>, pub a2: simd<f32, 4>, pub a3: simd<f32, 4> }
+pub fn tune4(a: Tune, b: Tune, c: Tune, d: Tune) -> Tune4 {
+    Tune4 {
+        k: std.simd.f32x4.from_array([a.k, b.k, c.k, d.k]), a1: std.simd.f32x4.from_array([a.a1, b.a1, c.a1, d.a1]),
+        a2: std.simd.f32x4.from_array([a.a2, b.a2, c.a2, d.a2]), a3: std.simd.f32x4.from_array([a.a3, b.a3, c.a3, d.a3]),
+    }
+}
+@derive(Copy)
+pub struct Svf4 { pub a: simd<f32, 4>, pub b: simd<f32, 4> }
+pub fn Svf4.of(s: [Svf], o: u64) -> Svf4 {
+    Svf4 { a: std.simd.f32x4.from_array([s[o].a, s[o + 1].a, s[o + 2].a, s[o + 3].a]), b: std.simd.f32x4.from_array([s[o].b, s[o + 1].b, s[o + 2].b, s[o + 3].b]) }
+}
+/// Puts the four back where they came from, at rest if they have run down.
+pub fn Svf4.give(f: Svf4, mut s: [Svf], o: u64) {
+    let a: [f32; 4] = std.simd.f32x4.to_array(f.a)
+    let b: [f32; 4] = std.simd.f32x4.to_array(f.b)
+    for k in 0..4 {
+        s[o + k] = Svf { a: a[k], b: b[k] }
+        s[o + k].rest()
+    }
+}
+@inline(always) pub fn Svf4.low(mut s: Svf4, x: simd<f32, 4>, t: Tune4) -> simd<f32, 4> {
+    let v3 = x - s.b
+    let v1 = t.a1 * s.a + t.a2 * v3
+    let v2 = s.b + t.a2 * s.a + t.a3 * v3
+    s.a = v1 + v1 - s.a
+    s.b = v2 + v2 - s.b
+    v2
+}
+@inline(always) pub fn Svf4.band(mut s: Svf4, x: simd<f32, 4>, t: Tune4) -> simd<f32, 4> {
+    let v3 = x - s.b
+    let v1 = t.a1 * s.a + t.a2 * v3
+    let v2 = s.b + t.a2 * s.a + t.a3 * v3
+    s.a = v1 + v1 - s.a
+    s.b = v2 + v2 - s.b
+    v1 * t.k
 }

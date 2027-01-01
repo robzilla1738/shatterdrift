@@ -82,7 +82,7 @@ pub fn Synth.beds(mut s: Synth) {
         let to = s.bed.want[k] * hush
         let rise: f32 = if k == B_WIND || k == B_SLIDEV { 0.18 } else if k == B_SLIDE { if to > was[k] { 0.06 } else { 0.16 } } else { 0.3 }
         s.bed.now[k] += (to - was[k]) * sy_rate(rise, n.to_f32(), sr)
-        if s.bed.now[k] < 1.0e-5 { s.bed.now[k] = 0.0 }
+        if s.bed.now[k] < 0.002 && to == 0.0 { s.bed.now[k] = 0.0 }
         s.bed.pan[k] += (s.bed.wpan[k] - s.bed.pan[k]) * sy_rate(0.15, n.to_f32(), sr)
         some = some || s.bed.now[k] > 0.0 || was[k] > 0.0
     }

@@ -26,7 +26,7 @@ const PATCH: [Patch; 7] = [
 @derive(Copy)
 pub struct Bow {
     pub live: bool = false, pub on: bool = false, pub of: u32 = 0, pub wait: f32 = 0.0, pub gate: f32 = 0.0, pub t: f32 = 0.0, pub v: f32 = 0.0, pub hz: f32 = 220.0, pub to: f32 = 220.0, pub pan: f32 = 0.0,
-    pub ph: [f32; 4] = [0.0; 4], pub f: [Svf; 4] = [Svf {}; 4], pub env: f32 = 0.0, pub lev: f32 = 0.0, pub peak: bool = false, pub vib: f32 = 0.0, pub air: f32 = 0.0, pub drift: f32 = 0.0,
+    pub ph: [f32; 4] = [0.0; 4], pub f: [Svf; 4] = [Svf {}; 4], pub env: f32 = 0.0, pub lev: f32 = 0.0, pub peak: bool = false, pub vib: f32 = 0.0, pub air: f32 = 0.0, pub drift: f32 = 0.0, pub za: f32 = 0.0, pub zb: f32 = 0.0, pub l: f32 = 0.7, pub r: f32 = 0.7,
 }
 /// A loop of wire: how long, where the finger is, how fast it dulls.
 @derive(Copy)
@@ -48,6 +48,9 @@ pub fn Synth.bow(mut s: Synth, of: u32, note: f32, len: f32, v: f32, pan: f32, w
     }
     let hz = sy_hz(note)
     let b = Bow { live: true, on: true, of, wait, gate: len, v: v * (0.94 + 0.12 * s.hiss.f()), to: hz, hz, pan, vib: s.hiss.f(), drift: s.hiss.next() * 2.5 }
+    let (l, r) = ears(pan)
+    b.l = l
+    b.r = r
     if from > hz * 0.55 && from < hz * 1.8 { b.hz = hz + (from - hz) * 0.5 }
     for k in 0..4 { b.ph[k] = s.hiss.f() }
     s.band.v[best] = b
@@ -110,6 +113,8 @@ fn Synth.strings(mut s: Synth) {
     let dt = nf / sr
     for q in 0..12 { for k in 0..SLICE { s.band.bus[q][k] = 0.0 } }
     let any = false
+    let quick: [[f32; 4]; 7] = [[0.0; 4]; 7]
+    for q in 0..7 { quick[q] = [sy_rate(PATCH[q].rel, nf, sr), sy_rate(PATCH[q].att * 1.25, nf, sr), sy_rate(PATCH[q].dec, nf, sr), sy_rate(fmax(PATCH[q].glide, 0.001), nf, sr)] }
     for i in 0..N_STR {
         if !s.band.v[i].live { continue }
         any = true
@@ -123,15 +128,15 @@ fn Synth.strings(mut s: Synth) {
         b.gate -= dt
         if b.gate <= 0.0 { b.on = false }
         let e0 = b.env
-        if !b.on { b.env += (0.0 - b.env) * sy_rate(p.rel, nf, sr) } else if !b.peak {
-            b.env += (1.08 - b.env) * sy_rate(p.att * 1.25, nf, sr)
+        if !b.on { b.env += (0.0 - b.env) * quick[b.of.to_u64()][0] } else if !b.peak {
+            b.env += (1.08 - b.env) * quick[b.of.to_u64()][1]
             if b.env >= 1.0 { b.peak = true }
-        } else { b.env += (p.sus - b.env) * sy_rate(p.dec, nf, sr) }
-        if !b.on && b.env < 0.0002 {
+        } else { b.env += (p.sus - b.env) * quick[b.of.to_u64()][2] }
+        if !b.on && b.env < 0.0012 {
             s.band.v[i].live = false
             continue
         }
-        if p.glide > 0.0 { b.hz += (b.to - b.hz) * sy_rate(p.glide, nf, sr) }
+        if p.glide > 0.0 { b.hz += (b.to - b.hz) * quick[b.of.to_u64()][3] }
         // Vibrato arrives late, as it does from a hand; every note drifts a cent or two.
         b.vib = fract(b.vib + dt * (4.7 + 0.1 * b.drift))
         let deep = p.vib * smooth(0.18, 0.75, b.t)
@@ -144,7 +149,7 @@ fn Synth.strings(mut s: Synth) {
         let bright = e1 * (0.45 + 0.55 * b.v) * swell
         let follow = clampf(hz / 260.0, 0.6, 2.4)
         let tu = tune((p.cut + p.open * bright * bright) * follow.sqrt(), p.q, sr)
-        let (l, r) = ears(b.pan)
+        let (l, r) = (b.l, b.r)
         let bl = bow_bus(b.of)
         let st = (e1 - e0) / nf
         if b.of == IN_FLUTE {
@@ -160,29 +165,58 @@ fn Synth.strings(mut s: Synth) {
             }
         } else {
             let c = p.det * 0.00057779
-            let d1 = d * (1.0 + c)
-            let d2 = d * (1.0 - c * 0.93)
             let sub: f32 = if b.of == IN_BASS { 0.9 } else { 0.0 }
             let bite = p.breath
-            for k in 0..n {
-                let e = (e0 + st * k.to_f32()) * g
-                b.ph[0] = sy_wrap(b.ph[0] + d)
-                b.ph[1] = sy_wrap(b.ph[1] + d1)
-                b.ph[2] = sy_wrap(b.ph[2] + d2)
-                let m = sy_saw(b.ph[0], d) * 0.5
-                let hiss = s.hiss.next() * bite
-                let a = m + sy_saw(b.ph[1], d1) * 0.5 + hiss
-                let q = m + sy_saw(b.ph[2], d2) * 0.5 - hiss
-                let za = b.f[0].low(a, tu)
-                let ya = b.f[1].low(za, tu)
-                let zb = b.f[2].low(q, tu)
-                let yb = b.f[3].low(zb, tu)
-                let w = sub * sy_sin(b.ph[0])
-                s.band.bus[bl][k] += (ya + w) * e * l
-                s.band.bus[bl + 1][k] += (yb + w) * e * r
+            // Three waves, each four samples at a time; the middle one is shared by both sides.
+            let a: [f32; 32] = [0.0; 32]
+            let q: [f32; 32] = [0.0; 32]
+            let w: [f32; 32] = [0.0; 32]
+            for o in 0..3 {
+                let h = if o == 0 { d } else if o == 1 { d * (1.0 + c) } else { d * (1.0 - c * 0.93) }
+                let per = 1.0 / h
+                let ph = std.simd.f32x4.from_array([sy_wrap(b.ph[o] + h), fract(b.ph[o] + 2.0 * h), fract(b.ph[o] + 3.0 * h), fract(b.ph[o] + 4.0 * h)])
+                let by = all4(fract(4.0 * h))
+                for j in 0..8 {
+                    let y = saw4(ph, h, per) * all4(0.5)
+                    if o != 2 { std.simd.f32x4.store_slice(std.simd.f32x4.load_slice(a, j * 4) + y, mut a, j * 4) }
+                    if o != 1 { std.simd.f32x4.store_slice(std.simd.f32x4.load_slice(q, j * 4) + y, mut q, j * 4) }
+                    if o == 0 && sub > 0.0 { std.simd.f32x4.store_slice(sin4(ph) * all4(sub), mut w, j * 4) }
+                    if j < 7 { ph = wrap4(ph + by) }
+                }
+                b.ph[o] = std.simd.f32x4.lane(ph, 3)
             }
+            if bite > 0.0 {
+                for k in 0..n {
+                    let hiss = s.hiss.next() * bite
+                    a[k] += hiss
+                    q[k] -= hiss
+                }
+            }
+            // Two filters in a row for each side, all four turning together; the second of each pair hears the first a sample late.
+            let f4 = Svf4.of(b.f, 0)
+            let t4 = tune4(tu, tu, tu, tu)
+            let ya = b.za
+            let yb = b.zb
+            for k in 0..n {
+                let y = f4.low(std.simd.f32x4.from_array([a[k], q[k], ya, yb]), t4)
+                ya = std.simd.f32x4.lane(y, 0)
+                yb = std.simd.f32x4.lane(y, 1)
+                a[k] = std.simd.f32x4.lane(y, 2)
+                q[k] = std.simd.f32x4.lane(y, 3)
+            }
+            let ramp = std.simd.f32x4.from_array([e0 * g, (e0 + st) * g, (e0 + 2.0 * st) * g, (e0 + 3.0 * st) * g])
+            for j in 0..8 {
+                let o = j * 4
+                let low = std.simd.f32x4.load_slice(w, o)
+                std.simd.f32x4.store_slice(std.simd.f32x4.load_slice(s.band.bus[bl], o) + (std.simd.f32x4.load_slice(a, o) + low) * ramp * all4(l), mut s.band.bus[bl], o)
+                std.simd.f32x4.store_slice(std.simd.f32x4.load_slice(s.band.bus[bl + 1], o) + (std.simd.f32x4.load_slice(q, o) + low) * ramp * all4(r), mut s.band.bus[bl + 1], o)
+                ramp = ramp + all4(4.0 * st * g)
+            }
+            b.za = ya
+            b.zb = yb
+            f4.give(mut b.f, 0)
         }
-        for k in 0..4 { b.f[k].rest() }
+        if b.of == IN_FLUTE { for k in 0..2 { b.f[k].rest() } }
         s.band.v[i] = b
     }
     for i in 0..N_PLUCK {
@@ -214,12 +248,14 @@ fn Synth.strings(mut s: Synth) {
         if p.level < 0.0001 && p.t > 0.1 { p.live = false }
         s.band.pl[i] = p
     }
-    s.room()
+    // The room is left alone once the last echo in it has died.
+    s.band.still = if any { 0.0 } else { s.band.still + dt }
+    if s.band.still < 5.0 { s.room() }
 }
 /// Which pair of lines an instrument feeds: strings, brass, choir, and those that go straight on.
 @inline fn bow_bus(of: u32) -> u64 { if of == IN_PAD || of == IN_OSTI { 0 } else if of == IN_BRASS { 2 } else if of == IN_CHOIR { 4 } else if of == IN_BASS { 10 } else { 8 } }
 
-fn Synth.room(mut s: Synth) {
+@inline(never) fn Synth.room(mut s: Synth) {
     let n = SLICE
     // Measuring hook: a screen of 100 and more asks for one desk alone (strings, brass, choir, harp, soloist, bass, drums).
     if s.want[SN_SCREEN] >= 100.0 {
@@ -255,6 +291,18 @@ fn Synth.room(mut s: Synth) {
     let ew = el.to_u64()
     let ef = el - ew.to_f32()
     let tt: [f32; 4] = s.band.ct
+    // Six wooden bodies and the two echo dampers in eight filters; eight mouths, asleep while nobody sings.
+    let f0 = Svf4.of([s.band.body[0], s.band.body[1], s.band.body[2], s.band.ef[0]], 0)
+    let f1 = Svf4.of([s.band.body[3], s.band.body[4], s.band.body[5], s.band.ef[1]], 0)
+    let t0 = tune4(b0, b1, b2, e0)
+    let m0_ = Svf4.of(s.band.mouth, 0)
+    let m1_ = Svf4.of(s.band.mouth, 4)
+    let tm = tune4(m0, m1, m2, m3)
+    let sung = false
+    for k in 0..8 { sung = sung || s.band.mouth[k].a != 0.0 || s.band.mouth[k].b != 0.0 }
+    for k in 0..n { sung = sung || s.band.bus[4][k] != 0.0 }
+    let bodies = std.simd.f32x4.from_array([0.42, 0.3, 0.22, 0.0])
+    let mouths = std.simd.f32x4.from_array([1.5, 1.1, 0.6, 0.8])
     for k in 0..n {
         let u = k.to_f32() / nf
         let out: [f32; 2] = [0.0; 2]
@@ -276,23 +324,29 @@ fn Synth.room(mut s: Synth) {
                 wet += a + (z - a) * f
             }
             let sec = x * 0.72 + wet * 0.46
-            let i = c * 3
-            let str_ = sec * 0.72 + s.band.body[i].band(sec, b0) * 0.42 + s.band.body[i + 1].band(sec, b1) * 0.3 + s.band.body[i + 2].band(sec, b2) * 0.22
             let br = sy_soft(s.band.bus[2 + c][k] * 1.25) * 0.9
-            let v = s.band.bus[4 + c][k] + 1.0e-20
-            let j = c * 4
-            let ch = s.band.mouth[j].band(v, m0) * 1.5 + s.band.mouth[j + 1].band(v, m1) * 1.1 + s.band.mouth[j + 2].band(v, m2) * 0.6 + s.band.mouth[j + 3].band(v, m3) * 0.8
             let pl = s.band.bus[6 + c][k]
             let solo = s.band.bus[8 + c][k]
             let low = s.band.bus[10 + c][k]
-            out[c] = str_ + br + ch + pl + solo + low
-            snd[c] = str_ * 0.34 + br * 0.4 + ch * 0.7 + pl * 0.5 + solo * 0.36 + low * 0.05
             // Harp and soloist leave a dotted echo that crosses the stage.
             let other = (1 - c) * ECHO_N
             let ea = s.band.echo[other + ((s.band.ei + ECHO_N - ew) & (ECHO_N - 1))]
             let eb = s.band.echo[other + ((s.band.ei + ECHO_N - ew - 1) & (ECHO_N - 1))]
             let back = ea + (eb - ea) * ef
-            s.band.echo[c * ECHO_N + s.band.ei] = s.band.ef[c].low((pl + solo * 0.55) * 0.34 + back * 0.36, e0) + 1.0e-20
+            // One pass for the bodies (read as bands) and the echo's damper (read as a low pass, out of its last state).
+            let x4 = std.simd.f32x4.from_array([sec, sec, sec, (pl + solo * 0.55) * 0.34 + back * 0.36])
+            let was_b = if c == 0 { std.simd.f32x4.lane(f0.b, 3) } else { std.simd.f32x4.lane(f1.b, 3) }
+            let y4 = if c == 0 { f0.band(x4, t0) } else { f1.band(x4, t0) }
+            let now_b = if c == 0 { std.simd.f32x4.lane(f0.b, 3) } else { std.simd.f32x4.lane(f1.b, 3) }
+            s.band.echo[c * ECHO_N + s.band.ei] = (was_b + now_b) * 0.5 + 1.0e-20
+            let str_ = sec * 0.72 + std.simd.f32x4.reduce_add(y4 * bodies)
+            let ch: f32 = 0.0
+            if sung {
+                let v = all4(s.band.bus[4 + c][k])
+                ch = std.simd.f32x4.reduce_add((if c == 0 { m0_.band(v, tm) } else { m1_.band(v, tm) }) * mouths)
+            }
+            out[c] = str_ + br + ch + pl + solo + low
+            snd[c] = str_ * 0.34 + br * 0.4 + ch * 0.7 + pl * 0.5 + solo * 0.36 + low * 0.05
             out[c] += back * 0.8
             snd[c] += back * 0.3
         }
@@ -301,6 +355,16 @@ fn Synth.room(mut s: Synth) {
         s.band.hl[k] += snd[0]
         s.band.hr[k] += snd[1]
     }
-    for k in 0..6 { s.band.body[k].rest() }
-    for k in 0..8 { s.band.mouth[k].rest() }
+    let g0: [Svf; 4] = [Svf {}; 4]
+    let g1: [Svf; 4] = [Svf {}; 4]
+    f0.give(mut g0, 0)
+    f1.give(mut g1, 0)
+    for k in 0..3 {
+        s.band.body[k] = g0[k]
+        s.band.body[3 + k] = g1[k]
+    }
+    s.band.ef[0] = g0[3]
+    s.band.ef[1] = g1[3]
+    m0_.give(mut s.band.mouth, 0)
+    m1_.give(mut s.band.mouth, 4)
 }

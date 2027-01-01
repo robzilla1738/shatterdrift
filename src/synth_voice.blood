@@ -33,7 +33,7 @@ pub struct Air {
     pub g: f32 = 0.5, pub wait: f32 = 0.0, pub f0: f32 = 2000.0, pub f1: f32 = 0.0, pub ft: f32 = 0.05, pub q: f32 = 0.9, pub shape: u32 = 1,
     pub att: f32 = 0.001, pub hold: f32 = 0.0, pub dec: f32 = 0.1, pub grit: f32 = 0.0, pub gdec: f32 = 0.002, pub trem: f32 = 0.0, pub tdep: f32 = 0.0, pub lid: f32 = 18000.0,
     pub pan: f32 = 0.0, pub send: f32 = 0.18,
-    pub live: bool = false, pub t: f32 = 0.0, pub sv: Svf = Svf {}, pub env: f32 = 0.0, pub spark: f32 = 0.0, pub lp: f32 = 0.0, pub l: f32 = 0.0, pub r: f32 = 0.0, pub bus: u32 = 0,
+    pub live: bool = false, pub t: f32 = 0.0, pub sv: Svf = Svf {}, pub env: f32 = 0.0, pub spark: f32 = 0.0, pub lp: f32 = 0.0, pub l: f32 = 0.0, pub r: f32 = 0.0, pub bus: u32 = 0, pub from: u64 = 0,
 }
 pub const T_GLASS: u32 = 0
 pub const T_BAR: u32 = 1
@@ -52,11 +52,12 @@ const RINGING: [[f32; 6]; 8] = [
     [1.0, 0.75, 0.55, 0.4, 0.3, 0.2], [1.0, 0.7, 0.45, 0.3, 0.2, 0.1], [0.6, 1.0, 0.7, 0.55, 0.45, 0.35], [1.0, 0.9, 0.7, 0.55, 0.45, 0.3],
     [1.0, 0.45, 0.25, 0.15, 0.1, 0.06], [1.0, 0.62, 0.45, 0.35, 0.28, 0.2], [0.9, 1.0, 0.8, 0.75, 0.6, 0.5], [1.0, 0.85, 0.6, 0.55, 0.4, 0.3],
 ]
-/// A struck body: six partials that ring and fade, the high ones first.
+/// A struck body: six partials that ring and fade, the high ones first. Each is kept as its next four samples, which
+/// turn together by four samples' worth (`c`, `s`).
 @derive(Copy)
 pub struct Bar {
     pub g: f32 = 0.5, pub wait: f32 = 0.0, pub f: f32 = 800.0, pub of: u32 = 0, pub dec: f32 = 0.5, pub damp: f32 = 0.5, pub bright: f32 = 1.0, pub pan: f32 = 0.0, pub send: f32 = 0.22,
-    pub live: bool = false, pub t: f32 = 0.0, pub end: f32 = 0.0, pub x: [f32; 6] = [0.0; 6], pub y: [f32; 6] = [0.0; 6], pub c: [f32; 6] = [0.0; 6], pub s: [f32; 6] = [0.0; 6], pub l: f32 = 0.0, pub r: f32 = 0.0, pub bus: u32 = 0,
+    pub live: bool = false, pub t: f32 = 0.0, pub end: f32 = 0.0, pub c: [f32; 6] = [0.0; 6], pub s: [f32; 6] = [0.0; 6], pub x: [f32; 24] = [0.0; 24], pub y: [f32; 24] = [0.0; 24], pub l: f32 = 0.0, pub r: f32 = 0.0, pub bus: u32 = 0,
 }
 pub const R_GLASS: u32 = 0
 pub const R_STONE: u32 = 1
@@ -68,6 +69,10 @@ pub const R_SPARK: u32 = 5
 @derive(Copy)
 pub struct Rain { pub g: f32 = 0.3, pub wait: f32 = 0.0, pub of: u32 = 0, pub n0: f32 = 40.0, pub n1: f32 = 4.0, pub len: f32 = 0.8, pub lo: f32 = 1500.0, pub hi: f32 = 6000.0, pub dec: f32 = 0.2, pub wide: f32 = 0.6, pub live: bool = false, pub t: f32 = 0.0, pub q: Cue = Cue {} }
 
+/// A voice that has sunk below this is let go.
+const HUSH: f32 = 0.0009
+/// Length of the strip of noise.
+pub const STRIP_N: u64 = 8192
 const N_TONE: u64 = 56
 const N_AIR: u64 = 48
 const N_BAR: u64 = 56
@@ -76,7 +81,7 @@ const N_RAIN: u64 = 14
 @inline fn env_at(t: f32, att: f32, hold: f32, dec: f32) -> f32 {
     if t <= 0.0 { 0.0 } else if t < att { t / att } else if t < att + hold { 1.0 } else {
         let u = (t - att - hold) / dec
-        if u > 1.35 { 0.0 } else { expf(-6.9 * u) }
+        if u > 1.05 { 0.0 } else { expf(-6.9 * u) }
     }
 }
 /// Left and right shares for a place between the ears, equal in power.
@@ -138,14 +143,16 @@ pub fn Synth.air(mut s: Synth, q: Cue, d: Air) {
     v.send = v.send + sat(q.far / 90.0) * 0.4
     v.t = -v.wait
     v.live = true
+    // At least a slice behind the newest, and a prime step from the last one, so no two ever run together.
+    s.turn = (s.turn + 1009) & (STRIP_N - 1)
+    v.from = s.turn
     s.airs[best] = v
 }
 pub fn Synth.bar(mut s: Synth, q: Cue, d: Bar) {
     let best: u64 = 0
     let low: f32 = 1.0e9
     for i in 0..N_BAR {
-        let b = s.bars[i]
-        let v = if b.live { b.g * (1.0 - b.t / b.end) } else { -1.0 }
+        let v = if s.bars[i].live { s.bars[i].g * (1.0 - s.bars[i].t / s.bars[i].end) } else { -1.0 }
         if v < low {
             low = v
             best = i
@@ -160,25 +167,30 @@ pub fn Synth.bar(mut s: Synth, q: Cue, d: Bar) {
     for k in 0..6 {
         let r = PARTIAL[of][k]
         let hz = f * r
-        v.x[k] = 0.0
-        v.y[k] = 0.0
         v.c[k] = 0.0
         v.s[k] = 0.0
         if hz > s.sr * 0.45 { continue }
         let w = hz / s.sr
         let sec = v.dec / (1.0 + v.damp * fmax(r - 1.0, 0.0))
         let fade = expf(-6.9 / (sec * s.sr))
-        v.c[k] = sy_sin(w + 0.25) * fade
-        v.s[k] = sy_sin(w) * fade
+        let four = fade * fade * fade * fade
+        v.c[k] = sy_sin(4.0 * w + 0.25) * four
+        v.s[k] = sy_sin(4.0 * w) * four
         // The brighter the blow, the more of the upper partials speak.
-        v.x[k] = RINGING[of][k] * (if k == 0 { 1.0 } else { v.bright }) / (1.0 + hz * hz / (top * top))
+        let most = RINGING[of][k] * (if k == 0 { 1.0 } else { v.bright }) / (1.0 + hz * hz / (top * top))
+        for j in 0..4 {
+            let n = (j + 1).to_f32()
+            most *= fade
+            v.x[k * 4 + j] = sy_sin(n * w + 0.25) * most
+            v.y[k * 4 + j] = sy_sin(n * w) * most
+        }
     }
     let (l, r) = ears(q.pan + v.pan)
     v.l = l
     v.r = r
     v.bus = q.bus
     v.send = v.send + sat(q.far / 90.0) * 0.4
-    v.end = v.dec * 1.3
+    v.end = v.dec * 1.1
     v.t = -v.wait
     v.live = true
     s.bars[best] = v
@@ -216,11 +228,16 @@ pub fn Synth.rain(mut s: Synth, q: Cue, d: Rain) {
 }
 /// Runs every layer that is sounding for one slice.
 pub fn Synth.layers(mut s: Synth) {
+    let dt = SLICE.to_f32() / s.sr
+    for i in 0..N_RAIN { if s.rains[i].live { s.shower(i, dt) } }
+    s.tones_(dt)
+    s.winds(dt)
+    s.bars_(dt)
+}
+@inline(never) fn Synth.tones_(mut s: Synth, dt: f32) {
     let n = SLICE
-    let dt = n.to_f32() / s.sr
     let step = 1.0 / n.to_f32()
     let x: [f32; 32] = [0.0; 32]
-    for i in 0..N_RAIN { if s.rains[i].live { s.shower(i, dt) } }
     for i in 0..N_TONE {
         if !s.tones[i].live { continue }
         let v = s.tones[i]
@@ -247,103 +264,178 @@ pub fn Synth.layers(mut s: Synth) {
         let g = v.g / (1.0 + v.drive * 0.35)
         let c = 1.0 - expf(-TAU * v.lid / s.sr)
         let plain = idx < 0.0003
-        for k in 0..n {
-            v.ph = sy_wrap(v.ph + d)
-            let bend: f32 = 0.0
-            if !plain {
-                v.mph = sy_wrap(v.mph + md)
-                bend = idx * sy_sin(v.mph)
+        // Four samples at a time; only the lid on top has to go one by one.
+        let p4 = std.simd.f32x4.from_array([fract(v.ph + d), fract(v.ph + 2.0 * d), fract(v.ph + 3.0 * d), fract(v.ph + 4.0 * d)])
+        let m4 = std.simd.f32x4.from_array([fract(v.mph + md), fract(v.mph + 2.0 * md), fract(v.mph + 3.0 * md), fract(v.mph + 4.0 * md)])
+        let dp = all4(fract(4.0 * d))
+        let dm = all4(fract(4.0 * md))
+        let de = (e1 - e0) * step
+        let e4 = std.simd.f32x4.from_array([e0 + de, e0 + 2.0 * de, e0 + 3.0 * de, e0 + 4.0 * de])
+        for j in 0..8 {
+            let y = if plain { sin4(p4) } else { sin4(p4 + all4(idx) * sin4(m4)) }
+            std.simd.f32x4.store_slice(soft4(y * e4 * all4(dr)), mut x, j * 4)
+            if j < 7 {
+                p4 = wrap4(p4 + dp)
+                m4 = wrap4(m4 + dm)
             }
-            let e = e0 + (e1 - e0) * (k + 1).to_f32() * step
-            v.lp += (sy_soft(sy_sin(v.ph + bend) * e * dr) - v.lp) * c
+            e4 = e4 + all4(4.0 * de)
+        }
+        v.ph = std.simd.f32x4.lane(p4, 3)
+        v.mph = std.simd.f32x4.lane(m4, 3)
+        if v.lid > 14000.0 { for k in 0..n { x[k] *= g } } else { for k in 0..n {
+            v.lp += (x[k] - v.lp) * c
             v.lp2 += (v.lp - v.lp2) * c
             x[k] = v.lp2 * g
-        }
+        } }
         v.env = e1
-        if v.t > v.att + v.hold && e1 == 0.0 && e0 == 0.0 { v.live = false }
+        if v.t > v.att + v.hold && e1 * v.g < HUSH && e0 * v.g < HUSH { v.live = false }
         s.tones[i] = v
         s.place(x, v.bus, v.l, v.r, v.send)
     }
-    for i in 0..N_AIR {
-        if !s.airs[i].live { continue }
-        let v = s.airs[i]
-        v.t += dt
-        if v.t <= 0.0 {
-            s.airs[i].t = v.t
-            continue
-        }
-        let e1 = env_at(v.t, v.att, v.hold, v.dec)
-        if v.tdep > 0.0 { e1 *= 1.0 - v.tdep * (0.5 + 0.5 * sy_sin(v.t * v.trem)) }
-        let e0 = v.env
-        let tu = tune(v.f1 + (v.f0 - v.f1) * expf(-v.t / v.ft), v.q, s.sr)
-        let c = 1.0 - expf(-TAU * v.lid / s.sr)
-        let odds = v.grit / s.sr
-        let fall = expf(-1.0 / (v.gdec * s.sr))
-        let h = s.hiss
-        for k in 0..n {
-            let w = h.next()
-            if v.grit > 0.0 {
-                // Each spark has its own size, so a crackle never sounds like a machine.
-                if h.f() < odds { v.spark = h.f() * 1.5 + 0.3 }
-                v.spark *= fall
-                w *= v.spark
-            }
-            let y = if v.shape == AIR_BAND { v.sv.band(w, tu) * 1.6 } else if v.shape == AIR_LOW { v.sv.low(w, tu) } else { v.sv.high(w, tu) }
-            v.lp += (y * (e0 + (e1 - e0) * (k + 1).to_f32() * step) - v.lp) * c
-            x[k] = v.lp * v.g
-        }
-        s.hiss = h
-        if v.spark < 1.0e-9 { v.spark = 0.0 }
-        v.env = e1
-        if v.t > v.att + v.hold && e1 == 0.0 && e0 == 0.0 { v.live = false }
-        s.airs[i] = v
-        s.place(x, v.bus, v.l, v.r, v.send)
-    }
+}
+@inline(never) fn Synth.bars_(mut s: Synth, dt: f32) {
+    let n = SLICE
+    let x: [f32; 32] = [0.0; 32]
     for i in 0..N_BAR {
         if !s.bars[i].live { continue }
         s.bars[i].t += dt
         if s.bars[i].t <= 0.0 { continue }
-        let v = s.bars[i]
         for k in 0..n { x[k] = 0.0 }
-        let g = v.g * 0.4
-        // Four partials turn at once; the second pass holds the last two.
-        for j in 0..2 {
-            let o = j * 4
-            let wide: u64 = if j == 0 { 4 } else { 2 }
-            let a4: [f32; 4] = [0.0; 4]
-            let b4: [f32; 4] = [0.0; 4]
-            let c4: [f32; 4] = [0.0; 4]
-            let d4: [f32; 4] = [0.0; 4]
-            let most: f32 = 0.0
-            for p in 0..wide {
-                a4[p] = v.x[o + p]
-                b4[p] = v.y[o + p]
-                c4[p] = v.c[o + p]
-                d4[p] = v.s[o + p]
-                most = fmax(most, absf(a4[p]) + absf(b4[p]))
+        let g = all4(s.bars[i].g * 0.4)
+        let any = false
+        for p in 0..6 {
+            let o = p * 4
+            let px = std.simd.f32x4.load_slice(s.bars[i].x, o)
+            let py = std.simd.f32x4.load_slice(s.bars[i].y, o)
+            if absf(std.simd.f32x4.lane(px, 0)) + absf(std.simd.f32x4.lane(py, 0)) < 2.0e-4 { continue }
+            any = true
+            let c = all4(s.bars[i].c[p])
+            let d = all4(s.bars[i].s[p])
+            for j in 0..8 {
+                std.simd.f32x4.store_slice(std.simd.f32x4.load_slice(x, j * 4) + py * g, mut x, j * 4)
+                let q = px * c - py * d
+                py = px * d + py * c
+                px = q
             }
-            if most < 2.0e-5 { continue }
-            let a = std.simd.f32x4.from_array(a4)
-            let b = std.simd.f32x4.from_array(b4)
-            let c = std.simd.f32x4.from_array(c4)
-            let d = std.simd.f32x4.from_array(d4)
-            for k in 0..n {
-                let q = a * c - b * d
-                b = a * d + b * c
-                a = q
-                x[k] += std.simd.f32x4.reduce_add(b) * g
-            }
-            a4 = std.simd.f32x4.to_array(a)
-            b4 = std.simd.f32x4.to_array(b)
-            for p in 0..wide {
-                // A partial that has died is set to rest before it becomes too small to compute quickly.
-                let dead = absf(a4[p]) + absf(b4[p]) < 1.0e-9
-                s.bars[i].x[o + p] = if dead { 0.0 } else { a4[p] }
-                s.bars[i].y[o + p] = if dead { 0.0 } else { b4[p] }
-            }
+            std.simd.f32x4.store_slice(px, mut s.bars[i].x, o)
+            std.simd.f32x4.store_slice(py, mut s.bars[i].y, o)
         }
-        if v.t > v.end { s.bars[i].live = false }
-        s.place(x, v.bus, v.l, v.r, v.send)
+        if !any || s.bars[i].t > s.bars[i].end { s.bars[i].live = false }
+        s.place(x, s.bars[i].bus, s.bars[i].l, s.bars[i].r, s.bars[i].send)
+    }
+}
+/// The noises, four at a time. All of them read one long strip of fresh noise, each from a place of its own.
+@inline(never) fn Synth.winds(mut s: Synth, dt: f32) {
+    let n = SLICE
+    for k in 0..n { s.strip[s.reel + k] = s.hiss.next() }
+    let head = s.reel
+    s.reel = (s.reel + n) & (STRIP_N - 1)
+    let ready: [u64; 48] = [0; 48]
+    for bus in 0u32..6 {
+        let m: u64 = 0
+        for i in 0..N_AIR {
+            if !s.airs[i].live || s.airs[i].bus != bus { continue }
+            s.airs[i].t += dt
+            if s.airs[i].t <= 0.0 { continue }
+            ready[m] = i
+            m += 1
+        }
+        let at: u64 = 0
+        while at < m {
+            s.wind4(ready, at, umin(m - at, 4), head, bus)
+            at += 4
+        }
+    }
+}
+fn umin(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+fn Synth.wind4(mut s: Synth, ready: [u64; 48], at: u64, wide: u64, head: u64, bus: u32) {
+    let n = SLICE
+    let step = 1.0 / n.to_f32()
+    let flt: [Svf; 4] = [Svf {}; 4]
+    let tu: [Tune; 4] = [Tune {}; 4]
+    let lp: [f32; 4] = [0.0; 4]
+    let c: [f32; 4] = [0.0; 4]
+    let ga: [f32; 4] = [0.0; 4]
+    let gd: [f32; 4] = [0.0; 4]
+    // How much of each filter output a voice wants: low, band, and the untouched noise (a high pass is what the others leave).
+    let wl: [f32; 4] = [0.0; 4]
+    let wb: [f32; 4] = [0.0; 4]
+    let wx: [f32; 4] = [0.0; 4]
+    let l: [f32; 4] = [0.0; 4]
+    let r: [f32; 4] = [0.0; 4]
+    let sl: [f32; 4] = [0.0; 4]
+    let sr: [f32; 4] = [0.0; 4]
+    let x: [f32; 128] = [0.0; 128]
+    for q in 0..wide {
+        let i = ready[at + q]
+        let v = s.airs[i]
+        let e1 = env_at(v.t, v.att, v.hold, v.dec)
+        if v.tdep > 0.0 { e1 *= 1.0 - v.tdep * (0.5 + 0.5 * sy_sin(v.t * v.trem)) }
+        let e0 = v.env
+        tu[q] = tune(v.f1 + (v.f0 - v.f1) * expf(-v.t / v.ft), v.q, s.sr)
+        flt[q] = v.sv
+        lp[q] = v.lp
+        c[q] = 1.0 - expf(-TAU * v.lid / s.sr)
+        ga[q] = e0
+        gd[q] = (e1 - e0) * step
+        if v.shape == AIR_BAND { wb[q] = 1.6 } else if v.shape == AIR_LOW { wl[q] = 1.0 } else {
+            wx[q] = 1.0
+            wb[q] = -1.0
+            wl[q] = -1.0
+        }
+        l[q] = v.l * v.g
+        r[q] = v.r * v.g
+        if bus != BUS_UI {
+            sl[q] = l[q] * v.send
+            sr[q] = r[q] * v.send
+        }
+        let o = head + STRIP_N - v.from
+        if v.grit > 0.0 {
+            let odds = v.grit / s.sr
+            let fall = expf(-1.0 / (v.gdec * s.sr))
+            let h = s.hiss
+            for k in 0..n {
+                // Each spark has its own size, so a crackle never sounds like a machine.
+                if h.f() < odds { v.spark = h.f() * 1.5 + 0.3 }
+                v.spark *= fall
+                x[k * 4 + q] = s.strip[(o + k) & (STRIP_N - 1)] * v.spark
+            }
+            s.hiss = h
+            s.airs[i].spark = if v.spark < 1.0e-9 { 0.0 } else { v.spark }
+        } else { for k in 0..n { x[k * 4 + q] = s.strip[(o + k) & (STRIP_N - 1)] } }
+        s.airs[i].env = e1
+        // Gone once it has faded, or sunk too low to be heard in any company.
+        if v.t > v.att + v.hold && e1 * v.g < HUSH && e0 * v.g < HUSH { s.airs[i].live = false }
+    }
+    let f4 = Svf4.of(flt, 0)
+    let t4 = tune4(tu[0], tu[1], tu[2], tu[3])
+    let lp4 = std.simd.f32x4.from_array(lp)
+    let c4 = std.simd.f32x4.from_array(c)
+    let d4 = std.simd.f32x4.from_array(gd)
+    let e4 = std.simd.f32x4.from_array(ga)
+    let (wl4, wb4, wx4) = (std.simd.f32x4.from_array(wl), std.simd.f32x4.from_array(wb), std.simd.f32x4.from_array(wx))
+    let (l4, r4, sl4, sr4) = (std.simd.f32x4.from_array(l), std.simd.f32x4.from_array(r), std.simd.f32x4.from_array(sl), std.simd.f32x4.from_array(sr))
+    let b = bus.to_u64() * 2
+    for k in 0..n {
+        let w = std.simd.f32x4.load_slice(x, k * 4)
+        let v3 = w - f4.b
+        let v1 = t4.a1 * f4.a + t4.a2 * v3
+        let v2 = f4.b + t4.a2 * f4.a + t4.a3 * v3
+        f4.a = v1 + v1 - f4.a
+        f4.b = v2 + v2 - f4.b
+        e4 = e4 + d4
+        lp4 = lp4 + ((wl4 * v2 + wb4 * (v1 * t4.k) + wx4 * w) * e4 - lp4) * c4
+        s.b[b][k] += std.simd.f32x4.reduce_add(lp4 * l4)
+        s.b[b + 1][k] += std.simd.f32x4.reduce_add(lp4 * r4)
+        s.b[6][k] += std.simd.f32x4.reduce_add(lp4 * sl4)
+        s.b[7][k] += std.simd.f32x4.reduce_add(lp4 * sr4)
+    }
+    f4.give(mut flt, 0)
+    let back: [f32; 4] = std.simd.f32x4.to_array(lp4)
+    for q in 0..wide {
+        let i = ready[at + q]
+        s.airs[i].sv = flt[q]
+        s.airs[i].lp = if absf(back[q]) < 1.0e-15 { 0.0 } else { back[q] }
     }
 }
 /// Lets fall whatever pieces this slice holds.
