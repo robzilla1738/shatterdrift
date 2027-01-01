@@ -81,7 +81,7 @@ pub fn Mesh.stone(mut m: Mesh, c: [V3; 8], bevel: f32) {
             let pu = c[(q | bu).to_u64()]
             let pv = c[(q | bv).to_u64()]
             let pw = c[(q | bu | bv).to_u64()]
-            let n = pu.sub(p0).cross(pv.sub(p0)).add(pw.sub(pu).cross(pw.sub(pv))).norm()
+            let n = pw.sub(p0).cross(pv.sub(pu)).norm()
             if n.dot(p0.lerp(pw, 0.5).sub(mid)) < 0.0 { n = n.scale(-1.0) }
             let tu = pu.sub(p0).norm()
             let tv = n.cross(tu)

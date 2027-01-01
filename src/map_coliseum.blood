@@ -539,7 +539,16 @@ fn cs_gardens(mut b: Forge) {
         b.of(L_MARBLE, 4, MK_STONE)
         b.pool(cs_p(113.0 * m, 24.0, CS_Y1), 2.4)
         b.fall(cs_p(98.5 * m, cs_rim(cs_a(98.5 * m)) + 0.1, CS_SHELF + 0.1), cs_a(98.5 * m), 2.6, 30.0)
-        b.fall(cs_p(84.0 * m - 12.0, 5.5, -0.9), cs_in(84.0 * m - 12.0), 1.5, 22.0)
+        // Inside the pit water leaves the drains through a carved spout.
+        let d = 84.0 * m - 12.0
+        let f = M4.yaw(cs_p(d, 5.5, -0.95), cs_in(d))
+        b.of(L_MARBLE, 4, MK_STONE)
+        b.m.brick(f, v3(0.0, -0.22, 0.20), v3(1.05, 0.16, 0.62), 0.05, 0.0)
+        b.m.brick(f, v3(-0.94, 0.10, 0.20), v3(0.13, 0.22, 0.58), 0.04, 0.0)
+        b.m.brick(f, v3(0.94, 0.10, 0.20), v3(0.13, 0.22, 0.58), 0.04, 0.0)
+        b.gold()
+        b.m.brick(f, v3(0.0, -0.22, 0.84), v3(1.00, 0.07, 0.03), 0.02, 0.0)
+        b.fall(f.point(v3(0.0, -0.02, 0.55)), cs_in(d), 1.6, 22.0)
         b.fall(cs_p(38.0 * m, cs_rim(cs_a(38.0 * m)) + 0.1, CS_SHELF + 0.1), cs_a(38.0 * m), 3.4, 32.0)
         b.lamp(cs_p(24.0 * m, 24.2, CS_Y1), MK_CYAN)
         b.lamp(cs_p(165.0 * m, 27.9, CS_Y1), MK_CYAN)
@@ -608,7 +617,7 @@ fn Forge.cs_span(mut b: Forge) {
         let q: [V3; 8] = [V3 {}; 8]
         for e in 0u32..8 {
             let i = k + (e & 1)
-            let a = i.to_f32() / n.to_f32() * PI
+            let a = (i.to_f32() + (if e & 1 != 0 { 0.09 } else { -0.09 })) / n.to_f32() * PI
             let w = 1.15 + 0.75 * sq(cosf(a)) + 0.35 * mk_at(v3(i.to_f32(), 0.0, 9.0), 1)
             let rr = (if e & 2 != 0 { 6.3 + w * 0.55 } else { 5.9 - w * 0.55 })
             let p = v3(-cosf(a) * rr * 0.86, sinf(a) * rr * 1.12 - 0.5, (if e & 4 != 0 { w } else { -w }) * 0.95)
