@@ -79,31 +79,34 @@ uniform sampler3D s4;
 #define SOFT 46.
 #define THICK .0105
 #define LSTEP 46.
+#define LGROW 1.9
+#define FINE 2
 float floorat(vec2 q){float r=length(q);
  float a=textureLod(s4,vec3(q/5200.,.13),0.).b,b=textureLod(s4,vec3(q/15500.+.37,.57),0.).b,c=textureLod(s4,vec3(q/26000.+.11,.83),0.).a;
  float g=smoothstep(1300.,4300.,r);
  return uSea-30.+a*70.+g*(smoothstep(.47,.60,b)*(520.+900.*smoothstep(.35,.75,c))+smoothstep(.40,.62,a)*190.);}
-float heap(vec3 p,bool fine){
+float heap(vec3 p,int lv){
  float h=p.y-floorat(p.xz);if(h>640.)return h-330.;float k=smoothstep(-60.,420.,p.y-uSea)*.75+.25;
- h-=(textureLod(s4,p/3300.,0.).r-.30)*620.*k;if(!fine||h>260.)return h;
- h-=(textureLod(s4,p/1050.+.3,0.).r-.35)*230.*k;h-=(textureLod(s4,p/560.+.7,0.).g-.35)*74.;h-=(textureLod(s4,p/190.,0.).g-.4)*26.;return h;}
+ h-=(textureLod(s4,p/3300.,0.).r-.30)*620.*k;if(h>260.)return h;
+ h-=(textureLod(s4,p/1050.+.3,0.).r-.35)*230.*k;if(lv<1)return h;h-=(textureLod(s4,p/560.+.7,0.).g-.35)*74.;h-=(textureLod(s4,p/190.,0.).g-.4)*26.;return h;}
 #else
 #define SOFT 4.
 #define THICK .10
 #define LSTEP 4.5
+#define LGROW 2.1
+#define FINE 1
 float floorat(vec2 q){float r=length(q);q+=uTime*vec2(1.5,.6);
- float a=textureLod(s4,vec3(q/620.,.13),0.).b,b=textureLod(s4,vec3(q/1900.+.37,.57),0.).b;
- float g=smoothstep(170.,900.,r);
- return uSea-15.+a*17.+g*(smoothstep(.44,.66,b)*120.-4.);}
-float heap(vec3 p,bool fine){
+ float y=uSea-15.+textureLod(s4,vec3(q/620.,.13),0.).b*17.;if(r<170.)return y;
+ return y+smoothstep(170.,900.,r)*(smoothstep(.44,.66,textureLod(s4,vec3(q/1900.+.37,.57),0.).b)*120.-4.);}
+float heap(vec3 p,int lv){
  float h=p.y-floorat(p.xz);if(h>70.)return h-44.;vec3 q=p+uTime*vec3(1.5,-.5,.6);float k=.34+.66*smoothstep(150.,800.,length(p.xz));
- h-=(textureLod(s4,q/330.,0.).r-.28)*66.*k;if(!fine||h>24.)return h;
- h-=(textureLod(s4,q/118.+.3,0.).r-.35)*27.;h-=(textureLod(s4,q/47.+.7,0.).g-.35)*11.;if(h<7.)h-=(textureLod(s4,q/17.,0.).r-.4)*3.8;return h;}
+ h-=(textureLod(s4,q/330.,0.).r-.28)*66.*k;if(h>24.)return h;
+ h-=(textureLod(s4,q/118.+.3,0.).r-.35)*27.;if(lv<1)return h-1.5;h-=(textureLod(s4,q/47.+.7,0.).g-.35)*11.;if(h<7.)h-=(textureLod(s4,q/17.,0.).r-.4)*3.8;return h;}
 #endif
 float hg(float mu,float g){float k=1.+g*g-2.*g*mu;return (1.-g*g)/(k*sqrt(k));}
 // Light leaving a point inside: sun through the cloud above it, silver at the rim, violet in the hollows.
 vec3 glowin(vec3 p,float h,float mu,float sun){
- float tau=0.,l=LSTEP;vec3 q=p;for(int k=0;k<LN;k++){q+=uKey*l;tau+=clamp(-heap(q,k<2)/SOFT,0.,1.)*l;l*=1.9;}tau*=THICK*1.35;
+ float tau=0.,l=LSTEP;vec3 q=p;for(int k=0;k<LN;k++){q+=uKey*l;tau+=clamp(-heap(q,k<FINE?1:0)/SOFT,0.,1.)*l;l*=LGROW;}tau*=THICK*1.5;
  float dn=clamp(-h/SOFT,0.,1.),pw=1.-.5*exp(-dn*2.6);
  float fw=min(hg(mu,.62)*.30+.62,2.6);
  float li=exp(-tau*1.5)*.86*fw+exp(-tau*.42)*.24+exp(-tau*.10)*.07;
@@ -113,9 +116,9 @@ vec3 glowin(vec3 p,float h,float mu,float sun){
  float up=smoothstep(-26.,30.,p.y-uSea);
 #endif
  // A look straight up gives the shaded side its form.
- float ov=clamp(-heap(p+vec3(0,LSTEP*3.,0),true)/SOFT,0.,1.);
- vec3 am=mix(vec3(.100,.062,.088),vec3(.165,.150,.225),up)*(.50+.50*(1.-dn))*(1.15-.55*ov);
- return uKeyC*vec3(1.,1.,1.06)*li*pw*.31*sun+am*uAmb+uHor*.05;
+ float ov=clamp(-heap(p+vec3(0,LSTEP*3.,0),FINE-1)/SOFT,0.,1.);
+ vec3 am=mix(vec3(.118,.072,.070),vec3(.165,.137,.165),up)*(.50+.50*(1.-dn))*(1.15-.55*ov);
+ return uKeyC*vec3(1.02,.98,.95)*li*pw*.35*sun+am*uAmb+uHor*.05;
 }
 "#
 
@@ -128,7 +131,7 @@ void main(){
  float mu=dot(d,uKey),T=1.,t=900.+14.*fract(52.9829189*fract(dot(px,vec2(.06711056,.00583715)))),far=0.;vec3 C=vec3(0);
  for(float i=0.;i<D[0].z;i+=1.){
   vec3 p=o+d*t;if(T<.01||t>17000.||(y>0.&&p.y>uSea+2400.))break;
-  float h=heap(p,true),s=max(h*.62,11.+t*.0016);
+  float h=heap(p,1),s=max(h*.62,11.+t*.0016);
   if(h<0.){float a=1.-exp(-clamp(-h/SOFT,0.,1.)*THICK*s);vec3 e=glowin(p,h,mu,1.);
    float k=1.-exp(-max(t-1500.,0.)*.000085);e=mix(e,uHor*vec3(.92,.78,.72)+uKeyC*.055*pow(max(mu,0.),4.),k);C+=T*a*e;T*=1.-a;}
   t+=s;
@@ -143,14 +146,15 @@ in vec2 vU;out vec4 O;uniform highp sampler2D s11;uniform highp sampler2DArraySh
 vec3 wp(float z){vec4 a=iVP*vec4(vec3(vU,z)*2.-1.,1.);return a.xyz/a.w;}
 void main(){
  float z=texture(s11,vU).r;vec3 d=normalize(wp(1.)-cam.xyz);float L=z>.99999?1e5:length(wp(z)-cam.xyz),mu=dot(d,uKey);
- vec3 C=vec3(0);float T=1.,t=max((cam.y-uSea-170.)/max(-d.y,.001),0.);float j=IGN,sun=-1.;t+=j*(3.+t*.045);
+ vec3 C=vec3(0),e=C;float T=1.,t=max((cam.y-uSea-170.)/max(-d.y,.001),0.);float j=IGN,sun=-1.;t+=j*(3.+t*.045);
  if(!(d.y>0.&&cam.y>uSea+170.))for(float i=0.;i<D[0].x;i+=1.){
-  if(T<.015||t>1700.||t>L)break;vec3 p=cam.xyz+d*t;if(d.y>0.&&p.y>uSea+170.)break;
-  float h=heap(p,t<700.),s=max(h*.9,1.4+t*.026);
+  if(T<.03||t>1700.||t>L)break;vec3 p=cam.xyz+d*t;if(d.y>0.&&p.y>uSea+170.)break;
+  float h=heap(p,t<700.?1:0),s=max(h*.9,1.6+t*.028);
   if(h<0.){s=min(s,max(L-t,.01)+.5);float a=1.-exp(-clamp(-h/SOFT,0.,1.)*THICK*s);a*=1.-smoothstep(1000.,1650.,t);
    // Isles throw their shadow on the cloud beneath them.
    if(sun<0.){vec3 q=(uSh1*vec4(p,1.)).xyz*.5+.5;sun=1.;if(all(lessThan(abs(q-.5),vec3(.49)))){sun=0.;for(int k=0;k<4;k++)sun+=texture(s3,vec4(q.xy+(vec2(k&1,k>>1)-.5+j-.5)*.014,1.,q.z))*.25;sun=mix(1.,.22+.78*sun,smoothstep(.49,.36,max(abs(q.x-.5),abs(q.y-.5))));}}
-   vec3 e=glowin(p,h,mu,sun);e=mix(e,uHor*vec3(.92,.78,.72)+uKeyC*.055*pow(max(mu,0.),4.),1.-exp(-t*.00042));C+=T*a*e;T*=1.-a;}
+   // What is already half hidden takes the light of the step before it.
+   if(T>.38||e.r==0.){e=glowin(p,h,mu,sun);e=mix(e,uHor*vec3(.92,.78,.72)+uKeyC*.055*pow(max(mu,0.),4.),1.-exp(-t*.00042));}C+=T*a*e;T*=1.-a;}
   t+=s;
  }
  O=vec4(C,T);
@@ -335,7 +339,7 @@ vec3 shade(Mat m,vec3 p,vec3 ng){
  float up=m.n.y*.5+.5;vec3 amb=mix(uHor*.34+uKeyC*.050,uZen*1.02+uHor*.20,smoothstep(.1,.95,up));amb+=uKeyC*.026*max(dot(m.n,-uKey*vec3(1.,-.3,1.)),0.);
  c+=dif*amb*uAmb*m.ao;
  for(int i=0;i<uDyn;i++){vec4 l=F[16+i*2];vec3 d=l.xyz-p;float q=length(d);if(q<l.w){d/=q;float e=1.-q/l.w;c+=(dif*max(dot(m.n,d)*.7+.3,0.)+f0*D_ggx(max(dot(m.n,normalize(v+d)),0.),max(a,.05))*.2)*F[17+i*2].rgb*e*e*m.ao;}}
- if(cam.w<.5){vec3 r=reflect(-v,m.n);float hz=clamp(1.+dot(r,ng)*1.2,0.,1.);c+=textureLod(s6,r,ro*5.5).rgb*envF(f0,ro,nv)*mix(1.,m.ao,.8)*hz*mix(.75,1.15,m.metal);
+ if(cam.w<.5){vec3 r=reflect(-v,m.n);float hz=clamp(1.+dot(r,ng)*1.2,0.,1.);c+=textureLod(s6,r,ro*5.5).rgb*envF(f0,ro,nv)*mix(1.,m.ao,.8)*hz*mix(.75,1.15,m.metal);c+=m.metal*f0*mix(uHor*.30+uKeyC*.03,uZen*.5+uHor*.35,up)*m.ao*.55;
   // Flecks that catch the sun as the eye moves.
   float gl=m.metal+smoothstep(.55,.25,ro);if(gl>.05){vec3 k=floor(p*70.);float s=h11(dot(k,vec3(7.1,157.3,113.7)));c+=uKeyC*f0*sh*gl*smoothstep(.985,1.,s)*pow(nh,24.)*5.*smoothstep(22.,6.,length(cam.xyz-p));}
  }else c+=uHor*.4*f0;
@@ -373,7 +377,7 @@ void main(){
  c+=m.alb*(1.-m.metal*.6)*mix(uHor*.28,uZen*.75+uHor*.12,N.y*.5+.5)*(.55+.45*m.ao);
  // Team light along the silhouette, strongest from above and on the side away from the sun.
  float nv=max(dot(m.n,V),0.),f=smoothstep(.52,.86,1.-nv)*(.55+.45*N.y);f*=mix(1.,.45,max(dot(N,uKey),0.))*mix(1.,.55,smoothstep(8.,2.5,length(cam.xyz-vP)));
- c+=vR.rgb*f*(1.05+vG.y*2.5)+vR.rgb*vG.y*(.25+pow(1.-nv,2.)*1.6);
+ c+=vR.rgb*f*(1.05+vG.y*2.5)+vR.rgb*vG.y*(.10+pow(1.-nv,2.)*1.5);
  if(vG.x>.001)c+=vR.rgb*6.*smoothstep(.07,0.,gone);
  c=mix(c,vec3(5.,4.8,4.4)+vR.rgb,clamp(vI.w,0.,1.)*.72);
  O=vec4(fogged(c,vP),1.-vI.y/32.);
@@ -431,14 +435,14 @@ void main(){
  }
  h+=rb*1.15;
  h=mix(h,texture(s13,u).rgb*.55,clamp(D[0].x,0.,1.))*(1.+D[0].x*.5)+texture(s13,u).rgb*D[0].x*.6;
- h*=uExp*(1.-smoothstep(.10,.62,r2)*D[1].w*1.05);
+ h*=uExp*(1.-smoothstep(.10,.62,r2)*D[1].w*.85);
  // Speed lines: thin wedges racing in from the corners.
  if(D[0].z>.001){float an=atan(c.y,c.x*asp),s=0.;for(int i=0;i<2;i++){float fr=i==0?38.:71.,id=floor(an*fr/6.2831853*6.),g=h21(vec2(id,floor(uTime*18.)+float(i)*9.)),w=abs(fract(an*fr/6.2831853*6.)-.5)*2.;s+=step(.80,g)*smoothstep(1.,.2,w)*smoothstep(.16+.30*g*g,.62,length(c));}h+=s*D[0].z*vec3(.9,1.,1.1)*.9;}
  // Grade: a touch of contrast, teal in the darks, gold in the lights, richer colour.
  vec3 o=pow(film(h),vec3(1./2.2));float l=dot(o,vec3(.2126,.7152,.0722));
- o=mix(vec3(l),o,1.20);o+=(vec3(-.012,.000,.022)*(1.-smoothstep(0.,.45,l))+vec3(.016,.004,-.022)*smoothstep(.45,.9,l));
- o=clamp(o,0.,1.);o=mix(o,o*o*(3.-2.*o),.22);
- o=mix(o,vec3(dot(o,vec3(.3,.59,.11))),D[1].y);o=mix(o,vec3(1.),D[0].w);o=mix(o,o*vec3(1.08,.34,.42)+vec3(.10,0.,.01),D[1].z*smoothstep(.06,.42,r2));o*=1.-D[1].x;
+ o=mix(vec3(l),o,1.14);o+=(vec3(-.012,.000,.022)*(1.-smoothstep(0.,.45,l))+vec3(.016,.004,-.022)*smoothstep(.45,.9,l));
+ o=clamp(o,0.,1.);o=mix(o,o*o*(3.-2.*o),.12);
+ o=mix(o,vec3(dot(o,vec3(.3,.59,.11))),D[1].y);o=mix(o,vec3(1.),D[0].w);o=mix(o,o*vec3(.96,.20,.26)+vec3(.03,0.,.0),D[1].z*smoothstep(.06,.42,r2));o*=1.-D[1].x;
  O=vec4(o+(h21(gl_FragCoord.xy+fract(uTime)*97.)-.5)*.010,dot(o,vec3(.299,.587,.114)));}
 "#
 /// Edge smoothing and a touch of sharpening on the way to the screen.
