@@ -66,7 +66,7 @@ void skin_kael(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
   float scr=smoothstep(.47,.50,vn(vec2(dot(q,vec2(.8,.6))*420.,dot(q,vec2(-.6,.8))*16.)))*smoothstep(.62,.7,vn(q*9.+4.));
   m.alb=mix(m.alb,vec3(.34,.30,.28),chip*.85+scr*.10*fine);m.metal=mix(m.metal,.95,chip);m.n=ha_bump(m.n,-chip*.0004*fine);
  }else if(part==19){ // crimson cloth with a gold hem; the cape's end is singed
-  float u=abs(vT.r*2.-1.),y=vT.g,back=vT.b,wv=vn(vec2(vT.r*13.,y*3.));vec3 n0=m.n;ha_stuff(m,o,on,19,v);m.n=n0;m.rough=.9;
+  float u=abs(vT.r*2.-1.),y=vT.g,back=vT.b,wv=vn(vec2(vT.r*13.,y*3.));vec3 n0=m.n;ha_stuff(m,o,on,19,v);m.n=normalize(n0+v*.30);
   m.rough=.85;m.alb=mix(vec3(.24,.013,.016),vec3(.46,.036,.026),.3+.7*wv)*(.75+.35*vn(o.xy*70.));float w=back>.5?.34:.19;
   float e=min((1.-u)*w*.5,back>.5?9.:(1.-y)*.46);float t=ha_line(abs(e-.014),.0034,px)+ha_line(abs(e-.022),.0010,px);
   if(back<.5){t=max(t,ka_sun(vec2((vT.r-.5)*w,(.60-y)*.46)/.050,px/.05)*.95);}else t=max(t,ka_sun(vec2((vT.r-.5)*w*1.1,(.38-y)*.82)/.098,px/.098));
@@ -221,7 +221,7 @@ pub fn build_kael(mut m: Mesh, lod: u32) {
     ka_build_pauldron(mut m, lod)
     ka_build_legs(mut m, lod)
     ka_build_cloth(mut m, lod)
-    if lod > 0 { m.ha_thin(v0, i0, if lod == 1 { 0.0100 } else { 0.0280 }) }
+    if lod > 0 { m.ha_thin(v0, i0, if lod == 1 { 0.0150 } else { 0.0360 }) }
 }
 
 fn ka_scalp(a: f32, e: f32, out: f32) -> V3 {
@@ -230,7 +230,7 @@ fn ka_scalp(a: f32, e: f32, out: f32) -> V3 {
 }
 fn ka_build_head(mut m: Mesh, lod: u32) {
     let whole = m.v.len()
-    let fine: [f32; 3] = [0.0072, 0.0130, 0.0240]
+    let fine: [f32; 3] = [0.0080, 0.0130, 0.0240]
     let q = m.v.len()
     let i = m.i.len()
     let skin = ha_rgb(0xd6a080)
@@ -372,7 +372,7 @@ fn ka_build_arms(mut m: Mesh, lod: u32) {
     let i0 = m.i.len()
     let f = va_arm(KA_ROOT)
     let al = HaF { x: f.y, y: f.z, z: f.x, o: f.o }
-    let c: [f32; 3] = [0.0155, 0.0260, 0.0420]
+    let c: [f32; 3] = [0.0165, 0.0260, 0.0420]
     let q = m.v.len()
     m.clay(v3(-0.080, -0.095, -0.105), v3(0.425, 0.110, 0.105), c[lod.to_u64()], 0.0, |p| smax(ka_arm(p), p.x - 0.410, 0.004), |p, n| ha_rgb(0xd29b7a))
     m.ha_place(q, f)
@@ -392,7 +392,7 @@ fn ka_build_arms(mut m: Mesh, lod: u32) {
     m.bind(q, P_STRAP, |p| ka_arm_bone(p))
 
     // Bracer: black iron barrel with gold bands, flaring to the elbow.
-    let seg = ha_n(lod, 24, 14, 8)
+    let seg = ha_n(lod, 18, 14, 8)
     let grow = m.v.len()
     q = grow
     m.tint = ha_rgb(0x3a3a44)
@@ -425,10 +425,10 @@ fn ka_build_arms(mut m: Mesh, lod: u32) {
         for k in 0..2 {
             let a = (k.to_f32() - 0.5) * 1.1
             let g = HaF { x: f.dir(0.0, -sinf(a), cosf(a)), y: f.dir(0.0, cosf(a), sinf(a)), z: f.dir(-1.0, 0.18 * cosf(a), 0.18 * sinf(a)).norm(), o: f.at(0.385, cosf(a) * 0.082, sinf(a) * 0.082) }
-            m.ha_turned(g, [(0.0080, -0.030), (0.0150, -0.022), (0.0160, 0.050), (0.0140, 0.056), (0.0115, 0.056), (0.0110, 0.046)], ha_n(lod, 12, 7, 5))
+            m.ha_turned(g, [(0.0080, -0.030), (0.0150, -0.022), (0.0160, 0.050), (0.0140, 0.056), (0.0115, 0.056), (0.0110, 0.046)], ha_n(lod, 9, 7, 5))
             m.bind(q, P_STEEL, |_| (7u32, 7u32, 0.0f32))
             q = m.v.len()
-            m.ha_turned(g, [(0.0112, 0.047), (0.0, 0.043)], ha_n(lod, 12, 7, 5))
+            m.ha_turned(g, [(0.0112, 0.047), (0.0, 0.043)], ha_n(lod, 9, 7, 5))
             m.bind(q, P_EMBER, |_| (7u32, 7u32, 0.0f32))
             q = m.v.len()
         }
@@ -437,7 +437,7 @@ fn ka_build_arms(mut m: Mesh, lod: u32) {
     let grow_end = m.v.len()
     // The fist.
     let w = f.move_(0.575, 0.0, 0.0)
-    let fc: [f32; 3] = [0.0092, 0.0160, 0.0280]
+    let fc: [f32; 3] = [0.0102, 0.0160, 0.0280]
     q = m.v.len()
     m.clay(v3(-0.010, -0.086, -0.078), v3(0.136, 0.066, 0.100), fc[lod.to_u64()], 0.0, |p| ka_fist(p), |p, n| ha_rgb(0x34343d))
     m.ha_place(q, w)
@@ -515,6 +515,7 @@ fn ka_build_arms(mut m: Mesh, lod: u32) {
 fn ka_build_pauldron(mut m: Mesh, lod: u32) {
     let f = va_arm(KA_ROOT)
     let p = HaF { x: f.x, y: f.z.scale(-1.0), z: f.y, o: f.at(0.0, 0.0, 0.0) }
+    let start = m.v.len()
     m.ka_trimmed(p.move_(0.158, 0.0, 0.0), [(-0.050, -0.062), (0.018, -0.056), (0.046, -0.022), (0.050, 0.0), (0.046, 0.022), (0.018, 0.056), (-0.050, 0.062)], 0.006, 0.0780, 1.8, 7.6, lod, 5, 6, 0.80)
     m.ka_trimmed(p.move_(0.096, 0.0, 0.0), [(-0.056, -0.078), (0.018, -0.072), (0.050, -0.030), (0.056, 0.0), (0.050, 0.030), (0.018, 0.072), (-0.056, 0.078)], 0.007, 0.0960, 2.2, 6.4, lod, 5, 6, 0.66)
     m.ka_trimmed(p.move_(0.018, 0.0, 0.0), [(-0.082, -0.050), (-0.056, -0.088), (0.020, -0.092), (0.060, -0.046), (0.070, 0.0), (0.060, 0.046), (0.020, 0.092), (-0.056, 0.088), (-0.082, 0.050)], 0.008, 0.1150, 3.2, 5.6, lod, 5, 6, 0.45)
@@ -529,9 +530,6 @@ fn ka_build_pauldron(mut m: Mesh, lod: u32) {
         m.ha_turned(g, [(0.0120, -0.006), (0.0100, 0.006), (0.0, 0.034 - k.to_f32() * 0.005)], ha_n(lod, 8, 6, 4))
     }
     m.bind(q, P_BRASS, |_| (5u32, 6u32, 0.45f32))
-    // Neck guard.
-    let g = ha_f(v3(0.118, 1.560, -0.006), v3(0.80, 0.42, 0.10), v3(0.10, 0.0, -1.0))
-    m.ka_trimmed(g, [(-0.082, -0.030), (-0.070, 0.030), (-0.030, 0.052), (0.040, 0.058), (0.078, 0.036), (0.086, -0.030)], 0.007, 0.0100, 5.5, -1.0, lod, 2, 5, 0.5)
     if lod < 2 {
         q = m.v.len()
         m.tint = ha_rgb(0xe0a544)
@@ -542,10 +540,15 @@ fn ka_build_pauldron(mut m: Mesh, lod: u32) {
         } }
         m.bind(q, P_BRASS, |_| (5u32, 6u32, 0.45f32))
     }
+    // Broad enough to own his outline from behind.
+    m.ha_swell(start, f.at(0.050, -0.010, 0.0), v3(1.20, 1.20, 1.20))
+    // Neck guard.
+    let g = ha_f(v3(0.118, 1.560, -0.006), v3(0.80, 0.42, 0.10), v3(0.10, 0.0, -1.0))
+    m.ka_trimmed(g, [(-0.082, -0.030), (-0.070, 0.030), (-0.030, 0.052), (0.040, 0.058), (0.078, 0.036), (0.086, -0.030)], 0.007, 0.0100, 5.5, -1.0, lod, 2, 5, 0.5)
 }
 
 fn ka_build_legs(mut m: Mesh, lod: u32) {
-    let c: [f32; 3] = [0.0225, 0.0350, 0.0560]
+    let c: [f32; 3] = [0.0235, 0.0350, 0.0560]
     let q = m.v.len()
     surface(mut m, v3(-0.24, 0.300, -0.145), v3(0.240, 1.070, 0.130), c[lod.to_u64()], 0.0, |p| smax(smax(ka_slacks(p), 0.320 - p.y, 0.006), p.y - 1.040, 0.006), |p, n| ha_rgb(0x56392b))
     m.ha_shade(q, 0.85, |p| ka_all(p))
@@ -553,7 +556,7 @@ fn ka_build_legs(mut m: Mesh, lod: u32) {
     let v0 = m.v.len()
     let i0 = m.i.len()
     q = v0
-    let bc: [f32; 3] = [0.0185, 0.0290, 0.0480]
+    let bc: [f32; 3] = [0.0195, 0.0290, 0.0480]
     m.clay(v3(0.036, 0.012, -0.132), v3(0.222, 0.362, 0.222), bc[lod.to_u64()], 0.0, |p| smax(ka_boot(p), p.y - 0.350, 0.006), |p, n| ha_rgb(0x2b2220))
     m.ha_shade(q, 0.8, |p| ka_all(p))
     m.bind(q, P_ARMOUR, |p| ka_leg_bone(p))
@@ -640,7 +643,7 @@ fn ka_cape(u: f32, v: f32) -> V3 {
     let x = u * 2.0 - 1.0
     let w = mix(0.120, 0.215, smooth(0.0, 0.8, v))
     let g = smooth(0.0, 0.30, v)
-    let pleat = 0.022 * sinf(x * 10.5 + sinf(v * 4.0) * 0.8) * g + 0.007 * sinf(x * 23.0 + v * 3.0) * g
+    let pleat = 0.016 * sinf(x * 9.0 + sinf(v * 4.0) * 0.8) * g + 0.003 * sinf(x * 23.0 + v * 3.0) * g
     // A torn end, longer on the outside.
     let rag = (0.030 * absf(sinf(u * 9.0)) + 0.022 * absf(sinf(u * 23.0 + 1.0)) + 0.05 * u) * smooth(0.85, 1.0, v)
     v3(c.x + x * w - 0.020, c.y + rag + 0.018 * (1.0 - x * x) * (1.0 - v), c.z + pleat + 0.060 * x * x * (1.0 - v * 0.6) + 0.030 * fmax(x, 0.0) * (1.0 - v))
