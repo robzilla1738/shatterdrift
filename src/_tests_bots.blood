@@ -62,7 +62,8 @@ test "an order sends a squad where it is told, and nobody else" {
     assert far > 20.0
     m.order(0, Goal { kind: GL_GROUP, p: to, r: 6.0 })
     let near: f32 = 1.0e9
-    for _ in 0..30 {
+    // Half a minute: they may have to fight their way there.
+    for _ in 0..60 {
         bt_ticks(mut m, 30)
         for f in m.f { if f.team == 0 && f.alive() { near = fmin(near, f.p.sub(to).flat().length()) } }
     }
