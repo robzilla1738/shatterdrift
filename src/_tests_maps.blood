@@ -85,7 +85,7 @@ test "the rift's ground holds" {
     let a = map_arena(MAP_RIFT)
     assert tm_marks(a) == 0
     assert tm_snags(a) == 0
-    for k in 0u32..7 { dbg(tm_leaks(a, rift_site(k).0, 60.0, 52.0, 70.0, 3000, 3)) }
+    for k in 0u32..7 { assert tm_leaks(a, rift_site(k).0, 60.0, 52.0, 70.0, 3000, 0) < 8 }
 }
 
 fn mk_slide_check(a: Arena, pts: [V3], name: str) -> u32 {
@@ -141,7 +141,8 @@ test "coliseum ground holds" {
     }
     dbg(bad)
     assert tm_snags(a) == 0
-    dbg(tm_leaks(a, V3 {}, 60.0, 33.0, 50.0, 8000, 14))
+    // Rays start above everything, so the few a cap's tip lets through are all there should be.
+    assert tm_leaks(a, V3 {}, 60.0, 33.0, 50.0, 8000, 4) == 0
     assert bad == 0
 }
 
@@ -215,3 +216,29 @@ test "every face of a cut stone looks outward" {
         }
     }
 }
+/// Cannon shots that meet stone well before they come down.
+fn tm_shots(a: Arena) -> u32 {
+    let bad: u32 = 0
+    for k in a.marks {
+        if k.kind != MK_CANNON { continue }
+        let c = a.place(k)
+        let to = a.isles[k.team.to_u64()].m.point(V3 {})
+        let q = a.ray(to.up(40.0), v3(0.0, -1.0, 0.0), 90.0)
+        if q.hit { to = q.p }
+        let far = to.sub(c)
+        let t = clampf(far.flat().length() / 34.0, 1.3, 3.6)
+        let v = far.flat().scale(1.0 / t).up(far.y / t + 0.5 * GRAVITY * t)
+        for e in 3..56 {
+            let s = e.to_f32() / 60.0 * t
+            let p = c.add(v.scale(s)).up(1.0 - 0.5 * GRAVITY * s * s)
+            if a.ball(p, 0.7).hit {
+                dbg(k.team * 1000 + e.to_u32())
+                tm_say(rf_local(k.team, p))
+                bad += 1
+                break
+            }
+        }
+    }
+    bad
+}
+test "cannons clear what stands between the isles" { assert tm_shots(map_arena(MAP_RIFT)) == 0 }

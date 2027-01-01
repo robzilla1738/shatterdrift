@@ -87,7 +87,7 @@ fn rf_base(mut b: Forge, r: f32, deep: f32, seed: u32, wob: f32, kind: u32, tint
     b.rp_tri(L_CLIFF, 3, rock)
     b.ground(G_ROCK)
     // The gardens spend their triangles on leaves instead.
-    if seed == RF_LEAN { b.rp_cliff(v3(0.0, -3.2, 0.0), r * 0.985, deep, seed, wob, rock) } else { b.cliff(v3(0.0, -3.2, 0.0), r * 0.985, deep, seed, |a| rp_edge(seed, wob, a)) }
+    if seed == RF_LEAN || seed == 61 { b.rp_cliff(v3(0.0, -3.2, 0.0), r * 0.985, deep, seed, wob, rock) } else { b.cliff(v3(0.0, -3.2, 0.0), r * 0.985, deep, seed, |a| rp_edge(seed, wob, a)) }
     // Lesser fangs beside the great one, so no isle hangs as a plain cone.
     let g = Rng { s: seed * 7 + 1 }
     for k in 0u32..6 {
@@ -138,6 +138,22 @@ fn rf_citadel(mut b: Forge) {
     b.rp_gold()
     b.rp_band(o, 17.5, 0.34, -4.2, -3.94, 0.0, TAU, 64)
     b.rp_band(o, 11.4, 0.18, -4.2, -3.96, 0.0, TAU, 48)
+    // Its wall carries ribs with a burning slit in each, and a gold key runs all round above them.
+    for k in 0..28 {
+        let a = (6.4 + 12.857 * k.to_f32())
+        let w = fract(a / 90.0 + 0.5) - 0.5
+        if absf(w) * 90.0 < 17.5 || absf(a - 180.0) < 20.0 { continue }
+        let f = M4.yaw(rp_at(a, 17.8, -4.0), a * RP_DEG + PI)
+        let was = b.rp_soft()
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.m.mk_cube(f, v3(0.0, 0.9, 0.0), v3(0.42, 0.9, 0.26))
+        b.m.mk_cube(f, v3(0.0, 1.88, 0.0), v3(0.52, 0.10, 0.36))
+        b.rp_gold()
+        b.m.mk_cube(f, v3(0.0, 1.72, 0.0), v3(0.46, 0.05, 0.30))
+        b.rp_light(0xffff70a0, 34, 1)
+        b.m.mk_cube(f, v3(0.0, 0.92, 0.24), v3(0.11, 0.52, 0.04))
+        b.hard = was
+    }
     b.rune(v3(0.0, -3.94, 0.0), 10.6, 0xffff9050)
     b.rune(v3(0.0, -3.92, 0.0), 4.6, RF_CYAN)
     // Promenade, and causeways over the moat to the six docks.
@@ -307,6 +323,23 @@ fn rf_citadel(mut b: Forge) {
         let a = 14.0 + 22.5 * k.to_f32()
         if k == 3 || k == 7 || k == 11 || k == 2 || k == 10 { continue }
         b.ivy(rp_at(a, 30.7, 7.6), rp_at(a, 1.0, 0.0), 1.5, 3.4)
+    }
+    // Obelisks and low gold-capped walls along the lawn, between docks and spillways.
+    for k in 0..12 {
+        let a = 15.0 + 30.0 * k.to_f32()
+        if k % 3 == 1 { continue }
+        b.ground(G_MARBLE)
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.box(rp_at(a, 41.3, -0.2), a * RP_DEG, 1.3, 0.8, 1.3)
+        b.drum(rp_at(a, 41.3, 0.6), 0.52, 0.34, 3.0, 4)
+        b.rp_gold()
+        b.rp_cone(rp_at(a, 41.3, 3.6), 0.42, 0.9, 4, 0.0)
+        for s in [-1.0f32, 1.0] {
+            b.rp_gold()
+            b.rp_band(V3 {}, 41.3, 0.5, 0.62, 0.74, (a + s * 2.9 - 1.9) * RP_DEG, (a + s * 2.9 + 1.9) * RP_DEG, 2)
+            b.of(L_MARBLE, 4, 0xffffffff)
+            b.sector(V3 {}, 41.1, 41.5, -0.2, 0.62, (a + s * 2.9 - 1.9) * RP_DEG, (a + s * 2.9 + 1.9) * RP_DEG, 0.0, 2)
+        }
     }
     // Planting on the rim.
     let g = Rng { s: 990 }
@@ -575,6 +608,28 @@ fn rf_gardens(mut b: Forge) {
     b.fall(v3(16.6, 0.0, 29.4), 0.5, 2.6, 26.0)
     b.fall(v3(-30.6, 0.0, -5.0), -1.74, 3.0, 26.0)
     b.pool(v3(-26.6, 0.03, -4.6), 2.8)
+    // The front lawn is a formal garden: a broad walk in from the dock, clipped hedges in rings about the seal, trees in tubs,
+    // two long basins.
+    let c = v3(0.0, 0.0, 17.5)
+    b.ground(G_MARBLE)
+    b.of(L_TILE, 4, 0xfff0f4f4)
+    b.box(v3(0.0, -0.5, 25.6), 0.0, 4.2, 0.58, 5.6)
+    for q in [(15.0f32, 75.0f32, 8.6f32), (-72.0, -18.0, 8.6), (-160.0, -120.0, 8.6), (22.0, 52.0, 11.0), (-52.0, -22.0, 11.0)] {
+        if q.0 == 15.0 || q.0 == 22.0 { continue }
+        b.rp_hedge(c, q.2, q.0 * RP_DEG, q.1 * RP_DEG, 0.95)
+    }
+    b.rp_hedge(c, 8.6, 14.0 * RP_DEG, 34.0 * RP_DEG, 0.95)
+    for p in [v3(3.0, 0.0, 24.0), v3(-3.0, 0.0, 24.0), v3(3.0, 0.0, 28.0), v3(-3.0, 0.0, 28.0), v3(-6.6, 0.0, 13.4), v3(-6.6, 0.0, 21.6), v3(17.6, 0.0, 17.2), v3(19.4, 0.0, 21.0), v3(9.6, 0.0, 26.6)] { b.rp_topiary(p, 2.0) }
+    // A walk just inside the rim, over the brook by its own small bridge.
+    b.ground(G_MARBLE)
+    for q in [(-56.0f32, -4.0f32), (4.0, 27.0), (34.0, 56.0)] {
+        b.of(L_TILE, 4, 0xfff0f4f4)
+        b.sector(V3 {}, 23.6, 25.4, -0.4, 0.07, q.0 * RP_DEG, q.1 * RP_DEG, 0.0, 10)
+    }
+    b.rp_bridge(rp_at(26.0, 24.5, 0.03), rp_at(35.0, 24.5, 0.03), 1.8, 0.5, 21)
+    b.meadow(v3(22.4, 0.0, 19.6), 3.0, 0.5)
+    for q in [(8.0f32, 23.0f32), (-24.0, -8.0), (36.0, 51.0)] { b.rp_hedge(V3 {}, 27.0, q.0 * RP_DEG, q.1 * RP_DEG, 0.8) }
+    for s in [1.0f32, -1.0] { b.rp_dashes(v3(0.0, 0.10, 28.2), v3(0.0, 0.10, 23.2), 1.9 * s, 0xff90ffb0) }
     // Little temples, and bridges to rocks of their own.
     b.rp_gazebo(v3(-16.5, 0.0, 11.0), 3.4, 3.6)
     b.rp_gazebo(v3(22.0, 0.0, 13.0), 3.0, 3.2)
@@ -602,13 +657,13 @@ fn rf_gardens(mut b: Forge) {
             b.rp_column(p, 0.5, 1.1)
         } else { b.rp_column(p, 0.5, 2.6 + 2.4 * h01(hash32(k + 50))) }
     }
-    b.column(v3(9.6, 0.0, 22.2), 0.6, 4.4, true)
+    b.rp_column(v3(8.6, 0.0, 22.6), 0.6, 4.4)
     b.rp_column(v3(-8.6, 0.0, 23.4), 0.6, 5.6)
-    b.column(v3(-6.0, 0.0, 26.0), 0.6, 3.0, true)
+    b.rp_column(v3(-6.0, 0.0, 26.0), 0.6, 3.0)
     // Growth on every level.
     for m in [(v3(-14.0, 0.0, 17.0), 7.0f32), (v3(14.0, 0.0, 20.0), 6.5), (v3(-24.5, 0.0, 6.0), 5.0), (v3(25.6, 0.0, -2.0), 4.0), (v3(-5.5, 4.0, 2.0), 4.5), (v3(-14.5, 4.0, -8.0), 3.4), (v3(-7.0, 8.0, -12.0), 3.6), (v3(11.4, 8.0, -9.0), 3.0), (v3(2.0, 12.5, -15.0), 4.0), (v3(-2.5, 0.0, 25.0), 4.0), (v3(22.0, 0.0, 7.0), 4.0)] { b.meadow(m.0, m.1, 0.42) }
     let g = Rng { s: 313 }
-    for m in [v3(-25.0, 0.0, 12.0), v3(26.6, 0.0, 6.4), v3(-12.6, 0.0, 22.4), v3(-22.6, 0.0, -13.6), v3(-15.4, 4.0, -4.6), v3(-9.4, 8.0, -14.2)] { b.tree(m, g.range(6.0, 9.0)) }
+    for m in [v3(-25.0, 0.0, 12.0), v3(26.6, 0.0, 6.4), v3(-15.6, 0.0, 22.0), v3(-22.6, 0.0, -13.6), v3(-15.4, 4.0, -4.6), v3(-9.4, 8.0, -14.2)] { b.tree(m, g.range(6.0, 9.0)) }
     for k in 0..15 {
         let a = g.range(0.0, 360.0)
         if absf(a - 60.0) < 9.0 || absf(a - 300.0) < 9.0 || a < 9.0 || a > 351.0 || absf(a - 29.0) < 6.0 { continue }
@@ -698,7 +753,8 @@ fn rf_quarry(mut b: Forge) {
 
 // ── 4 Observatory Spire ─────────────────────────────────────────────────────────────────────────
 /// Where the launch cannon aimed at isle `to` stands, in the isle's frame.
-fn rf_gun(to: u32) -> V3 { rp_at([15.0f32, -38.0, -80.0, -15.0, 0.0, 38.0, 80.0][to.to_u64()], 20.5, 0.0) }
+/// The shot at the quarry passes over the citadel, so its cannon stands far enough aside to miss the spire.
+fn rf_gun(to: u32) -> V3 { rp_at([15.0f32, -38.0, -15.0, -80.0, 0.0, 38.0, 80.0][to.to_u64()], 20.5, 0.0) }
 fn rf_observatory(mut b: Forge) {
     let rock: u32 = 0xffc8c8d8
     rf_base(mut b, 28.0, 34.0, 51, 0.09, RP_LAWN, 0xffffffff, rock)
@@ -834,6 +890,19 @@ fn rf_conduit(mut b: Forge) {
         let q = rp_at(a + 44.5, 23.6, 0.0)
         if k % 2 == 0 { b.rp_bridge(p, q, 2.6, 1.4, 100 + k) } else { for e in 0..3 { b.rp_islet(p.lerp(q, 0.2 + 0.3 * e.to_f32()).up(-1.2), 1.5, 3.4, 110 + k * 3 + e.to_u32(), RP_PAVED, rock) } }
     }
+    // Gold and light round every stone's edge and down every way between them: in the mist these are the map.
+    for k in 0u32..6 {
+        let a = RF_STONES[k.to_u64()]
+        let p = rp_at(a, 23.6, 0.0)
+        b.rp_gold()
+        b.rp_band(p, 5.5, 0.22, 0.0, 0.10, 0.0, TAU, 24)
+        b.rp_light(RF_CYAN, 46, 1)
+        b.rp_band(p, 5.1, 0.12, 0.0, 0.10, 0.0, TAU, 24)
+        b.rp_dashes(rp_at(a, 8.9, 0.06), rp_at(a, 18.0, 0.06), 0.95, RF_CYAN)
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.lamp(rp_at(a + 11.0, 18.6, 0.0), RF_CYAN)
+        b.lamp(rp_at(a - 11.0, 18.6, 0.0), RF_CYAN)
+    }
     // The broken main: one runs from the middle to the far stone through the pipe itself.
     b.rp_culvert(v3(0.0, 2.35, -8.8), v3(0.0, 2.35, -19.6), 2.7)
     b.ground(G_MARBLE)
@@ -944,14 +1013,24 @@ fn rf_docks(mut b: Forge) {
     }
     // Windmills along the back wall, which is broken where the barge came through.
     for k in 0u64..4 { b.rp_windmill(rp_at([128.0f32, 168.0, 232.0, 315.0][k], [26.0f32, 27.4, 26.6, 26.6][k], 0.0), [128.0f32, 168.0, 232.0, 315.0][k] * RP_DEG + PI, 2.9, [12.0f32, 16.0, 14.0, 9.5][k], 0xfff0f0f4, red) }
-    b.of(L_BLOCK, 4, 0xfff0f0f4)
-    b.wall(rp_at(134.0, 26.4, 0.0), rp_at(143.0, 26.8, 0.0), 5.0, 1.6)
-    b.wall(rp_at(174.0, 27.4, 0.0), rp_at(196.0, 27.0, 0.0), 6.0, 1.6)
-    b.wall(rp_at(214.0, 27.0, 0.0), rp_at(226.0, 26.8, 0.0), 5.0, 1.6)
+    // The town wall: it stands on the rim between the piers and the wind-docks, lower at the back where the barge came in.
+    let stone: u32 = 0xffe8f0f4
+    for q in [(7.0f32, 23.0f32, 3.6f32), (37.0, 53.0, 3.6), (111.0, 123.0, 3.6), (133.0, 145.0, 3.6), (159.0, 163.0, 3.6), (173.0, 194.0, 3.2), (216.0, 227.0, 2.6), (237.0, 249.0, 3.6), (263.0, 269.0, 3.6), (307.0, 310.0, 3.6), (320.0, 323.0, 3.6), (337.0, 353.0, 3.6)] {
+        b.rp_rampart(rp_at(q.0, 27.2, 0.0), rp_at(q.1, 27.2, 0.0), q.2, stone)
+    }
+    for q in [(6.0f32, 7.4f32, 1u32), (-6.0, 7.4, 1), (23.6, 5.4, 0), (-23.6, 5.4, 0), (36.4, 5.4, 0), (-37.0, 6.2, 2), (53.2, 6.8, 2), (-53.2, 6.8, 2), (67.0, 6.0, 1), (110.6, 5.6, 0), (145.4, 6.4, 1), (158.6, 6.4, 0), (194.4, 4.4, 0), (249.4, 6.6, 2), (262.6, 5.6, 0)] {
+        b.rp_keep(rp_at(q.0, 27.2, 0.0), q.0 * RP_DEG, 1.35, q.1, stone, if q.2 == 0 { 0 } else if q.2 == 1 { red } else { 0xff6080c8 })
+    }
+    b.of(L_BLOCK, 4, stone)
+    for a in [0.0f32, 60.0, 300.0] { b.bay(M4.yaw(rp_at(a, 27.2, 0.0), a * RP_DEG), Bay { w: if a == 0.0 { 4.4 } else { 5.4 }, crown: 5.6, top: 7.0, deep: 1.5, pier: 0.5, ends: true }) }
+    for s in [6.0f32, -6.0, 53.2, -53.2] { b.hanging(rp_at(s, 25.6, if absf(s) < 9.0 { 6.3 } else { 5.9 }), s * RP_DEG + PI, 2.8, 0xffc89030) }
     // Stores and the harbourmaster's house.
     b.rp_house(v3(17.5, 0.0, -4.0), 0.5, 5.0, 4.4, 7.0, red)
     b.rp_house(v3(-13.5, 0.0, 12.5), -0.8, 4.6, 4.0, 6.4, 0xff6080c8)
     b.rp_house(v3(12.0, 0.0, 14.0), 0.75, 4.4, 5.2, 5.6, red)
+    b.rp_house(v3(20.6, 0.0, 4.6), 1.45, 4.2, 3.6, 5.4, 0xff6080c8)
+    b.rp_house(v3(-12.8, 0.0, -19.4), 0.6, 4.6, 4.4, 5.6, red)
+    b.rp_house(v3(7.4, 0.0, -22.8), 1.3, 4.2, 3.6, 5.4, red)
     b.rp_crane(rp_at(73.0, 26.4, 0.0), 1.5, 10.0, 11.0, true)
     b.rp_crane(rp_at(-73.0, 26.4, 0.0), -1.9, 12.0, 12.0, true)
     // Cargo: steps to the roofs and cover in the yard.
@@ -964,8 +1043,6 @@ fn rf_docks(mut b: Forge) {
     b.box(v3(5.0, 6.5, -13.4), 0.35, 5.0, 0.5, 5.0)
     b.rp_beam(v3(7.4, 6.5, -12.0), v3(7.4, -0.5, -12.0), 0.5, 0.5, 1.0)
     b.rp_beam(v3(3.4, 6.5, -11.2), v3(3.4, -0.5, -11.2), 0.5, 0.5, 1.0)
-    b.banner(v3(-4.0, 0.1, 13.4), 0.0, 6.0, 0xffc89030)
-    b.banner(v3(4.0, 0.1, 13.4), 0.0, 6.0, 0xffc89030)
     for m in [(v3(-17.0, 0.0, 20.0), 5.0f32), (v3(18.0, 0.0, 19.0), 5.0), (v3(22.0, 0.0, -5.0), 4.0), (v3(-22.0, 0.0, -12.0), 5.0), (v3(-8.0, 0.0, -22.0), 5.0)] { b.meadow(m.0, m.1, 0.4) }
     let g = Rng { s: 66 }
     for k in 0..20 {

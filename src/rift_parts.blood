@@ -783,14 +783,29 @@ pub fn Forge.rp_hull(mut b: Forge, p: V3, yaw: f32, pitch: f32, roll: f32, l: f3
             let v = (j + (if e > 1 { 1u32 } else { 0u32 })).to_f32() / nv.to_f32()
             q[e.to_u64()] = rp_hull_at(p, f, x, y, l, w, h, u, v)
         }
-        t.quad(q[0], q[1], q[2], q[3])
+        let mid = q[0].lerp(q[2], 0.5)
+        t.mk_flat(q[0], q[1], q[2], q[3], mid.sub(p.mad(f, mid.sub(p).dot(f))).mad(y, 0.02))
     } }
     for i in 0..nu {
         let u = i.to_f32() / nu.to_f32()
         let v = (i + 1).to_f32() / nu.to_f32()
         let sink = -h * 0.16
-        t.quad(rp_hull_at(p, f, x, y, l, w, h, u, 0.0).mad(y, sink), rp_hull_at(p, f, x, y, l, w, h, u, 1.0).mad(y, sink), rp_hull_at(p, f, x, y, l, w, h, v, 1.0).mad(y, sink), rp_hull_at(p, f, x, y, l, w, h, v, 0.0).mad(y, sink))
+        t.mk_flat(rp_hull_at(p, f, x, y, l, w, h, u, 0.0).mad(y, sink), rp_hull_at(p, f, x, y, l, w, h, u, 1.0).mad(y, sink), rp_hull_at(p, f, x, y, l, w, h, v, 1.0).mad(y, sink), rp_hull_at(p, f, x, y, l, w, h, v, 0.0).mad(y, sink), y)
     }
+    // The bulwark's inner face, and the broken end, which is a wall to whoever walks into it.
+    for i in 0..nu {
+        let u = i.to_f32() / nu.to_f32()
+        let v = (i + 1).to_f32() / nu.to_f32()
+        for s in 0..2 {
+            let g0 = rp_hull_at(p, f, x, y, l, w, h, u, s.to_f32())
+            let g1 = rp_hull_at(p, f, x, y, l, w, h, v, s.to_f32())
+            t.mk_flat(g0, g1, g1.mad(y, -h * 0.16), g0.mad(y, -h * 0.16), p.mad(f, l * (u + v) * 0.5).sub(g0.lerp(g1, 0.5)))
+        }
+    }
+    if b.hard { for j in 0..nv {
+        let c = p.mad(y, -h * 0.3)
+        b.s.mk_flat(c, rp_hull_at(p, f, x, y, l, w, h, 0.0, j.to_f32() / nv.to_f32()), rp_hull_at(p, f, x, y, l, w, h, 0.0, (j + 1).to_f32() / nv.to_f32()), c, f.scale(-1.0))
+    } }
     b.ground(G_WOOD)
     b.rp_tri(L_WOOD, 5, tint)
     b.rp_put(t)
@@ -1131,10 +1146,10 @@ pub fn Forge.rp_parapet(mut b: Forge, c: V3, r: f32, a0: f32, a1: f32) {
     b.of(L_MARBLE, 4, 0xffffffff)
     b.rp_band(c, r, 0.34, 0.0, 0.14, a0, a1, seg)
     b.rp_band(c, r, 0.38, 0.86, 1.0, a0, a1, seg)
-    let n = (l / 0.58).to_u32() + 1
+    let n = (l / 0.74).to_u32() + 1
     for k in 0..n {
         let p = c.add(heading(mix(a0, a1, (k.to_f32() + 0.5) / n.to_f32()), 0.0).scale(r))
-        b.rp_turned(p, [(0.12, 0.12), (0.13, 0.40), (0.07, 0.88)], 5)
+        b.rp_turned(p, [(0.12, 0.12), (0.15, 0.38), (0.07, 0.88)], 5)
     }
     let m = (l / 4.6).to_u32() + 1
     for k in 0..m + 1 {
@@ -1269,4 +1284,113 @@ pub fn Forge.rp_cliff(mut b: Forge, c: V3, r: f32, deep: f32, seed: u32, wob: f3
     b.rp_put(t)
     b.hard = hard
     b.turf(84, seed, |u| c.mad(heading(u * TAU, 0.0), r * rp_edge(seed, wob, u * TAU)).up(-0.03), |u| heading(u * TAU, 0.0))
+}
+
+/// A stretch of curtain wall from `p` to `q`, its outside on the right hand of whoever walks that way: buttressed foot, string
+/// course, arrow slits, a walk along the top behind battlements. `h` is the walk's height.
+pub fn Forge.rp_rampart(mut b: Forge, p: V3, q: V3, h: f32, tint: u32) {
+    let d = q.sub(p).flat()
+    let len = d.length()
+    let t = d.norm()
+    let o = v3(-t.z, 0.0, t.x)
+    let c = p.lerp(q, 0.5)
+    let yaw = yaw_of(t)
+    b.ground(G_MARBLE)
+    b.of(L_BLOCK, 4, tint)
+    b.box(c.up(-0.6), yaw, 1.7, h + 0.6, len)
+    if b.hard { b.s.box(c.mad(o, 0.66).up(h), yaw, 0.38, 0.85, len) }
+    if !b.look { return }
+    let l = mk_loop(M4.yaw(c, yaw), 0.85, len * 0.5)
+    b.of(L_MARBLE, 4, rp_shade(tint, 0.94))
+    b.m.mould(l.p, l.o, l.u, [(0.0, 1.0), (0.22, 0.5), (0.24, -0.6)], false)
+    b.m.mould(l.p, l.o, l.u, [(0.0, h + 0.02), (0.14, h - 0.06), (0.14, h - 0.24), (0.0, h - 0.42)], false)
+    b.of(L_BLOCK, 4, tint)
+    b.m.obox(c.mad(o, 0.66).up(h), yaw, 0.38, 0.42, len, NO_BASE)
+    let n = (len / 1.15).to_u32() + 1
+    for k in 0..n { b.m.obox(p.mad(t, (k.to_f32() + 0.5) / n.to_f32() * len).mad(o, 0.66).up(h + 0.42), yaw, 0.44, 0.46, 0.62, NO_BASE) }
+    let m = (len / 3.6).to_u32() + 1
+    for k in 0..m {
+        let e = p.mad(t, (k.to_f32() + 0.5) / m.to_f32() * len)
+        b.rp_plain(0xff1c2026, 240, 0)
+        for s in 0..2 { b.m.obox(e.mad(o, if s == 0 { 0.84 } else { -0.84 }).up(h * 0.50), yaw, 0.06, 0.9, 0.16, ALL) }
+        b.of(L_MARBLE, 4, tint)
+        if k > 0 { b.m.obox(p.mad(t, k.to_f32() / m.to_f32() * len).mad(o, 1.0).up(-0.6), yaw, 0.6, h * 0.72 + 0.6, 0.7, NO_BASE) }
+    }
+}
+/// A square wall tower with battlements, a lit window on each face and, if `roof` is not 0, a tiled cap in that colour.
+pub fn Forge.rp_keep(mut b: Forge, p: V3, yaw: f32, half: f32, h: f32, tint: u32, roof: u32) {
+    b.ground(G_MARBLE)
+    b.of(L_BLOCK, 4, tint)
+    b.box(p.up(-0.8), yaw, half * 2.0, h + 0.8, half * 2.0)
+    if roof != 0 && b.hard { b.s.box(p.up(h), yaw, half * 1.5, half * 2.2, half * 1.5) }
+    if !b.look { return }
+    let l = mk_loop(M4.yaw(p, yaw), half, half)
+    b.of(L_MARBLE, 4, rp_shade(tint, 0.94))
+    b.m.mould(l.p, l.o, l.u, [(0.0, 1.3), (0.26, 0.6), (0.28, -0.8)], false)
+    b.m.mould(l.p, l.o, l.u, [(-0.34, h + 0.5), (0.24, h + 0.5), (0.24, h - 0.06), (0.10, h - 0.3), (0.0, h - 0.62)], false)
+    b.m.mk_flat(l.p[0].up(h + 0.02), l.p[1].up(h + 0.02), l.p[2].up(h + 0.02), l.p[3].up(h + 0.02), v3(0.0, 1.0, 0.0))
+    for k in 0u32..4 {
+        let n = heading(yaw + k.to_f32() * PI * 0.5, 0.0)
+        let x = v3(n.z, 0.0, -n.x)
+        b.of(L_BLOCK, 4, tint)
+        for e in 0..3 { b.m.obox(p.mad(n, half + 0.06).mad(x, (e.to_f32() - 1.0) * half * 0.94).up(h + 0.5), yaw_of(n), half * 0.44, 0.5, 0.34, NO_BASE) }
+        b.rp_light(0xff3c9cff, 14, 1)
+        b.m.obox(p.mad(n, half + 0.01).up(h * 0.66), yaw_of(n), 0.34, 0.8, 0.06, ALL)
+        b.of(L_MARBLE, 4, 0xffffffff)
+        b.m.obox(p.mad(n, half + 0.03).up(h * 0.66 - 0.16), yaw_of(n), 0.72, 0.16, 0.18, ALL)
+    }
+    if roof != 0 {
+        b.rp_tri(L_PLASTER, 5, 0xffe8f0f8)
+        b.m.obox(p.up(h), yaw, half * 1.5, half * 0.9, half * 1.5, NO_BASE)
+        b.rp_tri(L_ROOF, 6, roof)
+        let g = mk_loop(M4.yaw(p.up(h + half * 0.8), yaw), half * 0.75, half * 0.75)
+        b.m.mould(g.p, g.o, g.u, [(-half * 0.75, half * 2.0), (0.12, half * 0.25), (0.34, 0.0), (0.0, -0.02)], false)
+        b.rp_gold()
+        b.rp_cone(p.up(h + half * 2.72), 0.11, 1.2, 5, 0.0)
+    }
+}
+/// A clipped hedge along an arc, waist high: cover that grows.
+pub fn Forge.rp_hedge(mut b: Forge, c: V3, r: f32, a0: f32, a1: f32, h: f32) {
+    let seg = ((a1 - a0) * r / 1.3).to_u32() + 1
+    b.ground(G_GRASS)
+    if b.hard { b.s.sector(c, r - 0.45, r + 0.45, -0.1, h, a0, a1, 0.0, seg) }
+    if !b.look { return }
+    let q = mk_arc(c, r, a0, a1, 0.0, 0.0, 1.0, seg)
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.m.mould(q.p, q.o, q.u, [(-0.64, 0.0), (-0.64, 0.16), (0.64, 0.16), (0.64, 0.0)], true)
+    b.rp_tri(L_GRASS, 10, 0xff4c7858)
+    b.m.mould(q.p, q.o, q.u, [(-0.46, 0.0), (-0.50, h * 0.6), (-0.34, h), (0.34, h), (0.50, h * 0.6), (0.46, 0.0)], true)
+    b.of(L_MARBLE, 4, 0xffffffff)
+    for e in 0..2 {
+        let p = c.mad(heading(if e == 0 { a0 } else { a1 }, 0.0), r)
+        b.m.obox(p, if e == 0 { a0 } else { a1 }, 1.15, h + 0.12, 0.5, NO_BASE)
+        b.rp_gold()
+        b.rp_cone(p.up(h + 0.12), 0.24, 0.55, 6, 0.0)
+        b.of(L_MARBLE, 4, 0xffffffff)
+    }
+}
+/// A clipped tree in a stone tub.
+pub fn Forge.rp_topiary(mut b: Forge, p: V3, h: f32) {
+    b.ground(G_MARBLE)
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.drum(p, 0.50, 0.62, 0.7, 8)
+    b.rp_gold()
+    b.rp_turned(p, [(0.62, 0.52), (0.69, 0.60), (0.66, 0.72)], 8)
+    let was = b.rp_soft()
+    b.rp_tri(L_GRASS, 10, 0xff548460)
+    for k in 0..3 { b.rp_cone(p.up(0.7 + h * 0.26 * k.to_f32()), 0.66 - 0.16 * k.to_f32(), h * 0.44, 8, k.to_f32() * 0.4) }
+    b.hard = was
+}
+/// Light let into the floor along an edge, in dashes that run one way, so the eye finds the path through mist.
+pub fn Forge.rp_dashes(mut b: Forge, p: V3, q: V3, half: f32, tint: u32) {
+    if !b.look { return }
+    let d = q.sub(p)
+    let t = d.norm()
+    let x = v3(t.z, 0.0, -t.x).norm()
+    let n = (d.length() / 1.1).to_u32() + 1
+    b.rp_light(tint, 42, 2)
+    for k in 0..n { for s in 0..2 {
+        let c = p.lerp(q, (k.to_f32() + 0.5) / n.to_f32()).mad(x, if s == 0 { half } else { -half }).up(0.05)
+        b.m.mk_flat(c.mad(t, -0.34).mad(x, -0.06), c.mad(t, -0.34).mad(x, 0.06), c.mad(t, 0.34).mad(x, 0.06), c.mad(t, 0.34).mad(x, -0.06), v3(0.0, 1.0, 0.0))
+    } }
 }

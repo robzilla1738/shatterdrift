@@ -1685,8 +1685,8 @@ pub fn Forge.brook(mut b: Forge, pts: [V3], half: f32) {
     }
     for k in 0..n.to_u32() - 1 { for s in 0u32..3 {
         let q = base + k * 4 + s
-        b.glass.tri(q, q + 4, q + 5)
-        b.glass.tri(q, q + 5, q + 1)
+        b.glass.tri(q, q + 5, q + 4)
+        b.glass.tri(q, q + 1, q + 5)
     } }
 }
 /// Water falling from the middle of a lip, facing `yaw`, `w` wide, `h` down; ends in spray.
