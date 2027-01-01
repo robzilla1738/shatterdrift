@@ -291,7 +291,7 @@ void main(){
   vec2 h=vec2(q.x*16.,q.y*8.),hr=vec2(1.,1.732),ha=mod(h,hr)-hr*.5,hb=mod(h-hr*.5,hr)-hr*.5,g=abs(dot(ha,ha)<dot(hb,hb)?ha:hb);float e=smoothstep(.41,.48,max(g.x,dot(g,vec2(.5,.866))))*smoothstep(.06,.2,q.y)*smoothstep(.94,.8,q.y);float rim=pow(fr,2.);A=rim*.9+e*(.18+.6*rim);H=rim*e;A*=clamp(gap*3.,0.,1.);K=.3;
  }else if(id==4){
   // Pillar of light: brightest through its middle, strands racing up.
-  float hh=q.y*f.w,tt=min(t,1.);vec3 X=normalize(f.xyz);nv=abs(dot(normalize(N-X*dot(N,X)),normalize(V-X*dot(V,X))));C*=.66;float s=vn(vec2(q.x*16.+sd*7.,hh*.16-uTime*6.))*.6+vn(vec2(q.x*40.,hh*.35-uTime*11.))*.4;float th=.10+.5*tt+q.y*.35;float body=smoothstep(th,th+.10,nv+(s-.5)*.5),core=smoothstep(.80+.17*tt,.90+.10*tt,nv+(s-.5)*.12);
+  float hh=q.y*f.w,tt=min(t,1.);vec3 X=normalize(f.xyz);nv=abs(dot(normalize(N-X*dot(N,X)),normalize(V-X*dot(V,X))));C*=.66;float s=vn(vec2(q.x*16.+sd*7.,hh*.16-uTime*6.))*.6+vn(vec2(q.x*40.,hh*.35-uTime*11.))*.4;float th=.10+.5*tt+q.y*.35;float body=smoothstep(th,th+.10,nv+(s-.5)*.5),core=smoothstep(.89+.09*tt,.93+.07*tt,nv+(s-.5)*.12);
   A=(body*(.45+.30*smoothstep(.50,.58,s))+core*.7)*smoothstep(1.,.30,q.y)*smoothstep(0.,1.2,hh)*clamp(gap*1.2,0.,1.);H=core*.9*smoothstep(.9,.3,q.y);K=.95;
  }else if(id==5){
   // Shock cone: the nose at the root, rings peeling back.

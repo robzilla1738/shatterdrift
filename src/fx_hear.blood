@@ -359,7 +359,7 @@ fn Fx.on_fire(mut x: Fx, m: Match, an: [Anim], e: Ev) {
             x.slam(m, e.p, 7.5, c, 1.7)
             x.spray(Spray { n: 24, kind: BT_FLAME, p: e.p.up(0.4), jit: 1.5, d: up, cone: 1.1, v0: 5.0, v1: 17.0, c, s0: 0.35, s1: 0.8, grow: 1.0, l0: 0.25, l1: 0.6, grav: -3.0, drag: 3.5 })
             x.shape(Shape { on: 1, kind: SH_BLAST, p: e.p, c, r0: 1.0, r1: 7.0, life: 0.34 })
-            x.shape(Shape { on: 1, kind: SH_PILLAR, p: e.p, c, len: 20.0, r0: 1.7, r1: 0.5, life: 0.45 })
+            x.shape(Shape { on: 1, kind: SH_PILLAR, p: e.p, c, len: 16.0, r0: 0.95, r1: 0.15, life: 0.24 })
             x.shape(Shape { on: 2, kind: DS_PRISM, p: e.p.up(0.7), n: up, c: v3(8.0, 6.0, 4.5), r0: 1.5, r1: 8.5, life: 0.42 })
             x.bend(e.p.up(0.5), 12.0, 2.2, 1.0, 0.4)
         }
