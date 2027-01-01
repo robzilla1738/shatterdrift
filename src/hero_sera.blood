@@ -96,7 +96,7 @@ void skin_sera(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
  }else if(part==4){
   // Leggings above, boots below.
   float ax=abs(o.x);vec3 lc=vec3(ax-.088,o.y,o.z);float n=hbf(o*40.,on);
-  float boot=1.-hbStep(o.y-.415);m.alb=mix(vec3(.030,.016,.012)*(.8+.5*n),deep*(.8+.6*n),boot);m.rough=mix(.50,.34,boot);
+  float boot=1.-hbStep(o.y-.415);m.alb=mix(vec3(.030,.016,.012)*(.8+.5*n),deep*(.8+.6*n),boot);m.rough=mix(.74,.46,boot);
   float wr=sin(o.y*150.+hb3(o*18.,on)*7.)*smoothstep(.14,.10,abs(o.y-.12))*.5+sin(o.y*170.+5.*hb3(o*14.,on))*smoothstep(.06,.02,abs(o.y-.50))*.4;hbBump(m,wr*.0016);
   float g=hbLine(lc.x*.9+.0,.0022)*step(o.z,0.)*step(.52,o.y)*.0;g=max(g,hbLine(abs(lc.x)-.016-.02*smoothstep(.1,.4,o.y),.0018)*boot*step(0.,o.z)*step(.14,o.y));
   g=max(g,hbStep(o.z-.088-.3*max(o.y-.045,0.))*boot);g=max(g,1.-hbStep(o.y-.012));g=max(g,hbStep(-.062-o.z)*step(o.y,.07));
