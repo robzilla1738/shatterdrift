@@ -264,16 +264,18 @@ pub fn Eye.drift(mut e: Eye, m: Match, dt: f32) {
     e.cam = Cam { p, f: to.norm(), fov: lens_of(74.0, e.aspect) }
     e.fresh = true
 }
+/// Lens for the stand, in degrees across at 16:9.
+pub const STAND_LENS: f32 = 50.0
 /// A close, low lens on someone standing at `p` facing `yaw`; they stand `aside` of the middle (-1 left .. 1 right).
 pub fn Eye.study(mut e: Eye, m: Match, p: V3, yaw: f32, tall: f32, aside: f32, back: f32, dt: f32) {
     e.t += dt
     let a = yaw + 0.34 + sinf(e.t * 0.35) * 0.05
     let d = heading(a, 0.05)
     let x = right_of(d.scale(-1.0))
-    let wide = 2.0 * std.f32.tan(lens_of(40.0, e.aspect) * 0.5) * back * e.aspect
+    let wide = 2.0 * std.f32.tan(lens_of(STAND_LENS, e.aspect) * 0.5) * back * e.aspect
     let eye = p.mad(d, back).up(tall * 0.52).mad(x, -aside * wide * 0.5)
     let to = p.up(tall * 0.42).mad(x, -aside * wide * 0.5)
-    let c = Cam { p: eye, f: to.sub(eye).norm(), fov: lens_of(40.0, e.aspect) }
+    let c = Cam { p: eye, f: to.sub(eye).norm(), fov: lens_of(STAND_LENS, e.aspect) }
     if e.fresh { e.cam = c } else {
         e.cam.p = e.cam.p.lerp(c.p, 1.0 - expf(-7.0 * dt))
         e.cam.f = e.cam.f.lerp(c.f, 1.0 - expf(-7.0 * dt)).norm()

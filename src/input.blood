@@ -43,7 +43,7 @@ pub const TB_LIST: u64 = 11
 /// Where each sits, in picture heights from the bottom right corner, and its radius. The last two hang from the top middle.
 const THUMB: [(f32, f32, f32); 12] = [
     (0.310, 0.250, 0.112), (0.540, 0.320, 0.072), (0.455, 0.462, 0.072), (0.295, 0.512, 0.072), (0.135, 0.445, 0.080), (0.530, 0.140, 0.076),
-    (0.125, 0.240, 0.066), (0.700, 0.110, 0.066), (0.695, 0.285, 0.056), (0.610, 0.500, 0.060), (-0.255, 0.075, 0.045), (0.255, 0.075, 0.045),
+    (0.125, 0.240, 0.066), (0.700, 0.110, 0.066), (0.695, 0.285, 0.056), (0.610, 0.500, 0.060), (-0.425, 0.075, 0.048), (0.425, 0.075, 0.048),
 ]
 /// The bit of Pad each button presses.
 const THUMB_BIT: [u32; 12] = [B_ATTACK, B_Q, B_W, B_E, B_R, B_JUMP, B_DODGE, B_CROUCH, B_RELIC, B_USE, 0, 0]

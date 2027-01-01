@@ -258,10 +258,16 @@ fn mode_words(k: u32) -> (str, str, str) {
 // ── pages ───────────────────────────────────────────────────────────────────────────────────────
 /// Runs and draws the menu for `screen`; returns a GO_*.
 pub fn Menu.run(mut u: Menu, screen: u32, i: Input, m: Match, mut r: Render, dt: f32) -> u32 {
+    // The press that opened a page must not also choose from it.
+    let opened = u.in_t == 0.0
     u.t += dt
     u.in_t += dt
     u.turn_t += dt
     u.hands(i, dt)
+    if opened {
+        u.take = false
+        u.back = false
+    }
     u.spots.clear()
     let (w, h) = (r.w.to_f32(), r.h.to_f32())
     let k = ui_unit(w, h, i.touch)
@@ -348,12 +354,12 @@ fn Menu.modes(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
         let (g, hit) = u.spot(10 + n, x, y, cw, ch)
         let c = if n == 0 { CYAN } else { GOLD }
         glass(mut q, x, y - 8.0 * k * g, cw, ch, c.lerp(WHITE, 0.25 * g), 0.75 + 0.25 * g, 34.0 * k, TR | BL, 0.0)
+        slab(mut q, x + 3.0 * k, y - 8.0 * k * g + ch * 0.02, cw - 6.0 * k, ch * 0.97, v3(0.01, 0.03, 0.05), 0.34, 34.0 * k, TR | BL, 0.0)
         if g > 0.0 { glow(mut q, x + cw * 0.72, y + ch * 0.36, ch * 0.62, c, 0.28 * g) }
-        u.emblem(mut q, n, x + cw * 0.74, y + ch * 0.37, ch * (if u.touch { 0.21 } else { 0.23 }), c, 0.55 + 0.45 * g)
+        u.emblem(mut q, n, x + cw * 0.76, y + ch * (if u.touch { 0.28 } else { 0.33 }), ch * (if u.touch { 0.17 } else { 0.22 }), c, 0.55 + 0.45 * g)
         let (name, tag, text) = mode_words(mode)
         let s = if u.touch { 0.86 } else { 1.0f32 }
-        let ty = y + ch * (if u.touch { 0.40 } else { 0.56 }) - 8.0 * k * g
-        fade(mut q, x + 3.0 * k, y - 8.0 * k * g + ch * 0.34, cw - 6.0 * k, ch * 0.66 - 37.0 * k, v3(0.01, 0.03, 0.05), 0.0, 0.72, false)
+        let ty = y + ch * (if u.touch { 0.54 } else { 0.60 }) - 8.0 * k * g
         write(mut q, tag, x + 36.0 * k, ty - 30.0 * k * s, 15.0 * k * s, c, 1.0, 0.0, 1.0, 0.0)
         print(mut q, name, x + 36.0 * k, ty, 50.0 * k * s * (if name.len() > 8 { 0.86 } else { 1.0 }), WHITE, 1.0, 0.0, 1.0, 0.20, T_SHEEN)
         let _ = paragraph(mut q, text, x + 36.0 * k, ty + 76.0 * k * s, 15.5 * k * s, cw - 80.0 * k, 29.0 * k * s, v3(0.80, 0.90, 0.95), 1.0)
@@ -430,8 +436,8 @@ fn Menu.heroes(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
     print(mut q, hero_name(u.pick.hero), e + 22.0 * k + ox, y + 27.0 * k, 64.0 * k * s, WHITE, a, 0.0, 1.0, 0.20, T_SHEEN)
     if !u.touch { write(mut q, line_, e + 26.0 * k + ox, y + 112.0 * k, 16.0 * k, v3(0.82, 0.91, 0.95), a, 0.0, 0.0, 0.0) }
     // What they do. Passive and basics first, then the four keys.
-    let ky = y + (if u.touch { 92.0 } else { 168.0 }) * k
-    let foot = (if u.touch { 136.0 } else { 196.0 }) * k
+    let ky = y + (if u.touch { 108.0 } else { 168.0 }) * k
+    let foot = (if u.touch { 128.0 } else { 196.0 }) * k
     let row = fmin((h - foot - ky) / 6.0, 104.0 * k)
     let keys: [str; 6] = ["", "LMB", "Q", "RMB", "E", "R"]
     let pads: [str; 6] = ["", "RT", "LB", "X", "RB", "Y"]
@@ -453,7 +459,7 @@ fn Menu.heroes(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
         write(mut q, name, tx, yy + 1.0 * k, size, WHITE, late, 0.0, 1.0, 0.0)
         let key = if n == 0 { "PASSIVE" } else if u.touch { "" } else if u.pad { pads[n.to_u64()] } else { keys[n.to_u64()] }
         write(mut q, key, tx + wide_of(name, size, 1.0) + 14.0 * k, yy + 2.5 * k, size * 0.78, tint, late, 0.0, 1.0, 0.0)
-        let _ = paragraph(mut q, text, tx, yy + size + 9.0 * k, (if u.touch { 12.8 } else { 13.6 }) * k, room, (if u.touch { 18.0 } else { 22.0 }) * k, v3(0.74, 0.85, 0.90), late)
+        let _ = paragraph(mut q, text, tx, yy + size + 9.0 * k, (if u.touch { 12.8 } else { 15.0 }) * k, room, (if u.touch { 18.0 } else { 22.0 }) * k, v3(0.74, 0.85, 0.90), late)
     }
     // The first relic.
     let rw = (if u.touch { 330.0 } else { 408.0 }) * k
@@ -470,7 +476,7 @@ fn Menu.heroes(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
         slab_edge(mut q, rx, yy, rw, rh, if g > 0.0 { WHITE } else if on { GOLD } else { CYAN }, if g > 0.0 { 0.45 + 0.55 * g } else if on { 0.95 } else { 0.25 }, 16.0 * k, TR | BL, 0.0, 1.8 * k)
         icon(mut q, IC_RELIC + n, rx + rh * 0.5, yy + rh * 0.5, rh * 0.50, if on { GOLD } else { v3(0.80, 0.90, 0.95) }, 1.0, 0.0)
         write(mut q, name, rx + rh + 2.0 * k, yy + 15.0 * k * s + 2.0 * k, 15.0 * k, if on { GOLD } else { WHITE }, 1.0, 0.0, 1.0, 0.0)
-        let _ = paragraph(mut q, text, rx + rh + 2.0 * k, yy + 15.0 * k * s + 26.0 * k, (if u.touch { 12.0 } else { 13.0 }) * k, rw - rh - 18.0 * k, (if u.touch { 17.0 } else { 21.0 }) * k, v3(0.74, 0.85, 0.90), 1.0)
+        let _ = paragraph(mut q, text, rx + rh + 2.0 * k, yy + 15.0 * k * s + 26.0 * k, (if u.touch { 12.0 } else { 14.0 }) * k, rw - rh - 18.0 * k, (if u.touch { 17.0 } else { 21.0 }) * k, v3(0.74, 0.85, 0.90), 1.0)
         if hit { u.pick.relic = n }
     }
     // The four, and the way in.

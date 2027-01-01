@@ -163,8 +163,9 @@ pub fn Game.frame(mut g: Game) {
             let tall = TALL[g.menu.pick.hero.to_u64()]
             let res = g.screen == SC_RESULT
             if res { g.end_t += dt }
-            let back = if res { 5.6 } else { 2.3 + tall * 1.15 }
-            g.eye.study(g.m, p, yaw, if res { 2.1 } else { tall }, if res { -0.52 } else { 0.0 }, back, dt)
+            // Far enough to see the whole of them with a little air, whatever the shape of the screen.
+            let back = (if res { 2.9 } else { tall * 1.45 }) / (2.0 * std.f32.tan(lens_of(STAND_LENS, g.eye.aspect) * 0.5))
+            g.eye.study(g.m, p, yaw, if res { 2.1 } else { tall }, if res { -0.52 } else if g.i.touch { 0.14 } else { 0.03 }, back, dt)
             look.focus = back
             look.lens = 0.85
         } else {
@@ -251,8 +252,8 @@ fn Game.pose_hero(mut g: Game, dt: f32) {
         let f = g.m.f[k]
         if k == y || f.team != g.m.f[y].team || !f.hero() || n > 2 { continue }
         let s: f32 = if n == 1 { 1.0 } else { -1.0 }
-        let gap = 0.75 + GIRTH[f.kind.to_u64()] + GIRTH[g.m.f[y].kind.to_u64()]
-        g.put_on(n, f.kind, p.mad(x, s * gap).mad(heading(yaw, 0.0), -0.9), yaw - s * 0.14, g.end_t, if won { 1 } else { 2 }, dt)
+        let gap = 0.20 + GIRTH[f.kind.to_u64()] + GIRTH[g.m.f[y].kind.to_u64()]
+        g.put_on(n, f.kind, p.mad(x, s * gap).mad(heading(yaw, 0.0), -1.1), yaw - s * 0.14, g.end_t, if won { 1 } else { 2 }, dt)
         n += 1
     }
 }

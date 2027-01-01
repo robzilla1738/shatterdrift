@@ -1,0 +1,108 @@
+/// What must always hold of the interface, whatever is pressed and however the screen is shaped.
+namespace shatterdrift
+
+fn ti_f(mut t: std.Tape, lo: f32, hi: f32) -> f32 { lo + (hi - lo) * t.pick(10001).to_f32() / 10000.0 }
+/// Every number handed to the painter is finite and every row is whole.
+fn ti_sound(q: Vec<f32>) -> bool {
+    if q.len() % 12 != 0 || q.len() > 36000 { return false }
+    for v in q { if !(v > -1.0e6 && v < 1.0e6) { return false } }
+    true
+}
+fn ti_touch(s: [f32], w: f32, h: f32) -> Vec<f32> {
+    let a: Vec<f32> = Vec.filled<f32>(128, 0.0)
+    a[0] = 0.016
+    a[1] = w
+    a[2] = h
+    a[7] = 1.0
+    for k in 0..s.len() { a[80 + k] = s[k] }
+    a
+}
+
+test "a point straight ahead lands in the middle of the screen" (seed: u64, mut t: std.Tape) {
+    let f = heading(ti_f(mut t, -3.1, 3.1), ti_f(mut t, -1.3, 1.3))
+    let p = v3(ti_f(mut t, -90.0, 90.0), ti_f(mut t, -40.0, 60.0), ti_f(mut t, -90.0, 90.0))
+    let c = Cam { p, f, fov: lens_of(90.0, 1.7777) }
+    let d = ti_f(mut t, 1.0, 200.0)
+    let s = c.spot(p.mad(f, d), 1280.0, 720.0)
+    assert absf(s.x - 640.0) < 2.0 && absf(s.y - 360.0) < 2.0 && s.z > 0.0
+    // And what is to the right of the view is right of the middle.
+    assert c.spot(p.mad(f, d).mad(right_of(f), 0.2 * d), 1280.0, 720.0).x > 650.0
+}
+test "a wider screen never narrows the view" (seed: u64, mut t: std.Tape) {
+    let deg = ti_f(mut t, 60.0, 100.0)
+    let a = ti_f(mut t, 1.0, 2.4)
+    let v = lens_of(deg, a)
+    assert v > 0.2 && v < 2.6
+    assert std.f32.tan(lens_of(deg, a + 0.1) * 0.5) * (a + 0.1) >= std.f32.tan(v * 0.5) * a - 0.001
+}
+test "thumb buttons stay on the glass and apart" (seed: u64, mut t: std.Tape) {
+    let h = ti_f(mut t, 320.0, 1100.0)
+    let w = h * ti_f(mut t, 1.34, 2.3)
+    for k in 0..12 {
+        let a = thumb_spot(k, w, h)
+        assert a.x - a.z >= 0.0 && a.x + a.z <= w && a.y - a.z >= 0.0 && a.y + a.z <= h
+        for j in 0..k {
+            let b = thumb_spot(j, w, h)
+            assert v3(a.x - b.x, a.y - b.y, 0.0).length() > a.z + b.z
+        }
+    }
+}
+test "a menu answers any hand without leaving its pages" (seed: u64, mut t: std.Tape) {
+    let m = Match.new(MAP_COLISEUM, MODE_PRISM, Choice {}, 3)
+    let u = Menu.new()
+    let r = Render.new(false)
+    let touch = t.pick(2) == 1
+    let (w, h) = if touch { (1688.0f32, 780.0f32) } else { (1280.0f32, 720.0f32) }
+    r.w = w.to_u32()
+    r.h = h.to_u32()
+    let screen = [SC_TITLE, SC_PAUSE, SC_RESULT][t.pick(3)]
+    for _ in 0..50 {
+        let i = Input { w, h, touch, mx: ti_f(mut t, 0.0, w), my: ti_f(mut t, 0.0, h) }
+        i.tap = t.pick(3) == 0
+        i.down = i.tap
+        let key = t.pick(9)
+        if key < 6 && !touch { i.key[[K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_UP, K_DOWN][key]] = 2.0 }
+        r.hud.clear()
+        let go = u.run(screen, i, m, mut r, 0.016)
+        assert go <= GO_TITLE && u.page <= PG_KEYS
+        assert u.pick.hero < 4 && u.pick.relic < 4 && u.pick.tier < 3 && u.pick.mode < 3
+        assert u.pick.sens <= 10 && u.pick.volume <= 10 && u.pick.music <= 10
+        assert ti_sound(r.hud)
+    }
+}
+test "the press that pauses does not also resume" {
+    let m = Match.new(MAP_COLISEUM, MODE_PRISM, Choice {}, 3)
+    let u = Menu.new()
+    let r = Render.new(false)
+    r.w = 1280
+    r.h = 720
+    let i = Input { w: 1280.0, h: 720.0 }
+    i.key[K_ESC] = 2.0
+    u.open(PG_TITLE)
+    assert u.run(SC_PAUSE, i, m, mut r, 0.016) == GO_NOTHING
+    assert u.run(SC_PAUSE, i, m, mut r, 0.016) == GO_RESUME
+}
+test "the percent ramp is a colour everywhere" (seed: u64, mut t: std.Tape) {
+    let c = heat(ti_f(mut t, 0.0, 999.0))
+    assert c.x >= 0.0 && c.x <= 1.5 && c.y >= 0.0 && c.y <= 1.5 && c.z >= 0.0 && c.z <= 1.5
+}
+test "the overlay holds together for any fighters" (seed: u64, mut t: std.Tape) {
+    let m = Match.new(MAP_COLISEUM, MODE_PRISM, Choice { hero: t.pick(4).to_u32() }, 3)
+    for k in 0..m.f.len() {
+        m.f[k].p = v3(ti_f(mut t, -80.0, 80.0), ti_f(mut t, -40.0, 60.0), ti_f(mut t, -80.0, 80.0))
+        m.f[k].v = v3(ti_f(mut t, -60.0, 60.0), ti_f(mut t, -60.0, 60.0), ti_f(mut t, -60.0, 60.0))
+        m.f[k].pct = ti_f(mut t, 0.0, 999.0)
+        m.f[k].grounded = false
+    }
+    let r = Render.new(false)
+    r.w = 1280
+    r.h = 720
+    let h = Hud.new()
+    let c = Cam { p: m.f[0].p.up(2.0), f: heading(ti_f(mut t, -3.1, 3.1), ti_f(mut t, -1.2, 1.2)), fov: 1.0 }
+    h.hear(m)
+    for _ in 0..3 {
+        r.hud.clear()
+        h.draw(m, mut r, c, t.pick(2) == 1, 0.016)
+        assert ti_sound(r.hud)
+    }
+}
