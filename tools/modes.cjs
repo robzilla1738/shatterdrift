@@ -1,8 +1,8 @@
-// Plays whole matches unseen and reports what the rules did. usage: node tools/modes.cjs <range|prism|breach|idle> [seeds=3] [minutes=32] [first seed=1]
-// "idle" plays Breach with nobody at the player's seat. Needs release/shatterdrift.wasm (sh build.sh).
+// Plays whole matches unseen and reports what the rules did. usage: node tools/modes.cjs <range|prism|breach|idle|alone> [seeds=3] [minutes=32] [first seed=1]
+// "idle" plays Breach with nobody at the player's seat, "alone" Prism. Needs release/shatterdrift.wasm (sh build.sh).
 const fs = require('fs'), path = require('path');
 const mod = new WebAssembly.Module(fs.readFileSync(process.env.WASM || path.join(__dirname, '../release/shatterdrift.wasm')));
-const [what = 'prism', seeds = 3, minutes = 32, first = 1] = process.argv.slice(2), MODE = { range: 0, prism: 1, breach: 2, idle: 12 }[what];
+const [what = 'prism', seeds = 3, minutes = 32, first = 1] = process.argv.slice(2), MODE = { range: 0, prism: 1, breach: 2, idle: 12, alone: 11 }[what];
 const HERO = ['VANE', 'BASTION', 'SERA', 'KAEL', 'GOLEM', 'TITAN'], HOW = ['ring', 'abyss', 'shatter', 'sky', 'broken'], WORD = ['count', 'go', 'tier', 'anchor wakes', 'anchor claimed', 'isle severed', 'TITAN WAKES', 'TITAN FALLS', 'heart taken', 'vault cracks', 'WON', 'LOST', 'match point', 'squad out', 'COLLAPSE'];
 const min = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 exports.open = (mode, hero, tier, seed) => {

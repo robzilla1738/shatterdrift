@@ -38,6 +38,8 @@ fn Match.br_open(mut m: Match) {
     for s in 0u64..6 {
         m.rules.squad[s] = Squad { charges: SQUAD_CHARGES, home: order[s], style: s.to_u32() % 3 }
     }
+    // The gentler the rivals, the more chances the player's side is given.
+    m.rules.squad[0].charges += [10u32, 4, 0][(if m.f[0].tier > 2 { 2 } else { m.f[0].tier }).to_u64()]
     for i in 0..m.f.len() {
         let f = m.f[i]
         let (p, _) = m.br_spot(m.rules.squad[f.team.to_u64()].home, f.slot)
@@ -185,7 +187,9 @@ fn Match.br_drops(mut m: Match) {
             }
         } else {
             let go = m.pad[i].go
-            want = if go.len2() > 0.02 { go.scale(27.0) } else { f.aim.flat().norm().scale(10.0) }
+            // Hands off, it floats to the landing that was meant for it.
+            let to = m.rules.back[i].sub(f.p).flat()
+            want = if go.len2() > 0.02 { go.scale(27.0) } else { to.scale(fmin(20.0, to.length() * 1.4) / fmax(to.length(), 0.1)) }
             if m.pad[i].held & B_CROUCH != 0 { down = 24.0 } else if m.pad[i].held & B_JUMP != 0 { down = 5.5 }
         }
         // Flares before the ground.
