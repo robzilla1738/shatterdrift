@@ -668,7 +668,7 @@ pub fn Forge.rp_chimney(mut b: Forge, p: V3, r: f32, h: f32) {
         b.drum(p.up(y), w, w, 0.5, 14)
     }
     b.drum(p.up(h - 0.7), r * 0.86, r * 1.02, 1.0, 14)
-    b.rp_light(0xff2068ff, 50, 3)
+    b.rp_light(0xff2068ff, 20, 3)
     b.drum(p.up(h + 0.31), r * 0.72, r * 0.72, 0.03, 12)
     b.hard = was
 }
@@ -726,7 +726,7 @@ pub fn Forge.rp_house(mut b: Forge, p: V3, yaw: f32, w: f32, h: f32, d: f32, roo
         let g = p.mad(f, d * 0.5 * (if e == 0 { 1.0f32 } else { -1.0f32 }))
         b.rp_beam(g.mad(x, -w * 0.5).up(h * 0.62), g.mad(x, w * 0.5).up(h * 0.62), 0.22, 0.22, 1.0)
     }
-    b.rp_light(0xff50a8ff, 22, 1)
+    if b.look { b.m.set(mat4b(M_LAVA, 0, 0, 0), 0xff3090ff) }
     for s in 0..2 { for e in 0..2 { b.box(p.mad(x, w * 0.5 * (if s == 0 { 1.0f32 } else { -1.0f32 })).mad(f, d * (e.to_f32() / 3.0 - 0.17)).up(h * 0.4), yaw, 0.1, h * 0.3, d * 0.14) } }
     b.hard = was
     // Roof: a prism wider than the walls.
@@ -917,9 +917,9 @@ pub fn Forge.rp_dock(mut b: Forge, p: V3, d: V3) {
         b.rp_gem(o.up(1.9), v3(0.0, 1.0, 0.0), 1.5, 0.3, 0xffffe070, 5 + s)
     }
     b.rp_gold()
-    b.rp_hoop(p.up(1.0), f, 2.5, 0.16, 36)
+    b.rp_hoop(p.up(1.0), f, 2.5, 0.16, 26)
     b.rp_light(0xffffe060, 50, 1)
-    b.rp_hoop(p.up(1.0), f, 2.3, 0.055, 36)
+    b.rp_hoop(p.up(1.0), f, 2.3, 0.055, 26)
 }
 /// Molten metal down a channel in the floor; `v` runs with the flow.
 pub fn Forge.rp_lava(mut b: Forge, p: V3, q: V3, w: f32) {
@@ -929,6 +929,7 @@ pub fn Forge.rp_lava(mut b: Forge, p: V3, q: V3, w: f32) {
     let x = (if absf(f.y) > 0.9 { v3(f.y, 0.0, 0.0) } else { v3(f.z, 0.0, -f.x) }).norm().scale(w * 0.5)
     b.m.set(mat4b(M_LAVA, 0, 0, 0), 0xff2a7cff)
     b.m.quad_uv(p.add(x), q.add(x), q.sub(x), p.sub(x), 0.0, 0.0, d.length(), w)
+    b.m.quad_uv(p.sub(x), q.sub(x), q.add(x), p.add(x), 0.0, 0.0, d.length(), w)
 }
 
 /// Still or sliding water over part of a ring. Picture only.
@@ -1082,7 +1083,7 @@ pub fn Forge.rp_pier(mut b: Forge, p: V3, yaw: f32, len: f32, w: f32) {
         }
         b.rp_beam(p.add(o).up(0.75), p.add(o).mad(f, len).up(0.75), 0.1, 0.12, 1.0)
     }
-    b.rp_light(0xff60b8ff, 46, 3)
+    b.m.set(mat4b(M_LAVA, 0, 0, 0), 0xff2a7cff)
     for s in 0..2 { if b.look { b.m.ball(p.mad(f, len - 0.3).mad(x, w * (if s == 0 { 0.42f32 } else { -0.42f32 })).up(1.2), 0.2, 0.28, 0.2, 8) } }
     b.hard = was
 }
@@ -1170,4 +1171,101 @@ pub fn Forge.rp_column(mut b: Forge, p: V3, r: f32, h: f32) {
     b.rp_turned(p, [(r * 1.5, 0.0), (r * 1.5, 0.14), (r * 1.15, 0.26), (r, 0.36), (r * 1.02, h * 0.4), (r * 0.88, h - 0.5)], 10)
     b.rp_gold()
     b.rp_turned(p, [(r * 0.94, h - 0.52), (r * 1.0, h - 0.44), (r * 1.1, h - 0.3), (r * 1.55, h - 0.08), (r * 1.55, h)], 10)
+}
+
+/// A bridge that once crossed to the next isle: `len` metres of it still stand, then pieces hang where it broke.
+/// A lookout, a run-up, and a fine place to be thrown from.
+pub fn Forge.rp_stub(mut b: Forge, p: V3, yaw: f32, len: f32, w: f32, seed: u32) {
+    let f = heading(yaw, 0.0)
+    let x = v3(f.z, 0.0, -f.x)
+    let end = p.mad(f, len).up(0.5)
+    b.rp_bridge(p, end, w, 0.5, seed)
+    b.ground(G_MARBLE)
+    // One pier and half an arch beneath, leaning on nothing.
+    b.of(L_BLOCK, 4, 0xffffffff)
+    b.rp_beam(p.mad(f, len * 0.52).up(-0.6), p.mad(f, len * 0.5).up(-8.5), w * 0.8, 1.5, 0.7)
+    for k in 0..3 {
+        let a = k.to_f32() / 3.0 * PI * 0.5
+        let e = (k + 1).to_f32() / 3.0 * PI * 0.5
+        let c = p.mad(f, len * 0.06).up(-5.2)
+        b.rp_beam(c.mad(f, sinf(a) * len * 0.42 + 0.4).up(cosf(a) * 4.0 - 0.3), c.mad(f, sinf(e) * len * 0.42 + 0.4).up(cosf(e) * 4.0 - 0.3), w * 0.72, 0.9, 1.0)
+    }
+    b.rp_gold()
+    let was = b.rp_soft()
+    b.rp_beam(p.mad(f, len * 0.52).up(-2.4), p.mad(f, len * 0.52).up(-2.7), w * 0.86, 1.7, 1.0)
+    for k in 0..7 {
+        let g = h01(hash2i(k.to_i32(), 5, seed))
+        let h = h01(hash2i(k.to_i32(), 6, seed))
+        let c = end.mad(f, 1.2 + 1.3 * k.to_f32()).mad(x, (g - 0.5) * w).up((h - 0.6) * 2.6)
+        b.of(L_TILE, 4, 0xffffffff)
+        let d = heading(yaw + (g - 0.5) * 1.6, (h - 0.5) * 0.9)
+        let s = 1.5 - 0.15 * k.to_f32()
+        b.rp_beam(c, c.mad(d, s), s * 1.1, 0.5, 0.9)
+    }
+    b.hard = was
+}
+/// A standing bowl of fire on a fluted foot.
+pub fn Forge.rp_brazier(mut b: Forge, p: V3, h: f32, tint: u32) {
+    b.ground(G_METAL)
+    if b.hard { b.s.drum(p, 0.45, 0.6, h, 6) }
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.rp_turned(p, [(0.55, 0.0), (0.55, 0.2), (0.26, 0.4), (0.22, h - 0.5)], 10)
+    b.rp_gold()
+    b.rp_turned(p, [(0.24, h - 0.52), (0.5, h - 0.3), (0.78, h), (0.70, h + 0.02), (0.4, h - 0.2)], 12)
+    if b.look { b.m.set(mat4b(M_LAVA, 0, 0, 0), tint) }
+    let was = b.rp_soft()
+    b.rp_cone(p.up(h - 0.12), 0.42, 1.2, 7, 0.0)
+    b.rp_cone(p.add(v3(0.18, h - 0.12, 0.1)), 0.24, 0.8, 5, 0.5)
+    b.hard = was
+}
+/// A plainer geyser pad for the rocks under the rims, which are many and seldom near.
+pub fn Forge.rp_spring(mut b: Forge, p: V3, r: f32) {
+    if !b.look { return }
+    b.of(L_MARBLE, 4, 0xffffffff)
+    b.rp_turned(p, [(r * 1.4, 0.0), (r * 1.3, 0.1), (r * 1.1, 0.18), (r * 0.96, 0.05)], 18)
+    b.rp_gold()
+    b.rp_hoop(p.up(0.17), v3(0.0, 1.0, 0.0), r * 1.05, 0.05, 18)
+    b.m.set(mat4b(M_PAD, 0, 0, 0), 0xffffe060)
+    let up = v3(0.0, 1.0, 0.0)
+    let c = b.m.vert(p.up(0.07), up, 0.0, 0.0)
+    for k in 0..19 {
+        let a = k.to_f32() / 18.0 * TAU
+        let _ = b.m.vert(p.up(0.07).mad(heading(a, 0.0), r), up, sinf(a), cosf(a))
+    }
+    for k in 0u32..18 { b.m.tri(c, c + 1 + k, c + 2 + k) }
+}
+/// A leaner hide for the two busiest isles: the kit's cliff to stand against, but broad chiselled facets to look at.
+pub fn Forge.rp_cliff(mut b: Forge, c: V3, r: f32, deep: f32, seed: u32, wob: f32, rock: u32) {
+    let look = b.look
+    b.look = false
+    b.ground(G_ROCK)
+    b.cliff(c, r, deep, seed, |a| rp_edge(seed, wob, a))
+    b.look = look
+    if !look { return }
+    let seg: u32 = 60
+    let rows: u32 = 9
+    let t = Solid.new()
+    for j in 0..rows { for k in 0..seg {
+        let q: [V3; 4] = [V3 {}; 4]
+        for e in 0u32..4 {
+            let i = (k + (if e == 1 || e == 2 { 1u32 } else { 0u32 })) % seg
+            let n = j + (if e < 2 { 1u32 } else { 0u32 })
+            let a = i.to_f32() / seg.to_f32() * TAU
+            let f = n.to_f32() / rows.to_f32()
+            let t = f * (0.45 + 0.55 * f)
+            // Buttresses run down several rows; single corners are only nudged.
+            let rib = h01(hash2i((i / 2).to_i32(), (n / 3).to_i32(), seed + 5)) - 0.5
+            let nick = h01(hash2i(i.to_i32(), n.to_i32(), seed + 6)) - 0.5
+            let body = mix(1.0, 0.86, smooth(0.0, 0.38, t)) * (1.0 - smooth(0.30, 1.0, t) * 0.55) * (1.0 - sq(sq(t)))
+            let out = if n == 0 { 0.1f32 } else { (rib * 0.13 + nick * 0.05) * r * (1.0 - t) }
+            let hang = mix(1.0, 0.7 + 0.5 * h01(hash2i((i / 5).to_i32(), 3, seed + 7)), sq(t))
+            q[e.to_u64()] = c.mad(heading(a, 0.0), fmax(r * rp_edge(seed, wob, a) * body + out, 0.05)).up(-deep * t * hang - (if n == 0 { 0.0f32 } else { nick * 1.3 }))
+        }
+        t.quad(q[0], q[1], q[2], q[3])
+    } }
+    b.rp_tri(L_CLIFF, 3, rock)
+    let hard = b.rp_soft()
+    b.rp_put(t)
+    b.hard = hard
+    b.turf(84, seed, |u| c.mad(heading(u * TAU, 0.0), r * rp_edge(seed, wob, u * TAU)).up(-0.03), |u| heading(u * TAU, 0.0))
 }
