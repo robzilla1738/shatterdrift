@@ -34,7 +34,7 @@ float script(float r,float a,float r0,float r1,float n,float seed){
  float h=(r1-r0)*.5,y=(r-r0-h)/h;if(abs(y)>1.)return 0.;
  float q=a/6.2831853*n,i=mod(floor(q),n),x=(fract(q)-.5)*2.*(3.14159265*r/n)/h;
  if(h11(i+seed*3.1)<.10)return line(length(vec2(x,y))-.22,.08);
- return SAT((.15-glyph(vec2(x,y)*1.25,i+seed*41.))/(fwidth(y)*1.25+1e-4)+.5)*step(abs(x),1.1);
+ return SAT((.12-glyph(vec2(x,y)*1.25,i+seed*41.))/(fwidth(y)*1.25+1e-4)+.5)*step(abs(x),1.1);
 }
 float ring(float r,float at,float w){return line(r-at,w);}
 // Turns an angle into the distance from the nearest of n spokes or chords.
@@ -55,9 +55,8 @@ float runes(vec2 p,float kind){
 }
 // Stone coming apart: bright branching cracks that spread from a few places as `t` seconds pass.
 float torn(vec2 p,float t,out float halo){
- vec2 w=vec2(vn(p*.9+3.),vn(p*.9+19.))*1.1;float a=abs(vn(p*.55+w)-.5),b=abs(vn(p*1.5+w*1.4+41.)-.5);
- float far=vn(p*.13+7.)*.65+vn(p*.4+29.)*.35,go=smoothstep(far,far+.16,SAT(t*.055+.10)*1.15);
- halo=(exp(-a*16.)+.35*exp(-b*20.))*go;return max(smoothstep(.022,.006,a),smoothstep(.020,.004,b)*.75*smoothstep(.45,.7,go))*go;
+ float e=texture(s1,vec3(p*.115,1)).b,far=vn(p*.13+7.)*.65+vn(p*.4+29.)*.35,go=smoothstep(far,far+.16,SAT(t*.055+.10)*1.15);
+ halo=pow(e,5.)*go;float w=max(fwidth(e),.01);return smoothstep(.945-w,.955+w,e+.03*(vn(p*3.)-.5)*go)*go;
 }
 // The same picture shifted about by regions, so broad floors never show their repeat.
 void drift(int l,vec2 uv,vec2 where_,out vec4 a,out vec4 d){
@@ -124,18 +123,18 @@ void main(){
   if(l==5)m.sss=.5;
   if(vI.y>.5&&vI.y<1.5){
    float halo,c=torn(q,vI.z,halo);float beat=.75+.25*sin(uTime*3.+big*9.);
-   m.alb*=1.-.75*c;m.emi=(vec3(.10,.75,1.)*halo*.55+vec3(.55,1.3,1.5)*c*3.2)*beat;
+   m.alb*=1.-.75*c;m.emi=(vec3(.06,.62,.95)*halo*.60+vec3(.45,1.25,1.5)*c*3.4)*beat;
   }
   m.rough=clamp(m.rough,.06,1.);
  }
  else if(id==2){
   // Gold and bronze: bright where hands and weather polish, brown in the lee, green only where it is very worn.
   float wear=vM.y/255.,n=vn(vO.xy*2.3+vO.z*1.7),f=vn(vO.zy*9.+vO.x*7.),s=vn(vec2(vO.x+vO.z,vO.y)*vec2(3.,31.)+f);
-  vec2 g=rip(vO.xy*5.+vO.z*3.3)*.10;vec3 X=normalize(cross(N,abs(N.y)>.9?vec3(1,0,0):vec3(0,1,0)));m.n=normalize(N+X*g.x+cross(N,X)*g.y);
-  float age=smoothstep(.62-.45*wear,1.05-.45*wear,n*.7+f*.3),lee=smoothstep(.35,-.7,N.y);
-  m.metal=1.-age*.45*wear;m.rough=vM.z/255.+age*.30*(.3+wear)+(s-.5)*.10+lee*.08;
-  m.alb=tint*mix(vec3(1.10,1.06,.98),vec3(.52,.40,.30),age*.75)*(1.-lee*.35);
-  m.alb=mix(m.alb,vec3(.10,.25,.20),smoothstep(.55,.95,age*wear+f*.3)*wear*.8);m.rough=clamp(m.rough,.12,1.);
+  vec2 g=rip(vO.xy*3.+vO.z*2.3)*.035;vec3 X=normalize(cross(N,abs(N.y)>.9?vec3(1,0,0):vec3(0,1,0)));m.n=normalize(N+X*g.x+cross(N,X)*g.y);
+  float age=smoothstep(.55-.35*wear,1.15-.45*wear,n*.8+f*.2),lee=smoothstep(.35,-.7,N.y);
+  m.metal=1.-age*.45*wear;m.rough=vM.z/255.+age*.22*(.25+wear)+(s-.5)*.10+lee*.08;
+  m.alb=tint*mix(vec3(1.10,1.06,.98),vec3(.55,.46,.38),age*(.15+.55*wear))*(1.-lee*.35);
+  m.alb=mix(m.alb,vec3(.10,.25,.20),smoothstep(.72,1.05,age*wear+f*.3)*wear*.8);m.rough=clamp(m.rough,.12,1.);
  }
  else if(id==3){
   float k=vM.y*.06,p=vM.z;
@@ -169,7 +168,7 @@ void main(){
    vec3 bed=mix(vec3(.17,.36,.30),vec3(.012,.105,.135),deep)*tint+c*vec3(.16,.34,.30)*(1.-deep*.55);
    float sh=shadow(vP,N);m.emi=bed*(uHor*.30+uZen*.35+uKeyC*(.03+.13*sh));m.alb=vec3(.01,.03,.035);m.rough=.045;
    float edge=1.-shore,lace=vn(p*5.+r*.8+uTime*.15)*.6+vn(p*11.-uTime*.2)*.4,w=.5+.5*sin(shore*17.-uTime*1.3+vn(p*.9)*5.);
-   float foam=smoothstep(.62,.95,edge+lace*.45-.12)+smoothstep(.72,.96,w)*smoothstep(.55,.9,edge)*smoothstep(.4,.6,lace)*.7;foam=SAT(foam);
+   float foam=smoothstep(.72,1.02,edge*.72+lace*.50*smoothstep(.1,.6,edge))+smoothstep(.72,.96,w)*smoothstep(.55,.9,edge)*smoothstep(.4,.6,lace)*.7;foam=SAT(foam);
    m.alb=mix(m.alb,vec3(.86,.90,.90),foam);m.rough=mix(m.rough,.8,foam);m.emi*=1.-foam;
    float gl=step(.985,h21(floor(p*26.+r*2.)))*smoothstep(.5,1.,sin(uTime*3.+h21(floor(p*26.))*40.));m.emi+=uKeyC*gl*sh*.35;
    al=mix(.94,.80,edge);
@@ -194,7 +193,8 @@ void main(){
   vec3 r=refract(-V,N,.66);float glow=0.,veil=0.;
   for(int k=0;k<3;k++){vec3 p=vO+r*(.10+.22*float(k));p=p*(1.5-.25*float(k))+float(k)*3.7;
    vec3 g=abs(fract(vec3(p.x+p.y*.31,p.y*.45+p.z*.6,p.z-p.x*.42))-.5)*2.;float e=max(g.x,max(g.y,g.z)),s=min(g.x,min(g.y,g.z));
-   glow+=(1.-e)*.9+smoothstep(.10,.0,s)*.10;veil+=smoothstep(.93,.995,e)*(.55-.13*float(k));}
+   vec3 c=floor(vec3(p.x*1.3+p.y*.37,p.y*.5+p.z*.7,p.z*1.2-p.x*.5));float flat2=h11(dot(c,vec3(7.1,13.7,31.3)));
+   glow+=(1.-e)*.28+flat2*.34;veil+=smoothstep(.55,1.,flat2)*.24*(1.-.25*float(k));}
   float fr=pow(1.-nv,3.),tone=vn(vO.xz*.7+vO.y*.8),beat=.88+.12*sin(uTime*1.3+vO.x+vO.z);
   vec3 cool=mix(tint,tint.brg,.18*tone),deep=tint*tint*.35;
   m.alb=mix(deep,cool,.45);m.rough=.07;m.sss=1.5;
@@ -206,10 +206,10 @@ void main(){
   vec2 p=vO.xz+vec2(vO.y*.7,vO.y*.4);vec2 w=vec2(vn(p*.6+uTime*.05),vn(p*.6+17.-uTime*.04))*1.3;
   float a1=abs(vn(p*.9+w+vec2(0,-uTime*.10))-.5)*2.,a2=abs(vn(p*2.3+w*1.6+vec2(uTime*.07,9.))-.5)*2.,e=min(a1,a2*.8+.16);
   vec2 uv=p*.35;a=texture(s0,vec3(uv,4));d=texture(s1,vec3(uv,4));
-  float crust=smoothstep(.13,.34,e+(d.z-.5)*.30),heat=(1.-crust)*(.75+.25*vn(p*3.-uTime*.3))+.16*smoothstep(.55,.16,e);
-  vec3 hot=min(tint.r,min(tint.g,tint.b))>.8?vec3(1.,.17,.015):mix(tint,vec3(1.,.17,.015),.5);
+  float crust=smoothstep(.13,.34,e+(d.z-.5)*.30),skin=vn(p*2.2+w*2.-uTime*.16)*.6+vn(p*5.1-uTime*.22)*.4,heat=(1.-crust)*mix(.30,1.,smoothstep(.34,.62,skin))+.16*smoothstep(.55,.16,e);
+  vec3 hot=min(tint.r,min(tint.g,tint.b))>.8?vec3(1.,.10,.006):mix(tint,vec3(1.,.07,.002),.72);
   m.alb=a.rgb*vec3(.26,.20,.19);m.rough=.75;m.ao=d.w;lay(N,uv,T,B);m.n=bend(N,T,B,(d.xy*2.-1.)*crust);
-  m.emi=hot*heat*4.5+vec3(1.,.55,.14)*pow(heat,3.)*6.;
+  m.emi=hot*(heat*1.3+heat*heat*1.1)+vec3(1.,.42,.05)*pow(heat,6.)*1.1;
  }
  else if(id==9){
   float r=length(vU);if(r>1.)discard;
@@ -228,7 +228,7 @@ void main(){
   float rim=smoothstep(.80,.83,r),w=fract(r*1.6-uTime*.55),sw=vn(vec2(r*5.-uTime*1.3,abs(fract(t/6.2831853+r*.35-uTime*.06)-.5)*9.));
   float g=ring(r,.74,.018)+ring(r,.55,.012)+ring(r,.34,.014)+smoothstep(.0,.05,r-.60)*smoothstep(.70,.66,r)*step(.32,fract((t+uTime*.35)*12./6.2831853))*.9;
   g+=step(.40,r)*step(r,.50)*script(r,t-uTime*.25+6.2831853,.40,.50,18.,5.)*.9;
-  float core=exp(-r*r*9.)*1.9+.55*exp(-r*2.4);
+  float core=exp(-r*r*12.)*.95+.42*exp(-r*2.4);
   m.emi=tint*(SAT(g)*3.2+core*3.+pow(w,5.)*1.5*(1.-r)+smoothstep(.45,.8,sw)*.9*(1.-r*.8)+.16)*(1.-rim)+vec3(.8,1.,1.)*(core*core*1.1+SAT(g)*.35)*(1.-rim);
   // A bronze collar holds the light in.
   float cut=fold(t,24.)*r;vec3 bz=vec3(.52,.30,.11);m.metal=rim;m.rough=.36;m.alb=mix(vec3(.02,.05,.06),bz*(1.-.7*SAT((.012-cut)/fwidth(r)+.5))*(.7+.6*smoothstep(.83,.9,r)*smoothstep(1.,.93,r)),rim);
@@ -236,14 +236,14 @@ void main(){
  }
  else if(id==10){
   float u=vU.x,v=vU.y;float tail=.86+.13*abs(u-.5)*2.;if(v>tail)discard;
-  vec2 p=vec2((u-.5)*1.15,v-.44);float r=length(p),t=atan(p.x,-p.y);
+  lay(N,vU,T,B);float wide=clamp(length(B)/max(length(T),1e-4),.15,2.);vec2 p=vec2(u-.5,(v-.42)/wide)*1.02;float r=length(p),t=atan(p.x,-p.y);
   // A rising sun over outspread wings, in gold thread.
   float sun=min(abs(r-.135)-.011,max(r-.085,0.));float ray=fold(t,16.)*r;sun=min(sun,max(ray-.011*(1.5-r*3.),max(.160-r,r-.235-.03*step(.5,fract(t*16./12.5663706+.25)))));
   float x=abs(p.x);for(int k=0;k<4;k++){float f=float(k),y=p.y-.19-f*.048+x*(.55-f*.10)*x*2.2-.02*f;sun=min(sun,max(abs(y)-.013,max(.03-x,x-(.40-f*.07))));}
-  float hem=min(min(u,1.-u),min(v,tail-v)),thread=.5+.5*sin((p.x+p.y)*420.),gold=SAT(-sun/fwidth(p.y)+.5);
+  float hem=min(min(u,1.-u),min(v,tail-v)/wide),thread=.5+.5*sin((p.x+p.y)*420.),gold=SAT(-sun/fwidth(p.y)+.5);
   gold=max(gold,step(.045,hem)*step(hem,.075));gold=max(gold,step(.095,hem)*step(hem,.103));
   float fold_=sin(u*17.+v*2.+sin(uTime*1.1+v*3.)*.8),weave=.94+.06*sin(u*700.)*sin(v*900.);
-  lay(N,vU,T,B);m.n=normalize(N+T*fold_*.16);
+  m.n=normalize(N+normalize(T)*fold_*.16);
   m.alb=mix(tint*(.82+.20*fold_)*weave*(1.06-.34*v),vec3(.72,.46,.13)*(.75+.35*thread),gold);m.rough=mix(.82,.42,gold);m.metal=gold*.55;m.sss=.9*(1.-gold);m.ao=.80+.20*fold_;
   float dust=smoothstep(.45,.9,v+vn(vU*vec2(5.,3.)+vO.x)*.35);m.alb=mix(m.alb,m.alb*vec3(.75,.66,.55),dust*.5);
  }
