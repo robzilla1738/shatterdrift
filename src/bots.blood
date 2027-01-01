@@ -251,7 +251,11 @@ fn Match.bt_mind(mut m: Match, i: u64) {
     }
     b.path_age += 1
     let p = Pad {}
-    if (m.tick + i.to_u32() * 3) % 4 == 0 { m.bt_tactics(i, mut b) }
+    if (m.tick + i.to_u32() * 3) % 4 == 0 {
+        m.bt_tactics(i, mut b)
+        // A friend falling comes before any fight.
+        if f.kind == H_BASTION && f.cd[0] <= 0.0 && f.on() { let _ = m.bt_rescue(i, mut b, tier) }
+    }
 
     if f.stun > 0 || f.stop > 0 && f.launch.len2() > 0.0 || f.state == S_STUN || f.state == S_HELD { m.bt_hurt(i, mut b, mut p) } else {
         b.hurt = false

@@ -499,7 +499,7 @@ fn Match.kit_maul(mut m: Match, i: u64) {
     if t == 10 && f.power > 0.5 { m.f[i].v = m.f[i].v.scale(0.35) }
     if t != 9 { return }
     let side = v3(-f.dir.z, 0.0, f.dir.x)
-    let h = if f.seq == 0 { Hit { dmg: 9.0, base: 5.5, scale: 0.8, stun: 0.24, dir: lifted(f.dir.mad(side, 0.35), 22.0) } } else if f.seq == 1 { Hit { dmg: 11.0, base: 5.5, scale: 0.9, stun: 0.24, dir: lifted(f.dir.mad(side, -0.35), 24.0) } } else { Hit { dmg: 16.0, base: 10.0, scale: 11.0, dir: lifted(f.dir, 34.0), freeze: 2 } }
+    let h = if f.seq == 0 { Hit { dmg: 9.0, base: 5.5, scale: 0.8, stun: 0.24, dir: lifted(f.dir.mad(side, 0.35), 22.0) } } else if f.seq == 1 { Hit { dmg: 11.0, base: 5.5, scale: 0.9, stun: 0.24, dir: lifted(f.dir.mad(side, -0.35), 24.0) } } else { Hit { dmg: 16.0, base: 10.0, scale: 10.6, dir: lifted(f.dir, 34.0), freeze: 2 } }
     h.what = A_BASIC
     let p = f.p.up(1.15)
     m.kit_fire(i, p.mad(f.dir, 1.6), f.dir, h.dmg)
@@ -1058,12 +1058,12 @@ fn Match.kit_meets(mut m: Match, k: u64, a: V3, b: V3) -> bool {
         let d = q.v.norm()
         if q.kind == P_BOLT {
             let c = q.power
-            let h = if c > 0.0 { Hit { dmg: 1.35 + 11.0 * c, base: 5.0 + 5.0 * c, scale: 1.0 + 10.5 * c, dir: lifted(d, 22.0), what: A_BASIC, far: true } } else { Hit { dmg: 1.33, base: 1.6, scale: 0.3, dir: d.flat().up(0.1), what: A_BASIC, far: true, quiet: true } }
+            let h = if c > 0.0 { Hit { dmg: 1.35 + 11.0 * c, base: 5.0 + 6.0 * c, scale: 1.0 + 12.5 * c, dir: lifted(d, 22.0), what: A_BASIC, far: true } } else { Hit { dmg: 1.55, base: 1.6, scale: 0.3, dir: d.flat().up(0.1), what: A_BASIC, far: true, quiet: true } }
             let _ = m.strike(q.who, who, h)
             return true
         }
         if q.kind == P_BOLAS {
-            let _ = m.strike(q.who, who, Hit { dmg: 14.0, base: 5.0, scale: 0.9, dir: lifted(d, 50.0), what: A_Q, stun: 0.35, far: true })
+            let _ = m.strike(q.who, who, Hit { dmg: 16.0, base: 5.0, scale: 0.9, dir: lifted(d, 50.0), what: A_Q, stun: 0.35, far: true })
             return true
         }
         if q.kind == P_HARPOON {
@@ -1219,7 +1219,7 @@ fn Match.kit_eye(mut m: Match, k: u64) {
             m.f[j] = f
             let d = f.mid().sub(z.p).flat()
             let way = (if d.len2() > 0.01 { d.norm() } else { heading(j.to_f32() * 2.1, 0.0) }).up(0.55)
-            let _ = m.strike(z.who, j.to_u32(), Hit { dmg: 3.0, base: 15.0, scale: 11.0, dir: way, what: A_R, freeze: 3, far: true })
+            let _ = m.strike(z.who, j.to_u32(), Hit { dmg: 3.0, base: 15.0, scale: 10.2, dir: way, what: A_R, freeze: 3, far: true })
         } else if last && f.kind == H_GOLEM && inside { let _ = m.strike(z.who, j.to_u32(), Hit { dmg: 20.0, base: 15.0, scale: 9.0, dir: f.mid().sub(z.p), what: A_R, far: true }) }
     }
     if last { m.tell(Ev { kind: E_ZONE, p: z.p, who: z.who, mag: z.r, x: 1.0, what: Z_SHOCK }) }

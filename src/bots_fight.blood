@@ -382,7 +382,9 @@ fn Match.bt_rescue(mut m: Match, i: u64, mut b: Brain, tier: u64) -> bool {
         let o = m.f[j]
         if j == i || o.team != f.team || !o.alive() || o.grounded || o.state == S_RAIL || o.hook_who != NOBODY || o.p.sub(f.p).len2() > 330.0 { continue }
         let s = m.bt_past(j, BT_REACT[tier])
-        if s.ground || m.minds.nav.nav_at(o.p, 1.0, 16.0) != NOBODY || !m.open(f.mid(), o.mid()) { continue }
+        // Out over nothing already, or flung so that he soon will be.
+        let bound = o.flying && o.v.flat().len2() > 200.0 && m.minds.nav.nav_at(o.p.mad(o.v.flat(), 0.7), 6.0, 16.0) == NOBODY
+        if s.ground || !bound && m.minds.nav.nav_at(o.p, 1.0, 16.0) != NOBODY || !m.open(f.mid(), o.mid()) { continue }
         if b.cast == B_Q && b.on == j.to_u32() { return true }
         b.bt_mean(B_Q, j.to_u32(), V3 {}, 48.0, 0.14, 20)
         return true

@@ -19,8 +19,8 @@ const SIM_FLAT: f32 = 0.62
 pub const MAG_MAX: f32 = 100.0
 /// Impact speed the wall Bastion raises needs to end someone; stone asks for more, see `shatter_speed`.
 pub const SHATTER_V: f32 = 28.0
-/// How much harder a shaken body flies than its percent alone would say: nothing to speak of under 60%, near half again at 150%, and ever on.
-pub fn overdrive(pct: f32) -> f32 { 1.0 + 0.45 * smooth(60.0, 150.0, pct) + 0.4 * smooth(150.0, 240.0, pct) }
+/// How much harder a shaken body flies than its percent alone would say: nothing under 85%, half again at 160%, and ever on.
+pub fn overdrive(pct: f32) -> f32 { 1.0 + 0.52 * smooth(85.0, 160.0, pct) + 0.55 * smooth(160.0, 230.0, pct) }
 /// Blows in a row after which the victim is shaken loose and cannot be struck for a moment.
 pub const STRING_MAX: u32 = 8
 pub const SLIDE_TOP: f32 = 19.0
