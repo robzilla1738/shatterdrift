@@ -1,0 +1,240 @@
+/// The vocabulary poses are written in, and the solver that turns one pose into thirty-two bones.
+/// Lengths are shares of a leg or an arm, so one pose fits every body. Sides mirror: x always means outward.
+namespace shatterdrift
+
+@derive(Copy)
+pub struct Pz {
+    /// Pelvis: moved from its rest place, in legs.
+    pub hip: V3 = V3 {},
+    /// Pelvis, chest and head against the body's facing: x nods forward, y turns toward the left, z tips toward the left.
+    pub pel: V3 = V3 {}, pub tor: V3 = V3 {}, pub hed: V3 = V3 {},
+    /// Wrists from their shoulders in arms, in the chest's frame; where elbows point; and how hands sit on the
+    /// forearms: x curls toward the palm, y turns the palm (0 ahead, 1.4 inward), z bends sideways.
+    pub arm: [V3; 2] = [V3 { x: 0.16, y: -0.93, z: 0.08 }; 2], pub elb: [V3; 2] = [V3 { x: 0.35, y: -0.40, z: -0.85 }; 2], pub hnd: [V3; 2] = [V3 { x: 0.15, y: 1.35, z: 0.0 }; 2],
+    /// Collarbones: x shrug, y reach ahead.
+    pub col: [V3; 2] = [V3 {}; 2],
+    /// Direction of whatever a hand holds, in the body's frame; length is how firmly it is meant.
+    pub wep: [V3; 2] = [V3 {}; 2],
+    /// Ankles from their rest places, in legs; x toe-down, y toe-out, z knee-out.
+    pub foot: [V3; 2] = [V3 {}; 2], pub toe: [V3; 2] = [V3 { x: 0.0, y: 0.12, z: 0.14 }; 2],
+    /// How much left and right arm, and the trunk, follow the aim.
+    pub aim: V3 = V3 {},
+    /// Recoil of left and right arm; z shakes the whole body.
+    pub kick: V3 = V3 {},
+    /// Weight on the left and right foot; how freely the head turns to look at the aim.
+    pub lock: V3 = V3 { x: 1.0, y: 1.0, z: 1.0 },
+    /// How firmly left and right hand rest on the ground.
+    pub grab: V3 = V3 {},
+    /// The whole body: x pitched forward, z rolled to the left, y lifted (in legs).
+    pub tilt: V3 = V3 {},
+}
+/// a + b * s, field by field.
+pub fn Pz.mad(a: Pz, b: Pz, s: f32) -> Pz {
+    let r = a
+    r.hip = a.hip.mad(b.hip, s)
+    r.pel = a.pel.mad(b.pel, s)
+    r.tor = a.tor.mad(b.tor, s)
+    r.hed = a.hed.mad(b.hed, s)
+    r.aim = a.aim.mad(b.aim, s)
+    r.kick = a.kick.mad(b.kick, s)
+    r.lock = a.lock.mad(b.lock, s)
+    r.grab = a.grab.mad(b.grab, s)
+    r.tilt = a.tilt.mad(b.tilt, s)
+    for k in 0..2 {
+        r.arm[k] = a.arm[k].mad(b.arm[k], s)
+        r.elb[k] = a.elb[k].mad(b.elb[k], s)
+        r.hnd[k] = a.hnd[k].mad(b.hnd[k], s)
+        r.col[k] = a.col[k].mad(b.col[k], s)
+        r.wep[k] = a.wep[k].mad(b.wep[k], s)
+        r.foot[k] = a.foot[k].mad(b.foot[k], s)
+        r.toe[k] = a.toe[k].mad(b.toe[k], s)
+    }
+    r
+}
+pub fn Pz.sub(a: Pz, b: Pz) -> Pz { a.mad(b, -1.0) }
+/// Keeps nothing of a pose but its size: `a * s`.
+pub fn Pz.times(a: Pz, s: f32) -> Pz { a.mad(a, s - 1.0) }
+pub fn Pz.lerp(a: Pz, b: Pz, t: f32) -> Pz { if t <= 0.0 { a } else if t >= 1.0 { b } else { a.mad(b.sub(a), t) } }
+/// Takes the trunk and arms of `b` by `up`, and hips and legs by `low`.
+pub fn Pz.over(a: Pz, b: Pz, up: f32, low: f32) -> Pz {
+    let r = a.lerp(b, up)
+    let l = a.lerp(b, low)
+    r.hip = l.hip
+    r.pel = l.pel
+    r.foot = l.foot
+    r.toe = l.toe
+    r.tilt = l.tilt
+    r.lock = v3(l.lock.x, l.lock.y, r.lock.z)
+    r
+}
+
+// ── turns ───────────────────────────────────────────────────────────────────────────────────────
+@derive(Copy)
+pub struct Qt { pub x: f32 = 0.0, pub y: f32 = 0.0, pub z: f32 = 0.0, pub w: f32 = 1.0 }
+pub fn Qt.axis(a: V3, t: f32) -> Qt {
+    let s = sinf(t * 0.5)
+    Qt { x: a.x * s, y: a.y * s, z: a.z * s, w: cosf(t * 0.5) }
+}
+pub fn Qt.mul(a: Qt, b: Qt) -> Qt {
+    Qt {
+        x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+        z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+    }
+}
+/// The short way from `a` to `b`.
+pub fn Qt.toward(a: Qt, b: Qt, t: f32) -> Qt {
+    let s: f32 = if a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0.0 { -1.0 } else { 1.0 }
+    Qt { x: mix(a.x, b.x * s, t), y: mix(a.y, b.y * s, t), z: mix(a.z, b.z * s, t), w: mix(a.w, b.w * s, t) }.unit()
+}
+pub fn Qt.unit(a: Qt) -> Qt {
+    let l = (a.x * a.x + a.y * a.y + a.z * a.z + a.w * a.w).sqrt()
+    if l < 0.0001 { return Qt {} }
+    Qt { x: a.x / l, y: a.y / l, z: a.z / l, w: a.w / l }
+}
+pub fn Qt.turn(a: Qt, v: V3) -> V3 {
+    let q = v3(a.x, a.y, a.z)
+    let t = q.cross(v).scale(2.0)
+    v.mad(t, a.w).add(q.cross(t))
+}
+pub fn Qt.at(a: Qt, p: V3) -> M4 { M4.basis(a.turn(v3(1.0, 0.0, 0.0)), a.turn(v3(0.0, 1.0, 0.0)), a.turn(v3(0.0, 0.0, 1.0)), p) }
+
+/// The move that carries one pair of directions onto another, about a joint.
+pub fn an_swing(j0: V3, y0: V3, z0: V3, j1: V3, y1: V3, z1: V3) -> M4 {
+    let x0 = y0.cross(z0).norm()
+    let zz0 = x0.cross(y0)
+    let x1 = y1.cross(z1).norm()
+    let zz1 = x1.cross(y1)
+    let a = x1.scale(x0.x).add(y1.scale(y0.x)).add(zz1.scale(zz0.x))
+    let b = x1.scale(x0.y).add(y1.scale(y0.y)).add(zz1.scale(zz0.y))
+    let c = x1.scale(x0.z).add(y1.scale(y0.z)).add(zz1.scale(zz0.z))
+    M4.basis(a, b, c, j1.sub(a.scale(j0.x)).sub(b.scale(j0.y)).sub(c.scale(j0.z)))
+}
+/// The middle joint of a two-part limb reaching from `a` toward `b`, bent toward `pole`; then its end, then which way it bends.
+pub fn an_bend(a: V3, b: V3, la: f32, lb: f32, pole: V3) -> (V3, V3, V3) {
+    let r = b.sub(a)
+    let d = clampf(r.length(), absf(la - lb) + (la + lb) * 0.06, (la + lb) * 0.9985)
+    let u = if r.len2() < 0.00001 { v3(0.0, -1.0, 0.0) } else { r.norm() }
+    let side = pole.sub(u.scale(pole.dot(u))).norm()
+    let x = (la * la - lb * lb + d * d) / (2.0 * d)
+    (a.mad(u, x).mad(side, fmax(la * la - x * x, 0.0).sqrt()), a.mad(u, d), side)
+}
+/// Up and ahead for something nodding by `a.x`, turned by `a.y`, tipped by `a.z`.
+pub fn an_frame(a: V3) -> (V3, V3) {
+    let f = v3(sinf(a.y), 0.0, cosf(a.y))
+    let r = v3(cosf(a.y), 0.0, -sinf(a.y))
+    let up = v3(0.0, 1.0, 0.0)
+    let u = up.scale(cosf(a.x)).add(f.scale(sinf(a.x)))
+    (u.scale(cosf(a.z)).add(r.scale(sinf(a.z))), f.scale(cosf(a.x)).sub(up.scale(sinf(a.x))))
+}
+
+/// What the solver needs to know beside the pose: aim in the body's frame, floor under it, ankles already settled.
+@derive(Copy)
+pub struct Place {
+    pub aim: V3 = V3 { x: 0.0, y: 0.0, z: 1.0 },
+    /// Wanted ankles in the body's frame.
+    pub foot: [V3; 2] = [V3 {}; 2],
+    /// The floor's slope in the body's frame, its height under the body, and how far each foot lies on it.
+    pub n: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, pub floor: f32 = 0.0, pub flat: [f32; 2] = [0.0; 2],
+    /// A point the left hand reaches for, and how much.
+    pub reach: V3 = V3 {}, pub reach_w: f32 = 0.0,
+}
+/// How a hand holds its weapon in the modelled stance: along the barrel or shaft, and the side that faces up.
+pub fn an_grip(kind: u32, k: u64) -> (V3, V3) {
+    let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+    (v3(sx * HALF, -HALF, 0.0), v3(sx * HALF, HALF, 0.0))
+}
+
+const AN_UP: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }
+const AN_FWD: V3 = V3 { x: 0.0, y: 0.0, z: 1.0 }
+/// Everything but the extra bones.
+pub fn Pz.solve(z: Pz, kind: u32, r: Rig, w: Place, mut out: [M4; 32]) {
+    let leg = r.hip.y - r.ankle.y
+    let arm = r.upper + r.fore
+    let p = an_frame(z.pel)
+    out[0] = an_swing(r.pelvis, AN_UP, AN_FWD, r.pelvis.mad(z.hip, leg), p.0, p.1)
+    let s = an_frame(z.pel.lerp(z.tor, 0.5))
+    out[1] = an_swing(r.spine, AN_UP, AN_FWD, out[0].point(r.spine), s.0, s.1)
+    let c = an_frame(z.tor)
+    out[2] = an_swing(r.chest, AN_UP, AN_FWD, out[1].point(r.chest), c.0, c.1)
+    // The neck shares the way between chest and head.
+    let n = an_frame(z.tor.lerp(z.hed, 0.45))
+    out[3] = an_swing(r.neck, AN_UP, AN_FWD, out[2].point(r.neck), n.0, n.1)
+    let h = an_frame(z.hed)
+    out[4] = an_swing(r.head, AN_UP, AN_FWD, out[3].point(r.head), h.0, h.1)
+    for k in 0u64..2 {
+        let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let d0 = v3(sx * HALF, -HALF, 0.0)
+        let aimed = if k == 0 { z.aim.x } else { z.aim.y }
+        let kick = if k == 0 { z.kick.x } else { z.kick.y }
+        let grab = if k == 0 { z.grab.x } else { z.grab.y }
+        // Collar: shrugs and reaches, and follows a hand that goes high.
+        let c0 = v3(sx * r.collar.x, r.collar.y, r.collar.z)
+        let s0 = v3(sx * r.shoulder.x, r.shoulder.y, r.shoulder.z)
+        let up = z.col[k].x + 0.35 * smooth(0.1, 0.9, z.arm[k].y)
+        let w0 = s0.sub(c0)
+        let w1 = v3(w0.x - sx * absf(z.col[k].y) * arm * 0.12, w0.y + up * arm * 0.32, w0.z + z.col[k].y * arm * 0.42)
+        let b = 5 + k * 4
+        out[b] = an_swing(c0, w0.norm(), AN_FWD, out[2].point(c0), out[2].dir(w1).norm(), out[2].dir(AN_FWD))
+        let s1 = out[b].point(s0)
+        let at = s1.add(out[2].dir(v3(z.arm[k].x * sx, z.arm[k].y, z.arm[k].z)).scale(arm))
+        if aimed > 0.001 {
+            // Arms at aim close in on each other a little, as sights would ask for.
+            let q = s1.mad(w.aim, arm * (0.95 - 0.20 * kick)).add(v3(-sx * arm * 0.10, arm * 0.07 * kick, 0.0))
+            at = at.lerp(q, sat(aimed))
+        }
+        if grab > 0.001 {
+            let g = s1.add(v3(z.arm[k].x * sx, z.arm[k].y, z.arm[k].z).scale(arm))
+            g.y = w.floor - (w.n.x * g.x + w.n.z * g.z) / fmax(w.n.y, 0.3) + arm * 0.13
+            at = at.lerp(g, sat(grab))
+        }
+        if k == 0 && w.reach_w > 0.001 { at = at.lerp(s1.mad(w.reach.sub(s1).norm(), arm * 0.985), sat(w.reach_w)) }
+        let pole = out[2].dir(v3(z.elb[k].x * sx, z.elb[k].y, z.elb[k].z))
+        let e = an_bend(s1, at, r.upper, r.fore, pole)
+        let front = e.2.scale(-1.0)
+        let e0 = s0.mad(d0, r.upper)
+        let h0 = e0.mad(d0, r.fore)
+        out[b + 1] = an_swing(s0, d0, AN_FWD, s1, e.0.sub(s1).norm(), front)
+        let df = e.1.sub(e.0).norm()
+        // The forearm takes a share of the wrist's turn so sleeves do not wring.
+        let pf = front.sub(df.scale(front.dot(df))).norm()
+        let round = df.cross(pf).scale(sx)
+        let tw = z.hnd[k].y
+        out[b + 2] = an_swing(e0, d0, AN_FWD, e.0, df, pf.scale(cosf(tw * 0.45)).add(round.scale(sinf(tw * 0.45))))
+        let palm = pf.scale(cosf(tw)).add(round.scale(sinf(tw)))
+        let edge = df.cross(palm)
+        let cu = z.hnd[k].x
+        let fy = df.scale(cosf(cu)).add(palm.scale(sinf(cu))).add(edge.scale(z.hnd[k].z)).norm()
+        let fz = palm.sub(fy.scale(palm.dot(fy))).norm()
+        let hand = an_swing(h0, d0, AN_FWD, e.1, fy, fz)
+        // A held thing says where it points and the wrist obeys.
+        let wep = z.wep[k].lerp(w.aim.add(v3(0.0, 0.45 * kick, 0.0)), sat(aimed))
+        let firm = sat(wep.length())
+        if firm > 0.02 {
+            let g = an_grip(kind, k)
+            let y = wep.norm()
+            let y2 = hand.dir(g.0).lerp(y, firm).norm()
+            let top = if absf(y2.y) > 0.9 { out[2].dir(v3(0.0, 0.0, if y2.y > 0.0 { -1.0f32 } else { 1.0f32 })) } else { AN_UP }
+            hand = an_swing(h0, g.0, g.1, e.1, y2, hand.dir(g.1).lerp(top, firm))
+        }
+        out[b + 3] = hand
+        // Leg.
+        let t0 = v3(sx * r.hip.x, r.hip.y, r.hip.z)
+        let t1 = out[0].point(t0)
+        let la = r.hip.sub(r.knee).length()
+        let lb = r.knee.sub(r.ankle).length()
+        let knee0 = v3(sx * r.knee.x, r.knee.y, r.knee.z)
+        let ank0 = v3(sx * r.ankle.x, r.ankle.y, r.ankle.z)
+        let out_y = z.toe[k].y * sx + z.pel.y * 0.9
+        let ahead = v3(sinf(out_y + z.toe[k].z * sx), 0.15, cosf(out_y + z.toe[k].z * sx))
+        let g = an_bend(t1, w.foot[k], la, lb, ahead.norm().lerp(p.1, 0.35))
+        let q = 13 + k * 3
+        out[q] = an_swing(t0, knee0.sub(t0).norm(), AN_FWD, t1, g.0.sub(t1).norm(), g.2)
+        out[q + 1] = an_swing(knee0, ank0.sub(knee0).norm(), AN_FWD, g.0, g.1.sub(g.0).norm(), g.2)
+        // A planted foot lies on the floor; a free one keeps its own angle to the shin's hang.
+        let tp = z.toe[k].x
+        let hd = v3(sinf(out_y), 0.0, cosf(out_y))
+        let fl = AN_UP.lerp(w.n, w.flat[k]).norm()
+        let fw = hd.sub(fl.scale(hd.dot(fl))).norm()
+        out[q + 2] = an_swing(ank0, AN_UP, AN_FWD, g.1, fl.scale(cosf(tp)).add(fw.scale(sinf(tp))), fw.scale(cosf(tp)).sub(fl.scale(sinf(tp))))
+    }
+}

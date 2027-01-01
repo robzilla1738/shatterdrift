@@ -1,0 +1,812 @@
+/// Blows and abilities. Times are ticks since the action began; each strike lands on the tick the sim deals it.
+namespace shatterdrift
+
+/// Draws back by `tw`, strikes at `ts`, carries through by `tf` and is home by `te`. The blow gathers speed all the way in.
+fn ac_play(c: Cx, b: Pz, wind: Pz, hit: Pz, after: Pz, tw: f32, ts: f32, tf: f32, te: f32) -> Pz {
+    let t = c.at
+    if t < tw {
+        let u = sat(t / tw)
+        return b.lerp(wind, 1.0 - (1.0 - u) * (1.0 - u))
+    }
+    if t < ts {
+        let u = sat((t - tw) / (ts - tw))
+        return wind.lerp(hit, u * u * (1.6 - 0.6 * u))
+    }
+    if t < tf {
+        let u = sat((t - ts) / (tf - ts))
+        return hit.lerp(after, 1.0 - (1.0 - u) * (1.0 - u))
+    }
+    after.lerp(b, smooth(tf, te, t))
+}
+/// A pulse that jumps up at `at` and dies away.
+fn ac_jolt(t: f32, at: f32, fade: f32) -> f32 { if t < at { 0.0 } else { expf(-(t - at) * fade) } }
+
+/// The pose of whatever the body is doing over its resting pose `b`, and how much of trunk and legs it claims.
+pub fn an_act(c: Cx, b: Pz) -> (Pz, f32, f32) {
+    // Walking legs keep walking under a blow thrown on the move.
+    let still = 1.0 - smooth(1.2, 3.5, c.sp)
+    let low: f32 = if c.air { 0.75 } else if c.st == S_SLIDE || c.st == S_RAIL || c.st == S_GRAPPLE { 0.0 } else { still }
+    if c.act == A_DODGE { return (ac_dodge(c), 1.0, 1.0) }
+    if c.act == A_MANTLE { return (an_mantle(c), 1.0, 1.0) }
+    if c.act == A_TECH { return (ac_tech(c, b), 1.0, 1.0) }
+    if c.kind == H_VANE { ac_vane(c, b, low) } else if c.kind == H_KAEL { ac_kael(c, b, low) } else if c.kind == H_SERA { ac_sera(c, b, low) } else if c.kind == H_BASTION { ac_bastion(c, b, low) } else { ac_beast(c, b) }
+}
+
+/// Thrown low into the chosen direction, everything trailing.
+fn ac_dodge(c: Cx) -> Pz {
+    let p = Pz {}
+    let d = if c.dir.len2() > 0.01 { c.dir.flat().norm() } else { v3(0.0, 0.0, 1.0) }
+    let u = 1.0 - an_in(c.at, 8.0, 18.0)
+    let go = an_in(c.at, 0.0, 2.5)
+    p.lock = v3(0.0, 0.0, 1.0)
+    p.tilt = v3(0.78 * d.z * u * go, 0.0, 0.70 * d.x * u * go)
+    p.hip = v3(0.0, -0.20 * u - 0.05, 0.0)
+    p.pel = v3(0.30 * d.z, 0.5 * d.x, 0.0)
+    p.tor = v3(0.35 * absf(d.z) + 0.15, 0.7 * d.x, 0.0)
+    p.hed = v3(-0.20 * d.z, 0.0, 0.0)
+    for k in 0u64..2 {
+        let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+        p.arm[k] = v3(0.44 - d.x * sx * 0.30, -0.50, -0.62 * d.z + 0.05)
+        p.elb[k] = v3(0.5, 0.1, -0.8)
+        p.wep[k] = if c.kind == H_VANE || c.kind == H_BASTION { v3(-d.x * 0.7, -0.3, -d.z * 0.7) } else { V3 {} }
+        // The far leg drives, the near one tucks.
+        let far = if k == 0 { 1.0f32 } else { 0.0f32 }
+        p.foot[k] = v3(-d.x * sx * mix(0.20, 0.60, far), mix(0.34, 0.10, far), -d.z * mix(0.05, 0.62, far))
+        p.toe[k] = v3(mix(0.6, 1.2, far), 0.05, 0.15)
+    }
+    p
+}
+/// Turns a crash into a spring: both feet and a hand to the wall, then away.
+fn ac_tech(c: Cx, b: Pz) -> Pz {
+    let p = an_air(c)
+    let d = c.wall.scale(-1.0)
+    let q = p
+    q.hip = v3(0.0, -0.10, 0.0)
+    q.pel = v3(0.35, 0.0, 0.0)
+    q.tor = v3(0.55, 0.0, 0.0)
+    q.hed = v3(-0.3, 0.0, 0.0)
+    q.arm = [v3(0.40, -0.60, 0.30), v3(0.40, -0.60, 0.30)]
+    for k in 0u64..2 {
+        let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+        q.foot[k] = v3(d.x * sx * 0.45 + 0.06, 0.46, d.z * 0.45)
+        q.toe[k] = v3(-0.6, 0.0, 0.35)
+    }
+    let s = p
+    for k in 0u64..2 {
+        let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+        s.foot[k] = v3(d.x * sx * 0.60, if k == 0 { 0.02 } else { 0.30 }, d.z * 0.60)
+        s.toe[k] = v3(1.0, 0.0, 0.1)
+        s.arm[k] = v3(0.55, 0.30, 0.10)
+    }
+    s.tor = v3(-0.20, 0.0, 0.0)
+    ac_play(c, q, q, s, s, 2.0, 5.0, 10.0, 18.0)
+}
+
+// ── Vane ────────────────────────────────────────────────────────────────────────────────────────
+/// Both pistols up and pointing, body bladed behind them.
+pub fn ac_guns(c: Cx, b: Pz) -> Pz {
+    let p = b
+    p.aim = v3(1.0, 1.0, 1.0)
+    p.arm = [v3(0.02, -0.10, 0.92), v3(0.02, -0.10, 0.92)]
+    p.elb = [v3(0.55, -0.85, -0.1), v3(0.55, -0.85, -0.1)]
+    p.col = [v3(0.1, 0.35, 0.0), v3(0.1, 0.35, 0.0)]
+    p.hed = v3(0.03, 0.0, -0.05)
+    p.tor = v3(b.tor.x * 0.5 + 0.06, b.tor.y * 0.3 - 0.10, b.tor.z * 0.5)
+    p
+}
+fn ac_vane(c: Cx, b: Pz, low: f32) -> (Pz, f32, f32) {
+    let t = c.at
+    if c.act == A_BASIC {
+        let p = ac_guns(c, b)
+        let r = ac_jolt(t, 2.0, 0.50) + ac_jolt(t, 8.0, 0.30)
+        let l = ac_jolt(t, 5.0, 0.42)
+        p.kick = v3(l, r, 0.0)
+        p.hip = v3(0.0, -0.11, -0.03 - 0.02 * (r + l))
+        p.pel = v3(0.04, -0.24, 0.0)
+        // Shoulders give with each shot, left and right in turn.
+        p.tor.y += 0.10 * (r - l)
+        p.tor.x -= 0.05 * (r + l)
+        p.foot = [v3(0.14, 0.0, 0.22), v3(0.16, 0.0, -0.22)]
+        p.toe = [v3(0.0, 0.15, 0.22), v3(0.1, 0.55, 0.22)]
+        return (p, 1.0 - smooth(20.0, 28.0, t) * 0.4, low)
+    }
+    if c.act == A_Q {
+        // Sidearm, like skipping a stone.
+        let w = b
+        w.hip = v3(-0.06, -0.16, -0.05)
+        w.pel = v3(0.05, -0.55, 0.0)
+        w.tor = v3(0.10, -1.05, -0.18)
+        w.hed = v3(0.0, 0.0, 0.05)
+        w.arm = [v3(0.15, -0.20, 0.72), v3(0.62, -0.26, -0.62)]
+        w.elb = [v3(0.5, -0.8, 0.0), v3(0.5, -0.7, -0.6)]
+        w.wep = [v3(0.0, 0.3, 0.8), v3(-0.9, 0.1, -0.5)]
+        w.foot = [v3(0.06, 0.06, 0.34), v3(0.14, 0.0, -0.26)]
+        w.toe = [v3(-0.2, 0.1, 0.2), v3(0.0, 0.7, 0.3)]
+        let h = w
+        h.hip = v3(0.05, -0.20, 0.12)
+        h.pel = v3(0.08, 0.35, 0.0)
+        h.tor = v3(0.22, 0.55, 0.10)
+        h.arm = [v3(0.45, -0.60, -0.25), v3(0.10, -0.06, 0.97)]
+        h.wep = [v3(0.3, -0.5, -0.5), v3(0.0, 0.0, 1.0)]
+        h.aim = v3(0.0, 0.8, 0.6)
+        h.foot = [v3(0.06, 0.0, 0.40), v3(0.10, 0.06, -0.34)]
+        h.toe = [v3(0.0, 0.05, 0.25), v3(0.9, 0.3, 0.2)]
+        let f = h
+        f.aim = v3(0.0, 0.0, 0.4)
+        f.tor = v3(0.26, 0.90, 0.16)
+        f.arm[1] = v3(-0.48, 0.10, 0.66)
+        f.wep[1] = v3(0.8, 0.2, 0.5)
+        return (ac_play(c, b, w, h, f, 4.5, 8.0, 12.0, 24.0), 1.0, low)
+    }
+    if c.act == A_W {
+        // Bowls the pylon out underhand.
+        let w = b
+        w.hip = v3(0.03, -0.24, -0.04)
+        w.pel = v3(0.20, 0.35, 0.0)
+        w.tor = v3(0.36, 0.60, 0.10)
+        w.hed = v3(-0.10, 0.0, 0.0)
+        w.arm = [v3(0.30, -0.58, -0.68), v3(0.30, -0.30, 0.55)]
+        w.wep = [v3(0.1, -0.5, -0.6), v3(0.0, 0.2, 0.7)]
+        w.foot = [v3(0.10, 0.0, -0.26), v3(0.10, 0.0, 0.30)]
+        w.toe = [v3(0.5, 0.2, 0.3), v3(0.0, 0.1, 0.3)]
+        let h = w
+        h.hip = v3(0.0, -0.12, 0.10)
+        h.tor = v3(0.10, -0.38, 0.0)
+        h.pel = v3(0.05, -0.25, 0.0)
+        h.arm = [v3(0.04, -0.28, 0.92), v3(0.45, -0.55, -0.40)]
+        h.hnd[0] = v3(-0.5, -0.3, 0.0)
+        h.wep = [v3(0.0, 0.5, 0.7), v3(0.3, -0.4, -0.3)]
+        let f = h
+        f.arm[0] = v3(0.06, 0.44, 0.82)
+        f.tor = v3(-0.06, -0.45, 0.0)
+        f.hip.y = -0.05
+        return (ac_play(c, b, w, h, f, 4.5, 8.0, 12.0, 24.0), 1.0, low)
+    }
+    if c.act == A_E {
+        // A blink: knees up, then stretched thin along the way he went.
+        let d = if c.dir.len2() > 0.01 { c.dir.norm() } else { v3(0.0, 0.0, 1.0) }
+        let p = ac_dodge(c)
+        p.tilt = v3(1.05 * d.z, 0.0, 0.95 * d.x)
+        p.hip = v3(0.0, 0.06, 0.0)
+        p.foot = [v3(-0.02, 0.10, -0.24 * d.z), v3(-0.02, 0.02, -0.10 * d.z)]
+        p.toe = [v3(1.25, 0.0, 0.05), v3(1.25, 0.0, 0.05)]
+        p.arm = [v3(0.26, -0.82, -0.46 * d.z), v3(0.26, -0.82, -0.46 * d.z)]
+        let back = an_air(c)
+        return (ac_play(c, p, p, p, if c.air { back } else { b }, 1.0, 5.0, 14.0, 15.0), 1.0, 1.0)
+    }
+    // Mach Cleave: pistols lock into one blade at the hip, then the whole man is the edge of it.
+    let w = b
+    w.hip = v3(-0.05, -0.34, -0.10)
+    w.pel = v3(0.28, -0.70, 0.0)
+    w.tor = v3(0.52, -0.95, -0.05)
+    w.hed = v3(0.0, 0.0, 0.0)
+    w.arm = [v3(-0.52, -0.46, 0.22), v3(0.26, -0.66, -0.12)]
+    w.elb = [v3(0.8, -0.4, 0.3), v3(0.8, 0.0, -0.7)]
+    w.wep = [v3(-0.5, -0.15, -0.85), v3(-0.5, -0.15, -0.85)]
+    w.foot = [v3(0.10, 0.0, 0.44), v3(0.16, 0.04, -0.38)]
+    w.toe = [v3(0.0, 0.0, 0.3), v3(0.7, 0.4, 0.4)]
+    w.kick.z = an_in(t, 2.0, 9.0) * 0.5
+    let h = Pz {}
+    h.tilt = v3(1.02 - c.pitch, 0.0, 0.0)
+    h.hip = v3(0.0, 0.0, 0.0)
+    h.pel = v3(0.06, 0.45, 0.0)
+    h.tor = v3(-0.02, 0.75, 0.0)
+    h.hed = v3(-0.62, 0.0, 0.0)
+    h.arm = [v3(0.30, -0.66, -0.60), v3(-0.10, 0.94, 0.20)]
+    h.elb[1] = v3(0.8, 0.0, -0.5)
+    h.wep = [v3(0.1, -0.1, -0.95), v3(0.06, -0.04, 1.0)]
+    h.foot = [v3(0.0, 0.30, -0.16), v3(-0.02, -0.02, -0.12)]
+    h.toe = [v3(1.1, 0.0, 0.15), v3(1.25, 0.0, 0.05)]
+    h.lock = v3(0.0, 0.0, 1.0)
+    let f = h
+    f.foot[0] = v3(0.0, 0.24 + 0.03 * sinf(t * 1.9), -0.22)
+    f.kick.z = 0.35
+    (ac_play(c, b, w, h, f, 5.0, 10.0, 14.0, 9999.0), 1.0, 1.0)
+}
+
+// ── Kael ────────────────────────────────────────────────────────────────────────────────────────
+fn ac_guard() -> Pz {
+    let p = Pz {}
+    p.hip = v3(0.0, -0.14, 0.0)
+    p.pel = v3(0.06, -0.42, 0.0)
+    p.tor = v3(0.20, -0.34, 0.0)
+    p.hed = v3(0.08, 0.0, 0.0)
+    p.foot = [v3(0.08, 0.0, 0.28), v3(0.12, 0.02, -0.28)]
+    p.toe = [v3(0.0, 0.0, 0.18), v3(0.35, 0.50, 0.22)]
+    an_fists(mut p)
+    p
+}
+fn an_fists(mut p: Pz) {
+    p.arm = [v3(-0.10, -0.06, 0.58), v3(-0.16, -0.06, 0.42)]
+    p.elb = [v3(0.38, -0.95, -0.10), v3(0.45, -0.95, -0.05)]
+    p.hnd = [v3(0.15, 1.1, 0.0), v3(0.15, 1.1, 0.0)]
+    p.col = [v3(0.35, 0.3, 0.0), v3(0.35, 0.1, 0.0)]
+}
+fn ac_kael(c: Cx, b: Pz, low: f32) -> (Pz, f32, f32) {
+    let t = c.at
+    let g = ac_guard()
+    if c.act == A_BASIC && c.seq % 3 == 0 {
+        // Jab: nothing but speed.
+        let w = g
+        w.tor = v3(0.16, -0.10, 0.0)
+        w.arm[0] = v3(-0.06, -0.14, 0.40)
+        let h = g
+        h.hip = v3(0.03, -0.18, 0.12)
+        h.tor = v3(0.26, -0.82, 0.02)
+        h.pel = v3(0.08, -0.62, 0.0)
+        h.aim = v3(1.0, 0.0, 0.5)
+        h.arm[0] = v3(-0.04, 0.02, 0.99)
+        h.elb[0] = v3(0.9, -0.5, 0.0)
+        h.col[0] = v3(0.45, 1.0, 0.0)
+        h.hnd[0] = v3(0.0, 2.6, 0.0)
+        h.foot = [v3(0.06, 0.0, 0.40), v3(0.10, 0.03, -0.32)]
+        h.toe[1] = v3(0.65, 0.4, 0.2)
+        let f = h
+        f.arm[0] = v3(-0.08, -0.02, 0.80)
+        f.aim.x = 0.6
+        return (ac_play(c, b, w, h, f, 1.4, 4.0, 7.0, 16.0), 1.0, low)
+    }
+    if c.act == A_BASIC && c.seq % 3 == 1 {
+        // Cross: the whole right side goes with it.
+        let w = g
+        w.hip = v3(-0.03, -0.20, -0.06)
+        w.tor = v3(0.18, -0.72, 0.0)
+        w.arm[1] = v3(0.10, -0.14, 0.18)
+        w.col[1] = v3(0.5, -0.5, 0.0)
+        let h = g
+        h.hip = v3(0.05, -0.20, 0.18)
+        h.pel = v3(0.10, 0.42, 0.0)
+        h.tor = v3(0.32, 0.78, 0.05)
+        h.aim = v3(0.0, 1.0, 0.4)
+        h.arm[1] = v3(-0.06, 0.02, 0.99)
+        h.elb[1] = v3(0.9, -0.5, 0.0)
+        h.col[1] = v3(0.5, 1.0, 0.0)
+        h.hnd[1] = v3(0.0, 2.6, 0.0)
+        h.arm[0] = v3(-0.06, -0.04, 0.34)
+        h.foot = [v3(0.08, 0.0, 0.40), v3(0.06, 0.08, -0.36)]
+        h.toe = [v3(0.0, 0.0, 0.2), v3(1.0, -0.2, 0.0)]
+        let f = h
+        f.tor.y = 0.95
+        f.arm[1] = v3(-0.30, -0.06, 0.80)
+        f.aim.y = 0.4
+        return (ac_play(c, b, w, h, f, 1.5, 4.0, 7.5, 17.0), 1.0, low)
+    }
+    if c.act == A_BASIC {
+        // Roundhouse from the right leg, leaning away from its weight.
+        let w = g
+        w.hip = v3(0.06, -0.12, 0.0)
+        w.pel = v3(0.0, -0.20, 0.10)
+        w.tor = v3(0.20, -0.40, 0.10)
+        w.foot[1] = v3(0.20, 0.34, -0.26)
+        w.toe[1] = v3(1.0, 0.3, 0.6)
+        w.lock = v3(1.0, 0.0, 1.0)
+        let h = w
+        h.hip = v3(0.10, -0.02, 0.06)
+        h.pel = v3(-0.30, 0.85, 0.50)
+        h.tor = v3(-0.28, 0.45, 0.52)
+        h.hed = v3(0.05, 0.0, 0.10)
+        h.foot = [v3(0.0, 0.0, 0.0), v3(-0.10, 1.02, 0.92)]
+        h.toe = [v3(0.0, 1.0, 0.1), v3(0.9, -0.5, 0.0)]
+        h.arm = [v3(0.10, -0.20, 0.50), v3(0.55, -0.55, -0.40)]
+        let f = h
+        f.pel.y = 1.35
+        f.tor.y = 0.90
+        f.foot[1] = v3(-0.70, 0.78, 0.62)
+        return (ac_play(c, b, w, h, f, 1.6, 4.0, 8.0, 20.0), 1.0, fmax(low, 0.9))
+    }
+    if c.act == A_Q {
+        // Fist overhead, then through the floor.
+        let w = g
+        w.hip = v3(0.0, 0.03, -0.06)
+        w.pel = v3(-0.10, -0.35, 0.0)
+        w.tor = v3(-0.34, -0.60, -0.10)
+        w.hed = v3(0.16, 0.0, 0.0)
+        w.arm = [v3(0.10, -0.10, 0.70), v3(0.34, 0.80, -0.16)]
+        w.elb[1] = v3(0.8, 0.2, -0.6)
+        w.foot = [v3(0.06, 0.12, 0.26), v3(0.10, 0.06, -0.22)]
+        w.toe = [v3(-0.2, 0.0, 0.2), v3(0.8, 0.3, 0.2)]
+        let h = g
+        h.hip = v3(0.0, -0.50, 0.16)
+        h.pel = v3(0.55, 0.30, 0.0)
+        h.tor = v3(1.06, 0.62, 0.05)
+        h.hed = v3(0.30, 0.0, 0.0)
+        h.arm = [v3(0.60, -0.10, -0.60), v3(0.0, -0.80, 0.42)]
+        h.elb = [v3(0.3, 0.2, -0.9), v3(0.7, 0.0, -0.6)]
+        h.grab.y = 1.0
+        h.foot = [v3(0.12, 0.0, 0.44), v3(0.12, 0.08, -0.48)]
+        h.toe = [v3(0.0, 0.1, 0.35), v3(1.1, 0.2, 0.2)]
+        h.lock = v3(1.0, 1.0, 1.0)
+        let f = h
+        f.hip.y = -0.55
+        f.kick.z = ac_jolt(t, 8.0, 0.25)
+        return (ac_play(c, b, w, h, f, 4.5, 8.0, 15.0, 27.0), 1.0, 1.0)
+    }
+    if c.act == A_W {
+        // Forearms crossed before the face, and everything behind them braced.
+        let h = g
+        h.hip = v3(0.0, -0.26, -0.04)
+        h.pel = v3(0.10, -0.20, 0.0)
+        h.tor = v3(0.30, -0.05, 0.0)
+        h.hed = v3(0.16, 0.0, 0.0)
+        h.arm = [v3(-0.34, 0.20, 0.46), v3(-0.34, 0.14, 0.54)]
+        h.elb = [v3(0.75, -0.75, 0.2), v3(0.75, -0.75, 0.2)]
+        h.hnd = [v3(0.0, 0.2, 0.0), v3(0.0, 0.2, 0.0)]
+        h.col = [v3(0.6, 0.5, 0.0), v3(0.6, 0.5, 0.0)]
+        h.foot = [v3(0.16, 0.0, 0.26), v3(0.16, 0.0, -0.28)]
+        h.toe = [v3(0.0, 0.1, 0.3), v3(0.1, 0.5, 0.3)]
+        h.kick.z = 0.12
+        return (ac_play(c, b, b, h, h, 0.2, 3.0, 24.0, 32.0), 1.0, low)
+    }
+    if c.act == A_RIPOSTE {
+        // Sinks under the blow and comes up through the ribs.
+        let w = g
+        w.hip = v3(-0.08, -0.36, 0.0)
+        w.pel = v3(0.20, -0.60, -0.06)
+        w.tor = v3(0.46, -0.90, -0.26)
+        w.arm[1] = v3(0.16, -0.58, 0.04)
+        w.elb[1] = v3(0.5, 0.0, -0.9)
+        let h = g
+        h.hip = v3(0.06, -0.10, 0.22)
+        h.pel = v3(0.04, 0.60, 0.0)
+        h.tor = v3(0.06, 0.95, 0.10)
+        h.arm[1] = v3(-0.12, -0.26, 0.86)
+        h.elb[1] = v3(0.5, -0.9, 0.0)
+        h.hnd[1] = v3(0.2, -0.4, 0.0)
+        h.col[1] = v3(0.3, 1.0, 0.0)
+        h.arm[0] = v3(0.10, -0.20, 0.20)
+        h.foot = [v3(0.08, 0.0, 0.46), v3(0.06, 0.08, -0.30)]
+        h.toe[1] = v3(1.0, -0.1, 0.0)
+        let f = h
+        f.arm[1] = v3(-0.10, 0.20, 0.78)
+        f.tor.x = -0.12
+        f.hip.y = -0.02
+        return (ac_play(c, b, w, h, f, 2.0, 4.0, 10.0, 24.0), 1.0, 1.0)
+    }
+    if c.act == A_KNEE {
+        let w = an_air(c)
+        w.tor = v3(0.10, 0.20, 0.0)
+        w.arm = [v3(0.05, 0.20, 0.70), v3(0.05, 0.20, 0.70)]
+        w.foot[1] = v3(0.05, 0.25, -0.34)
+        w.toe[1] = v3(1.1, 0.0, 0.1)
+        let h = w
+        h.tilt = v3(-0.20, 0.0, 0.0)
+        h.pel = v3(-0.25, 0.45, 0.0)
+        h.tor = v3(0.10, 0.10, 0.0)
+        h.hip = v3(0.0, 0.05, 0.14)
+        h.arm = [v3(0.20, -0.55, 0.20), v3(0.26, -0.60, -0.10)]
+        h.foot = [v3(0.02, 0.02, -0.34), v3(-0.06, 0.62, 0.12)]
+        h.toe = [v3(1.2, 0.0, 0.05), v3(1.1, 0.0, 0.05)]
+        return (ac_play(c, b, w, h, h, 1.5, 4.0, 11.0, 20.0), 1.0, 1.0)
+    }
+    if c.act == A_E {
+        // The winch fires and the arm goes with it.
+        let p = b
+        let k = ac_jolt(t, 2.0, 0.35)
+        p.aim = v3(1.0, 0.0, 0.5)
+        p.kick = v3(k, 0.0, 0.0)
+        p.arm[0] = v3(0.0, 0.3, 0.95)
+        p.elb[0] = v3(0.7, -0.7, 0.0)
+        p.col[0] = v3(0.5, 0.8, 0.0)
+        p.hnd[0] = v3(-0.5, 2.4, 0.0)
+        p.tor = v3(0.0, -0.55, 0.0)
+        p.arm[1] = v3(0.30, -0.45, -0.20)
+        p.hip = v3(0.0, -0.16, -0.06)
+        p.foot = [v3(0.08, 0.0, 0.26), v3(0.10, 0.02, -0.30)]
+        return (b.lerp(p, 1.0 - an_in(t, 14.0, 22.0)), 1.0, low * 0.8)
+    }
+    // Comet Drop. Coil, leap with the fist drawn back, hang; then a dive behind that fist.
+    let w = g
+    w.hip = v3(0.0, -0.52, -0.06)
+    w.pel = v3(0.40, 0.0, 0.0)
+    w.tor = v3(0.74, -0.20, 0.0)
+    w.arm = [v3(0.30, -0.66, -0.50), v3(0.30, -0.66, -0.50)]
+    w.elb = [v3(0.5, 0.2, -0.9), v3(0.5, 0.2, -0.9)]
+    w.foot = [v3(0.12, 0.0, 0.16), v3(0.12, 0.0, -0.14)]
+    w.toe = [v3(0.0, 0.2, 0.35), v3(0.0, 0.2, 0.35)]
+    let up = Pz {}
+    up.lock = v3(0.0, 0.0, 1.0)
+    up.tilt = v3(-0.22, 0.0, 0.0)
+    up.pel = v3(-0.10, -0.20, 0.0)
+    up.tor = v3(-0.36, -0.55, 0.0)
+    up.hed = v3(0.10, 0.0, 0.0)
+    up.arm = [v3(0.16, 0.50, 0.66), v3(0.46, 0.34, -0.48)]
+    up.elb = [v3(0.6, -0.6, 0.0), v3(0.6, 0.3, -0.6)]
+    up.hnd[1] = v3(0.3, 1.2, 0.0)
+    up.foot = [v3(0.03, 0.46, -0.10), v3(0.02, 0.18, -0.34)]
+    up.toe = [v3(1.0, 0.0, 0.2), v3(1.25, 0.0, 0.05)]
+    let d = Pz {}
+    d.lock = v3(0.0, 0.0, 1.0)
+    // Head first along the fall.
+    d.tilt = v3(clampf(1.57 + 0.9 * smooth(2.0, -14.0, c.vy), 1.2, 2.55), 0.0, 0.0)
+    d.pel = v3(0.0, 0.30, 0.0)
+    d.tor = v3(0.02, 0.62, 0.0)
+    d.hed = v3(-0.55, 0.0, 0.0)
+    d.arm = [v3(0.40, -0.62, -0.58), v3(-0.10, 0.96, 0.18)]
+    d.col[1] = v3(1.0, 0.2, 0.0)
+    d.hnd[1] = v3(0.0, 1.2, 0.0)
+    d.foot = [v3(0.0, 0.34 + 0.02 * sinf(t * 2.1), -0.14), v3(0.0, 0.04, -0.12)]
+    d.toe = [v3(1.1, 0.0, 0.2), v3(1.25, 0.0, 0.05)]
+    d.kick.z = 0.3
+    // Landing: a knee, a fist, and a head slowly lifted.
+    let l = g
+    l.hip = v3(0.0, -0.56, 0.04)
+    l.pel = v3(0.40, 0.25, 0.0)
+    l.tor = v3(0.78, 0.55, 0.05)
+    l.hed = v3(0.50 - 0.4 * an_in(c.land_s, 0.25, 0.6), 0.0, 0.0)
+    l.arm = [v3(0.66, 0.16, -0.56), v3(0.04, -0.84, 0.36)]
+    l.elb = [v3(0.3, 0.2, -0.8), v3(0.8, 0.0, -0.5)]
+    l.grab.y = 1.0
+    l.foot = [v3(0.16, 0.0, 0.34), v3(0.10, 0.06, -0.36)]
+    l.toe = [v3(0.0, 0.1, 0.4), v3(1.2, 0.2, 0.3)]
+    l.lock = v3(1.0, 1.0, 1.0)
+    if t >= 18.0 && !c.air { return (l, 1.0, 1.0) }
+    let q = if t < 6.0 { b.lerp(w, 1.0 - sq(1.0 - sat(t / 5.0))) } else if t < 12.0 { w.lerp(up, an_in(t, 6.0, 10.5)) } else if t < 18.0 { up.lerp(d, 0.10 * an_in(t, 12.0, 17.0)) } else { up.lerp(d, an_in(t, 17.0, 23.0)) }
+    (q, 1.0, 1.0)
+}
+
+// ── Sera ────────────────────────────────────────────────────────────────────────────────────────
+fn ac_sera(c: Cx, b: Pz, low: f32) -> (Pz, f32, f32) {
+    let t = c.at
+    let w = b
+    if c.act == A_BASIC {
+        // A back-handed sweep that ends in a long open line; hands take turns.
+        let k: u64 = if c.seq % 2 == 0 { 1 } else { 0 }
+        let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+        w.tor = v3(0.10, 0.62 * -sx, 0.05 * sx)
+        w.pel.y = -0.25 * sx
+        w.arm[k] = v3(-0.56, 0.04, 0.48)
+        w.elb[k] = v3(0.8, -0.3, 0.4)
+        w.hnd[k] = v3(0.6, 1.3, 0.0)
+        w.arm[1 - k] = v3(0.55, -0.45, -0.35)
+        let h = w
+        h.tor = v3(-0.02, 0.30 * sx, -0.06 * sx)
+        h.pel.y = 0.12 * sx
+        h.aim = if k == 0 { v3(0.55, 0.0, 0.5) } else { v3(0.0, 0.55, 0.5) }
+        h.arm[k] = v3(0.34, 0.06, 0.90)
+        h.elb[k] = v3(0.3, -0.9, -0.2)
+        h.hnd[k] = v3(-0.45, 0.2, 0.0)
+        let f = h
+        f.aim = v3(0.0, 0.0, 0.3)
+        f.tor = v3(-0.08, 0.70 * sx, -0.10 * sx)
+        f.arm[k] = v3(0.88, 0.22, 0.10)
+        f.hnd[k] = v3(-0.7, 0.1, 0.1)
+        f.arm[1 - k] = v3(0.46, -0.30, 0.50)
+        return (ac_play(c, b, w, h, f, 2.0, 5.0, 10.0, 24.0), 1.0, 0.5)
+    }
+    if c.act == A_Q {
+        // Gathers the orb to the heart, sends it from the palm.
+        w.tilt.x = b.tilt.x - 0.10
+        w.tor = v3(0.02, -0.55, 0.05)
+        w.arm = [v3(-0.20, -0.30, 0.50), v3(0.02, -0.22, 0.32)]
+        w.elb = [v3(0.9, -0.3, 0.0), v3(0.9, -0.2, -0.4)]
+        w.hnd = [v3(-0.3, -0.8, 0.0), v3(-0.3, 1.4, 0.0)]
+        let h = w
+        h.tilt.x = b.tilt.x + 0.16
+        h.tor = v3(0.12, 0.60, -0.04)
+        h.pel.y = 0.25
+        h.aim = v3(0.0, 1.0, 0.5)
+        h.arm = [v3(0.60, -0.45, -0.45), v3(0.0, 0.05, 0.98)]
+        h.hnd[1] = v3(-1.1, 0.3, 0.0)
+        h.col[1] = v3(0.2, 0.9, 0.0)
+        h.foot = [v3(-0.02, 0.30, -0.34), v3(-0.02, -0.02, -0.20)]
+        h.toe = [v3(1.1, 0.0, 0.1), v3(1.2, 0.0, 0.05)]
+        let f = h
+        f.hnd[1] = v3(-0.7, 0.1, 0.0)
+        f.arm[1] = v3(0.10, 0.20, 0.92)
+        return (ac_play(c, b, w, h, f, 4.5, 8.0, 15.0, 28.0), 1.0, fmax(low, 0.6))
+    }
+    if c.act == A_W {
+        // Arms fold in, then fling the sky open.
+        w.tilt.y = b.tilt.y - 0.05
+        w.tor = v3(0.34, 0.0, 0.0)
+        w.hed = v3(0.24, 0.0, 0.0)
+        w.arm = [v3(-0.42, -0.10, 0.44), v3(-0.42, -0.20, 0.50)]
+        w.elb = [v3(0.9, -0.5, 0.2), v3(0.9, -0.5, 0.2)]
+        w.foot = [v3(0.0, 0.34, 0.0), v3(0.0, 0.26, -0.10)]
+        let h = w
+        h.tilt.y = b.tilt.y + 0.10
+        h.tor = v3(-0.26, 0.0, 0.0)
+        h.hed = v3(-0.14, 0.0, 0.0)
+        h.arm = [v3(0.86, 0.36, 0.22), v3(0.86, 0.36, 0.22)]
+        h.elb = [v3(0.1, -0.9, -0.5), v3(0.1, -0.9, -0.5)]
+        h.hnd = [v3(-0.9, 0.1, 0.0), v3(-0.9, 0.1, 0.0)]
+        h.foot = [v3(0.0, 0.22, -0.12), v3(-0.02, -0.03, -0.08)]
+        h.toe = [v3(1.2, 0.0, 0.15), v3(1.25, 0.0, 0.0)]
+        let f = h
+        f.arm = [v3(0.94, 0.14, -0.06), v3(0.94, 0.14, -0.06)]
+        return (ac_play(c, b, w, h, f, 5.0, 8.0, 14.0, 28.0), 1.0, 1.0)
+    }
+    if c.act == A_E {
+        // Lifts both hands and the wind obeys.
+        let h = Pz {}
+        h.lock = v3(0.0, 0.0, 1.0)
+        h.tilt = v3(-0.06, 0.14, 0.0)
+        h.tor = v3(-0.22, 0.0, 0.0)
+        h.hed = v3(-0.34, 0.0, 0.0)
+        h.arm = [v3(0.16, 0.95, 0.10), v3(0.24, 0.88, -0.05)]
+        h.elb = [v3(0.9, -0.2, -0.4), v3(0.9, -0.2, -0.4)]
+        h.hnd = [v3(-0.6, 0.3, 0.0), v3(-0.6, 0.3, 0.0)]
+        h.foot = [v3(-0.03, 0.20, -0.04), v3(-0.03, -0.04, -0.06)]
+        h.toe = [v3(1.2, 0.0, 0.1), v3(1.3, 0.0, 0.0)]
+        w = h
+        w.arm = [v3(0.50, -0.80, 0.20), v3(0.50, -0.80, 0.20)]
+        let f = an_air(c)
+        f.arm = [v3(0.80, 0.46, 0.0), v3(0.80, 0.46, 0.0)]
+        return (ac_play(c, w, w, h, f, 0.5, 4.0, 22.0, 36.0), 1.0, 1.0)
+    }
+    // Tempest Eye: draws the storm up overhead, then closes her hands on it.
+    let k = an_in(t, 0.0, 14.0)
+    w = Pz {}
+    w.lock = v3(0.0, 0.0, 1.0)
+    w.tilt = v3(-0.14, 0.18 + 0.34 * k, 0.0)
+    w.tor = v3(-0.34, 0.0, 0.0)
+    w.hed = v3(-0.30, 0.0, 0.0)
+    w.arm = [v3(0.44, 0.80, 0.0), v3(0.44, 0.80, 0.0)]
+    w.hnd = [v3(-0.8, 0.2, 0.0), v3(-0.8, 0.2, 0.0)]
+    w.foot = [v3(-0.01, 0.34, -0.14), v3(-0.02, 0.0, -0.12)]
+    w.toe = [v3(1.15, 0.0, 0.2), v3(1.3, 0.0, 0.0)]
+    let h = w
+    h.tilt = v3(0.16, 0.44, 0.0)
+    h.tor = v3(0.20, 0.0, 0.0)
+    h.hed = v3(0.10, 0.0, 0.0)
+    h.arm = [v3(-0.14, -0.06, 0.56), v3(-0.14, 0.06, 0.56)]
+    h.elb = [v3(1.0, -0.1, 0.0), v3(1.0, -0.1, 0.0)]
+    h.hnd = [v3(0.5, -0.2, 0.0), v3(0.5, 2.6, 0.0)]
+    h.kick.z = 0.15
+    // Holds them there, then lets go of everything at once.
+    let f = h
+    f.tor = v3(-0.30, 0.0, 0.0)
+    f.hed = v3(-0.10, 0.0, 0.0)
+    f.arm = [v3(0.92, 0.20, 0.10), v3(0.92, 0.20, 0.10)]
+    f.hnd = [v3(-1.0, 0.0, 0.0), v3(-1.0, 0.0, 0.0)]
+    f.kick.z = 0.0
+    let p = if t < 14.0 { ac_play(c, b, w, h, h, 9.0, 14.0, 15.0, 9999.0) } else if t < 62.0 { h } else { h.lerp(f, an_in(t, 62.0, 66.0)).lerp(b, an_in(t, 78.0, 96.0)) }
+    (p, 1.0, 1.0)
+}
+
+// ── Bastion ─────────────────────────────────────────────────────────────────────────────────────
+fn ac_bastion(c: Cx, b: Pz, low: f32) -> (Pz, f32, f32) {
+    let t = c.at
+    let w = Pz {}
+    w.foot = [v3(0.18, 0.0, 0.20), v3(0.20, 0.0, -0.20)]
+    w.toe = [v3(0.0, 0.25, 0.28), v3(0.0, 0.45, 0.28)]
+    w.hip = v3(0.0, -0.14, 0.0)
+    if c.act == A_BASIC {
+        let n = c.seq % 3
+        w.arm[0] = v3(0.30, -0.45, 0.40)
+        w.elb = [v3(0.8, -0.3, -0.4), v3(0.8, -0.2, -0.5)]
+        let h = w
+        let f = w
+        if n == 0 {
+            // From the right, low to level, hips first.
+            w.hip = v3(-0.10, -0.18, -0.06)
+            w.pel = v3(0.05, -0.55, 0.0)
+            w.tor = v3(0.14, -1.15, -0.10)
+            w.arm[1] = v3(0.70, -0.10, -0.50)
+            w.wep[1] = v3(-0.85, 0.10, -0.55)
+            h.hip = v3(0.06, -0.20, 0.12)
+            h.pel = v3(0.06, 0.28, 0.0)
+            h.tor = v3(0.20, 0.30, 0.04)
+            h.arm[1] = v3(0.10, -0.12, 0.92)
+            h.wep[1] = v3(-0.12, 0.02, 1.0)
+            f = h
+            f.pel.y = 0.55
+            f.tor = v3(0.20, 1.05, 0.10)
+            f.arm[1] = v3(-0.34, -0.06, 0.80)
+            f.wep[1] = v3(0.95, 0.10, 0.10)
+            f.arm[0] = v3(0.60, -0.50, -0.30)
+        } else if n == 1 {
+            // And back again across the body.
+            w.hip = v3(0.08, -0.20, 0.0)
+            w.pel = v3(0.05, 0.50, 0.0)
+            w.tor = v3(0.18, 1.10, 0.12)
+            w.arm[1] = v3(-0.42, -0.12, 0.66)
+            w.wep[1] = v3(0.95, 0.15, -0.25)
+            h.hip = v3(-0.06, -0.20, 0.10)
+            h.pel = v3(0.06, -0.20, 0.0)
+            h.tor = v3(0.16, -0.20, 0.0)
+            h.arm[1] = v3(0.24, -0.06, 0.92)
+            h.wep[1] = v3(0.05, 0.02, 1.0)
+            f = h
+            f.pel.y = -0.55
+            f.tor = v3(0.10, -1.00, -0.10)
+            f.arm[1] = v3(0.86, 0.04, 0.06)
+            f.wep[1] = v3(-0.95, 0.25, -0.20)
+        } else {
+            // Both hands, straight down.
+            w.hip = v3(0.0, 0.0, -0.10)
+            w.pel = v3(-0.12, -0.10, 0.0)
+            w.tor = v3(-0.36, -0.10, 0.0)
+            w.hed = v3(0.10, 0.0, 0.0)
+            w.arm = [v3(-0.20, 0.78, 0.36), v3(-0.10, 0.84, 0.20)]
+            w.elb = [v3(0.9, 0.0, 0.3), v3(0.9, 0.0, 0.2)]
+            w.wep[1] = v3(0.05, 0.50, -0.90)
+            h.hip = v3(0.0, -0.34, 0.14)
+            h.pel = v3(0.36, 0.0, 0.0)
+            h.tor = v3(0.74, 0.05, 0.0)
+            h.hed = v3(0.20, 0.0, 0.0)
+            h.arm = [v3(-0.26, -0.40, 0.74), v3(-0.10, -0.36, 0.84)]
+            h.elb = [v3(0.9, -0.2, -0.2), v3(0.9, -0.2, -0.2)]
+            h.wep[1] = v3(0.0, -0.62, 0.82)
+            h.foot = [v3(0.18, 0.0, 0.40), v3(0.20, 0.03, -0.32)]
+            h.toe[1] = v3(0.5, 0.4, 0.3)
+            f = h
+            f.hip.y = -0.40
+            f.kick.z = ac_jolt(t, 9.0, 0.3) * 0.8
+            return (ac_play(c, b, w, h, f, 5.0, 9.0, 16.0, 34.0), 1.0, fmax(low, 0.35))
+        }
+        return (ac_play(c, b, w, h, f, 4.5, 9.0, 14.0, 30.0), 1.0, low)
+    }
+    if c.act == A_Q {
+        // Shoulders the harpoon, fires, is rocked back; then hauls.
+        w.hip = v3(-0.04, -0.20, -0.06)
+        w.pel = v3(0.04, -0.35, 0.0)
+        w.tor = v3(0.10, -0.60, 0.0)
+        w.aim = v3(0.0, 0.7, 0.5)
+        w.arm = [v3(-0.20, -0.20, 0.80), v3(0.10, -0.30, 0.50)]
+        w.elb = [v3(0.8, -0.6, 0.0), v3(0.8, -0.3, -0.6)]
+        let h = w
+        h.tor = v3(0.14, 0.02, 0.0)
+        h.aim = v3(0.0, 1.0, 0.7)
+        h.arm[1] = v3(0.04, -0.05, 0.96)
+        h.arm[0] = v3(-0.30, -0.16, 0.72)
+        let r = ac_jolt(t, 10.0, 0.22)
+        h.kick = v3(0.0, r, 0.0)
+        h.hip.z = 0.02 - 0.14 * r
+        h.tor.x -= 0.22 * r
+        h.foot = [v3(0.18, 0.0, 0.30), v3(0.20, 0.0, -0.28)]
+        let f = h
+        f.aim = v3(0.0, 0.5, 0.5)
+        f.hip = v3(-0.04, -0.30, -0.16)
+        f.tor = v3(-0.14, -0.70, -0.05)
+        f.arm[1] = v3(0.34, -0.34, 0.30)
+        f.arm[0] = v3(-0.16, -0.30, 0.62)
+        let p = if t < 18.0 { ac_play(c, b, w, h, h, 6.0, 10.0, 18.0, 99.0) } else { h.lerp(f, an_in(t, 18.0, 24.0)).lerp(b, an_in(t, 32.0, 46.0)) }
+        return (p, 1.0, low)
+    }
+    if c.act == A_W {
+        // Fists high, a breath, then the ground is told to stand up.
+        w.hip = v3(0.0, 0.0, -0.08)
+        w.pel = v3(-0.14, 0.0, 0.0)
+        w.tor = v3(-0.40, 0.0, 0.0)
+        w.hed = v3(0.10, 0.0, 0.0)
+        w.arm = [v3(0.06, 0.94, 0.12), v3(0.06, 0.94, 0.12)]
+        w.elb = [v3(0.9, 0.0, -0.3), v3(0.9, 0.0, -0.3)]
+        w.wep[1] = v3(-0.5, 0.5, -0.5)
+        let h = w
+        h.hip = v3(0.0, -0.52, 0.04)
+        h.pel = v3(0.60, 0.0, 0.0)
+        h.tor = v3(1.16, 0.0, 0.0)
+        h.hed = v3(0.46, 0.0, 0.0)
+        h.arm = [v3(0.06, -0.72, 0.50), v3(0.06, -0.72, 0.50)]
+        h.elb = [v3(1.0, 0.2, -0.3), v3(1.0, 0.2, -0.3)]
+        h.grab = v3(0.9, 0.9, 0.0)
+        h.wep[1] = v3(-0.35, -0.10, 0.9)
+        h.foot = [v3(0.26, 0.0, 0.20), v3(0.26, 0.0, -0.20)]
+        h.toe = [v3(0.0, 0.45, 0.45), v3(0.0, 0.45, 0.45)]
+        let f = h
+        f.kick.z = ac_jolt(t, 14.0, 0.16)
+        return (ac_play(c, b, w, h, f, 8.5, 14.0, 24.0, 42.0), 1.0, 1.0)
+    }
+    if c.act == A_E {
+        // Shoulder down, engines on.
+        let h = Pz {}
+        h.lock = v3(0.0, 0.0, 1.0)
+        h.tilt = v3(0.66 - fmax(c.pitch, 0.0) * 0.5, 0.0, 0.0)
+        h.hip = v3(0.0, -0.10, 0.0)
+        h.pel = v3(0.10, -0.55, 0.0)
+        h.tor = v3(0.30, -1.05, 0.10)
+        h.hed = v3(-0.34, 0.0, 0.0)
+        h.arm = [v3(-0.30, -0.22, 0.44), v3(0.46, -0.62, -0.42)]
+        h.elb = [v3(0.9, -0.2, 0.5), v3(0.6, 0.0, -0.8)]
+        h.col = [v3(0.8, 0.9, 0.0), v3(0.0, -0.4, 0.0)]
+        h.wep[1] = v3(-0.3, -0.3, -0.9)
+        h.foot = [v3(0.10, 0.22, 0.06), v3(0.10, 0.06, -0.42)]
+        h.toe = [v3(0.5, 0.1, 0.2), v3(0.9, 0.2, 0.1)]
+        h.kick.z = 0.5
+        return (ac_play(c, b, b, h, h, 0.1, 3.0, 22.0, 34.0), 1.0, 1.0)
+    }
+    // Singularity: folds over the core, then opens, and everything above comes down.
+    w.hip = v3(0.0, -0.36, -0.04)
+    w.pel = v3(0.30, 0.0, 0.0)
+    w.tor = v3(0.70, 0.0, 0.0)
+    w.hed = v3(0.40, 0.0, 0.0)
+    w.arm = [v3(-0.28, -0.52, 0.42), v3(-0.20, -0.56, 0.46)]
+    w.elb = [v3(1.0, 0.0, 0.1), v3(1.0, 0.0, 0.1)]
+    w.wep[1] = v3(0.3, -0.7, 0.6)
+    w.kick.z = an_in(t, 3.0, 13.0) * 0.6
+    let h = w
+    h.hip = v3(0.0, -0.10, 0.04)
+    h.pel = v3(-0.14, 0.0, 0.0)
+    h.tor = v3(-0.34, 0.0, 0.0)
+    h.hed = v3(-0.20, 0.0, 0.0)
+    h.arm = [v3(0.74, 0.34, 0.30), v3(0.74, 0.34, 0.30)]
+    h.elb = [v3(0.3, -0.9, -0.3), v3(0.3, -0.9, -0.3)]
+    h.wep[1] = v3(-0.35, 0.90, 0.20)
+    h.hnd[0] = v3(-0.5, 0.2, 0.0)
+    h.foot = [v3(0.26, 0.0, 0.16), v3(0.26, 0.0, -0.16)]
+    h.kick.z = 0.4
+    (ac_play(c, b, w, h, h, 11.0, 16.0, 34.0, 54.0), 1.0, 1.0)
+}
+
+// ── golem and Titan ─────────────────────────────────────────────────────────────────────────────
+fn ac_beast(c: Cx, b: Pz) -> (Pz, f32, f32) {
+    let big = c.kind == H_TITAN
+    let t = c.at
+    let w = b
+    if c.act == A_SWEEP {
+        let s: f32 = if big { 42.0 } else { 26.0 }
+        // A whole arm of rock, dragged round from behind.
+        w.hip = v3(-0.14, -0.20, -0.10)
+        w.pel = v3(0.15, -0.60, 0.0)
+        w.tor = v3(0.42, -1.10, -0.16)
+        w.arm = [v3(0.24, -0.78, 0.26), v3(0.86, 0.02, -0.36)]
+        w.elb = [v3(1.0, 0.1, -0.3), v3(0.3, -0.2, -0.9)]
+        w.foot[0] = v3(0.20, 0.0, 0.24)
+        let h = w
+        h.hip = v3(0.10, -0.30, 0.10)
+        h.pel = v3(0.20, 0.30, 0.0)
+        h.tor = v3(0.62, 0.30, 0.08)
+        h.arm[1] = v3(0.10, -0.42, 0.88)
+        h.arm[0] = v3(0.50, -0.50, -0.50)
+        let f = h
+        f.pel.y = 0.60
+        f.tor = v3(0.56, 1.15, 0.16)
+        f.arm[1] = v3(-0.56, -0.30, 0.70)
+        return (ac_play(c, b, w, h, f, s * 0.66, s, s * 1.3, s * 2.1), 1.0, 1.0)
+    }
+    if c.act == A_ROAR {
+        let on = an_in(t, 4.0, 18.0)
+        let p = b
+        let sh = sinf(t * 1.7) * 0.03
+        p.hip = v3(0.0, 0.0, 0.0)
+        p.pel = v3(-0.10, 0.0, 0.0)
+        p.tor = v3(-0.30 + sh, sh * 2.0, 0.0)
+        p.hed = v3(-0.55 + sh * 3.0, 0.10 * sinf(t * 0.5), 0.0)
+        p.arm = [v3(0.82, -0.06 + sh, 0.10), v3(0.82, -0.06 - sh, 0.10)]
+        p.elb = [v3(0.3, -0.8, -0.4), v3(0.3, -0.8, -0.4)]
+        p.hnd = [v3(-0.3, 0.4, 0.0), v3(-0.3, 0.4, 0.0)]
+        p.kick.z = 0.5 * on
+        w.hip = v3(0.0, -0.26, -0.04)
+        w.tor = v3(0.80, 0.0, 0.0)
+        w.hed = v3(0.50, 0.0, 0.0)
+        return (b.lerp(w, an_bump(t, 0.0, 16.0)).lerp(p, on).lerp(b, an_in(t, 66.0, 90.0)), 1.0, 1.0)
+    }
+    if c.act == A_BEAM {
+        // Braced on all fours behind an open heart.
+        let p = b
+        let on = an_in(t, 0.0, 24.0)
+        p.hip = v3(0.0, -0.24, -0.16)
+        p.pel = v3(-0.05, 0.0, 0.0)
+        p.tor = v3(0.06 - c.pitch * 0.7, clampf(c.da, -0.9, 0.9) * 0.8, 0.0)
+        p.hed = v3(-0.30, 0.0, 0.0)
+        p.arm = [v3(0.60, -0.66, -0.20), v3(0.60, -0.66, -0.20)]
+        p.elb = [v3(0.9, 0.3, -0.5), v3(0.9, 0.3, -0.5)]
+        p.hnd = [v3(-0.8, 0.5, 0.0), v3(-0.8, 0.5, 0.0)]
+        p.foot = [v3(0.30, 0.0, 0.26), v3(0.30, 0.0, -0.20)]
+        p.kick.z = 0.5 * on
+        return (b.lerp(p, on), 1.0, 1.0)
+    }
+    // Slam, and anything else it may be told to do.
+    let s: f32 = if big { 54.0 } else if c.act == A_SLAM { 34.0 } else { 20.0 }
+    w.hip = v3(0.0, 0.02, -0.06)
+    w.pel = v3(-0.12, 0.0, 0.0)
+    w.tor = v3(-0.36 + 0.02 * sinf(t * 0.9), 0.0, 0.0)
+    w.hed = v3(0.0, 0.0, 0.0)
+    w.arm = [v3(0.04, 0.92, 0.10), v3(0.04, 0.92, 0.10)]
+    w.elb = [v3(1.0, 0.0, -0.2), v3(1.0, 0.0, -0.2)]
+    w.kick.z = 0.15 * an_in(t, s * 0.4, s * 0.8)
+    let h = b
+    h.hip = v3(0.0, -0.44, 0.10)
+    h.pel = v3(0.50, 0.0, 0.0)
+    h.tor = v3(1.05, 0.0, 0.0)
+    h.hed = v3(0.40, 0.0, 0.0)
+    h.arm = [v3(-0.04, -0.70, 0.62), v3(-0.04, -0.70, 0.62)]
+    h.elb = [v3(1.0, 0.2, 0.0), v3(1.0, 0.2, 0.0)]
+    h.grab = v3(1.0, 1.0, 0.0)
+    h.foot = [v3(0.26, 0.0, 0.22), v3(0.26, 0.0, -0.22)]
+    h.toe = [v3(0.0, 0.4, 0.45), v3(0.0, 0.4, 0.45)]
+    let f = h
+    f.kick.z = ac_jolt(t, s, 0.12)
+    (ac_play(c, b, w, h, f, s * 0.80, s, s * 1.45, s * 2.2), 1.0, 1.0)
+}

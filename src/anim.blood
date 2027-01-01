@@ -1,22 +1,425 @@
-/// Placeholder: stands everyone in the modelled stance.
+/// The animator: reads a fighter, chooses and blends its pose, plants its feet, lets its cloth swing, and leaves
+/// thirty-two skin matrices plus the places effects start from. Nothing here is recorded; every frame is worked out.
 namespace shatterdrift
+
+const AN_ID: M4 = M4 { m: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] }
 
 /// What the animator remembers about one body between frames, and where its hands ended up for effects to start from.
 @derive(Copy)
 pub struct Anim {
     /// Skin matrices in the body's own frame: rest pose to this frame's pose.
-    pub bone: [M4; 32] = [M4 { m: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] }; 32],
+    pub bone: [M4; 32] = [AN_ID; 32],
     /// Body frame to world.
-    pub root: M4 = M4 { m: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] },
-    /// World places: left and right hand (or muzzle, or weapon tip), chest, head, left and right foot.
+    pub root: M4 = AN_ID,
+    /// World places: left and right hand (or muzzle, or weapon tip), chest, head, left and right sole.
     pub hand: [V3; 2] = [V3 {}; 2], pub chest: V3 = V3 {}, pub head: V3 = V3 {}, pub sole: [V3; 2] = [V3 {}; 2],
+    /// Which way each weapon or fist points, and whether each foot touched down this frame.
+    pub point: [V3; 2] = [V3 { x: 0.0, y: 0.0, z: 1.0 }; 2], pub tread: [bool; 2] = [false; 2],
+
+    // Memory.
+    pub live: bool = false, pub t: f32 = 0.0, pub p: V3 = V3 {}, pub v: V3 = V3 {}, pub acc: V3 = V3 {}, pub yaw: f32 = 0.0, pub yaw_v: f32 = 0.0,
+    /// Last pose shown and what is still left over from the one before it.
+    pub last: Pz = Pz {}, pub off: Pz = Pz {}, pub fade: f32 = 26.0, pub key: u32 = 0,
+    pub at: f32 = 0.0, pub act: u32 = 0, pub seq: u32 = 0, pub ready: f32 = 0.0, pub st: u32 = 99, pub st_s: f32 = 0.0,
+    pub ph: f32 = 0.0, pub hy: f32 = 0.0, pub back: bool = false,
+    /// Feet: where each stands in the world, whether it does, what it still has to make up, and its next step.
+    pub plant: [V3; 2] = [V3 {}; 2], pub down: [bool; 2] = [false; 2], pub gap: [V3; 2] = [V3 {}; 2], pub step: [f32; 2] = [1.0; 2], pub floor: [f32; 2] = [0.0; 2], pub sink: f32 = 0.0,
+    /// Turn of the whole body in the world: tumbling, flips and leans; and the height it turns about.
+    pub turn: Qt = Qt {}, pub flip: f32 = 0.0, pub flip_v: f32 = 0.0, pub flip_ax: V3 = V3 { x: 1.0, y: 0.0, z: 0.0 }, pub spin_v: f32 = 0.0, pub piv: f32 = 0.0,
+    /// Springs: the knees' give, the trunk against a blow, the lag of loose iron.
+    pub give: f32 = 0.0, pub give_v: f32 = 0.0, pub hit: V3 = V3 {}, pub hit_v: V3 = V3 {}, pub wob: V3 = V3 {}, pub wob_v: V3 = V3 {}, pub sway: V3 = V3 {}, pub sway_v: V3 = V3 {},
+    pub rise: f32 = 0.0, pub spin: f32 = 0.0, pub rage: f32 = 0.0, pub twirl: f32 = 0.0, pub stop: u32 = 0, pub jumps: u32 = 1, pub air_s: f32 = 0.0, pub land_s: f32 = 9.0,
+    /// Cloth weights.
+    pub tip: [V3; 13] = [V3 {}; 13], pub tipv: [V3; 13] = [V3 {}; 13], pub wind: V3 = V3 {},
 }
+
+/// What stands in for the game when a body is only being looked at.
+const AS_PLAYED: u32 = 0
+const AS_SHOWN: u32 = 1
+const AS_CHEERING: u32 = 2
+const AS_SLUMPED: u32 = 3
+
 /// Poses fighter `i` for this frame. Runs once a frame, after the sim; `dt` is frame time.
 pub fn Anim.pose(mut a: Anim, m: Match, i: u64, dt: f32) {
     let f = m.f[i]
-    a.root = M4.yaw(f.p, f.yaw)
-    a.chest = f.mid()
-    a.head = f.p.up(TALL[f.kind.to_u64()])
-    a.hand = [a.chest, a.chest]
-    a.sole = [f.p, f.p]
+    // Only feet near the player look for their own floor.
+    let near = f.p.sub(m.f[m.you.to_u64()].p).len2() < 45.0 * 45.0
+    a.run(f, m.a, near, i.to_f32() * 1.37, AS_PLAYED, dt)
+}
+/// A hero on display at the origin, looking down +Z. `clock` is seconds since it came on.
+pub fn Anim.show(mut a: Anim, kind: u32, clock: f32, dt: f32) { a.display(kind, clock, AS_SHOWN, dt) }
+/// The winners' loop.
+pub fn Anim.cheer(mut a: Anim, kind: u32, clock: f32, dt: f32) { a.display(kind, clock, AS_CHEERING, dt) }
+/// The losers' loop.
+pub fn Anim.slump(mut a: Anim, kind: u32, clock: f32, dt: f32) { a.display(kind, clock, AS_SLUMPED, dt) }
+fn Anim.display(mut a: Anim, kind: u32, clock: f32, how: u32, dt: f32) {
+    a.t = clock
+    a.run(Fighter { kind, grounded: true, state: S_GROUND, act_t: (clock * 60.0).to_u32() }, Arena.none(), false, 0.0, how, dt)
+}
+
+fn an_springv(mut x: V3, mut v: V3, to: V3, w: f32, z: f32, dt: f32) {
+    let d = 1.0 + 2.0 * dt * z * w
+    let q = w * w * dt
+    let n = v.add(to.sub(x).scale(q)).scale(1.0 / (d + q * dt))
+    v = n
+    x = x.mad(n, dt)
+}
+
+fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u32, dt_in: f32) {
+    let kind = f.kind
+    let r = rig_of(kind)
+    let leg = r.hip.y - r.ankle.y
+    let arm = r.upper + r.fore
+    let tall = TALL[kind.to_u64()]
+    let big = tall / 1.85
+    let heavy = kind == H_BASTION || kind >= H_GOLEM
+    let dt0 = clampf(dt_in, 0.0, 0.05)
+    // A blow landing holds everything still for its frames.
+    let frozen = f.stop > 0
+    let dt = if frozen { 0.0 } else { dt0 }
+    let fresh = !a.live || f.p.sub(a.p).len2() > sq(8.0 + f.v.length() * 0.2)
+    if fresh {
+        let keep = a.t
+        a = Anim { t: if how == AS_PLAYED { seed * 3.1 } else { keep }, live: true, p: f.p, v: f.v, yaw: f.yaw, st: f.state, jumps: f.jumps }
+        a.wind = f.v.scale(-1.0)
+    }
+    if how == AS_PLAYED { a.t += dt }
+    let iv: f32 = if dt > 0.0001 { 1.0 / dt } else { 0.0 }
+
+    // ── what has changed since last frame ───────────────────────────────────────────────────────
+    let up = f.grounded && f.state != S_TUMBLE && f.state != S_HELD || f.state == S_RAIL
+    let air = !up
+    let dv = f.v.sub(a.v)
+    let jolt = dv.length()
+    let want_acc = if jolt > 9.0 || iv == 0.0 { V3 {} } else { dv.scale(iv) }
+    if dt > 0.0 { a.acc = a.acc.lerp(want_acc, 1.0 - expf(-9.0 * dt)) }
+    // A step up or down is taken by the legs, not the eye.
+    let dy = f.p.y - a.p.y
+    if up && a.air_s == 0.0 && absf(dy) > 0.05 && absf(dy) < 0.8 && absf(dy) > f.v.flat().length() * dt0 * 1.1 { a.rise -= dy }
+    a.rise = damp(a.rise, 0.0, 13.0, dt)
+    if air {
+        a.air_s += dt
+        a.land_s = 9.0
+    } else {
+        if a.air_s > 0.05 {
+            // Touched down: knees take the fall.
+            let v = clampf(-a.v.y, 0.0, 30.0)
+            a.give_v -= v * (if heavy { 0.34f32 } else { 0.26f32 })
+            a.land_s = 0.0
+        }
+        a.air_s = 0.0
+        a.land_s += dt
+    }
+    if f.stop > a.stop && f.stun > 0 {
+        // Struck: the trunk goes the way the blow went.
+        let d = M4.yaw(V3 {}, -a.yaw).dir(f.launch.norm())
+        a.hit_v = a.hit_v.add(d.scale(5.0 + fmin(f.mag, 40.0) * 0.22))
+    }
+    a.stop = f.stop
+    a.yaw = wrap_pi(a.yaw + wrap_pi(f.yaw - a.yaw) * (1.0 - expf(-(if heavy { 11.0f32 } else { 18.0f32 }) * dt)))
+    let body = M4.yaw(V3 {}, a.yaw)
+    let unturn = M4.yaw(V3 {}, -a.yaw)
+    let v = unturn.dir(f.v)
+    let sp = f.v.flat().length()
+    // The action's clock runs between ticks so slow motion stays smooth.
+    let t0 = f.act_t.to_f32()
+    let again = f.act != a.act || f.seq != a.seq || t0 + 2.5 < a.at
+    a.at = if again { t0 } else { clampf(a.at + dt * 60.0, t0, t0 + 1.0) }
+    a.act = f.act
+    a.seq = f.seq
+    if f.state != a.st {
+        // Springing into the air a second time is worth a flourish.
+        a.st = f.state
+        a.st_s = 0.0
+    }
+    a.st_s += dt
+    if f.act == A_BASIC || f.act == A_Q { a.ready = 1.1 }
+    a.ready = fmax(a.ready - dt, 0.0)
+    if f.jumps < a.jumps && a.air_s > 0.08 && f.jump_t < 8 && f.wall_t > 10 && how == AS_PLAYED && f.state == S_AIR && f.act == A_NONE {
+        let go = unturn.dir(f.v.flat())
+        let q = if go.len2() > 4.0 { go.norm() } else { AN_FWD }
+        a.flip_ax = if kind == H_SERA { AN_UP } else { v3(q.z, 0.0, -q.x) }
+        a.flip = if heavy { 0.0 } else { TAU }
+        a.flip_v = 0.0
+    }
+    a.jumps = f.jumps
+    if air { a.flip = fmax(a.flip - dt * (7.0 + a.flip * 1.9), 0.0) } else { a.flip = fmax(a.flip - dt * 26.0, 0.0) }
+
+    // Stride.
+    if sp > 0.3 {
+        let th = atan2f(v.x, v.z)
+        if a.back { if absf(th) < 1.35 { a.back = false } } else if absf(th) > 1.85 { a.back = true }
+        let to = clampf(if a.back { wrap_pi(th + PI) } else { th }, -1.1, 1.1)
+        a.hy = damp(a.hy, to * 0.80, 11.0, dt)
+        let (_, cyc) = an_stride(kind, leg, sp)
+        a.ph = fract(a.ph + sp * dt / cyc)
+    } else { a.hy = damp(a.hy, 0.0, 9.0, dt) }
+
+    // ── the pose ────────────────────────────────────────────────────────────────────────────────
+    let aim_b = if how == AS_PLAYED { unturn.dir(f.aim.norm()) } else { AN_FWD }
+    let c = Cx {
+        kind, t: a.t, seed, v, sp, vy: f.v.y, air, st: f.state, st_s: a.st_s, act: f.act, at: a.at, seq: f.seq, ph: a.ph, hy: a.hy, back: a.back,
+        da: atan2f(aim_b.x, aim_b.z), pitch: std.f32.asin(clampf(aim_b.y, -1.0, 1.0)), aim: aim_b, dir: unturn.dir(f.dir), wall: unturn.dir(f.wall), wall_s: f.wall_t.to_f32() * TICK,
+        jump_s: f.jump_t.to_f32() * TICK, land_s: a.land_s, ready: a.ready, leg, n: unturn.dir(f.n),
+    }
+    let z = if how != AS_PLAYED { an_display(c, how) } else { an_state(c, a.spin_v) }
+    let kn: u32 = f.state * 64 + f.act * 1024 + f.seq * 65536 + (if sp > 0.8 { 1u32 } else { 0u32 }) + (if air { 2u32 } else { 0u32 }) + (if f.act == A_NONE && a.ready > 0.0 { 4u32 } else { 0u32 })
+    let key = if how == AS_PLAYED { kn } else { how }
+    if fresh { a.last = z } else if key != a.key || again && f.act != A_NONE {
+        // Whatever the new pose differs by is kept and let go over about a tenth of a second.
+        a.off = a.last.sub(z)
+        a.fade = if f.act != A_NONE && a.at < 3.0 { 46.0 } else if a.key / 64 % 16 == S_STUN || a.key / 64 % 16 == S_TUMBLE { 9.0 } else if heavy { 17.0 } else { 24.0 }
+    }
+    a.key = key
+    a.off = a.off.times(expf(-a.fade * dt))
+    let z0 = z
+    z = z.mad(a.off, 1.0)
+    a.last = z
+    // Feet and weight are all or nothing; they blend in their own way below.
+    z.lock.x = z0.lock.x
+    z.lock.y = z0.lock.y
+
+    // ── springs over the pose ───────────────────────────────────────────────────────────────────
+    if dt > 0.0 {
+        let w: f32 = if heavy { 11.0 } else { 17.0 }
+        let g = v3(a.give, 0.0, 0.0)
+        let gv = v3(a.give_v, 0.0, 0.0)
+        an_springv(mut g, mut gv, V3 {}, w, 0.62, dt)
+        a.give = clampf(g.x, -0.52, 0.10)
+        a.give_v = gv.x
+        an_springv(mut a.hit, mut a.hit_v, V3 {}, 15.0, 0.42, dt)
+        // Trunk and loose iron lag behind every change of speed.
+        let lag = unturn.dir(a.acc).scale(-0.0065)
+        let l = lag.length()
+        if l > 0.30 { lag = lag.scale(0.30 / l) }
+        an_springv(mut a.sway, mut a.sway_v, lag, if heavy { 8.0 } else { 13.0 }, 0.45, dt)
+        an_springv(mut a.wob, mut a.wob_v, lag.scale(0.8).add(v3(0.0, 0.0, a.give * 0.3)), 16.0, 0.16, dt)
+    }
+    let ground = sat(1.0 - a.air_s * 12.0)
+    z.hip.y += a.give * (if air { 0.3f32 } else { 1.0f32 })
+    z.tor.x += a.hit.z * 1.1 + a.sway.z * 0.7 - a.give * 0.55
+    z.tor.z += a.hit.x * 1.1 + a.sway.x * 0.7
+    z.tor.y += a.hit.x * 0.5
+    z.hed.x += a.hit.z * 1.7 + a.sway.z * 1.2 - a.give * 0.35
+    z.hed.z += a.hit.x * 1.5 + a.sway.x * 1.0
+    z.hip.x += a.hit.x * 0.10
+    z.hip.z += a.hit.z * 0.10
+
+    // Looking and aiming: pelvis, chest and head share the turn, each within its limits.
+    let da = clampf(c.da, -1.9, 1.9)
+    let trunk = z.aim.z
+    z.pel.y += da * 0.20 * trunk
+    z.tor.y += clampf(da * 0.60, -1.0, 1.0) * trunk
+    z.tor.x -= c.pitch * 0.42 * trunk
+    let look = z.lock.z
+    z.hed.y = mix(z.hed.y, clampf(z.hed.y + da, z.tor.y - 1.15, z.tor.y + 1.15), look)
+    z.hed.x -= c.pitch * 0.62 * look
+
+    // ── the whole body's turn ───────────────────────────────────────────────────────────────────
+    let lean = V3 {}
+    if up && sp > 0.5 && f.state != S_RAIL {
+        // Into the push and into the turn, from the ankles.
+        let q = unturn.dir(a.acc)
+        let k: f32 = if heavy { 0.009 } else { 0.014 }
+        lean = v3(clampf(q.z * k, -0.24, 0.24), 0.0, clampf(q.x * k, -0.34, 0.34))
+    }
+    let tilt = Qt.axis(AN_UP, a.yaw).mul(Qt.axis(AN_FWD, -(z.tilt.z + lean.z))).mul(Qt.axis(v3(1.0, 0.0, 0.0), z.tilt.x + lean.x)).mul(Qt.axis(AN_UP, -a.yaw))
+    let c_piv = r.pelvis.y * 0.98
+    if f.state == S_TUMBLE || f.state == S_STUN && air {
+        // Head over heels along the flight, slowing with it.
+        let q = f.v.flat()
+        let ax = if q.len2() > 0.5 { AN_UP.cross(q.norm()) } else { body.dir(v3(-1.0, 0.0, 0.0)) }
+        let wob = v3(sinf(seed * 7.0), 0.35 * cosf(seed * 3.0), cosf(seed * 7.0))
+        let to = clampf(f.v.length() * 0.42, 2.0, 12.5) / big.sqrt()
+        a.spin_v = damp(a.spin_v, to, 9.0, dt)
+        a.turn = Qt.axis(ax.mad(wob, 0.22).norm(), a.spin_v * dt).mul(a.turn).unit()
+        a.piv = damp(a.piv, c_piv, 30.0, dt)
+    } else {
+        a.spin_v = damp(a.spin_v, 0.0, 6.0, dt)
+        let to = tilt
+        if f.state == S_SLIDE || f.state == S_CROUCH && f.grounded {
+            // Lies back on the slope it rides.
+            let s = AN_UP.cross(f.n)
+            let l = s.length()
+            if l > 0.01 { to = Qt.axis(s.scale(1.0 / l), std.f32.asin(fmin(l, 1.0)) * (if f.state == S_SLIDE { 0.85f32 } else { 0.3f32 })).mul(tilt) }
+        }
+        if f.state == S_GRAPPLE {
+            // Hangs along the line.
+            let d = f.hook.sub(f.p.up(tall * 0.7)).norm()
+            let s = AN_UP.cross(d)
+            let l = s.length()
+            if l > 0.01 && d.y > -0.2 { to = Qt.axis(s.scale(1.0 / l), atan2f(l, d.y) * 0.62).mul(tilt) }
+        }
+        let k = if f.act == A_E || f.act == A_DODGE || f.act == A_R { 30.0f32 } else if a.st_s < 0.3 && f.state == S_GROUND { 15.0f32 } else { 20.0f32 }
+        a.turn = a.turn.toward(to, 1.0 - expf(-k * dt))
+        if fresh { a.turn = to }
+        a.piv = damp(a.piv, if air { c_piv } else { 0.0 }, 18.0, dt)
+    }
+    let all = a.turn
+    if a.flip > 0.001 {
+        let w = Qt.axis(body.dir(a.flip_ax), -a.flip)
+        all = w.mul(all)
+    }
+    let piv = if a.flip > 0.001 { c_piv } else { a.piv }
+    let at = f.p
+    at.y += a.rise + z.tilt.y * leg
+    if frozen && f.stun > 0 {
+        // Shivers across the blow while time stands still.
+        let q = f.launch.cross(AN_UP).norm()
+        let s = sinf((a.t + f.stop.to_f32()) * 97.0) * 0.5 + (if f.stop % 2 == 0 { 0.5f32 } else { -0.5f32 })
+        at = at.mad(q, s * 0.035 * big)
+    }
+    if z.kick.z > 0.001 { at = at.add(v3(sinf(a.t * 87.0), sinf(a.t * 71.0 + 1.0) * 0.5, sinf(a.t * 95.0 + 2.0)).scale(z.kick.z * 0.014 * big)) }
+    // Root = place, turn about the pivot, then facing.
+    let spun = all.at(V3 {}).mul(body)
+    let hub = v3(0.0, piv, 0.0)
+    let from = all.turn(hub)
+    a.root = spun
+    a.root.m[12] = at.x - from.x
+    a.root.m[13] = at.y + piv - from.y
+    a.root.m[14] = at.z - from.z
+    let inv = rigid_inverse(a.root)
+
+    // ── feet ────────────────────────────────────────────────────────────────────────────────────
+    let w = Place { aim: inv.dir(body.dir(aim_b)), n: inv.dir(f.n), floor: inv.point(f.p).y }
+    let walk = sp > 0.8 && up
+    let low: f32 = 0.0
+    for k in 0u64..2 {
+        let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let tp = z.toe[k].x
+        // Toes stay where they are while the heel peels off.
+        let raise = fmax(sinf(tp), 0.0) * (r.ankle.y * 1.1) * (if up { 1.0f32 } else { 0.0f32 })
+        let own = v3((r.ankle.x + z.foot[k].x * leg) * sx, r.ankle.y + z.foot[k].y * leg + raise, z.foot[k].z * leg)
+        let want = if up { f.p.up(a.rise).add(body.dir(own)) } else { a.root.point(own) }
+        let bears = up && (if k == 0 { z.lock.x } else { z.lock.y }) > 0.5
+        a.tread[k] = false
+        // The floor under this foot.
+        let level = f.p.y - (f.n.x * (want.x - f.p.x) + f.n.z * (want.z - f.p.z)) / fmax(f.n.y, 0.4)
+        if up && near {
+            let q = land.under(v3(want.x, f.p.y, want.z), leg * 0.55, leg * 0.50)
+            if q.hit { level = q.p.y }
+        }
+        if fresh || dt > 0.0 { a.floor[k] = if fresh || absf(level - a.floor[k]) > 1.2 * leg { level } else { damp(a.floor[k], level, 28.0, dt) } }
+        let lift = if up { a.floor[k] - f.p.y } else { 0.0 }
+        if f.state == S_SLIDE { lift *= 0.5 }
+        want.y += lift
+        if fresh { a.gap[k] = V3 {} }
+        if bears {
+            if !a.down[k] {
+                a.down[k] = true
+                a.plant[k] = want.add(a.gap[k])
+                a.step[k] = 1.0
+                a.tread[k] = !fresh
+                if fresh { a.plant[k] = want }
+            }
+            let d = want.sub(a.plant[k])
+            let far = d.flat().length()
+            if walk {
+                // Runs over its planted foot; gives way only when the stride no longer fits.
+                let most = leg * 0.16
+                if far > most { a.plant[k] = a.plant[k].mad(d.flat(), (far - most) / far) }
+            } else {
+                // Standing: shifts one foot at a time, when it has been left too far behind.
+                if a.step[k] >= 1.0 && a.step[1 - k] >= 1.0 && far > leg * (if f.act != A_NONE { 0.10f32 } else { 0.17f32 }) { a.step[k] = 0.0 }
+                if a.step[k] < 1.0 {
+                    let s0 = a.step[k]
+                    a.step[k] = fmin(s0 + dt * (if kind == H_TITAN { 1.6f32 } else if heavy { 4.2f32 } else if f.act != A_NONE { 11.0f32 } else { 6.5f32 }), 1.0)
+                    let u = (a.step[k] - s0) / fmax(1.0 - s0, 0.001)
+                    a.plant[k] = a.plant[k].mad(d.flat(), sat(u * 1.25))
+                    if a.step[k] >= 1.0 { a.tread[k] = true }
+                }
+            }
+            let hop = if a.step[k] < 1.0 { sinf(a.step[k] * PI) * leg * 0.13 } else { 0.0 }
+            a.plant[k].y = damp(a.plant[k].y, want.y, 30.0, dt)
+            let shown = a.plant[k].up(hop)
+            a.gap[k] = shown.sub(want)
+            w.foot[k] = inv.point(shown)
+        } else {
+            a.down[k] = false
+            a.step[k] = 1.0
+            a.gap[k] = a.gap[k].scale(expf(-22.0 * dt))
+            w.foot[k] = inv.point(want.add(a.gap[k]))
+        }
+        let free = if k == 0 { z.lock.x } else { z.lock.y }
+        w.flat[k] = if up && f.state != S_SLIDE { mix(0.3, 1.0, sat(free)) } else { 0.2 }
+        low = fmin(low, lift)
+    }
+    a.sink = damp(a.sink, clampf(low, -leg * 0.42, 0.0), 12.0, dt)
+    z.hip.y += a.sink / leg * 0.85
+
+    // ── bones ───────────────────────────────────────────────────────────────────────────────────
+    if f.state == S_GRAPPLE || f.act == A_E && kind == H_KAEL && f.hook.len2() > 0.01 && a.at > 2.0 {
+        w.reach = inv.point(f.hook)
+        w.reach_w = sat(a.st_s * 12.0)
+    }
+    z.solve(kind, r, w, mut a.bone)
+    a.p = f.p
+    a.v = f.v
+
+    // Loose things.
+    a.rage = damp(a.rage, if kind >= H_GOLEM && f.act != A_NONE { 1.0 } else if kind == H_BASTION && f.act == A_R { 1.0 } else { 0.0 }, 4.0, dt)
+    a.spin = wrap_pi(a.spin + dt * (0.8 + a.rage * 9.0 + (if kind == H_BASTION && f.act != A_NONE { 4.0f32 } else { 0.0f32 })))
+    // A pistol spun about its guard, between fidgets and after a kill of the mood.
+    if kind == H_VANE {
+        let w1 = (a.t + seed * 3.7) % 11.0
+        let idle = f.act == A_NONE && sp < 0.5 && up && a.ready <= 0.0 || how == AS_SHOWN || how == AS_CHEERING
+        a.twirl = if idle && w1 > 8.5 && w1 < 9.3 { an_in(w1, 8.5, 9.3) * TAU * 2.0 } else { 0.0 }
+    }
+    if dt > 0.0 {
+        let to = f.v.scale(-1.0)
+        a.wind = a.wind.lerp(to, 1.0 - expf(-16.0 * dt))
+    }
+    let bare = a.root
+    bare.m[12] = a.root.m[12] - f.p.x
+    bare.m[13] = a.root.m[13] - f.p.y
+    bare.m[14] = a.root.m[14] - f.p.z
+    a.cloth(kind, r, bare, if up { 0.0 } else { -99.0 }, fresh, dt)
+
+    // ── places for everyone else ────────────────────────────────────────────────────────────────
+    for k in 0u64..2 {
+        let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let b = 8 + k * 4
+        let g = an_grip(kind, k)
+        let wrist = v3(sx * r.wrist().x, r.wrist().y, r.wrist().z)
+        let on = a.bone[b]
+        let tip = wrist.mad(v3(sx * HALF, -HALF, 0.0), arm * 0.16)
+        if kind == H_VANE {
+            on = a.bone[31 - k]
+            tip = wrist.mad(g.0, 0.34).mad(g.1, 0.06)
+        } else if kind == H_BASTION && k == 1 {
+            on = a.bone[24]
+            tip = wrist.mad(g.0, 1.15)
+        }
+        a.hand[k] = a.root.point(on.point(tip))
+        a.point[k] = a.root.dir(on.dir(g.0))
+        let b2 = 15 + k * 3
+        a.sole[k] = a.root.point(a.bone[b2].point(v3(sx * r.ankle.x, 0.0, r.ankle.z + leg * 0.07)))
+    }
+    a.chest = a.root.point(a.bone[2].point(v3(0.0, mix(r.chest.y, r.neck.y, 0.5), r.chest.z + 0.06 * big)))
+    a.head = a.root.point(a.bone[4].point(v3(0.0, r.head.y + 0.08 * big, r.head.z)))
+}
+
+/// The pose for how the body is carried, with whatever it is doing laid over it.
+fn an_state(c: Cx, spin: f32) -> Pz {
+    let b = if c.st == S_TUMBLE { an_limp(c, spin) } else if c.st == S_STUN { an_crumple(c) } else if c.st == S_HELD { an_held(c) } else if c.st == S_SLIDE { an_slide(c) } else if c.st == S_CROUCH { an_crouch(c) } else if c.st == S_RAIL { an_rail(c) } else if c.st == S_GRAPPLE { an_swinging(c) } else if c.st == S_GLIDE { an_glide(c) } else if c.air { an_air(c) } else {
+        let s = an_stand(c)
+        if c.sp > 0.15 { s.lerp(an_run(c, s), smooth(0.15, 1.3, c.sp)) } else { s }
+    }
+    if c.st == S_TUMBLE || c.st == S_STUN || c.st == S_HELD || c.st == S_DEAD { return b }
+    if c.act != A_NONE {
+        let (p, up, low) = an_act(c, b)
+        let q = b.over(p, up, low)
+        // Under a partial pose the legs' own weights still rule.
+        if low < 0.5 {
+            q.lock.x = b.lock.x
+            q.lock.y = b.lock.y
+        } else {
+            q.lock.x = p.lock.x
+            q.lock.y = p.lock.y
+        }
+        return q
+    }
+    // Vane keeps his guns on the target for a moment after firing.
+    if c.kind == H_VANE && c.ready > 0.0 { return b.over(ac_guns(c, b), smooth(0.0, 0.35, c.ready), 0.0) }
+    b
 }

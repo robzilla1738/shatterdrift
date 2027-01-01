@@ -1,0 +1,169 @@
+/// Poses for the menus: how each hero stands when looked at, wins, and loses.
+namespace shatterdrift
+
+fn an_display(c: Cx, how: u32) -> Pz {
+    if how == AS_CHEERING { st_cheer(c) } else if how == AS_SLUMPED { st_slump(c) } else { st_show(c) }
+}
+fn st_show(c: Cx) -> Pz {
+    let p = an_stand(c)
+    let t = c.t
+    let b = sinf(t * 1.7)
+    let on = 1.0 - an_in(t, 0.0, 0.7)
+    if c.kind == H_VANE {
+        // One pistol levelled past your ear, the other resting against his thigh.
+        p.hip = v3(-0.07, -0.045, 0.0)
+        p.pel = v3(-0.02, 0.34, 0.11)
+        p.tor = v3(-0.05 + 0.01 * b, 0.52 + 0.02 * sinf(t * 0.6), -0.05)
+        p.hed = v3(-0.02, 0.02, 0.12)
+        p.foot = [v3(0.16, 0.0, -0.12), v3(0.06, 0.0, 0.16)]
+        p.toe = [v3(0.0, 0.50, 0.20), v3(0.0, 0.02, 0.10)]
+        p.arm = [v3(0.30, -0.80, 0.20), v3(-0.02, 0.06 + 0.012 * b, 0.94)]
+        p.elb = [v3(0.9, 0.1, -0.5), v3(0.7, -0.7, 0.0)]
+        p.wep = [v3(-0.18, -0.90, 0.36), v3(-0.12, 0.10 + 0.01 * b, 1.0)]
+        p.col[1] = v3(0.3, 0.5, 0.0)
+        // Slides in and catches himself.
+        p.hip.y -= 0.34 * on
+        p.tor.x += 0.35 * on
+    } else if c.kind == H_KAEL {
+        // Cracks his knuckles, then stands open with both fists low.
+        p.hip = v3(0.0, -0.06 + 0.006 * b, 0.0)
+        p.pel = v3(0.0, -0.20, 0.0)
+        p.tor = v3(-0.04 + 0.015 * b, -0.12, 0.0)
+        p.hed = v3(0.10, 0.06, -0.04)
+        p.foot = [v3(0.20, 0.0, 0.14), v3(0.20, 0.0, -0.10)]
+        p.toe = [v3(0.0, 0.25, 0.15), v3(0.0, 0.42, 0.18)]
+        p.arm = [v3(0.44, -0.66 + 0.01 * b, 0.24), v3(0.40, -0.68 + 0.01 * b, 0.22)]
+        p.elb = [v3(0.95, 0.0, -0.5), v3(0.95, 0.0, -0.5)]
+        p.hnd = [v3(0.35, 1.6, 0.0), v3(0.35, 1.6, 0.0)]
+        p.col = [v3(0.25, -0.2, 0.0), v3(0.25, -0.2, 0.0)]
+        let f = (1.0 - an_in(t % 10.0, 1.6, 2.1)) * an_in(t % 10.0, 0.1, 0.6)
+        let q = p
+        q.arm = [v3(-0.28, -0.22, 0.48), v3(-0.34, -0.20, 0.46)]
+        q.elb = [v3(1.0, -0.3, 0.0), v3(1.0, -0.3, 0.0)]
+        q.hnd = [v3(0.9, 0.9, 0.0), v3(-0.2, 1.3, 0.0)]
+        q.tor.x = 0.14
+        q.hed = v3(0.20, 0.0, 0.16 * sinf(t * 5.0))
+        p = p.lerp(q, f)
+    } else if c.kind == H_SERA {
+        let w = sinf(t * 1.1)
+        p.tilt = v3(-0.03, 0.17 + 0.03 * w + 0.5 * on * on, 0.0)
+        p.pel = v3(-0.02, -0.30, 0.06)
+        p.tor = v3(-0.09, -0.06, -0.07)
+        p.hed = v3(0.03, 0.05, 0.08)
+        p.foot = [v3(-0.03, 0.22, -0.10), v3(-0.02, -0.02, -0.04)]
+        p.toe = [v3(1.05, 0.0, 0.14), v3(1.05, 0.0, 0.02)]
+        p.arm = [v3(0.74, -0.22 - 0.04 * w, 0.28), v3(0.60, 0.16 - 0.04 * sinf(t * 1.1 - 0.7), 0.34)]
+        p.hnd = [v3(-0.25, -1.0, 0.1), v3(-0.45, -0.9, 0.2)]
+    } else if c.kind == H_BASTION {
+        p.hip = v3(0.0, -0.07 + 0.006 * b, 0.0)
+        p.pel = v3(0.0, -0.16, 0.0)
+        p.tor = v3(0.04 + 0.015 * sinf(t * 1.1), -0.12, 0.0)
+        p.hed = v3(0.10, 0.10 * sinf(t * 0.5), 0.0)
+        p.foot = [v3(0.18, 0.0, 0.16), v3(0.20, 0.0, -0.10)]
+        p.arm = [v3(0.36, -0.84, 0.16), v3(0.34, -0.72, 0.34)]
+        p.hnd[0] = v3(0.6 + 0.3 * sinf(t * 0.9), 1.4, 0.0)
+        p.wep[1] = v3(-0.46, -0.60, 0.72)
+        p.hip.y -= 0.16 * on
+    }
+    p
+}
+fn st_cheer(c: Cx) -> Pz {
+    let p = an_stand(c)
+    let t = c.t
+    let b = absf(sinf(t * 4.2))
+    let in1 = an_in(t, 0.0, 0.35)
+    if c.kind == H_VANE {
+        // Gun to the sky, a wink, and the other hand asking for more.
+        p.hip = v3(-0.06, -0.04 + 0.03 * b, 0.0)
+        p.tor = v3(-0.14, 0.15, 0.06 * sinf(t * 4.2))
+        p.hed = v3(-0.16, -0.10, 0.12)
+        p.arm = [v3(0.66, -0.20 + 0.18 * b, 0.36), v3(0.16, 0.94 - 0.10 * b, 0.10)]
+        p.elb = [v3(0.3, -0.9, -0.2), v3(0.8, 0.0, -0.4)]
+        p.wep = [v3(0.5, 0.5, 0.6), v3(-0.05, 1.0, 0.05)]
+    } else if c.kind == H_KAEL {
+        // Both fists driven up, then a roar into them.
+        let u = (t * 0.55) % 1.0
+        let f = an_in(u, 0.0, 0.16) * (1.0 - an_in(u, 0.55, 0.8))
+        p.hip = v3(0.0, mix(-0.24, 0.0, f), 0.0)
+        p.pel = v3(0.0, 0.0, 0.0)
+        p.tor = v3(mix(0.42, -0.30, f), 0.0, 0.0)
+        p.hed = v3(mix(0.20, -0.40, f), 0.0, 0.0)
+        p.foot = [v3(0.24, 0.0, 0.06), v3(0.24, 0.0, -0.06)]
+        p.toe = [v3(0.0, 0.35, 0.25), v3(0.0, 0.35, 0.25)]
+        p.arm = [v3(0.30, mix(-0.35, 0.78, f), mix(0.45, 0.06, f)), v3(0.30, mix(-0.35, 0.78, f), mix(0.45, 0.06, f))]
+        p.elb = [v3(0.9, -0.3, 0.1), v3(0.9, -0.3, 0.1)]
+        p.kick.z = f * 0.2
+    } else if c.kind == H_SERA {
+        // A slow turn of the hands that lifts her off her feet, and a bow of the head.
+        let w = sinf(t * 1.6)
+        p.tilt = v3(-0.08, 0.24 + 0.08 * w, 0.06 * sinf(t * 0.8))
+        p.tor = v3(-0.18, 0.20 * sinf(t * 0.8), 0.0)
+        p.hed = v3(-0.12, 0.0, 0.10 * sinf(t * 0.8))
+        p.arm = [v3(0.55, 0.62 + 0.14 * w, 0.14), v3(0.55, 0.62 - 0.14 * w, 0.14)]
+        p.hnd = [v3(-0.5, 0.0, 0.0), v3(-0.5, 0.0, 0.0)]
+        p.foot[0] = v3(-0.03, 0.30, -0.16)
+        p.toe = [v3(1.15, 0.0, 0.2), v3(1.2, 0.0, 0.0)]
+    } else if c.kind == H_BASTION {
+        // Beats the harpoon's butt on the sky.
+        let u = (t * 0.7) % 1.0
+        let f = an_in(u, 0.0, 0.22) * (1.0 - an_in(u, 0.5, 0.72))
+        p.hip.y = mix(-0.16, -0.01, f)
+        p.tor = v3(mix(0.20, -0.20, f), -0.05, 0.0)
+        p.hed = v3(mix(0.1, -0.20, f), 0.0, 0.0)
+        p.arm[1] = v3(0.20, mix(-0.50, 0.90, f), 0.20)
+        p.wep[1] = an_mix(v3(-0.1, 0.1, 0.95), v3(-0.1, 1.0, 0.1), f)
+        p.arm[0] = v3(0.34, -0.62, 0.34)
+    } else {
+        let (q, _, _) = ac_beast(Cx { kind: c.kind, t, at: 20.0 + sinf(t) * 2.0, act: A_ROAR, leg: c.leg }, p)
+        p = q
+    }
+    an_stand(c).lerp(p, in1)
+}
+fn st_slump(c: Cx) -> Pz {
+    let p = an_stand(c)
+    let t = c.t
+    let b = sinf(t * 1.2)
+    let in1 = an_in(t, 0.0, 0.8)
+    if c.kind == H_VANE {
+        // Hands on knees, then a shake of the head.
+        p.hip = v3(-0.02, -0.24, -0.16)
+        p.pel = v3(0.35, -0.10, 0.02)
+        p.tor = v3(0.86 + 0.03 * b, -0.06, 0.03)
+        p.hed = v3(0.80 + 0.03 * b, 0.22 * sinf(t * 2.6) * an_bump(t % 6.0, 2.5, 4.5), 0.05)
+        p.foot = [v3(0.14, 0.0, 0.10), v3(0.14, 0.0, -0.02)]
+        p.toe = [v3(0.0, 0.2, 0.25), v3(0.0, 0.3, 0.25)]
+        p.arm = [v3(0.16, -0.68, 0.46), v3(0.16, -0.68, 0.46)]
+        p.elb = [v3(0.9, 0.0, -0.6), v3(0.9, 0.0, -0.6)]
+        p.wep = [v3(0.1, -0.8, 0.5), v3(-0.1, -0.8, 0.5)]
+    } else if c.kind == H_KAEL {
+        // On one knee, fist to the floor.
+        p.hip = v3(0.0, -0.54, 0.0)
+        p.pel = v3(0.20, 0.15, 0.0)
+        p.tor = v3(0.56 + 0.03 * b, 0.30, 0.04)
+        p.hed = v3(0.86 + 0.02 * b, 0.20, 0.0)
+        p.foot = [v3(0.12, 0.0, 0.34), v3(0.08, 0.06, -0.42)]
+        p.toe = [v3(0.0, 0.1, 0.3), v3(1.25, 0.1, 0.1)]
+        p.arm = [v3(0.02, -0.52, 0.54), v3(0.12, -0.88, 0.30)]
+        p.grab.y = 1.0
+        p.col = [V3 {}, V3 {}]
+    } else if c.kind == H_SERA {
+        // Sinks until her toes touch, arms about herself.
+        p.tilt = v3(0.06, 0.02 + 0.01 * b, 0.0)
+        p.tor = v3(0.26 + 0.02 * b, 0.12, 0.05)
+        p.hed = v3(0.55, 0.25, 0.10)
+        p.arm = [v3(-0.26, -0.50, 0.34), v3(-0.30, -0.42, 0.42)]
+        p.elb = [v3(1.0, -0.3, -0.1), v3(1.0, -0.3, -0.1)]
+        p.hnd = [v3(0.4, 1.4, 0.0), v3(0.4, 1.4, 0.0)]
+        p.foot = [v3(-0.02, 0.06, -0.14), v3(-0.01, 0.02, 0.0)]
+        p.toe = [v3(0.9, 0.0, 0.05), v3(0.6, 0.0, 0.05)]
+    } else {
+        // The pressure goes out of it.
+        p.hip.y = -0.24 + 0.01 * b
+        p.pel.x = 0.20
+        p.tor = v3(0.62 + 0.02 * b, 0.05, 0.05)
+        p.hed = v3(0.95, 0.10, 0.10)
+        p.arm = [v3(0.14, -0.95, 0.10 + 0.02 * b), v3(0.14, -0.93, 0.14 - 0.02 * b)]
+        p.wep[1] = v3(-0.1, -0.9, 0.35)
+    }
+    an_stand(c).lerp(p, in1)
+}

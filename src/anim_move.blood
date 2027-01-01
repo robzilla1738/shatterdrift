@@ -1,0 +1,580 @@
+/// How each body stands, walks, runs, falls, slides and flies when its hands are free.
+namespace shatterdrift
+
+/// What a pose may look at. Directions are in the body's own frame.
+@derive(Copy)
+pub struct Cx {
+    pub kind: u32 = 0, pub t: f32 = 0.0, pub seed: f32 = 0.0,
+    pub v: V3 = V3 {}, pub sp: f32 = 0.0, pub vy: f32 = 0.0, pub air: bool = false,
+    pub st: u32 = 0, pub st_s: f32 = 0.0, pub act: u32 = 0, pub at: f32 = 0.0, pub seq: u32 = 0,
+    /// Stride 0..1, pelvis turned into the run, running backwards.
+    pub ph: f32 = 0.0, pub hy: f32 = 0.0, pub back: bool = false,
+    /// Aim against facing, and its height.
+    pub da: f32 = 0.0, pub pitch: f32 = 0.0, pub aim: V3 = V3 { x: 0.0, y: 0.0, z: 1.0 },
+    pub dir: V3 = V3 {}, pub wall: V3 = V3 {}, pub wall_s: f32 = 9.0, pub jump_s: f32 = 9.0, pub land_s: f32 = 9.0, pub rest_s: f32 = 9.0,
+    /// Seconds of staying ready after an attack.
+    pub ready: f32 = 0.0, pub leg: f32 = 0.85, pub n: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, pub level: bool = true,
+}
+/// 0 before `a`, 1 after `b`, gently between.
+@inline pub fn an_in(x: f32, a: f32, b: f32) -> f32 { smooth(a, b, x) }
+/// A hump over 0..1 whose crest sits early.
+fn an_early(u: f32) -> f32 { sinf(PI * sat(mix(u, u.sqrt(), 0.8))) }
+/// Rises at `a`, falls back by `b`.
+pub fn an_bump(x: f32, a: f32, b: f32) -> f32 {
+    let u = sat((x - a) / (b - a))
+    sinf(u * PI)
+}
+fn an_both(mut p: Pz, arm: V3, elb: V3, hnd: V3) {
+    for k in 0..2 {
+        p.arm[k] = arm
+        p.elb[k] = elb
+        p.hnd[k] = hnd
+    }
+}
+
+/// Standing about, each in their own way.
+pub fn an_stand(c: Cx) -> Pz {
+    let p = Pz {}
+    let t = c.t + c.seed * 3.7
+    if c.kind == H_VANE {
+        let br = sinf(t * 1.9)
+        // Weight sunk into the right hip, chin up, guns loose: nothing here worries him.
+        p.hip = v3(-0.055 + 0.008 * sinf(t * 0.6), -0.030 + 0.003 * br, 0.0)
+        p.pel = v3(-0.03, -0.22, 0.10)
+        p.tor = v3(-0.07 + 0.012 * br, 0.05 + 0.03 * sinf(t * 0.5), -0.06)
+        p.hed = v3(-0.10, 0.10 * sinf(t * 0.37), 0.07)
+        p.foot = [v3(0.13, 0.0, 0.16), v3(0.04, 0.0, -0.07)]
+        p.toe = [v3(0.0, 0.42, 0.22), v3(0.0, 0.22, 0.10)]
+        p.arm = [v3(0.24, -0.86 + 0.006 * br, 0.16), v3(0.34, -0.66 + 0.006 * br, 0.10)]
+        p.elb = [v3(0.55, -0.2, -0.85), v3(0.95, 0.0, -0.6)]
+        p.hnd = [v3(0.2, 1.2, 0.0), v3(0.35, 1.3, 0.0)]
+        p.wep = [v3(0.10, -0.95, 0.30), v3(-0.10, -0.62, 0.62)]
+        // Every so often: rolls a shoulder and lifts the right pistol to blow on it.
+        let w = t % 11.0
+        let f = an_in(w, 6.6, 7.2) * (1.0 - an_in(w, 8.6, 9.2))
+        let q = p
+        q.arm[1] = v3(-0.02, -0.10, 0.50)
+        q.elb[1] = v3(0.6, -0.9, -0.2)
+        q.wep[1] = v3(0.12, 0.98, 0.10)
+        q.hed = v3(0.10, -0.22, -0.10)
+        q.tor = v3(-0.03, -0.14, -0.05)
+        p = p.lerp(q, f)
+    } else if c.kind == H_KAEL {
+        // Left foot ahead, fists up, never still on his toes.
+        let b = absf(sinf(t * 3.3))
+        let sw = sinf(t * 3.3)
+        p.hip = v3(0.02 * sw, -0.105 + 0.040 * b, 0.0)
+        p.pel = v3(0.06, -0.42, 0.0)
+        p.tor = v3(0.20, -0.34 + 0.05 * sw, 0.03 * sw)
+        p.hed = v3(0.10, -0.02, 0.04 * sw)
+        p.foot = [v3(0.08, 0.02 * b, 0.27), v3(0.12, 0.03 + 0.02 * b, -0.27)]
+        p.toe = [v3(0.06 * b, 0.0, 0.18), v3(0.35, 0.50, 0.22)]
+        p.arm = [v3(-0.10, -0.08 + 0.02 * sw, 0.60), v3(-0.16, -0.06 - 0.02 * sw, 0.42)]
+        p.elb = [v3(0.38, -0.95, -0.10), v3(0.45, -0.95, -0.05)]
+        p.hnd = [v3(0.15, 1.1, 0.0), v3(0.15, 1.1, 0.0)]
+        p.col = [v3(0.35, 0.3, 0.0), v3(0.35, 0.1, 0.0)]
+        // Shakes out the shoulders and cracks his neck.
+        let w = (t + 3.0) % 9.0
+        let f = an_in(w, 6.0, 6.5) * (1.0 - an_in(w, 7.6, 8.1))
+        let q = p
+        q.arm = [v3(0.20, -0.84, 0.26), v3(0.20, -0.84, 0.22)]
+        q.hed = v3(-0.02, 0.0, 0.34 * sinf((w - 6.2) * 4.2))
+        q.tor = v3(0.02, -0.25, 0.0)
+        q.col = [v3(0.5 + 0.5 * sinf(w * 7.0), 0.0, 0.0), v3(0.5 - 0.5 * sinf(w * 7.0), 0.0, 0.0)]
+        p = p.lerp(q, f)
+    } else if c.kind == H_SERA {
+        // Hangs a hand's breadth above the stone, one knee drawn up, palms open to the wind.
+        let b = sinf(t * 1.35)
+        p.tilt = v3(0.0, 0.105 + 0.022 * b, 0.0)
+        p.hip = v3(0.02, 0.0, 0.01)
+        p.pel = v3(-0.02, -0.14, 0.05)
+        p.tor = v3(-0.06 + 0.02 * b, 0.04 * sinf(t * 0.6), -0.05)
+        p.hed = v3(0.02, 0.06 * sinf(t * 0.45), 0.05)
+        p.foot = [v3(-0.01, 0.16 + 0.01 * b, -0.03), v3(-0.02, -0.02 - 0.01 * b, -0.06)]
+        p.toe = [v3(0.95, 0.05, 0.10), v3(0.85, 0.05, 0.04)]
+        p.arm = [v3(0.62, -0.40 - 0.03 * b, 0.34), v3(0.66, -0.14 - 0.03 * sinf(t * 1.35 - 0.6), 0.30)]
+        p.elb = [v3(0.3, -0.95, -0.3), v3(0.3, -0.95, -0.3)]
+        p.hnd = [v3(-0.20, -0.9, 0.2), v3(-0.35, -0.9, 0.2)]
+        p.lock = v3(0.0, 0.0, 1.0)
+    } else if c.kind == H_BASTION {
+        let br = sinf(t * 1.05)
+        p.hip = v3(-0.01, -0.045 + 0.008 * br, 0.0)
+        p.pel = v3(0.03, -0.10, 0.0)
+        p.tor = v3(0.09 + 0.018 * br, -0.06, 0.0)
+        p.hed = v3(0.04, 0.30 * smooth(-0.3, 0.3, sinf(t * 0.42)) - 0.15, 0.0)
+        p.foot = [v3(0.10, 0.0, 0.14), v3(0.12, 0.0, -0.10)]
+        p.toe = [v3(0.0, 0.24, 0.18), v3(0.0, 0.34, 0.22)]
+        p.arm = [v3(0.26, -0.88 + 0.01 * br, 0.14), v3(0.24, -0.84 + 0.01 * br, 0.20)]
+        p.elb = [v3(0.65, -0.1, -0.8), v3(0.65, -0.1, -0.8)]
+        p.hnd = [v3(0.35, 1.3, 0.0), v3(0.2, 1.3, 0.0)]
+        p.col = [v3(0.10 + 0.05 * br, 0.0, 0.0), v3(0.10 + 0.05 * br, 0.0, 0.0)]
+        p.wep[1] = v3(-0.22, -0.72, 0.66)
+        // Hefts the harpoon and lets it drop back.
+        let w = (t + 5.0) % 13.0
+        let f = an_in(w, 7.0, 8.0) * (1.0 - an_in(w, 9.0, 9.5))
+        p.arm[1] = p.arm[1].lerp(v3(0.18, -0.60, 0.44), f)
+        p.wep[1] = p.wep[1].lerp(v3(0.1, 0.35, 0.92), f)
+        p.tor = p.tor.lerp(v3(-0.03, -0.14, 0.05), f)
+    } else {
+        let slow: f32 = if c.kind == H_TITAN { 0.42 } else { 1.0 }
+        let br = sinf(t * 1.3 * slow)
+        // Hunched, knuckles near the floor.
+        p.hip = v3(0.03 * sinf(t * 0.7 * slow), -0.10 + 0.02 * br, -0.10)
+        p.pel = v3(0.22, 0.0, 0.03 * sinf(t * 0.7 * slow))
+        p.tor = v3(0.46 + 0.04 * br, 0.06 * sinf(t * 0.5 * slow), 0.04 * sinf(t * 0.7 * slow))
+        p.hed = v3(0.04, 0.24 * sinf(t * 0.55 * slow), 0.0)
+        p.foot = [v3(0.16, 0.0, 0.14), v3(0.16, 0.0, -0.16)]
+        p.toe = [v3(0.0, 0.35, 0.35), v3(0.0, 0.35, 0.35)]
+        p.arm = [v3(0.24, -0.84, -0.10), v3(0.24, -0.82, -0.02)]
+        an_poles(mut p, v3(0.9, 0.1, -0.5))
+        p.hnd = [v3(0.3, 1.5, 0.0), v3(0.3, 1.5, 0.0)]
+    }
+    p
+}
+fn an_poles(mut p: Pz, e: V3) { p.elb = [e, e] }
+
+/// Metres one foot stays down for, and metres a whole cycle covers, at `v` metres a second.
+pub fn an_stride(kind: u32, leg: f32, v: f32) -> (f32, f32) {
+    let s = leg / 0.86
+    let u = v / s.sqrt()
+    let long: f32 = if kind == H_VANE { 1.08 } else if kind == H_BASTION { 1.0 } else if kind == H_KAEL { 0.96 } else if kind == H_TITAN { 0.8 } else { 1.0 }
+    let q = smooth(2.5, 7.0, u)
+    (s * mix(0.62, 1.02, q) * smooth(-1.5, 1.2, u), s * long * (1.15 + 0.37 * fmin(u, 13.0)))
+}
+/// Whether foot `k` carries weight at this phase, and how far through its stance or swing it is.
+fn an_step(ph: f32, k: u64, duty: f32) -> (bool, f32) {
+    let c = fract(ph + 0.5 * k.to_f32())
+    if c < duty { (true, c / duty) } else { (false, (c - duty) / (1.0 - duty)) }
+}
+
+/// Legs turn with the ground covered; everything above answers them.
+pub fn an_run(c: Cx, b: Pz) -> Pz {
+    let p = b
+    let g = c.sp
+    if c.kind == H_SERA { return an_drift(c, b) }
+    let s = c.leg / 0.86
+    let (con, cyc) = an_stride(c.kind, c.leg, g)
+    let duty = clampf(con / cyc, 0.12, 0.66)
+    let q = smooth(2.5, 7.0, g / s.sqrt())
+    let fast = smooth(8.5, 15.0, g)
+    let heavy = c.kind == H_BASTION || c.kind >= H_GOLEM
+    let th = atan2f(c.v.x, c.v.z)
+    let dir = v3(sinf(th), 0.0, cosf(th))
+    let along: [f32; 2] = [0.0; 2]
+    let wide: f32 = if heavy { 0.9 } else { mix(0.9, 0.35, q) }
+    let ankle = rig_of(c.kind).ankle.x
+    let cs = cosf(c.hy)
+    let sn = sinf(c.hy)
+    for k in 0u64..2 {
+        let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let (down, u) = an_step(c.ph, k, duty)
+        let x: f32 = 0.0
+        let y: f32 = 0.0
+        let tp: f32 = 0.0
+        if down {
+            x = 0.5 - u
+            // Heel first at a walk, ball first at a run, and a push off the toes.
+            tp = -0.30 * (1.0 - q) * (1.0 - an_in(u, 0.0, 0.25)) + 0.85 * an_in(u, 0.55, 1.0) * mix(0.7, 1.0, q)
+        } else {
+            let e = u * u * (3.0 - 2.0 * u)
+            let back = -0.5 - 0.20 * q * sinf(PI * sat(u * 3.0))
+            x = mix(back, 0.5 + 0.10 * q * sinf(PI * sat(u * 1.6 - 0.6)), e)
+            y = mix(0.10, if heavy { 0.24 } else { 0.50 }, q) * an_early(u) + 0.14 * q * sinf(PI * u) * (if heavy { 0.5f32 } else { 1.0f32 })
+            tp = mix(mix(0.85, 1.15, q), if c.kind >= H_BASTION { -0.15 } else { -0.22 * (1.0 - q * 0.6) }, smooth(0.15, 0.85, u))
+            if c.back { tp *= 0.5 }
+        }
+        along[k] = x
+        // The hips' turn carries the track of each foot round with it.
+        let w = ankle * sx * wide
+        let at = v3(w * cs, 0.0, -w * sn).mad(dir, x * con)
+        p.foot[k] = v3((at.x * sx - ankle) / c.leg, y * s * 0.86 / c.leg, at.z / c.leg)
+        p.toe[k] = v3(if c.back { tp * 0.7 } else { tp }, 0.05, 0.06)
+        if k == 0 { p.lock.x = if down { 1.0 } else { 0.0 } } else { p.lock.y = if down { 1.0 } else { 0.0 } }
+    }
+    let al = clampf((along[0] - along[1]) * (if c.back { -1.0f32 } else { 1.0f32 }), -1.3, 1.3)
+    let beat = TAU * (c.ph - duty * 0.5)
+    let bob = mix(0.020, if heavy { -0.045 } else { -0.050 }, q) * cosf(beat * 2.0)
+    p.hip = v3(0.030 * cosf(beat), -mix(0.05, if heavy { 0.17 } else { 0.13 }, q) + bob, 0.0)
+    let m: f32 = if heavy { 1.5 } else if c.kind == H_KAEL { 1.2 } else { 1.0 }
+    p.pel = v3(0.06 + 0.10 * q, c.hy - 0.15 * al, -0.05 * cosf(beat) * m)
+    let fwd: f32 = if c.back { -0.35 } else { cosf(c.hy) }
+    p.tor = v3((0.07 + 0.24 * q + 0.12 * fast) * fwd + 0.03 * cosf(beat * 2.0 + 0.9), c.hy * 0.30 + 0.25 * al * mix(0.6, 1.0, q), 0.05 * cosf(beat - 0.5) * m)
+    p.hed = v3(0.02 + 0.02 * cosf(beat * 2.0 + 1.6), c.hy * 0.1, 0.0)
+    // Arms answer the far leg.
+    for k in 0u64..2 {
+        let f = (if k == 0 { -al } else { al }) * 0.5 + 0.5
+        if c.kind == H_VANE {
+            // Loose wrists; at full tilt the arms stream back.
+            let pump = an_mix(v3(0.12, -0.84, 0.18), v3(0.06, -0.40, 0.48), q)
+            let rear = an_mix(v3(0.20, -0.90, -0.22), v3(0.30, -0.56, -0.56), q)
+            p.arm[k] = rear.lerp(pump, f).lerp(v3(0.34, -0.50 + 0.05 * sinf(beat * 2.0), -0.76), fast * 0.85)
+            p.elb[k] = v3(0.45, -0.35, -0.9)
+            p.wep[k] = v3(0.05, -0.55, 0.6).lerp(v3(0.1, 0.25, 0.8), f * (1.0 - fast)).lerp(v3(0.2, -0.5, -0.8), fast)
+            p.hnd[k] = v3(0.1, 1.3, 0.0)
+        } else if c.kind == H_KAEL {
+            p.arm[k] = an_mix(v3(0.24, -0.62, -0.50), v3(0.0, -0.22, 0.60), f)
+            p.elb[k] = v3(0.55, -0.60, -0.8)
+            p.hnd[k] = v3(0.2, 1.2, 0.0)
+            p.col[k] = v3(0.35, 0.8 * (f - 0.4), 0.0)
+        } else if c.kind == H_BASTION {
+            p.arm[k] = an_mix(v3(0.36, -0.78, -0.30), v3(0.14, -0.62, 0.44), f)
+            p.elb[k] = v3(0.8, -0.2, -0.7)
+            p.hnd[k] = v3(0.3, 1.3, 0.0)
+            p.col[k] = v3(0.2, 0.5 * (f - 0.5), 0.0)
+        }
+    }
+    if c.kind == H_BASTION { p.wep[1] = v3(-0.12, -0.35, 0.9).lerp(v3(-0.10, 0.02, 0.98), q) }
+    if c.kind >= H_GOLEM {
+        // Lopes on its knuckles: a hand lands between the feet's beats.
+        p.tor = v3(0.62 + 0.10 * q + 0.06 * cosf(beat * 2.0), 0.30 * al, 0.08 * cosf(beat))
+        p.pel.x = 0.30
+        p.hed = v3(0.05, 0.0, 0.0)
+        for k in 0u64..2 {
+            let (down, u) = an_step(c.ph + 0.30, 1 - k, fmin(duty + 0.10, 0.6))
+            let x = if down { 0.5 - u } else { -0.5 + u * u * (3.0 - 2.0 * u) }
+            let lift = if down { 0.0f32 } else { sinf(PI * u) }
+            let reach = con / (rig_of(c.kind).upper + rig_of(c.kind).fore) * 1.05
+            p.arm[k] = v3(0.22 + 0.10 * lift, -0.90 + 0.34 * lift, 0.16 + x * reach)
+            p.elb[k] = v3(1.0, 0.2, -0.35)
+            if k == 0 { p.grab.x = 1.0 - 0.9 * smooth(0.0, 0.3, lift) } else { p.grab.y = 1.0 - 0.9 * smooth(0.0, 0.3, lift) }
+        }
+    }
+    p
+}
+fn an_mix(a: V3, b: V3, t: f32) -> V3 { a.lerp(b, t) }
+
+/// Sera does not run; she leans on the wind and it carries her, toes trailing.
+fn an_drift(c: Cx, b: Pz) -> Pz {
+    let p = b
+    let q = smooth(0.5, 7.5, c.sp)
+    let th = atan2f(c.v.x, c.v.z)
+    let f = cosf(th)
+    let s = sinf(th)
+    let w = sinf(c.t * 2.1)
+    let w2 = sinf(c.t * 2.1 - 0.9)
+    p.tilt = v3(0.34 * q * f, 0.13 + 0.02 * w, 0.24 * q * s)
+    p.pel = v3(0.10 * f, c.hy * 0.5, 0.04 * w)
+    p.tor = v3(0.04 - 0.02 * w, c.hy * 0.25, -0.05 * s)
+    p.hed = v3(-0.12 * f, 0.0, 0.0)
+    p.foot = [v3(-0.03, 0.10 + 0.05 * w, -0.34 * f), v3(-0.05, 0.26 + 0.05 * w2, -0.52 * f)]
+    for k in 0u64..2 {
+        let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
+        p.foot[k].x -= 0.28 * s * sx
+    }
+    p.toe = [v3(1.15, 0.0, 0.05), v3(1.35, 0.0, 0.08)]
+    p.arm = [v3(0.62, -0.46 + 0.06 * w, -0.34 * f + 0.05), v3(0.62, -0.42 + 0.06 * w2, -0.40 * f + 0.05)]
+    p.elb = [v3(0.3, -0.8, -0.5), v3(0.3, -0.8, -0.5)]
+    p.hnd = [v3(-0.25, 0.6, 0.1), v3(-0.25, 0.6, 0.1)]
+    p.lock = v3(0.0, 0.0, 1.0)
+    b.lerp(p, smooth(0.2, 2.5, c.sp))
+}
+
+/// Off the ground and in command of it.
+pub fn an_air(c: Cx) -> Pz {
+    let p = Pz {}
+    p.lock = v3(0.0, 0.0, 1.0)
+    // 1 rising, 0 at the top, -1 falling.
+    let r = smooth(1.0, 7.0, c.vy)
+    let f = smooth(-1.5, -12.0, c.vy)
+    let w = sinf(c.t * 9.0) * f
+    let heavy = c.kind == H_BASTION || c.kind >= H_GOLEM
+    let side = signf(sinf(c.seed * 5.0 + floorf(c.t * 0.2)) + 0.3)
+    let lead: u64 = if side > 0.0 { 0 } else { 1 }
+    let rise = p
+    rise.hip = v3(0.0, 0.03, 0.02)
+    rise.pel = v3(0.10, 0.12 * side, 0.0)
+    rise.tor = v3(-0.06, -0.12 * side, 0.0)
+    rise.hed = v3(-0.14, 0.0, 0.0)
+    rise.foot[lead] = v3(0.02, 0.50, 0.26)
+    rise.toe[lead] = v3(0.55, 0.05, 0.16)
+    rise.foot[1 - lead] = v3(0.0, -0.02, -0.20)
+    rise.toe[1 - lead] = v3(1.15, 0.05, 0.04)
+    let top = p
+    top.pel = v3(0.18, 0.06 * side, 0.0)
+    top.tor = v3(0.20, -0.05 * side, 0.0)
+    top.hed = v3(-0.02, 0.0, 0.0)
+    top.foot[lead] = v3(0.05, 0.42, 0.16)
+    top.toe[lead] = v3(0.75, 0.10, 0.25)
+    top.foot[1 - lead] = v3(0.03, 0.28, -0.22)
+    top.toe[1 - lead] = v3(0.95, 0.05, 0.12)
+    let fall = p
+    fall.pel = v3(0.02, 0.0, 0.0)
+    fall.tor = v3(0.14, 0.0, 0.04 * w)
+    fall.hed = v3(0.18, 0.0, 0.0)
+    fall.foot[lead] = v3(0.08, 0.16 + 0.02 * w, 0.14)
+    fall.toe[lead] = v3(0.20, 0.10, 0.24)
+    fall.foot[1 - lead] = v3(0.10, 0.10 - 0.02 * w, -0.14)
+    fall.toe[1 - lead] = v3(0.50, 0.14, 0.18)
+    if c.kind == H_VANE {
+        rise.arm = [v3(0.55, 0.10, 0.10), v3(0.36, -0.62, -0.40)]
+        top.arm = [v3(0.62, -0.28, 0.20), v3(0.60, -0.36, -0.10)]
+        fall.arm = [v3(0.74, 0.30 + 0.05 * w, -0.06), v3(0.72, 0.36 - 0.05 * w, -0.10)]
+        for k in 0..2 {
+            rise.wep[k] = v3(0.0, 0.1, 0.5)
+            top.wep[k] = v3(0.0, -0.2, 0.7)
+            fall.wep[k] = v3(0.0, 0.2, 0.3)
+        }
+    } else if c.kind == H_KAEL {
+        rise.arm = [v3(0.10, 0.30, 0.50), v3(0.25, -0.50, -0.34)]
+        top.arm = [v3(0.16, -0.10, 0.56), v3(0.30, -0.34, 0.30)]
+        fall.arm = [v3(0.66, 0.14 + 0.05 * w, 0.14), v3(0.66, 0.20 - 0.05 * w, 0.10)]
+    } else if c.kind == H_SERA {
+        rise.arm = [v3(0.42, -0.72, -0.26), v3(0.42, -0.72, -0.26)]
+        top.arm = [v3(0.82, -0.12, 0.10), v3(0.82, -0.12, 0.10)]
+        fall.arm = [v3(0.66, 0.56 + 0.04 * w, 0.0), v3(0.66, 0.56 - 0.04 * w, 0.0)]
+        for k in 0..2 {
+            rise.hnd[k] = v3(0.3, 0.6, 0.0)
+            top.hnd[k] = v3(-0.2, 0.3, 0.0)
+            fall.hnd[k] = v3(-0.4, 0.2, 0.0)
+        }
+        rise.foot[lead] = v3(-0.02, 0.28, -0.04)
+        fall.foot = [v3(-0.02, 0.10, -0.10), v3(-0.02, 0.02, -0.20)]
+        fall.toe = [v3(1.0, 0.0, 0.05), v3(1.1, 0.0, 0.05)]
+    } else {
+        rise.arm = [v3(0.50, -0.50, 0.30), v3(0.50, -0.50, 0.30)]
+        top.arm = [v3(0.60, -0.30, 0.30), v3(0.60, -0.30, 0.30)]
+        fall.arm = [v3(0.70, 0.12, 0.10), v3(0.70, 0.12, 0.10)]
+        for k in 0..2 {
+            rise.foot[k] = rise.foot[k].scale(0.6)
+            top.foot[k] = top.foot[k].scale(0.6)
+        }
+        if c.kind == H_BASTION {
+            rise.wep[1] = v3(0.0, -0.4, 0.8)
+            top.wep[1] = v3(0.0, 0.0, 0.9)
+            fall.wep[1] = v3(-0.2, 0.3, 0.8)
+        }
+    }
+    p = top.lerp(rise, r).lerp(fall, f)
+    // Lean with the flight, and brake with the legs when flying backward.
+    let k: f32 = if heavy { 0.6 } else { 1.0 }
+    p.tilt = v3(clampf(c.v.z * 0.018, -0.28, 0.34) * k * (1.0 - f * 0.6), 0.0, clampf(c.v.x * 0.016, -0.28, 0.28) * k)
+    // A wall close by: a hand and a foot go out to it.
+    if c.wall_s < 0.12 && c.wall.len2() > 0.5 {
+        let w1 = 1.0 - c.wall_s / 0.12 * 0.5
+        let d = c.wall.scale(-1.0)
+        let s = if d.x > 0.0 { 0u64 } else { 1u64 }
+        let sx: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let q = p
+        q.arm[s] = v3(d.x * sx * 0.62 + 0.10, 0.34, d.z * 0.62)
+        q.hnd[s] = v3(-0.9, 0.2, 0.0)
+        q.foot[s] = v3(d.x * sx * 0.34, 0.34, d.z * 0.40)
+        q.toe[s] = v3(-0.5, d.x * sx * 0.7, 0.3)
+        q.tilt.z = -d.x * 0.16
+        q.tilt.x = -d.z * 0.16
+        p = p.lerp(q, w1)
+    }
+    p
+}
+
+/// Low on one haunch: a leg thrown ahead, a hand skimming behind.
+pub fn an_slide(c: Cx) -> Pz {
+    let p = Pz {}
+    let w = sinf(c.t * 17.0) * 0.006 + sinf(c.t * 5.3) * 0.015
+    let heavy = c.kind == H_BASTION || c.kind >= H_GOLEM
+    let th = clampf(atan2f(c.v.x, c.v.z), -1.2, 1.2)
+    p.hip = v3(-0.03, (if heavy { -0.46f32 } else { -0.60f32 }) + w, -0.20)
+    p.pel = v3(-0.30, th * 0.6 - 0.42, 0.06)
+    p.tor = v3(-0.22 + w, th * 0.4 - 0.30, 0.10 + w * 2.0)
+    p.hed = v3(0.05, 0.0, 0.0)
+    p.foot = [v3(0.06, 0.02 + w, 0.72), v3(0.16, 0.05, -0.16)]
+    p.toe = [v3(-0.22, 0.05, 0.10), v3(0.85, 0.30, 0.55)]
+    p.lock = v3(0.0, 0.0, 1.0)
+    p.arm = [v3(0.44, -0.10 + w * 3.0, 0.56), v3(0.58, -0.66, -0.42)]
+    p.elb = [v3(0.5, -0.8, -0.3), v3(0.5, 0.2, -0.9)]
+    p.hnd = [v3(-0.2, 0.9, 0.0), v3(-0.6, 0.3, 0.0)]
+    p.grab.y = if heavy { 0.0 } else { 0.9 }
+    if c.kind == H_VANE {
+        p.wep = [v3(0.0, 0.05, 0.8), v3(-0.1, 0.1, -0.5)]
+    } else if c.kind == H_BASTION { p.wep[1] = v3(-0.3, 0.1, -0.7) } else if c.kind == H_SERA {
+        // Sits back on the air, both legs to one side.
+        p.hip.y = -0.38
+        p.foot = [v3(0.02, 0.16, 0.56), v3(0.06, 0.24, 0.30)]
+        p.toe = [v3(0.5, 0.0, 0.05), v3(0.7, 0.1, 0.2)]
+        p.arm = [v3(0.66, 0.10, 0.20), v3(0.66, -0.30, -0.40)]
+        p.grab.y = 0.0
+    }
+    p
+}
+
+pub fn an_crouch(c: Cx) -> Pz {
+    let b = an_stand(c)
+    let p = b
+    let br = sinf(c.t * 2.0) * 0.008
+    let deep: f32 = if c.kind == H_BASTION { 0.30 } else if c.kind >= H_GOLEM { 0.2 } else { 0.42 }
+    p.hip = v3(0.0, -deep + br, -0.08)
+    p.pel = v3(0.28, -0.30, 0.0)
+    p.tor = v3(0.52, -0.16, 0.0)
+    p.hed = v3(0.04, 0.0, 0.0)
+    p.foot = [v3(0.12, 0.0, 0.26), v3(0.14, 0.03, -0.24)]
+    p.toe = [v3(0.0, 0.20, 0.42), v3(0.55, 0.30, 0.50)]
+    p.tilt = V3 {}
+    p.lock = v3(1.0, 1.0, 1.0)
+    if c.kind == H_BASTION {
+        // Spikes down, plates up: a wall with a pulse.
+        p.foot = [v3(0.24, 0.0, 0.24), v3(0.26, 0.0, -0.16)]
+        p.toe = [v3(0.0, 0.45, 0.35), v3(0.0, 0.45, 0.35)]
+        p.arm = [v3(-0.06, -0.24, 0.62), v3(0.20, -0.66, 0.40)]
+        p.elb = [v3(0.9, -0.3, 0.1), v3(0.8, -0.3, -0.4)]
+        p.wep[1] = v3(-0.35, -0.6, 0.7)
+    } else if c.kind == H_SERA {
+        p.foot = [v3(0.02, 0.02, 0.16), v3(0.06, 0.10, -0.24)]
+        p.toe = [v3(0.2, 0.05, 0.1), v3(0.9, 0.1, 0.2)]
+        p.arm = [v3(0.44, -0.62, 0.24), v3(0.44, -0.62, -0.24)]
+    } else if c.kind == H_VANE {
+        p.arm = [v3(0.20, -0.44, 0.46), v3(0.26, -0.58, 0.20)]
+        p.wep = [v3(0.0, 0.15, 0.95), v3(0.1, -0.35, 0.85)]
+    }
+    if c.sp > 0.4 {
+        let q = an_run(c, p)
+        let w = smooth(0.3, 1.5, c.sp)
+        p.foot = [p.foot[0].lerp(q.foot[0], w), p.foot[1].lerp(q.foot[1], w)]
+        p.toe = [p.toe[0].lerp(q.toe[0], w), p.toe[1].lerp(q.toe[1], w)]
+        p.pel.y = mix(p.pel.y, q.pel.y, w)
+        p.lock = q.lock
+    }
+    p
+}
+
+/// Riding a slipstream side-on.
+pub fn an_rail(c: Cx) -> Pz {
+    let p = Pz {}
+    let w = sinf(c.t * 3.1)
+    let w2 = sinf(c.t * 4.7 + 1.0)
+    let low: f32 = if c.kind == H_BASTION { -0.26 } else { -0.34 }
+    p.hip = v3(0.05 * w, low + 0.03 * w2, -0.04)
+    p.pel = v3(0.06, -1.05, 0.06 * w)
+    p.tor = v3(0.20, -0.72 + 0.08 * w, 0.12 * w)
+    p.hed = v3(0.02, -0.10, 0.0)
+    p.foot = [v3(0.02, 0.0, 0.46), v3(0.02, 0.0, -0.44)]
+    p.foot[0].x = -0.06
+    p.foot[1].x = -0.06
+    p.toe = [v3(0.0, 0.55, 0.20), v3(0.0, 0.95, 0.35)]
+    p.lock = v3(0.0, 0.0, 1.0)
+    p.arm = [v3(0.80, -0.12 - 0.12 * w, 0.24), v3(0.80, 0.16 - 0.14 * w, 0.06)]
+    p.elb = [v3(0.1, -0.8, -0.6), v3(0.1, -0.8, -0.6)]
+    p.hnd = [v3(-0.25, 0.3, 0.0), v3(-0.25, 0.3, 0.0)]
+    p.tilt = v3(0.10, 0.0, 0.10 * w)
+    if c.kind == H_VANE { p.wep = [v3(0.3, 0.0, 0.7), v3(-0.5, 0.2, -0.4)] }
+    if c.kind == H_BASTION { p.wep[1] = v3(-0.5, 0.0, -0.8) }
+    p
+}
+
+/// Hung from a line by the left wrist.
+pub fn an_swinging(c: Cx) -> Pz {
+    let p = Pz {}
+    let u = clampf(c.v.z * 0.06, -1.0, 1.0)
+    let w = sinf(c.t * 2.6) * 0.05
+    p.hip = v3(0.0, 0.0, -0.02)
+    p.pel = v3(0.22 * u + 0.05, 0.25, 0.0)
+    p.tor = v3(-0.12, 0.34, -0.14)
+    p.hed = v3(-0.05, 0.0, 0.0)
+    p.foot = [v3(0.02, 0.10 + w, -0.34 - 0.12 * u), v3(0.04, 0.42 - w, 0.12 - 0.20 * u)]
+    p.toe = [v3(1.15, 0.0, 0.08), v3(0.9, 0.05, 0.2)]
+    p.lock = v3(0.0, 0.0, 1.0)
+    p.arm = [v3(0.05, 0.95, 0.25), v3(0.55, -0.50, -0.20 + w)]
+    p.hnd = [v3(0.3, 0.6, 0.0), v3(0.25, 1.1, 0.0)]
+    p.col[0] = v3(1.0, 0.2, 0.0)
+    p
+}
+
+/// Laid out on the wind.
+pub fn an_glide(c: Cx) -> Pz {
+    let p = Pz {}
+    let w = sinf(c.t * 2.4)
+    let w2 = sinf(c.t * 2.4 - 0.8)
+    p.tilt = v3(0.30 + smooth(2.0, 11.0, c.sp) * 0.62, 0.0, clampf(c.v.x * 0.05, -0.5, 0.5) + 0.04 * w)
+    p.pel = v3(0.02, 0.0, 0.03 * w)
+    p.tor = v3(-0.14, 0.0, 0.03 * w2)
+    p.hed = v3(-0.34, 0.0, 0.0)
+    p.foot = [v3(0.01, 0.02 + 0.03 * w, -0.10), v3(0.00, 0.12 + 0.03 * w2, -0.20)]
+    p.toe = [v3(1.2, 0.0, 0.05), v3(1.25, 0.0, 0.05)]
+    p.lock = v3(0.0, 0.0, 1.0)
+    p.arm = [v3(0.93, 0.10 + 0.05 * w, -0.10), v3(0.93, 0.10 + 0.05 * w, -0.10)]
+    p.elb = [v3(0.1, -0.9, -0.5), v3(0.1, -0.9, -0.5)]
+    p.hnd = [v3(-0.28, 0.1, 0.0), v3(-0.28, 0.1, 0.0)]
+    if c.kind == H_BASTION { p.wep[1] = v3(-0.6, -0.2, 0.3) }
+    p
+}
+
+/// Thrown: nothing is in charge. Limbs are flung outward by the spin and flop on their own beats.
+pub fn an_limp(c: Cx, spin: f32) -> Pz {
+    let p = Pz {}
+    let t = c.t + c.seed
+    let k = sat(spin * 0.10)
+    let a = sinf(t * 7.3)
+    let b = sinf(t * 6.1 + 1.3)
+    let d = sinf(t * 8.2 + 2.6)
+    p.pel = v3(0.20 - 0.35 * k, 0.15 * a, 0.10 * b)
+    p.tor = v3(-0.10 - 0.25 * k + 0.10 * b, -0.18 * a, 0.12 * d)
+    p.hed = v3(-0.30 + 0.18 * d, 0.25 * b, 0.20 * a)
+    p.arm = [v3(0.62 + 0.10 * a, 0.20 + 0.22 * b, 0.30 + 0.25 * d), v3(0.66 - 0.10 * b, 0.05 - 0.25 * d, 0.38 + 0.22 * a)]
+    p.elb = [v3(0.3, -0.6, -0.7), v3(0.3, -0.6, -0.7)]
+    p.hnd = [v3(0.5 + 0.3 * a, 0.7, 0.0), v3(0.5 - 0.3 * b, 0.7, 0.0)]
+    p.foot = [v3(0.14, 0.14 + 0.14 * b, 0.34 + 0.16 * a), v3(0.12, 0.30 + 0.16 * d, 0.14 - 0.22 * b)]
+    p.toe = [v3(0.8, 0.1, 0.25), v3(0.9, 0.15, 0.30)]
+    p.lock = V3 {}
+    p
+}
+
+/// Down on the knees, head hanging, not yet back in the room.
+pub fn an_crumple(c: Cx) -> Pz {
+    let p = Pz {}
+    let w = sinf(c.t * 2.3)
+    let u = an_in(c.st_s, 0.0, 0.22)
+    let heavy = c.kind == H_BASTION || c.kind >= H_GOLEM
+    p.hip = v3(0.02 * w, if heavy { -0.40 } else { -0.52 * u - 0.04 }, -0.06)
+    p.pel = v3(0.16, 0.10, 0.05 * w)
+    p.tor = v3(0.66 + 0.05 * w, 0.22, 0.14 + 0.07 * w)
+    p.hed = v3(1.00 + 0.08 * sinf(c.t * 2.3 - 0.7), 0.20, 0.25 + 0.08 * w)
+    p.foot = [v3(0.10, 0.0, 0.18), v3(0.10, 0.06, -0.50)]
+    p.toe = [v3(0.0, 0.15, 0.35), v3(1.25, 0.10, 0.20)]
+    p.arm = [v3(0.16, -0.94, 0.16 + 0.05 * w), v3(0.18, -0.90, 0.24 - 0.06 * w)]
+    p.hnd = [v3(0.5, 1.0, 0.0), v3(0.5, 1.0, 0.0)]
+    p.grab = v3(0.0, 0.85 * u, 0.0)
+    p.lock = v3(1.0, 1.0, 0.0)
+    if c.air { p = an_limp(c, 1.5) }
+    p
+}
+
+/// Hung in the eye of the storm.
+pub fn an_held(c: Cx) -> Pz {
+    let p = Pz {}
+    let a = sinf(c.t * 3.1 + c.seed)
+    let b = sinf(c.t * 2.3 + c.seed * 2.0)
+    p.tilt = v3(-0.30 + 0.12 * b, 0.10 + 0.03 * a, 0.16 * a)
+    p.pel = v3(-0.14, 0.1 * a, 0.0)
+    p.tor = v3(-0.42 + 0.05 * b, -0.1 * a, 0.08 * b)
+    p.hed = v3(-0.72 + 0.10 * a, 0.20 * b, 0.10 * a)
+    p.arm = [v3(0.72, 0.10 + 0.08 * a, -0.38), v3(0.72, 0.02 - 0.08 * b, -0.42)]
+    p.hnd = [v3(0.5, 0.4, 0.0), v3(0.5, 0.4, 0.0)]
+    p.foot = [v3(0.03, 0.06 + 0.05 * a, -0.18), v3(0.03, 0.22 + 0.05 * b, -0.30)]
+    p.toe = [v3(1.1, 0.1, 0.1), v3(1.2, 0.1, 0.15)]
+    p.lock = V3 {}
+    p
+}
+
+/// Hands on the lip, up and over, in eight ticks.
+pub fn an_mantle(c: Cx) -> Pz {
+    let u = sat(c.at / 8.0)
+    let p = Pz {}
+    p.lock = v3(0.0, 0.0, 1.0)
+    let hang = p
+    hang.arm = [v3(0.05, 0.62, 0.62), v3(0.05, 0.62, 0.62)]
+    hang.hnd = [v3(0.9, 0.0, 0.0), v3(0.9, 0.0, 0.0)]
+    hang.pel = v3(-0.05, 0.0, 0.0)
+    hang.tor = v3(0.12, 0.0, 0.0)
+    hang.hed = v3(-0.30, 0.0, 0.0)
+    hang.foot = [v3(0.02, 0.10, -0.10), v3(0.02, 0.34, 0.14)]
+    hang.toe = [v3(0.9, 0.0, 0.1), v3(0.6, 0.0, 0.2)]
+    let over = p
+    over.arm = [v3(0.10, -0.82, 0.30), v3(0.14, -0.84, 0.26)]
+    over.hnd = [v3(-1.2, 0.2, 0.0), v3(-1.2, 0.2, 0.0)]
+    over.hip = v3(0.0, -0.10, -0.08)
+    over.pel = v3(0.55, 0.10, 0.0)
+    over.tor = v3(0.80, 0.0, 0.10)
+    over.hed = v3(0.10, 0.0, 0.0)
+    over.foot = [v3(0.06, 0.46, 0.34), v3(0.05, 0.14, -0.36)]
+    over.toe = [v3(0.1, 0.0, 0.3), v3(1.1, 0.0, 0.1)]
+    if c.kind == H_BASTION { over.wep[1] = v3(-0.4, -0.3, 0.8) }
+    hang.lerp(over, an_in(u, 0.05, 0.65))
+}
