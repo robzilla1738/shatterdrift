@@ -76,7 +76,7 @@ pub fn Fx.draw(mut x: Fx, m: Match, an: [Anim], mut r: Render, cam: Cam) {
 
     for e in x.echoes {
         let u = e.t / e.life
-        r.people.push(Person { kind: e.kind, root: e.root, bone: e.bone, rim: e.c.scale(0.35), ghost: 0.30 + 0.6 * u, glow: 1.0, flash: 0.35 * (1.0 - u), seed: e.seed })
+        r.people.push(Person { kind: e.kind, root: e.root, bone: e.bone, rim: e.c.scale(0.16), ghost: 0.42 + 0.55 * u, glow: 0.30 * (1.0 - u), flash: 0.0, seed: e.seed })
     }
     // The floor first, then stone, smoke, skins of light, ribbons, sparks, and the great rings over all.
     x.node(V3 {}, 0.0, V3 {}, 0.0, V3 {}, 0.0, 0.0, 0.0, 0.0, true)
@@ -136,7 +136,7 @@ fn Fx.lights(mut x: Fx, mut r: Render) {
             if b.t >= b.life { continue }
             let u = b.t / b.life
             let g = 1.0 - (1.0 - u) * (1.0 - u)
-            let q = Ring { p: b.p, r: fmax(b.r * g, 0.05), wide: b.wide, power: b.power * (1.0 - u) * smooth(0.0, 0.08, u + 0.03) }
+            let q = Ring { p: b.p, r: fmax(b.r * g, 0.05), wide: b.wide * 0.6, power: b.power * 0.55 * (1.0 - u) * smooth(0.0, 0.08, u + 0.03) }
             let taken = false
             for o in r.rings { if o.p.sub(q.p).len2() < 0.0001 && absf(o.r - q.r) < 0.001 { taken = true } }
             if !taken && q.power > best {
@@ -201,10 +201,11 @@ fn Fx.pools(mut x: Fx, m: Match) {
                     let g = x.nodes[t * FX_NODES + (q.head + FX_NODES - q.n + k + FX_NODES - 2) % FX_NODES]
                     let e = h.p.add(n.p).scale(0.5625).sub(g.p.add(j.p).scale(0.0625))
                     let w = (h.age + n.age) * 0.5 / q.life
-                    x.node(e, (h.w + n.w) * 0.5 * mix(1.0, 1.0 - sat(w), q.taper), q.c, q.a * (1.0 - w * w), n.side, (h.u + n.u) * 0.5, q.style, q.seed, sat(w), false)
+                    x.node(e, (h.w + n.w) * 0.5 * mix(1.0, (1.0 - sat(w)) * smooth(0.0, 0.45, (k.to_f32() - 0.5) / (q.n - 1).to_f32()), q.taper), q.c, q.a * (1.0 - w * w), n.side, (h.u + n.u) * 0.5, q.style, q.seed, sat(w), false)
                 }
             }
-            x.node(n.p, n.w * mix(1.0, 1.0 - u, q.taper), q.c, a, n.side, n.u, q.style, q.seed, u, k == 0)
+            let point = mix(1.0, smooth(0.0, 0.45, k.to_f32() / (q.n - 1).to_f32()), q.taper)
+            x.node(n.p, n.w * mix(1.0, 1.0 - u, q.taper) * point, q.c, a, n.side, n.u, q.style, q.seed, u, k == 0)
         }
     }
 }
@@ -259,7 +260,7 @@ fn Fx.smear(mut x: Fx, m: Match, s: Sweep) {
         let a = mix(tail, head, t)
         let d = s.x.scale(cosf(a)).add(s.y.scale(sinf(a)))
         let w = s.wide * (0.25 + 0.75 * sinf(fmin(t * 1.15, 1.0) * PI * 0.5)) * (1.0 - 0.35 * u)
-        x.node(o.mad(d, s.r - w * 0.5), w * 0.5, s.c, (1.0 - u * u) * smooth(0.0, 0.15, t + 0.02), d, a * s.r, RB_SLASH, s.seed, sat((1.0 - t) * 0.65 + u * 0.55), i == 0)
+        x.node(o.mad(d, s.r - w * 0.5), w * 0.5, s.c, (1.0 - u * u) * smooth(0.0, 0.15, t + 0.02), d, a * s.r, RB_SLASH, s.seed, sat((1.0 - t) * 0.48 + u * 0.45), i == 0)
     }
 }
 /// A hanging or taut line between two places.
@@ -375,12 +376,13 @@ fn Fx.thrown(mut x: Fx, m: Match, an: [Anim], q: Proj, mut r: Render) {
     let up = v3(0.0, 1.0, 0.0)
     let w = q.who.to_u64()
     if q.kind == P_BOLT {
-        x.streak(BT_SPARK, q.p.mad(d, -0.3), 0.085, d.scale(0.75), c, 1.0, false)
-        x.now(BT_GLOW, q.p, 0.42, 0.0, 0.0, 0.0, c, 0.5)
+        let big = 1.0 + q.power
+        x.streak(BT_SPARK, q.p.mad(d, -0.5), 0.15 * big, d.scale(1.25 * big), c, 1.3, false)
+        x.now(BT_GLOW, q.p, 0.65 * big, 0.0, 0.0, 0.0, c, 0.5)
         x.glow(q.p, 3.0, c.scale(0.5))
     } else if q.kind == P_BOLAS {
-        x.place(mut r, PP_BOLAS, M4.along(d, up, q.p).mul(M4.yaw(V3 {}, q.t * 26.0)), 0.6, [0.0; 4])
-        x.now(BT_GLOW, q.p, 0.8, 0.0, 0.0, 0.0, c, 0.5)
+        x.place(mut r, PP_BOLAS, M4.along(d, up, q.p).mul(M4.yaw(V3 {}, q.t * 26.0)).scaled(1.5), 0.9, [0.0; 4])
+        x.now(BT_GLOW, q.p, 1.2, 0.0, 0.0, 0.0, c, 0.6)
         x.glow(q.p, 5.0, c.scale(0.7))
     } else if q.kind == P_PYLON { x.place(mut r, PP_PYLON, M4.along(up.mad(v3(sinf(q.t * 9.0), 0.0, cosf(q.t * 9.0)), 0.7), v3(0.0, 0.0, 1.0), q.p).scaled(0.7), 1.0, [0.0; 4]) } else if q.kind == P_HARPOON {
         x.place(mut r, PP_HARPOON, M4.along(d, up, q.p), 1.0, [0.0; 4])
@@ -455,8 +457,8 @@ fn Fx.zone(mut x: Fx, m: Match, z: Zone, mut r: Render) {
         x.disc(DS_WIND, p, v3(sinf(x.t), 1.4, cosf(x.t)).norm(), 0.0, 1.25, c, 0.5, 0.3, 0.2)
         x.glow(p, 6.5, c.scale(0.7))
     } else if z.kind == Z_UPDRAFT {
-        x.shell(SH_DRAFT, z.p, up, fmax(z.r, 1.4) * 1.2, 15.0, c, 0.8 * in_ * out, 0.0, 0.1)
-        x.shell(SH_DRAFT, z.p, up, fmax(z.r, 1.4) * 0.6, 12.0, v3(6.0, 8.0, 7.6), 0.5 * in_ * out, 0.0, 0.6)
+        x.shell(SH_DRAFT, z.p, up, fmax(z.r, 1.4) * 1.2, 15.0, c, 0.45 * in_ * out, 0.0, 0.1)
+        x.shell(SH_DRAFT, z.p, up, fmax(z.r, 1.4) * 0.6, 12.0, c, 0.28 * in_ * out, 0.0, 0.6)
         x.decal(DC_STORM, z.p, up, v3(0.0, 0.0, 1.0), fmax(z.r, 1.4) * 1.3, 0.0, c, 0.9 * out, 0.0, 0.0, 0.8)
         x.glow(z.p.up(1.5), 7.0, c.scale(0.7 * out))
     } else if z.kind == Z_TEMPEST {

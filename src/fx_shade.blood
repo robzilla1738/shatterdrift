@@ -21,7 +21,8 @@ const FX_F: str = r#"
 #define GL .19
 uniform highp sampler2D s11;out vec4 O;
 float sceneD(){return linz(texelFetch(s11,ivec2(gl_FragCoord.xy),0).r);}
-float meet(float soft){return clamp((sceneD()-linz(gl_FragCoord.z))/soft,0.,1.);}
+// Soft where it meets the scene, and gone before it can fill the lens.
+float meet(float soft){float z=linz(gl_FragCoord.z);return clamp((sceneD()-z)/soft,0.,1.)*smoothstep(.5,2.4,z);}
 float haze(vec3 p){return exp(-distance(p,cam.xyz)*uFog*1.5);}
 // Light of colour c with a white heart where h nears one, covering `k` of what is behind so colours survive a sunlit wall.
 vec4 hot(vec3 c,float a,float h,float k){float w=h*h*(3.-2.*h);return vec4(mix(c*GL,vec3(dot(c,vec3(.33)))*.8+c*.45,w)*a,clamp(a*k,0.,.96));}
@@ -73,9 +74,9 @@ void main(){
  else if(id==5){float x=abs(q.x),y=abs(q.y);float a=pow(max(1.-x,0.),3.)*smoothstep(.045,.0,y*(1.+x*6.)*.5)+pow(max(1.-y,0.),3.)*smoothstep(.045,0.,x*(1.+y*6.)*.5)*.7+pow(max(1.-r*1.6,0.),4.);O=hot(c.rgb,a*c.a,clamp(a*.6,0.,1.),.1)*meet(.3);}
  else if(id==6){
   // Flame: bright at birth, dark at the end, torn by rising noise.
-  vec2 w=q*1.4+vec2(sd*37.,sd*11.-age*1.6);float n=fb(w*1.5);float d=1.05-r-(n-.3)*1.05-age*.55;float a=smoothstep(.0,.16,d);if(a<.004)discard;
+  vec2 w=q*1.4+vec2(sd*37.,sd*11.-age*1.6);float n=fb(w*1.5+vn(w*2.3)*.7);float d=1.1-r-(n-.28)*1.7-age*.5;float a=smoothstep(.0,.30,d);if(a<.004)discard;
   float h=clamp(d*1.5*(1.-age*.9)+.15*(1.-age),0.,1.);vec3 f=mix(c.rgb*.16,c.rgb,smoothstep(.05,.4,h));f=mix(f,c.rgb*1.3+vec3(1.,.8,.4)*lum(c.rgb)*1.2,smoothstep(.42,.9,h));
-  a*=c.a*meet(.5);O=vec4(f*a*GL,a*mix(.9,.55,h));
+  a*=c.a*meet(.5);O=vec4(f*a*GL*1.3,a*mix(.45,.6,h));
  }
  else if(id==7){
   // A far bird: two wings that beat.
@@ -129,7 +130,7 @@ void main(){
  else if(id==3){
   // Slash: solid leading edge at y = 1, torn into strokes behind and toward the tail.
   float n=vn(vec2(u*1.6+st.y*13.,y*5.+st.y*7.))*.6+vn(vec2(u*.7,y*13.+st.y*3.))*.4;float k=(y*.5+.5);float cut=smoothstep(-.06,.06,k-age*1.05-(n-.25)*.75*(1.-k*.55));
-  float ed=smoothstep(.72,.93,k)*smoothstep(1.,.96,k);a=cut*(.25+.75*k)*smoothstep(1.,.97,k)*c.a;if(a<.004)discard;O=hot(c.rgb,a*(.75+ed*1.2),clamp(ed+smoothstep(.55,.95,k)*.35,0.,1.)*(1.-age),.8)*m;
+  float ed=smoothstep(.72,.93,k)*smoothstep(1.,.96,k);a=cut*(.25+.75*k)*smoothstep(1.,.97,k)*c.a;if(a<.004)discard;O=hot(c.rgb,a*(1.05+ed),clamp(ed+smoothstep(.45,.95,k)*.55,0.,1.)*(1.-age*.8),.9)*m;
  }
  else if(id==4){
   // Cable: twisted steel, lit from above.
@@ -147,7 +148,7 @@ void main(){
  }
  else if(id==8){
   // Flight trail: clean comic band, bright rails, broken strokes inside.
-  float n=vn(vec2(u*.55+st.y*5.,y*7.+st.y*11.));float e=smoothstep(.10,.03,abs(ay-.86));float k=smoothstep(age*.9,age*.9+.12,n*.9+.12);a=(e*.9+k*(1.-ay*.4)*.5+smoothstep(.3,.0,ay)*.45)*smoothstep(1.,.94,ay)*c.a;O=hot(c.rgb,a,clamp(smoothstep(.28,.0,ay)*(1.-age)+e*.3,0.,1.),.75)*meet(.3);
+  float n=vn(vec2(u*.55+st.y*5.,y*7.+st.y*11.));float e=smoothstep(.10,.03,abs(ay-.86));float k=smoothstep(age*.9,age*.9+.12,n*.9+.12);a=(e*.55+k*(1.-ay*.4)*.5+smoothstep(.22,.0,ay)*.35)*smoothstep(1.,.94,ay)*(1.-age*.5)*c.a;O=hot(c.rgb,a,clamp(smoothstep(.16,.0,ay)*(1.-age)*.9+e*.1,0.,1.),.7)*meet(.3);
  }
  else {float n=vn(vec2(u*2.-uTime*2.,y*2.+st.y));a=(1.-ay)*(1.-ay)*n*c.a;O=vec4(c.rgb*a*GL*m,0.);}
 }
@@ -277,10 +278,10 @@ void main(){
   float y=(q.y-.5)*2.;float w=q.x*6.;float s=fb(vec2(w*1.+y*2.4-uTime*2.6,y*3.2+sd)),s2=fb(vec2(w*2.-y*3.-uTime*4.1,y*5.+sd+4.));float b=smoothstep(.50,.60,s)*.55+smoothstep(.53,.60,s2)*.45;float rim=pow(fr,2.4);A=(b*(.35+.65*fr)+rim*.7)*clamp(gap*2.,0.,1.);H=smoothstep(.57,.66,s)*.5+rim*.3;K=.45;
  }else if(id==3){
   // Guard: six-sided plates.
-  vec2 h=vec2(q.x*22.,q.y*11.);h.x+=mod(floor(h.y),2.)*.5;vec2 g=abs(fract(h)-.5);float e=smoothstep(.40,.48,max(g.x,g.y));float rim=pow(fr,2.);A=rim*.9+e*(.18+.6*rim);H=rim*e;A*=clamp(gap*3.,0.,1.);K=.3;
+  vec2 h=vec2(q.x*16.,q.y*8.),hr=vec2(1.,1.732),ha=mod(h,hr)-hr*.5,hb=mod(h-hr*.5,hr)-hr*.5,g=abs(dot(ha,ha)<dot(hb,hb)?ha:hb);float e=smoothstep(.41,.48,max(g.x,dot(g,vec2(.5,.866))))*smoothstep(.06,.2,q.y)*smoothstep(.94,.8,q.y);float rim=pow(fr,2.);A=rim*.9+e*(.18+.6*rim);H=rim*e;A*=clamp(gap*3.,0.,1.);K=.3;
  }else if(id==4){
   // Pillar of light: brightest through its middle, strands racing up.
-  float hh=q.y*f.w;float s=vn(vec2(q.x*18.+sd*7.,hh*.22-uTime*7.))*.6+vn(vec2(q.x*41.,hh*.5-uTime*13.))*.4;float body=pow(nv,1.6);float core=pow(nv,7.);A=(body*(.28+.75*smoothstep(.42,.75,s))+core*.8)*smoothstep(1.,.35,q.y)*clamp(gap*1.2,0.,1.);H=core*.8+smoothstep(.7,.9,s)*.25;K=.35;
+  float hh=q.y*f.w;float s=vn(vec2(q.x*18.+sd*7.,hh*.22-uTime*7.))*.6+vn(vec2(q.x*41.,hh*.5-uTime*13.))*.4;float body=pow(nv,1.6);float core=pow(nv,16.);A=(body*(.34+.75*smoothstep(.42,.75,s))+core*.8)*smoothstep(1.,.35,q.y)*smoothstep(0.,1.5,hh)*clamp(gap*1.2,0.,1.);H=core*.85+smoothstep(.74,.92,s)*.2;K=.6;
  }else if(id==5){
   // Shock cone: the nose at the root, rings peeling back.
   float g=fract(q.y*3.2-uTime*6.+sd);float s=vn(vec2(q.x*30.+sd,q.y*2.-uTime*9.));float ring=smoothstep(.72,1.,g);A=(pow(fr,1.3)*.8+ring*.5+smoothstep(.55,.85,s)*.5)*pow(1.-q.y,1.1)*1.1*clamp(gap*3.,0.,1.);H=smoothstep(.3,.0,q.y)*.8+ring*.2;K=.35;

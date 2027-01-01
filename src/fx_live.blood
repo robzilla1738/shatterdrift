@@ -177,11 +177,11 @@ fn Fx.body(mut x: Fx, m: Match, an: [Anim], k: u64, dt: f32) {
     if f.state == S_GRAPPLE && sp > 10.0 { x.lay(fx_key(k, 10), mid, V3 {}, 0.22, RB_FIRE, c, 0.7, 0.34, 1.0) }
 
     // Limbs that strike leave their own line; each hero's in its own manner.
-    if f.act != A_NONE && !held && (f.kind == H_KAEL || f.kind == H_BASTION || f.kind == H_VANE && f.act == A_R) && (f.act == A_BASIC || f.act == A_RIPOSTE || f.act == A_KNEE) {
+    if f.act != A_NONE && !held && f.kind == H_KAEL && (f.act == A_BASIC || f.act == A_RIPOSTE || f.act == A_KNEE) {
         for q in 0u32..2 {
             let h = an[k].hand[q.to_u64()]
             let out = h.sub(an[k].chest)
-            if out.length() > 0.3 { x.lay(fx_key(k, 11 + q), h, V3 {}, if f.kind == H_BASTION { 0.20 } else { 0.09 }, if f.kind == H_KAEL { RB_FIRE } else { RB_GLOW }, c, 0.8, 0.16, 1.0) }
+            if out.length() > 0.3 { x.lay(fx_key(k, 11 + q), h, V3 {}, 0.10, RB_FIRE, c, 0.8, 0.16, 1.0) }
         }
     }
     if f.act == A_DODGE || f.act == A_E && f.kind == H_VANE || f.act == A_R && f.kind == H_VANE {
@@ -199,7 +199,7 @@ fn Fx.body(mut x: Fx, m: Match, an: [Anim], k: u64, dt: f32) {
     if f.act == A_E && f.kind == H_BASTION {
         for q in 0..2 {
             let p = mid.mad(way, -0.5).add(way.cross(up).norm().scale(if q == 0 { 0.5 } else { -0.5 })).up(0.35)
-            x.spray(Spray { n: x.some(44.0, dt), kind: BT_FLAME, p, jit: 0.1, d: way.scale(-1.0), cone: 0.15, v0: 5.0, v1: 12.0, c, s0: 0.14, s1: 0.28, grow: 0.9, l0: 0.14, l1: 0.3, drag: 3.0 })
+            x.spray(Spray { n: x.some(110.0, dt), kind: BT_FLAME, p, jit: 0.1, d: way.scale(-1.0), cone: 0.15, v0: 5.0, v1: 12.0, c, s0: 0.12, s1: 0.20, grow: 0.3, l0: 0.10, l1: 0.22, drag: 3.0 })
         }
         x.lay(fx_key(k, 15), mid, V3 {}, 0.9, RB_FLIGHT, c, 0.6, 0.28, 1.0)
         if f.grounded && x.often(40.0, dt) { x.spray(Spray { n: 1, kind: BT_SMOKE, p: f.p.up(0.2), jit: 0.5, d: way.scale(-1.0).up(0.4), cone: 0.5, v0: 1.0, v1: 4.0, c: fx_dust(f.surf), a: 0.7, s0: 0.3, s1: 0.6, grow: 1.2, l0: 0.5, l1: 1.0, drag: 2.0 }) }
