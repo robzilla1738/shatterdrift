@@ -33,6 +33,7 @@ blood test --engine native
 sh build.sh                                 # makes dist/
 node tools/boot.cjs 0                       # starts the game without a browser and finds traps
 node tools/shot.cjs dist script.json 960 540   # pictures, see the head of the file
+node tools/studio.cjs dist out.png 2,10,1.6,1.5,24   # quick character portraits
 ```
 `vm_debug` in `main.blood` has hooks for posing, placing, free cameras and letting a bot play you.
 

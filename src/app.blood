@@ -5,7 +5,7 @@ pub struct Game {
     pub r: Render, pub m: Match, pub an: Vec<Anim>, pub fx: Fx, pub eye: Eye, pub hud: Hud, pub menu: Menu, pub sound: Sound, pub i: Input, pub sky: Sky, pub chart: Chart,
     pub screen: u32, pub t: f32, pub left: f32, pub stage: u32, pub press: u32, pub dirty: bool,
     /// Test hooks: a fixed camera, and a fixed light on one body.
-    pub free: bool, pub auto: bool,
+    pub studio: [f32; 8], free: bool, pub auto: bool,
     /// Test hook: no interface and no veil, for pictures of the world alone.
     pub bare: bool,
     /// Test hook: a bot holds your pad while the picture stays yours.
@@ -21,7 +21,7 @@ pub struct Game {
 pub fn Game.new(seed: u32, mobile: bool) -> Game {
     Game {
         r: Render.new(mobile), m: Match.new(MAP_COLISEUM, MODE_PRISM, Choice {}, seed), an: [], fx: Fx.new(), eye: Eye.new(), hud: Hud.new(), menu: Menu.new(), sound: Sound.new(), i: Input {}, sky: golden_hour(), chart: Chart.new(),
-        screen: SC_TITLE, t: 0.0, left: 0.0, stage: 0, press: 0, dirty: false, free: false, auto: true, bare: false, robot: false, end_t: 0.0, veil: 1.0, seed, cast: [], cast_kind: [99; 3],
+        screen: SC_TITLE, t: 0.0, left: 0.0, stage: 0, press: 0, dirty: false, studio: [0.0; 8], free: false, auto: true, bare: false, robot: false, end_t: 0.0, veil: 1.0, seed, cast: [], cast_kind: [99; 3],
         coach: Coach.new(), wide: false, held: NOBODY, held_yaw: 0.0, held_pitch: 0.0,
     }
 }
@@ -328,11 +328,12 @@ pub fn Game.frame(mut g: Game) {
             g.start(g.menu.pick, g.seed)
         } else if go == GO_RESUME { g.screen = SC_PLAY } else if go == GO_TITLE { g.home() }
     }
+    if g.studio[0] > 0.5 { g.model(mut look, dt) }
     g.veil = damp(g.veil, 0.0, 5.0, dt)
     if g.bare { g.veil = 0.0 }
     look.fade = fmax(look.fade, g.veil)
     look.dt = dt
-    g.r.adapt(dt)
+    if g.studio[0] < 0.5 { g.r.adapt(dt) }
     g.r.draw(g.eye.cam, if show { g.stand().0 } else { f.p }, g.sky, g.t, look)
 }
 /// A new scene begins: dark for a moment, and nothing carried over from the last one.
@@ -392,6 +393,31 @@ fn Game.pose_hero(mut g: Game, dt: f32) {
         g.put_on(n, f.kind, p.mad(x, s * gap).mad(heading(yaw, 0.0), -1.1), yaw - s * 0.14, g.end_t, if won { 1 } else { 2 }, dt)
         n += 1
     }
+}
+/// Test hook: one body alone before the sky, with all else left out so that a picture is quick.
+/// Kind, angle round it in degrees, height of the lens' aim, distance, field of view in degrees, pose (see `put_on`), clock.
+fn Game.model(mut g: Game, mut look: Look, dt: f32) {
+    let q = g.studio
+    let (p, yaw) = g.stand()
+    g.r.people.clear()
+    g.r.fx.clear()
+    g.r.rings.clear()
+    g.r.hud.clear()
+    g.r.lamps.clear()
+    let near: Vec<Draw> = []
+    for d in g.r.draws { if d.mid.sub(p).length() < 6.0 && d.size < 9.0 { near.push(d) } }
+    g.r.draws.clear()
+    for d in near { g.r.draws.push(d) }
+    while g.cast.len() < 3 { g.cast.push(Anim {}) }
+    g.studio[7] += dt
+    g.put_on(0, q[1].to_u32(), p, yaw, q[7], q[6].to_u32(), dt)
+    let at = p.up(q[3])
+    g.eye.cam.p = at.mad(heading(yaw + q[2] * PI / 180.0, 0.05), q[4])
+    g.eye.cam.f = at.sub(g.eye.cam.p).norm()
+    g.eye.cam.up = v3(0.0, 1.0, 0.0)
+    g.eye.cam.fov = q[5] * PI / 180.0
+    g.veil = 0.0
+    look = Look { dt }
 }
 /// Poses one body of the cast; `how` 0 stands, 1 celebrates, 2 takes it badly.
 fn Game.put_on(mut g: Game, n: u64, kind: u32, p: V3, yaw: f32, clock: f32, how: u32, dt: f32) {

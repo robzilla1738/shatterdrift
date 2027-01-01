@@ -224,7 +224,11 @@ pub fn vm_debug(h: u64, a: [f32]) {
     } else if c == 16 { g.coach.known = a[1].to_u32() } else if c == 17 {
         g.m.rules.doom = a[1].to_u32()
         g.m.rules.doom_t = 12.0
-    } else if c == 8 { g.bare = a[1] > 0.5 } else if c == 9 { g.robot = a[1] > 0.5 } else if c == 7 && who < g.m.f.len() {
+    } else if c == 18 {
+        g.studio[0] = 1.0
+        for k in 0..7 { g.studio[k + 1] = a[k + 1] }
+        g.r.cut = true
+    } else if c == 19 { g.studio[0] = 0.0 } else if c == 8 { g.bare = a[1] > 0.5 } else if c == 9 { g.robot = a[1] > 0.5 } else if c == 7 && who < g.m.f.len() {
         g.m.f[who].v = v3(a[2], a[3], a[4])
         g.m.f[who].grounded = false
     }
