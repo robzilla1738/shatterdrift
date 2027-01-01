@@ -100,7 +100,7 @@ pub struct Ring { pub p: V3, pub r: f32, pub wide: f32, pub power: f32 }
 @derive(Copy)
 pub struct Sky { pub sun: V3, pub key: V3, pub zen: V3, pub hor: V3, pub amb: f32 = 1.0, pub exp: f32 = 1.0, pub fog: f32 = 0.0008, pub sea: f32 = -34.0 }
 pub fn golden_hour() -> Sky {
-    Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.845, 0.615).scale(3.7), zen: v3(0.060, 0.185, 0.500), hor: v3(0.470, 0.385, 0.330), amb: 1.30 }
+    Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.845, 0.615).scale(3.7), zen: v3(0.060, 0.185, 0.500), hor: v3(0.470, 0.385, 0.330), amb: 1.22, exp: 0.94 }
 }
 
 /// What the lens does this frame.
@@ -529,7 +529,7 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
             if d.layer < 2 && d.cast && d.mid.sub(hero).length() < reach + d.size { r.one(d, at[k]) }
         }
         r.g.use_program(PR_ZBODY)
-        for k in 0..r.people.len() { if r.people[k].where_at().sub(hero).length() < reach { r.someone(k, who[k], cam.p, (1 + c).to_u64()) } }
+        for k in 0..r.people.len() { if r.people[k].where_at().sub(hero).length() < reach { r.someone(k, who[k], cam.p, if c == 0 && r.people[k].where_at().sub(cam.p).length() < 7.0 { 1 } else { 2 }) } }
     }
     r.g.bind_tex(3, TX_SHADOW)
 

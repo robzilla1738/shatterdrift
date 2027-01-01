@@ -345,7 +345,7 @@ vec3 shade(Mat m,vec3 p,vec3 ng){
  // Light through leaves and cloth: brightest looking into the sun, green-gold.
  if(m.sss>0.)c+=m.alb*vec3(1.05,1.15,.55)*m.sss*uKeyC*sh*(.10*max(-nl,0.)+.34*pow(max(dot(-v,uKey),0.),3.));
  // Shade is blue from above and warm from below, where sunlit stone and cloud throw light back.
- float up=m.n.y*.5+.5;vec3 amb=mix(uHor*.34+uKeyC*.050,uZen*1.02+uHor*.20,smoothstep(.1,.95,up));amb+=uKeyC*.026*max(dot(m.n,-uKey*vec3(1.,-.3,1.)),0.);
+ float up=m.n.y*.5+.5;vec3 amb=mix(uHor*.34+uKeyC*.050,uZen*.86+uHor*.30,smoothstep(.1,.95,up));amb+=uKeyC*.026*max(dot(m.n,-uKey*vec3(1.,-.3,1.)),0.);
  c+=dif*amb*uAmb*m.ao;
  for(int i=0;i<uDyn;i++){vec4 l=F[16+i*2];vec3 d=l.xyz-p;float q=length(d);if(q<l.w){d/=q;float e=1.-q/l.w;c+=(dif*max(dot(m.n,d)*.7+.3,0.)+f0*D_ggx(max(dot(m.n,normalize(v+d)),0.),max(a,.05))*.2)*F[17+i*2].rgb*e*e*m.ao;}}
  if(cam.w<.5){vec3 r=reflect(-v,m.n);float hz=clamp(1.+dot(r,ng)*1.2,0.,1.);c+=textureLod(s6,r,ro*5.5).rgb*envF(f0,ro,nv)*mix(1.,m.ao,.8)*hz*mix(.75,1.15,m.metal);c+=m.metal*f0*mix(uHor*.30+uKeyC*.03,uZen*.5+uHor*.35,up)*m.ao*.55;
@@ -393,13 +393,13 @@ void main(){
  if(hot>0.){vec3 wb=vO+(texture(s4,vO*2.1).rba-.5)*.11;float n=texture(s4,wb*1.25+.2).a-.5,q=abs(n)/max(length(vec2(dFdx(n),dFdy(n))),1e-4)*px*.7;
   float pa=smoothstep(.56-.10*hot,.66-.10*hot,texture(s4,vO*.55+.37).b),w=(.0022+.0022*hot)*(.5+.5*pa),ln=smoothstep(w+px*.8,w*.4,q)*min(1.,w*2.2/px),ha=exp(-q*55.)*.5;
   float beat=.8+.2*sin(uTime*9.+vO.y*7.)+wild*step(.80,h21(vec2(floor(uTime*18.),floor(vO.y*7.))))*.9;
-  vec3 hc=mix(vec3(1.,.30,.05),vec3(.55,.20,1.),wild);m.emi+=(hc*ha*.30+mix(hc,vec3(1.),.30)*ln*3.)*pa*hot*beat;
+  vec3 hc=mix(vec3(1.,.30,.05),vec3(.55,.20,1.),wild);m.emi+=(hc*ha*.30+mix(hc,vec3(1.),.12)*ln*3.)*pa*hot*beat;
   // Heat gathers at the edges.
   m.emi+=hc*pow(1.-max(dot(N,V),0.),4.)*.55*hot*beat;}
  vec3 c=shade(m,vP,N);
  // A fighter's shaded side is kept readable, as a film crew would: soft sky from above and a warm lamp beside the lens.
  float nv=max(dot(m.n,V),0.);vec3 own=m.alb*(1.-m.metal*.6);
- c+=own*mix(uHor*.30,uZen*.80+uHor*.16,N.y*.5+.5)*(.38+.34*m.ao)+own*vec3(.60,.485,.40)*(nv*.75+.25)*(.45+.55*m.ao);
+ c+=own*mix(uHor*.30,uZen*.80+uHor*.16,N.y*.5+.5)*(.38+.34*m.ao)+own*vec3(.70,.565,.465)*(nv*.75+.25)*(.45+.55*m.ao);
  // Two lights along the silhouette: the sky's, white and strongest where the sun comes round the body, and the team's.
  float edge=1.-max(dot(N,V),0.),f=smoothstep(.60,.90,edge),close=mix(1.,.55,smoothstep(8.,2.5,length(cam.xyz-vP)));
  vec3 side=normalize(uKey-V*dot(uKey,V)+1e-4);
