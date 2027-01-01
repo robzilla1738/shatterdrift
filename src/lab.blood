@@ -1,0 +1,90 @@
+/// A bare proving ground for measuring: one flat isle with a hill, a wall and a hole beside it, no minds and no rules.
+/// Used by tools/feel.cjs and the tests; the game itself never opens it.
+namespace shatterdrift
+
+/// A disc of radius 40 about the origin, its top at y = 0. A 20 degree hill 30 m long rises along -X from x = -6, z = 10; a 12 m wall
+/// stands at z = 18 facing the middle.
+pub fn lab_arena() -> Arena {
+    let a = Arena.none()
+    let s = Solid.new()
+    s.sector(V3 {}, 0.0, 40.0, -6.0, 0.0, 0.0, TAU, 0.0, 48)
+    s.ramp(v3(-4.0, 0.0, 8.0), v3(-32.0, 10.2, 8.0), 8.0, 10.0)
+    s.box(v3(8.0, 0.0, 19.0), 0.0, 16.0, 12.0, 2.0)
+    let _ = a.add("LAB", V3 {}, 0.0, move s)
+    a
+}
+/// `n` fighters of the given kind on the proving ground, each on its own team, four metres apart along X.
+pub fn lab_match(n: u32, kind: u32, seed: u32) -> Match {
+    let m = Match.new(MAP_COLISEUM, MODE_RANGE, Choice {}, seed)
+    m.a = lab_arena()
+    m.f.clear()
+    m.pad.clear()
+    m.proj.clear()
+    m.zone.clear()
+    m.ev.clear()
+    m.tick = 0
+    for k in 0..n {
+        m.f.push(Fighter { kind, team: k, p: v3(k.to_f32() * 4.0, 0.0, 0.0), grounded: true, state: S_GROUND })
+        m.pad.push(Pad {})
+    }
+    for k in 0..n { m.refit(k) }
+    m
+}
+
+@export("vm_lab_open")
+pub fn vm_lab_open(seed: u32) -> u64 { std.hot.box_new<Match>(move lab_match(2, 0, seed)) }
+/// 0 fighter: who, kind, place xyz, yaw, percent, relic, level. 1 pad: who, go xz, aim xyz, held, hit. 2 run: ticks (presses last one tick).
+/// 3 speed: who, velocity xyz. 4 rail from xyz to xyz.
+@export("vm_lab")
+pub fn vm_lab(h: u64, a: [f32]) {
+    let .Some(m) = std.hot.try_box_take<Match>(h) else { return }
+    defer { std.hot.box_put<Match>(h, move m) }
+    let c = a[0].to_u32()
+    let i = a[1].to_u64()
+    if c == 0 {
+        while m.f.len() <= i {
+            m.f.push(Fighter { team: m.f.len().to_u32() })
+            m.pad.push(Pad {})
+        }
+        m.f[i] = Fighter { kind: a[2].to_u32(), team: i.to_u32(), p: v3(a[3], a[4], a[5]), yaw: a[6], pct: a[7], relic: [a[8].to_u32(), 0, 0], level: fmax(a[9], 1.0).to_u32() }
+        if a[2] > 3.5 {
+            m.f[i].hp = 300.0
+            m.f[i].hp_max = 300.0
+        }
+        m.refit(i.to_u32())
+        m.pad[i] = Pad {}
+    } else if c == 1 {
+        let f = v3(a[4], a[5], a[6]).norm()
+        let eye = m.f[i].p.up(1.8)
+        m.pad[i] = Pad { go: v3(a[2], 0.0, a[3]), aim: f, at: eye.mad(f, m.a.ray(eye, f, 80.0).t), held: a[7].to_u32(), hit: a[8].to_u32() }
+    } else if c == 2 {
+        for _ in 0..a[1].to_u32() {
+            m.ev.clear()
+            m.tick()
+            for k in 0..m.pad.len() { m.pad[k].hit = 0 }
+        }
+    } else if c == 3 {
+        m.f[i].v = v3(a[2], a[3], a[4])
+        m.f[i].grounded = false
+        m.f[i].state = S_AIR
+    } else if c == 4 { m.a.string([v3(a[1], a[2], a[3]), v3(a[4], a[5], a[6])], 0, 0) }
+}
+/// Twenty-four numbers about fighter `i`, then up to ten events of four.
+@export("vm_lab_peek")
+pub fn vm_lab_peek(h: u64, i: u32, mut o: [f32]) -> u32 {
+    let .Some(m) = std.hot.try_box_take<Match>(h) else { return 0 }
+    defer { std.hot.box_put<Match>(h, move m) }
+    let f = m.f[i.to_u64()]
+    let q: [f32; 24] = [
+        f.p.x, f.p.y, f.p.z, f.v.x, f.v.y, f.v.z, f.pct, f.state.to_f32(), f.act.to_f32(), f.act_t.to_f32(), f.stop.to_f32(), f.stun.to_f32(),
+        if f.grounded { 1.0 } else { 0.0 }, f.mag, f.cd[0], f.cd[1], f.cd[2], f.cd[3], f.falls.to_f32(), f.kos.to_f32(), f.charge, m.proj.len().to_f32(), m.zone.len().to_f32(), f.yaw,
+    ]
+    for k in 0..24 { o[k] = q[k] }
+    let n: u64 = if m.ev.len() > 10 { 10 } else { m.ev.len() }
+    for k in 0..n {
+        let e = m.ev[k]
+        let r: [f32; 4] = [e.kind.to_f32(), e.who.to_f32(), e.mag, e.x]
+        for j in 0..4 { o[24 + k * 4 + j] = r[j] }
+    }
+    n.to_u32()
+}

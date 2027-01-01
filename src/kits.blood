@@ -1,0 +1,12 @@
+/// Stub.
+namespace shatterdrift
+fn Match.kit_step(mut m: Match, i: u64) { m.f[i].drive = false }
+fn Match.kit_projectiles(mut m: Match) {}
+fn Match.kit_zones(mut m: Match) {}
+fn kit_freedom(f: Fighter) -> f32 { 1.0 }
+fn kit_can_jump(f: Fighter) -> bool { f.act == A_NONE }
+fn kit_cancel(mut f: Fighter) { f.act = A_NONE }
+fn kit_faces(f: Fighter) -> bool { false }
+fn kit_windup(kind: u32, act: u32) -> u32 { 5 }
+fn Match.kit_wave(mut m: Match, att: u32, p: V3, r: f32, h: Hit, skip: u32) {}
+fn Match.kit_parry(mut m: Match, att: u32, vic: u32, h: Hit) {}

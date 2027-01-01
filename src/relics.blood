@@ -1,0 +1,69 @@
+/// Twelve relics, four to a tier. Each changes how a body moves or how a blow sends it, never a plain number on a sheet.
+namespace shatterdrift
+
+/// Name, one line, tier 1..3. Ids run 1..12; 0 is none.
+pub fn relic_info(id: u32) -> (str, str, u32) {
+    match id {
+        1 => ("Quicksilver Greaves", "Slides run 22% faster and the second jump climbs higher.", 1),
+        2 => ("Titan-Lead Core", "Much heavier: you fly less far, and steer a little less in the air.", 1),
+        3 => ("Windrunner Sash", "Ride wind-rails 30% faster and carve harder through the air.", 1),
+        4 => ("Feather Ballast", "Gravity holds you 18% less.", 1),
+        5 => ("Shatterprism Gauntlet", "Your victims shatter on walls from 95%, and every slam bursts outward.", 2),
+        6 => ("Gale-Rebound Cloak", "A second air-dodge. Teching a wall heals a fifth of your instability.", 2),
+        7 => ("Recoil Mantle", "Whoever strikes you up close is thrown back by part of the blow.", 2),
+        8 => ("Twin-Star Anklets", "A third jump.", 2),
+        9 => ("Jaeger's Meteor Crown", "Spikes launch 25% harder, and time slows for the clean ones.", 3),
+        10 => ("Zero-Point Discharge", "Press relic: vent 45% instability in a shockwave. 45 seconds.", 3),
+        11 => ("Event Horizon Knuckle", "Your blows launch 10% harder and pull instability out of you.", 3),
+        12 => ("Perpetual Engine", "The faster you move, the faster your abilities return.", 3),
+        _ => ("", "", 0),
+    }
+}
+/// Works out a fighter's `Mods` and cooldowns again from its level and relics.
+pub fn Match.refit(mut m: Match, i: u32) {
+    let f = m.f[i.to_u64()]
+    let l = (if f.level > 1 { fmin((f.level - 1).to_f32(), 11.0) } else { 0.0 })
+    let q = Mods { dmg: 1.0 + 0.02 * l, launch: 1.0 + 0.008 * l, haste: 1.0 - 0.022 * l, mass: 0.006 * l }
+    for id in f.relic {
+        match id {
+            1 => {
+                q.slide *= 1.22
+                q.jump *= 1.18
+            },
+            2 => {
+                q.mass += 0.22
+                q.air *= 0.92
+            },
+            3 => {
+                q.rail *= 1.3
+                q.air *= 1.22
+            },
+            4 => { q.lowgrav *= 0.82 },
+            5 => {
+                q.shatter_at = 95.0
+                q.shatter_wave = true
+            },
+            6 => {
+                q.dodges = 2
+                q.tech_heal = 0.2
+            },
+            7 => { q.thorns = 0.35 },
+            8 => { q.extra += 1 },
+            9 => {
+                q.spike *= 1.25
+                q.spike_slow = true
+            },
+            10 => { q.vent = true },
+            11 => {
+                q.launch *= 1.1
+                q.leech = 0.15
+            },
+            12 => { q.surge = 0.6 },
+            _ => {},
+        }
+    }
+    f.mods = q
+    let full: [f32; 5] = [6.0, 10.0, 7.0, 45.0, 45.0]
+    for k in 0..5 { f.cd_max[k] = if k < 4 { full[k] * q.haste } else { full[k] } }
+    m.f[i.to_u64()] = f
+}

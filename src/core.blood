@@ -95,6 +95,8 @@ pub struct Mods {
     pub shatter_wave: bool = false, pub dodges: u32 = 1, pub tech_heal: f32 = 0.0, pub spike: f32 = 1.0, pub spike_slow: bool = false,
     pub vent: bool = false, pub dmg: f32 = 1.0, pub haste: f32 = 1.0, pub speed: f32 = 1.0, pub leech: f32 = 0.0, pub thorns: f32 = 0.0,
     pub guard: f32 = 1.0, pub rail: f32 = 1.0, pub launch: f32 = 1.0, pub lowgrav: f32 = 1.0, pub extra: u32 = 0,
+    /// Cooldowns run this much faster at 20 m/s.
+    pub surge: f32 = 0.0,
 }
 
 @derive(Copy)
@@ -126,6 +128,16 @@ pub struct Fighter {
     // Record.
     pub kos: u32 = 0, pub falls: u32 = 0, pub assists: u32 = 0, pub dealt: f32 = 0.0, pub best: f32 = 0.0, pub streak: u32 = 0,
     pub back_t: f32 = 0.0, pub out: bool = false, pub age: f32 = 0.0, pub land_t: u32 = 99, pub foot: f32 = 0.0, pub carry: bool = false,
+    // Kept by the sim. A press waiting to be used (`want` one button, `want_t` ticks old); ticks since a jump left the ground and since the feet did.
+    pub want: u32 = 0, pub want_t: u32 = 99, pub jumped: u32 = 99, pub air_t: u32 = 0, pub cut: bool = false,
+    /// Wall hops since standing, the velocity brought into the last wall, and ticks left to answer a hard wall hit with a tech.
+    pub hops: u32 = 0, pub wall_v: V3 = V3 {}, pub cling: u32 = 0,
+    /// Seconds: until the next ground dash, geyser or pylon, slide boost; left in a cannon's arc; and glide left, 0..1.
+    pub dash_cd: f32 = 0.0, pub vent_cd: f32 = 0.0, pub slide_cd: f32 = 0.0, pub arc: f32 = 0.0, pub glide: f32 = 1.0,
+    /// Blows taken in a row, the attacker before the last, the percent at which walls shatter this body, and whether it was spiked.
+    pub combo: u32 = 0, pub combo_t: f32 = 0.0, pub aid: u32 = 0xffff, pub aid_t: f32 = 99.0, pub shatter_at: f32 = 120.0, pub spiked: bool = false,
+    /// The action moves the body itself this tick; bodies this action has already struck; its strength; a hook that stays without holding.
+    pub drive: bool = false, pub struck: [u32; 2] = [0; 2], pub power: f32 = 0.0, pub latched: bool = false,
 }
 @inline pub fn Fighter.alive(f: Fighter) -> bool { f.state != S_DEAD && !f.out }
 @inline pub fn Fighter.mid(f: Fighter) -> V3 { v3(f.p.x, f.p.y + TALL[f.kind.to_u64()] * 0.55, f.p.z) }
@@ -142,6 +154,8 @@ pub struct Hit {
     pub what: u32 = 1,
     /// Downward blow that earns the spike bonuses; light blows that super armour shrugs off are judged by size.
     pub spike: bool = false, pub fire: bool = false, pub quiet: bool = false,
+    /// Struck from afar: the attacker does not share the freeze.
+    pub far: bool = false,
 }
 
 // ── things in the air and on the ground ─────────────────────────────────────────────────────────
@@ -159,6 +173,8 @@ pub const P_SHARD: u32 = 8
 pub struct Proj {
     pub kind: u32 = 0, pub who: u32 = 0, pub team: u32 = 0, pub p: V3 = V3 {}, pub v: V3 = V3 {}, pub was: V3 = V3 {}, pub life: f32 = 1.0, pub t: f32 = 0.0,
     pub r: f32 = 0.2, pub hitmask: u32 = 0, pub bounce: u32 = 0, pub to: V3 = V3 {}, pub power: f32 = 0.0, pub back: bool = false, pub dead: bool = false, pub id: u32 = 0,
+    /// Bodies 32 and up already struck (`hitmask` has the first 32).
+    pub more: u32 = 0,
 }
 
 pub const Z_PYLON: u32 = 0
@@ -179,6 +195,7 @@ pub const Z_SHOCK: u32 = 8
 pub struct Zone {
     pub kind: u32 = 0, pub who: u32 = 0, pub team: u32 = 0, pub p: V3 = V3 {}, pub r: f32 = 1.0, pub dir: V3 = V3 {}, pub t: f32 = 0.0, pub life: f32 = 1.0,
     pub hitmask: u32 = 0, pub step: u32 = 0, pub power: f32 = 0.0, pub id: u32 = 0,
+    pub more: u32 = 0,
 }
 
 // ── what just happened: written by the sim, read by effects, sound, camera and interface ─────────

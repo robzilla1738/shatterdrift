@@ -1,3 +1,1159 @@
-/// Placeholder.
+/// How bodies move and how blows send them flying.
+///
+/// One tick, in order: isles drift, each fighter's clocks run, a frozen one waits, its kit acts (kits.blood), its body moves;
+/// then things in the air, things on the ground, and bodies press apart. The sim counts KOs, falls and assists on the
+/// fighters and tells `E_KO`; bringing anyone back is the rules' work (`Match.revive`).
 namespace shatterdrift
-pub fn Match.tick(mut m: Match) { m.tick += 1 }
+
+/// Running speed by kind.
+pub const RUN: [f32; 6] = [9.2, 7.4, 8.2, 8.8, 4.4, 2.8]
+/// How hard each pushes itself about in the air, metres a second squared.
+const SIM_AIR: [f32; 6] = [34.0, 21.0, 30.0, 29.0, 8.0, 4.0]
+pub const GRAVITY: f32 = 24.0
+/// Take-off speed of a full jump (about 2.4 m with the float at the top).
+pub const JUMP_V: f32 = 10.1
+const SIM_FALL: f32 = 36.0
+/// Floors are flatter than this.
+const SIM_FLAT: f32 = 0.62
+/// Most any blow can send a body, so nothing ever outruns the ground checks.
+pub const MAG_MAX: f32 = 100.0
+/// Impact speed a wall needs to end someone.
+pub const SHATTER_V: f32 = 28.0
+pub const SLIDE_TOP: f32 = 19.0
+const SIM_COYOTE: u32 = 6
+const SIM_BUFFER: u32 = 7
+/// Half sizes of Bastion's wall, and its height.
+pub const WALL_W: f32 = 3.5
+pub const WALL_D: f32 = 0.55
+pub const WALL_H: f32 = 4.2
+
+// ── the world as bodies feel it: isles and Bastion's walls ──────────────────────────────────────
+
+fn sim_slab_ball(z: Zone, p: V3, r: f32) -> Touch {
+    let x = v3(z.dir.z, 0.0, -z.dir.x)
+    let q = p.sub(z.p)
+    let a = q.dot(x)
+    let b = q.dot(z.dir)
+    let near = x.scale(clampf(a, -WALL_W, WALL_W)).mad(z.dir, clampf(b, -WALL_D, WALL_D)).up(clampf(q.y, 0.0, WALL_H))
+    let d = q.sub(near)
+    let l = d.length()
+    if l >= r { return Touch { t: 0.0 } }
+    if l > 0.0001 { return Touch { hit: true, t: r - l, n: d.scale(1.0 / l), p: z.p.add(near), isle: NOBODY, kind: G_CRYSTAL } }
+    Touch { hit: true, t: r + WALL_D - absf(b), n: z.dir.scale(signf(b)), p: p, isle: NOBODY, kind: G_CRYSTAL }
+}
+fn sim_slab_ray(z: Zone, o: V3, d: V3, far: f32) -> Touch {
+    let x = v3(z.dir.z, 0.0, -z.dir.x)
+    let q = o.sub(z.p)
+    let t0: f32 = -1.0
+    let t1 = far
+    let n = V3 {}
+    for k in 0..3 {
+        let (p, v, lo, hi, ax) = if k == 0 { (q.dot(x), d.dot(x), -WALL_W, WALL_W, x) } else if k == 1 { (q.y, d.y, 0.0f32, WALL_H, v3(0.0, 1.0, 0.0)) } else { (q.dot(z.dir), d.dot(z.dir), -WALL_D, WALL_D, z.dir) }
+        if absf(v) < 0.00001 {
+            if p < lo || p > hi { return Touch { t: far } }
+        } else {
+            let a = ((if v > 0.0 { lo } else { hi }) - p) / v
+            let b = ((if v > 0.0 { hi } else { lo }) - p) / v
+            if a > t0 {
+                t0 = a
+                n = ax.scale(-signf(v))
+            }
+            t1 = fmin(t1, b)
+        }
+    }
+    if t0 < 0.0 || t0 > t1 { return Touch { t: far } }
+    Touch { hit: true, t: t0, p: o.mad(d, t0), n, isle: NOBODY, kind: G_CRYSTAL }
+}
+/// The deepest overlap of a ball with isles and raised walls.
+pub fn Match.feel(m: Match, p: V3, r: f32) -> Touch {
+    let best = m.a.ball(p, r)
+    for z in m.zone {
+        if z.kind == Z_WALL {
+            let q = sim_slab_ball(z, p, r)
+            if q.hit && q.t > best.t { best = q }
+        }
+    }
+    best
+}
+/// First solid thing along a ray, raised walls included. `d` must be a unit vector.
+pub fn Match.sight(m: Match, o: V3, d: V3, far: f32) -> Touch {
+    let best = m.a.ray(o, d, far)
+    for z in m.zone {
+        if z.kind == Z_WALL {
+            let q = sim_slab_ray(z, o, d, best.t)
+            if q.hit { best = q }
+        }
+    }
+    best
+}
+/// Whether nothing solid stands between two points.
+pub fn Match.open(m: Match, p: V3, q: V3) -> bool {
+    let d = q.sub(p)
+    let l = d.length()
+    l < 0.01 || !m.sight(p, d.scale(1.0 / l), l - 0.05).hit
+}
+/// The floor under a point; see `Arena.under`.
+pub fn Match.below(m: Match, p: V3, up: f32, down: f32) -> Touch { m.sight(p.up(up), v3(0.0, -1.0, 0.0), up + down) }
+
+/// What a body met while moving.
+@derive(Copy)
+struct Bump { floor: bool = false, fnorm: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, fhard: f32 = 0.0, isle: u32 = 0, kind: u32 = 0, wall: bool = false, n: V3 = V3 {}, hard: f32 = 0.0 }
+
+/// Moves a body by `d` in short steps, pushing it out of whatever it meets and taking away the speed that went into it.
+fn Match.sim_shift(m: Match, mut f: Fighter, d: V3) -> Bump {
+    let k = f.kind.to_u64()
+    let r = GIRTH[k]
+    let high: [f32; 3] = [r, TALL[k] * 0.5, TALL[k] - r]
+    let out = Bump {}
+    let n = clampf(d.length() / (r * 0.45), 0.0, 23.0).to_u32() + 1
+    let one = d.scale(1.0 / n.to_f32())
+    for _ in 0..n {
+        f.p = f.p.add(one)
+        for _ in 0..4 {
+            let best = Touch { t: 0.0005 }
+            for y in high {
+                let q = m.feel(f.p.up(y), r)
+                if q.hit && q.t > best.t { best = q }
+            }
+            if !best.hit { break }
+            f.p = f.p.mad(best.n, best.t)
+            let into = -f.v.dot(best.n)
+            if best.n.y > SIM_FLAT {
+                out.floor = true
+                out.fnorm = best.n
+                out.fhard = fmax(out.fhard, into)
+                out.isle = best.isle
+                out.kind = best.kind
+            } else if into > out.hard || !out.wall {
+                out.wall = true
+                out.n = best.n
+                out.hard = fmax(out.hard, into)
+            }
+            if into > 0.0 { f.v = f.v.mad(best.n, into) }
+            let left = one.dot(best.n)
+            if left < 0.0 { one = one.mad(best.n, -left) }
+        }
+    }
+    out
+}
+
+// ── small questions ─────────────────────────────────────────────────────────────────────────────
+
+/// Whether body `k` is already marked in a pair of masks, and the masks with it marked.
+@inline pub fn seen(a: u32, b: u32, k: u64) -> bool { if k < 32 { (a >> k.to_u32()) & 1 == 1 } else { (b >> (k.to_u32() % 32)) & 1 == 1 } }
+@inline pub fn mark_of(k: u64, high: bool) -> u32 { if (k >= 32) == high { 1u32 << (k.to_u32() % 32) } else { 0 } }
+@inline pub fn Fighter.on(f: Fighter) -> bool { f.stun == 0 && f.stop == 0 && f.state != S_DEAD && f.state != S_STUN && f.state != S_HELD }
+pub fn Fighter.weight(f: Fighter) -> f32 { fmax(MASS[f.kind.to_u64()] + f.mods.mass, 0.5) }
+/// Running speed right now, relics and winds included.
+pub fn Fighter.pace(f: Fighter) -> f32 {
+    RUN[f.kind.to_u64()] * f.mods.speed * (if f.haste_t > 0.0 { 1.4 } else { 1.0 }) * (if f.slow_t > 0.0 { 0.6 } else { 1.0 })
+}
+/// No ground within reach below: over the clouds.
+pub fn Match.offstage(m: Match, i: u32) -> bool {
+    let f = m.f[i.to_u64()]
+    !f.grounded && !m.below(f.p, 1.0, 30.0).hit
+}
+/// Inside an enemy's high-gravity field.
+fn Match.sim_heavy(m: Match, f: Fighter) -> bool {
+    for z in m.zone { if z.kind == Z_DOME && z.team != f.team && f.mid().sub(z.p).len2() < z.r * z.r { return true } }
+    false
+}
+
+// ── the tick ────────────────────────────────────────────────────────────────────────────────────
+
+pub fn Match.tick(mut m: Match) {
+    if m.tick == 0 {
+        // Everything that grows during play takes its room now.
+        m.ev.reserve(400)
+        m.proj.reserve(160)
+        m.zone.reserve(96)
+    }
+    m.tick += 1
+    m.t += TICK
+    if m.pace_t > 0.0 {
+        m.pace_t -= TICK / fmax(m.pace, 0.1)
+        if m.pace_t <= 0.0 { m.pace = 1.0 }
+    } else if m.pace < 1.0 { m.pace = 1.0 }
+    m.a.drift(TICK)
+    for g in 0..m.a.geysers.len() {
+        let q = m.a.geysers[g]
+        q.p = q.p.add(m.a.carried(q.isle, q.p))
+        if q.orbit != 0.0 { q.p = m.a.mid.add(q.p.sub(m.a.mid).about(v3(0.0, 1.0, 0.0), q.orbit * TICK)) }
+        m.a.geysers[g] = q
+    }
+    for i in 0..m.f.len() {
+        if !m.f[i].alive() { continue }
+        if m.f[i].age == 0.0 { m.refit(i.to_u32()) }
+        m.sim_clock(i)
+        if m.f[i].stop > 0 {
+            m.sim_frozen(i)
+            continue
+        }
+        m.kit_step(i)
+        if m.f[i].alive() && m.f[i].stop == 0 { m.sim_body(i) }
+        if m.f[i].alive() { m.sim_bounds(i) }
+    }
+    m.kit_projectiles()
+    m.kit_zones()
+    m.sim_apart()
+}
+
+/// Time passing for one fighter, and its fresh presses.
+fn Match.sim_clock(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let p = m.pad[i]
+    f.age += TICK
+    f.aim = p.aim
+    f.at = p.at
+    f.by_t += TICK
+    f.aid_t += TICK
+    f.combo_t += TICK
+    if f.combo_t > 1.2 { f.combo = 0 }
+    let sink: [f32; 9] = [f.slow_t, f.haste_t, f.armor_t, f.heavy_t, f.rail_cd, f.dash_cd, f.vent_cd, f.slide_cd, f.arc]
+    for k in 0..9 { sink[k] = fmax(sink[k] - TICK, 0.0) }
+    f.slow_t = sink[0]
+    f.haste_t = sink[1]
+    f.armor_t = sink[2]
+    f.heavy_t = sink[3]
+    f.rail_cd = sink[4]
+    f.dash_cd = sink[5]
+    f.vent_cd = sink[6]
+    f.slide_cd = sink[7]
+    f.arc = sink[8]
+    let rate = TICK * (1.0 + f.mods.surge * fmin(f.v.length(), 30.0) / 20.0)
+    for k in 0..5 { f.cd[k] = fmax(f.cd[k] - rate, 0.0) }
+    if f.safe > 0 { f.safe -= 1 }
+    f.state_t += 1
+    f.jump_t = tick_on(f.jump_t)
+    f.jumped = tick_on(f.jumped)
+    f.tech = tick_on(f.tech)
+    f.wall_t = tick_on(f.wall_t)
+    f.chain_t = tick_on(f.chain_t)
+    f.land_t = tick_on(f.land_t)
+    f.want_t = tick_on(f.want_t)
+    if p.hit & B_JUMP != 0 {
+        f.jump_t = 0
+        // Hammering the button does not make a tech: a fresh press only counts some time after the last.
+        if f.tech > 18 { f.tech = 0 }
+    }
+    for b in [B_ATTACK, B_Q, B_W, B_E, B_DODGE, B_RELIC, B_R] {
+        if p.hit & b != 0 {
+            f.want = b
+            f.want_t = 0
+        }
+    }
+    if f.stop == 0 && f.stun > 0 {
+        f.stun -= 1
+        if f.stun == 0 {
+            // Free again: everything needed to come back is returned.
+            if f.state == S_TUMBLE {
+                f.jumps = 1 + f.mods.extra
+                f.dodges = f.mods.dodges
+                f.cd[2] = 0.0
+            }
+            if f.state == S_TUMBLE || f.state == S_STUN || f.state == S_HELD { f.pose(if f.grounded { S_GROUND } else { S_AIR }) }
+        }
+    }
+    m.f[i] = f
+}
+@inline fn tick_on(x: u32) -> u32 { if x < 9999 { x + 1 } else { x } }
+pub fn Fighter.pose(mut f: Fighter, s: u32) {
+    if f.state != s {
+        f.state = s
+        f.state_t = 0
+    }
+}
+
+/// Held still by the force of a blow, or pressed to a wall waiting for a tech. When it ends the launch begins, bent by what the victim holds.
+fn Match.sim_frozen(mut m: Match, i: u64) {
+    let f = m.f[i]
+    f.stop -= 1
+    if f.cling > 0 {
+        f.cling -= 1
+        if f.tech <= 5 {
+            m.f[i] = f
+            m.sim_tech(i)
+            return
+        }
+        if f.cling == 0 {
+            f.stop = 0
+            f.v = f.wall.scale(4.5).up(2.0)
+            f.stun = f.stun / 3 + 34
+            f.pose(S_STUN)
+        }
+    } else if f.stop == 0 && f.launch.len2() > 0.0 {
+        let p = m.pad[i]
+        let u = p.go.up((if p.held & B_JUMP != 0 { 0.7f32 } else { 0.0f32 }) - (if p.held & B_CROUCH != 0 { 0.7f32 } else { 0.0f32 }))
+        f.v = bend(f.launch, u)
+        f.launch = V3 {}
+        f.grounded = false
+        f.coyote = 0
+        f.p = f.p.up(0.03)
+    }
+    m.f[i] = f
+}
+
+/// Turns a launch toward a wish by at most eighteen degrees, keeping its strength.
+pub fn bend(v: V3, u: V3) -> V3 {
+    let s = v.length()
+    if s < 0.001 { return v }
+    let d = v.scale(1.0 / s)
+    let side = u.mad(d, -u.dot(d))
+    let l = side.length()
+    if l < 0.05 { return v }
+    let a = 0.31415927 * fmin(l, 1.0)
+    d.scale(cosf(a)).mad(side, sinf(a) / l).scale(s)
+}
+
+/// A hard wall met in flight, answered in time: an instant leap away from it with everything refreshed.
+fn Match.sim_tech(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let n = f.wall
+    let go = m.pad[i].go
+    f.stop = 0
+    f.cling = 0
+    f.stun = 0
+    f.flying = false
+    f.launch = V3 {}
+    f.v = n.scale(8.5).add(go.scale(4.0)).up(JUMP_V * 1.1)
+    f.safe = 14
+    f.tech = 99
+    f.jump_t = 99
+    f.jumped = 0
+    f.pct = fmax(f.pct - f.pct * f.mods.tech_heal, 0.0)
+    f.act = A_TECH
+    f.act_t = 0
+    f.grounded = false
+    f.refresh()
+    f.pose(S_AIR)
+    m.f[i] = f
+    m.tell(Ev { kind: E_TECH, p: f.mid(), d: n, who: i.to_u32() })
+    if f.mods.tech_heal > 0.0 { m.tell(Ev { kind: E_HEAL, p: f.mid(), who: i.to_u32(), mag: f.mods.tech_heal * f.pct }) }
+}
+/// What touching ground or teching gives back.
+pub fn Fighter.refresh(mut f: Fighter) {
+    f.jumps = 1 + f.mods.extra
+    f.dodges = f.mods.dodges
+    f.hops = 0
+    f.glide = 1.0
+}
+
+// ── bodies in motion ────────────────────────────────────────────────────────────────────────────
+
+fn Match.sim_body(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let p = m.pad[i]
+    let k = f.kind.to_u64()
+    // The ground carries whoever stands on it.
+    if f.grounded || f.act == A_MANTLE {
+        let c = m.a.carried(f.isle, f.p)
+        f.p = f.p.add(c)
+        if f.act == A_MANTLE {
+            f.from = f.from.add(c)
+            f.dir = f.dir.add(c)
+        }
+    }
+    if f.act == A_MANTLE {
+        m.sim_mantling(i, f)
+        return
+    }
+    if f.state == S_RAIL {
+        m.sim_riding(i, f)
+        return
+    }
+    if f.state == S_HELD {
+        f.v = f.hook.sub(f.mid()).scale(9.0)
+        let l = f.v.length()
+        if l > 44.0 { f.v = f.v.scale(44.0 / l) }
+        let step = f.v.scale(TICK)
+        let _ = m.sim_shift(mut f, step)
+        f.grounded = false
+        m.f[i] = f
+        return
+    }
+    let free = f.on()
+    let heavy = m.zone.len() > 0 && !f.grounded && m.sim_heavy(f)
+    let hold_jump = p.held & B_JUMP != 0
+    let hold_low = p.held & B_CROUCH != 0
+    let go = if free && f.hero() || f.kind >= H_GOLEM { p.go } else { V3 {} }
+    let slow = kit_freedom(f)
+    if f.coyote > 0 && !f.grounded { f.coyote -= 1 }
+    f.air_t = if f.grounded { 0 } else { tick_on(f.air_t) }
+
+    if free && f.hero() && kit_can_jump(f) && f.jump_t <= SIM_BUFFER && !(heavy && !f.grounded) { m.sim_leap(i, mut f, go) }
+    if free && f.hero() && f.act == A_NONE && !f.drive && m.sim_reach(i, mut f, go) {
+        m.f[i] = f
+        return
+    }
+
+    let was = f.v
+    if f.drive {
+        // The kit moves the body; the ground only shapes it.
+        if f.grounded && f.v.y > 2.0 { f.grounded = false }
+        if f.grounded { f.v = on_plane(f.v, f.n) }
+    } else if f.grounded {
+        m.sim_ground(i, mut f, go.scale(slow), hold_low, free)
+    } else {
+        m.sim_air(i, mut f, go.scale(slow), hold_jump, hold_low, free, heavy)
+    }
+    if !f.grounded && f.v.length() > MAG_MAX { f.v = f.v.scale(MAG_MAX / f.v.length()) }
+
+    let d = f.v.scale(TICK)
+    let before = f.v
+    let floor0 = f.grounded
+    let b = m.sim_shift(mut f, d)
+    if b.wall {
+        f.wall = b.n.flat().norm()
+        f.wall_t = 0
+        if b.hard > 2.0 || f.wall_v.len2() < 0.1 { f.wall_v = before }
+    }
+    if floor0 && f.v.y < 4.5 {
+        m.sim_cling_floor(mut f, b, before)
+    } else if b.floor && before.y <= 0.6 {
+        f.isle = b.isle
+        f.surf = b.kind
+        f.n = b.fnorm
+        m.sim_land(i, mut f, b, before, hold_low, free)
+    } else { f.grounded = false }
+
+    if f.grounded {
+        f.coyote = SIM_COYOTE
+        let s = f.v.flat().length()
+        if f.state == S_GROUND && s > 1.5 {
+            f.foot += s * TICK
+            let stride = 1.15 + s * 0.11
+            if f.foot > stride {
+                f.foot -= stride
+                m.tell(Ev { kind: E_STEP, p: f.p, who: i.to_u32(), mag: s, x: f.surf.to_f32() })
+            }
+        }
+    }
+    m.sim_turn(i, mut f, go)
+    m.f[i] = f
+    if f.flying && b.wall && b.hard > 9.0 { m.sim_slam(i, b) }
+    if m.f[i].alive() { m.sim_winds(i) }
+}
+
+/// The same speed over the ground, laid along a slope.
+fn on_plane(v: V3, n: V3) -> V3 { v3(v.x, if n.y > 0.1 { -(v.x * n.x + v.z * n.z) / n.y } else { 0.0 }, v.z) }
+
+fn Match.sim_ground(mut m: Match, i: u64, mut f: Fighter, go: V3, low: bool, free: bool) {
+    let h = f.v.flat()
+    let s = h.length()
+    let run = f.pace()
+    let vane = f.kind == H_VANE
+    if !free {
+        // Knocked about on the ground: skids to rest.
+        h = h.toward(V3 {}, (if f.flying { 20.0 } else { 34.0 }) * TICK)
+        f.v = on_plane(h, f.n)
+        return
+    }
+    f.flying = false
+    f.spiked = false
+    let start = fmin(7.5, RUN[f.kind.to_u64()] * 0.88)
+    if f.state != S_SLIDE && low && s >= start && f.hero() && f.act != A_DODGE {
+        f.pose(S_SLIDE)
+        if f.slide_cd <= 0.0 {
+            // A push to begin with, never past what a good hill would give.
+            let to = fmax(s, fmin(s + 3.6, 13.0 * f.mods.slide))
+            h = h.scale(to / s)
+            s = to
+            f.slide_cd = 1.4
+        }
+        m.tell(Ev { kind: E_SLIDE, p: f.p, d: h, who: i.to_u32(), mag: s })
+    }
+    if f.state == S_SLIDE {
+        if !low || s < 3.6 { f.pose(if low { S_CROUCH } else { S_GROUND }) } else {
+            // Gravity along the slope, in metres a second squared over the ground.
+            let down = v3(f.n.x, 0.0, f.n.z).scale(GRAVITY * 1.25 * f.n.y)
+            let pull = down.scale((if vane { 1.35 } else { 1.0 }) * f.mods.slide)
+            h = h.mad(pull, TICK)
+            let way = h.norm()
+            if go.len2() > 0.04 {
+                // Steering leans the slide without spending it.
+                let side = go.mad(way, -go.dot(way))
+                let was = h.length()
+                h = h.mad(side, 15.0 * TICK)
+                h = h.scale(was / fmax(h.length(), 0.01))
+                if go.dot(way) < -0.5 { h = h.toward(V3 {}, 10.0 * TICK) }
+            }
+            let fall = -h.norm().dot(down)
+            let top = SLIDE_TOP * f.mods.slide * (if f.haste_t > 0.0 { 1.2 } else { 1.0 })
+            let drag: f32 = if fall < -1.0 { 0.6 } else if vane { 1.65 } else { 3.3 }
+            let n = h.length()
+            h = h.toward(V3 {}, (if n > top { 9.0 } else { drag }) * TICK)
+            s = h.length()
+            if vane { f.charge = fmin(f.charge + s * TICK / 17.0, 1.0) }
+            f.v = on_plane(h, f.n)
+            return
+        }
+    }
+    if low && f.hero() { f.pose(S_CROUCH) } else { f.pose(S_GROUND) }
+    let most = if f.state == S_CROUCH { run * 0.42 } else { run }
+    let want = go.scale(most)
+    let w = want.length()
+    // Crisp from a stand and through turns. Speed won by sliding or dashing bleeds off instead of vanishing.
+    let rate: f32 = if w < 0.1 { 52.0 } else { 74.0 }
+    if s > most + 0.3 && w > 0.1 && h.dot(want) > 0.6 * s * w {
+        let to = fmax(s - 13.0 * TICK, most)
+        h = h.toward(want.scale(s / w), 46.0 * TICK)
+        h = h.scale(to / fmax(h.length(), 0.01))
+    } else {
+        h = h.toward(want, (if s > most + 0.3 { 34.0 } else { rate * (if f.hero() { 1.0 } else { 0.25 }) }) * TICK)
+    }
+    f.v = on_plane(h, f.n)
+}
+
+fn Match.sim_air(mut m: Match, i: u64, mut f: Fighter, go: V3, up: bool, low: bool, free: bool, heavy: bool) {
+    let h = f.v.flat()
+    let y = f.v.y
+    let k = f.kind.to_u64()
+    let run = f.pace()
+    let g = GRAVITY * f.mods.lowgrav
+    if f.arc > 0.0 {
+        // Shot from a cannon: a clean arc.
+        f.v.y = y - GRAVITY * TICK
+        f.pose(S_AIR)
+        return
+    }
+    if !free || f.flying && f.stun > 0 {
+        // In flight from a blow. Air drag bites hardest on the fast, so it leaps off and then hangs.
+        let s = f.v.length()
+        let drag = expf(-(0.22 + 0.0085 * s) * TICK)
+        f.v = f.v.scale(drag)
+        f.v.y = fmax(f.v.y - g * (if heavy { 3.0 } else if f.spiked { 0.9 } else if f.flying { 0.62 } else { 1.0 }) * TICK, -60.0)
+        return
+    }
+    if f.state == S_GRAPPLE {
+        m.sim_swing(i, mut f, go)
+        return
+    }
+    // Gliding: Sera's silks open while jump is held on the way down.
+    let glide = f.kind == H_SERA && up && y < 1.5 && f.jumped > 8 && f.glide > 0.0 && !heavy && !low
+    if glide {
+        f.pose(S_GLIDE)
+        f.glide = fmax(f.glide - TICK / 4.0, 0.0)
+        f.flying = false
+    } else if f.state != S_AIR { f.pose(S_AIR) }
+
+    let s = h.length()
+    let w = go.length()
+    let most = if glide { run * 1.3 } else { run }
+    if w > 0.05 {
+        let wish = go.scale(1.0 / w)
+        let push = SIM_AIR[k] * f.mods.air * (if f.haste_t > 0.0 { 1.3 } else { 1.0 }) * w * (if f.jumped < 12 && f.hops > 0 { 0.35 } else { 1.0 })
+        let n = h.mad(wish, push * TICK)
+        let l = n.length()
+        let cap = fmax(s, most)
+        if l > cap {
+            // Turning in the air keeps speed and, square to the way you fly, wins a little more.
+            let way = if s > 0.1 { h.scale(1.0 / s) } else { wish }
+            let c = wish.dot(way)
+            let across = 1.0 - c * c
+            let gain = 3.4 * across * f.mods.air * TICK * sat((21.0 - s) / 8.0)
+            n = n.scale(fmin(l, cap + gain) / l)
+        }
+        h = n
+    }
+    if s > 20.0 { h = h.scale(1.0 - 0.25 * TICK) }
+    // Lighter at the top of a held jump; a jump let go of early is cut short; crouching drops faster.
+    let pull = g
+    if heavy { pull = g * 3.0 } else if up && absf(y) < 3.2 && f.jumped < 60 { pull = g * 0.58 } else if low && y < 4.0 { pull = g * 1.7 } else if y < 0.0 { pull = g * 1.12 }
+    if !up && !f.cut && y > 4.0 && f.jumped < 40 && f.jumped > 2 {
+        y *= 0.52
+        f.cut = true
+    }
+    y -= pull * TICK
+    if glide {
+        let sink = -2.3 - 3.0 * (1.0 - smooth(0.0, 0.25, f.glide))
+        if y < sink { y = fmin(y + 70.0 * TICK, sink) }
+    }
+    y = fmax(y, if low { -46.0 } else { -SIM_FALL })
+    f.v = v3(h.x, y, h.z)
+    if f.flying && f.v.len2() < 120.0 { f.flying = false }
+}
+
+/// Leaves the ground, a wall, or the air itself.
+fn Match.sim_leap(mut m: Match, i: u64, mut f: Fighter, go: V3) {
+    let h = f.v.flat()
+    let s = h.length()
+    let who = i.to_u32()
+    let lift = JUMP_V * (if f.kind == H_BASTION { 0.95 } else { 1.0 })
+    if f.grounded || f.coyote > 0 && f.jumped > SIM_COYOTE {
+        let slid = f.state == S_SLIDE
+        // Uphill speed helps, downhill speed is not held against you.
+        f.v = h.up(lift + fmax(f.v.y, 0.0) * 0.35)
+        if slid { f.v = f.v.add(h.norm().scale(fmin(1.2, fmax(20.0 - s, 0.0)))) }
+        kit_cancel(mut f)
+        sim_off(mut f)
+        m.tell(Ev { kind: E_JUMP, p: f.p, d: f.v, who, mag: s })
+        return
+    }
+    // A wall just touched, or one close enough to push off.
+    let n = f.wall
+    let near = f.wall_t <= 10
+    if !near && f.hops < 5 && f.state != S_GRAPPLE {
+        let q = m.feel(f.p.up(TALL[f.kind.to_u64()] * 0.45), GIRTH[f.kind.to_u64()] + 0.40)
+        if q.hit && absf(q.n.y) < 0.4 {
+            n = q.n.flat().norm()
+            near = true
+            f.wall_v = f.v
+        }
+    }
+    if near && f.hops < 5 && f.state != S_GRAPPLE {
+        let v = f.wall_v.flat()
+        if v.len2() < h.len2() { v = h }
+        let into = v.dot(n)
+        let out = if into < 0.0 { v.mad(n, -1.92 * into) } else { v }
+        let away = out.dot(n)
+        if away < 6.8 { out = out.mad(n, 6.8 - away) }
+        out = out.mad(go, 1.8)
+        let fade = 1.0 - 0.13 * (if f.hops > 1 { f.hops - 1 } else { 0 }).to_f32()
+        f.v = out.up(lift * 1.1 * fade)
+        f.hops += 1
+        f.wall_t = 99
+        f.flying = false
+        kit_cancel(mut f)
+        sim_off(mut f)
+        m.tell(Ev { kind: E_WALLJUMP, p: f.p.up(0.6), d: n, who, mag: out.length() })
+        return
+    }
+    if f.jumps > 0 && f.state != S_GRAPPLE {
+        f.jumps -= 1
+        // The second jump also swings your speed toward where you push.
+        if go.len2() > 0.04 {
+            let to = fmax(s, f.pace() * 0.9)
+            h = h.toward(go.norm().scale(to), fmax(s * 0.75, 7.0))
+        }
+        f.v = h.up(lift * 1.02 * f.mods.jump.sqrt())
+        f.flying = false
+        kit_cancel(mut f)
+        sim_off(mut f)
+        m.tell(Ev { kind: E_AIRJUMP, p: f.p, d: f.v, who })
+    }
+}
+fn sim_off(mut f: Fighter) {
+    f.grounded = false
+    f.coyote = 0
+    f.jump_t = 99
+    f.jumped = 0
+    f.cut = false
+    f.arc = 0.0
+    f.pose(S_AIR)
+}
+
+/// Keeps a walker on the ground over crests, steps and down slopes.
+fn Match.sim_cling_floor(mut m: Match, mut f: Fighter, b: Bump, before: V3) {
+    let r = GIRTH[f.kind.to_u64()]
+    let h = before.flat()
+    let s = h.length()
+    // Off the top of a ramp at speed you fly.
+    let deep = if before.y > 3.4 && s > 11.0 { 0.02 } else { 0.30 + s * TICK * 1.15 }
+    let q = m.below(f.p, 0.6, deep)
+    if b.wall && s > 0.5 {
+        // A low step ahead: up it goes.
+        let d = h.scale(1.0 / s)
+        let e = m.below(f.p.mad(d, r + 0.14), 0.62, 0.0)
+        let rise = e.p.y - f.p.y
+        if e.hit && e.n.y > 0.8 && rise > 0.04 && rise < 0.58 && !m.feel(e.p.up(r + 0.06), r * 0.9).hit {
+            f.p = f.p.mad(d, 0.14).up(rise + 0.01)
+            f.v = before
+            f.n = e.n
+            return
+        }
+    }
+    if q.hit && q.n.y > SIM_FLAT {
+        f.p.y = q.p.y + r * (1.0 / q.n.y - 1.0)
+        f.n = q.n
+        f.isle = q.isle
+        f.surf = q.kind
+        f.v = on_plane(f.v, q.n)
+    } else if b.floor {
+        f.n = v3(0.0, 1.0, 0.0)
+        f.v.y = 0.0
+    } else {
+        f.grounded = false
+        if f.state != S_TUMBLE && f.state != S_STUN { f.pose(S_AIR) }
+        f.v.y = fmin(f.v.y, before.y)
+    }
+}
+
+fn Match.sim_land(mut m: Match, i: u64, mut f: Fighter, b: Bump, before: V3, low: bool, free: bool) {
+    let who = i.to_u32()
+    if !free {
+        if f.flying && f.tech <= 6 && f.stun > 0 && f.state != S_STUN {
+            // Caught the ground well: up at once.
+            f.stun = 0
+            f.flying = false
+            f.safe = 12
+            f.act = A_TECH
+            f.act_t = 0
+            f.tech = 99
+            f.v = m.pad[i].go.scale(9.0)
+            f.grounded = true
+            f.refresh()
+            f.pose(S_GROUND)
+            f.pct = fmax(f.pct - f.pct * f.mods.tech_heal * 0.5, 0.0)
+            m.tell(Ev { kind: E_TECH, p: f.p, d: f.n, who })
+            return
+        }
+        if b.fhard > 13.0 {
+            // Bounces.
+            f.v = f.v.scale(0.82).mad(b.fnorm, b.fhard * 0.42)
+            f.grounded = false
+            f.spiked = false
+            m.tell(Ev { kind: E_WALL, p: f.p, d: b.fnorm, who, mag: b.fhard })
+            return
+        }
+        f.grounded = true
+        return
+    }
+    f.grounded = true
+    f.land_t = 0
+    f.flying = false
+    f.spiked = false
+    f.arc = 0.0
+    f.refresh()
+    if f.state != S_SLIDE { f.pose(S_GROUND) }
+    m.tell(Ev { kind: E_LAND, p: f.p, d: f.n, who, mag: b.fhard, x: f.surf.to_f32() })
+}
+
+/// Which way the body faces: where it runs, or where it aims while it strikes.
+fn Match.sim_turn(mut m: Match, i: u64, mut f: Fighter, go: V3) {
+    let to = f.yaw
+    let rate: f32 = 15.0
+    if kit_faces(f) {
+        to = yaw_of(f.dir)
+        rate = 30.0
+    } else if f.state == S_TUMBLE || f.state == S_STUN { return } else if f.state == S_SLIDE && f.v.flat().len2() > 1.0 { to = yaw_of(f.v) } else if go.len2() > 0.02 {
+        to = yaw_of(go)
+        if !f.hero() { rate = 3.2 }
+    } else if f.grounded && f.hero() && f.aim.flat().len2() > 0.01 {
+        // Standing still the body only comes round once the eye has wandered well off it.
+        let off = absf(wrap_pi(yaw_of(f.aim) - f.yaw))
+        if off > 1.0 {
+            to = yaw_of(f.aim)
+            rate = 7.0
+        }
+    }
+    let d = wrap_pi(to - f.yaw)
+    f.yaw = wrap_pi(f.yaw + d * (1.0 - expf(-rate * TICK)))
+}
+
+// ── ledges ──────────────────────────────────────────────────────────────────────────────────────
+
+/// Takes hold of a lip between knee and overhead in front of a body that pushes toward it. True once it has.
+fn Match.sim_reach(mut m: Match, i: u64, mut f: Fighter, go: V3) -> bool {
+    if go.len2() < 0.09 || m.pad[i].held & B_CROUCH != 0 || f.v.y > 9.0 && !f.grounded { return false }
+    if f.grounded && f.wall_t > 1 { return false }
+    if !f.grounded && f.v.y > 3.0 && f.wall_t > 3 { return false }
+    let k = f.kind.to_u64()
+    let r = GIRTH[k]
+    let tall = TALL[k]
+    let d = go.norm()
+    if f.grounded && d.dot(f.wall) > -0.35 { return false }
+    let top = tall * (if f.grounded { 0.78 } else { 1.38 })
+    let low = if f.grounded { 0.56 } else { tall * 0.22 }
+    for s in 0..3 {
+        let x = f.p.mad(d, r + 0.18 + s.to_f32() * 0.34)
+        let q = m.sight(x.up(top), v3(0.0, -1.0, 0.0), top - low)
+        if !q.hit || q.n.y < 0.72 || q.t < 0.02 { continue }
+        let at = q.p.mad(d, 0.12).up(0.03)
+        // Room to stand there, and nothing between here and above it.
+        if m.feel(at.up(r + 0.08), r * 0.92).hit || m.feel(at.up(tall - r), r * 0.9).hit { continue }
+        let over = f.p.up(q.p.y - f.p.y + r + 0.1)
+        if !m.open(f.p.up(tall * 0.5), over) || !m.open(over, at.up(r + 0.1)) { continue }
+        f.from = f.p
+        f.dir = at
+        f.power = clampf(f.v.flat().length(), 5.0, 14.0)
+        f.act = A_MANTLE
+        f.act_t = 0
+        f.isle = if q.isle == NOBODY { f.isle } else { q.isle }
+        f.v = d.scale(f.power)
+        f.flying = false
+        f.grounded = false
+        f.want_t = f.want_t
+        f.pose(S_AIR)
+        f.yaw = yaw_of(d)
+        m.tell(Ev { kind: E_MANTLE, p: q.p, d, who: i.to_u32() })
+        return true
+    }
+    false
+}
+/// Eight ticks up and over.
+fn Match.sim_mantling(mut m: Match, i: u64, g: Fighter) {
+    let f = g
+    let t = (f.act_t + 1).to_f32() / 8.0
+    let y = mix(f.from.y, f.dir.y, smooth(0.0, 0.72, t))
+    let x = f.from.lerp(f.dir, smooth(0.35, 1.0, t))
+    f.p = v3(x.x, y, x.z)
+    f.act_t += 1
+    if f.act_t >= 8 {
+        f.act = A_NONE
+        f.act_t = 0
+        f.v = f.v.flat().norm().scale(f.power)
+        f.grounded = true
+        f.n = v3(0.0, 1.0, 0.0)
+        f.coyote = SIM_COYOTE
+        f.land_t = 4
+        f.refresh()
+        f.pose(S_GROUND)
+    }
+    m.f[i] = f
+}
+
+// ── rails, geysers, cannons ─────────────────────────────────────────────────────────────────────
+
+fn Match.sim_winds(mut m: Match, i: u64) {
+    let f = m.f[i]
+    if !f.hero() { return }
+    let who = i.to_u32()
+    let use_it = m.pad[i].hit & B_USE != 0
+    if f.vent_cd <= 0.0 {
+        for g in m.a.geysers {
+            let d = f.p.sub(g.p)
+            if d.y > -0.6 && d.y < 2.6 && d.flat().len2() < g.r * g.r && f.state != S_RAIL {
+                f.v = f.v.flat().scale(0.9).add(g.push).up(g.up)
+                sim_off(mut f)
+                f.jump_t = 99
+                f.cut = true
+                f.vent_cd = 0.6
+                f.stun = 0
+                f.flying = false
+                if f.act == A_MANTLE { f.act = A_NONE }
+                f.refresh()
+                m.f[i] = f
+                m.tell(Ev { kind: E_GEYSER, p: g.p, d: f.v, who, mag: g.up })
+                return
+            }
+        }
+        if f.grounded {
+            for k in m.a.marks {
+                if k.kind != MK_CANNON || k.team.to_u64() >= m.a.isles.len() { continue }
+                let c = m.a.place(k)
+                let d = f.p.sub(c)
+                let near: f32 = if use_it { 3.2 } else { 1.3 }
+                if absf(d.y) < 2.5 && d.flat().len2() < near * near && m.a.isles[k.team.to_u64()].state < 2 {
+                    let to = m.a.isles[k.team.to_u64()].m.point(V3 {})
+                    let q = m.a.ray(to.up(40.0), v3(0.0, -1.0, 0.0), 90.0)
+                    if q.hit { to = q.p }
+                    let far = to.sub(f.p)
+                    let t = clampf(far.flat().length() / 34.0, 1.3, 3.6)
+                    f.v = far.flat().scale(1.0 / t).up(far.y / t + 0.5 * GRAVITY * t)
+                    sim_off(mut f)
+                    f.cut = true
+                    f.arc = t * 0.9
+                    f.vent_cd = 1.0
+                    f.refresh()
+                    m.f[i] = f
+                    m.tell(Ev { kind: E_GEYSER, p: c, d: f.v, who, mag: f.v.length(), x: 1.0 })
+                    return
+                }
+            }
+        }
+    }
+    if m.a.rails.len() > 0 && f.rail_cd <= 0.0 && f.on() && f.act != A_R && f.state != S_GRAPPLE && (use_it || !f.grounded && f.v.y < 1.0) {
+        let (k, s, far) = m.a.rail_near(f.p.up(0.4), if use_it { 3.4 } else { 1.6 })
+        if far < (if use_it { 3.4 } else { 1.6 }) {
+            let (_, d) = m.a.rails[k.to_u64()].at(s)
+            let along = f.v.dot(d)
+            if absf(along) < 2.5 { along = f.aim.dot(d) }
+            f.rail = k
+            f.rail_s = s
+            f.rail_dir = signf(along)
+            f.power = fmax(absf(along), 12.0)
+            f.grounded = false
+            f.flying = false
+            f.arc = 0.0
+            f.act = A_NONE
+            f.refresh()
+            f.pose(S_RAIL)
+            m.f[i] = f
+            m.tell(Ev { kind: E_RAIL_ON, p: f.p, d: d.scale(f.rail_dir), who })
+        }
+    }
+}
+fn Match.sim_riding(mut m: Match, i: u64, g: Fighter) {
+    let f = g
+    let k = f.rail.to_u64()
+    let p = m.pad[i]
+    let gone = k >= m.a.rails.len() || !m.a.rails[k].live
+    let top = 26.0 * f.mods.rail
+    f.power = toward(f.power, top, 40.0 * TICK)
+    let off = gone || f.stun > 0
+    let hop = f.jump_t <= SIM_BUFFER
+    let d = f.v.norm()
+    if !gone {
+        f.rail_s += f.rail_dir * f.power * TICK
+        let (at, t) = m.a.rails[k].at(f.rail_s)
+        d = t.scale(f.rail_dir)
+        f.v = d.scale(f.power)
+        f.p = f.p.add(f.v.scale(TICK)).lerp(at, 0.28)
+        f.yaw = wrap_pi(f.yaw + wrap_pi(yaw_of(d) - f.yaw) * 0.3)
+        if f.rail_s <= 0.0 || f.rail_s >= m.a.rails[k].len { off = true }
+    }
+    if hop || off || p.held & B_CROUCH != 0 && f.state_t > 10 || f.drive {
+        sim_off(mut f)
+        f.rail_cd = 0.45
+        f.refresh()
+        f.cut = true
+        if !f.drive && f.stun == 0 { f.v = d.scale(f.power).add(p.go.scale(2.5)).up(if hop { 9.0 } else if off { 4.0 } else { 0.0 }) }
+        m.tell(Ev { kind: E_RAIL_OFF, p: f.p, d: f.v, who: i.to_u32() })
+    }
+    m.f[i] = f
+}
+/// Kael on his cable: a pendulum that also winds in, steered by where he pushes and looks.
+fn Match.sim_swing(mut m: Match, i: u64, mut f: Fighter, go: V3) {
+    let chest = f.mid()
+    let to = f.hook.sub(chest)
+    let l = fmax(to.length(), 0.1)
+    let d = to.scale(1.0 / l)
+    f.v.y -= GRAVITY * 0.85 * TICK
+    f.v = f.v.mad(go, 20.0 * TICK).mad(f.aim, 7.0 * TICK).mad(d, 24.0 * TICK)
+    f.hook_len = fmax(fmin(f.hook_len, l) - 5.0 * TICK, 1.5)
+    let out = -f.v.dot(d)
+    if l >= f.hook_len && out > 0.0 {
+        // The rope turns outward speed along the arc rather than eating it.
+        let s = f.v.length()
+        f.v = f.v.mad(d, out)
+        let n = f.v.length()
+        if n > 1.0 { f.v = f.v.scale(mix(n, s, 0.65) / n) }
+    }
+    let s = f.v.length()
+    if s > 34.0 { f.v = f.v.scale(34.0 / s) }
+}
+
+// ── hitting walls, leaving the world ────────────────────────────────────────────────────────────
+
+/// A launched body meets something solid hard.
+fn Match.sim_slam(mut m: Match, i: u64, b: Bump) {
+    let f = m.f[i]
+    let who = i.to_u32()
+    if f.pct >= f.shatter_at && b.hard >= SHATTER_V && f.hero() {
+        m.tell(Ev { kind: E_SHATTER, p: f.mid(), d: b.n, who: f.by, other: who, mag: b.hard, x: f.pct })
+        let by = f.by.to_u64()
+        if f.by_t < 8.0 && by < m.f.len() {
+            if m.f[by].kind == H_VANE { m.f[by].cd[2] *= 0.5 }
+            if m.f[by].mods.shatter_wave { m.kit_wave(f.by, f.mid(), 6.0, Hit { dmg: 8.0, base: 9.0, scale: 3.0, what: A_NONE, far: true }, who) }
+        }
+        m.fall(who, 2)
+        return
+    }
+    m.tell(Ev { kind: E_WALL, p: f.mid(), d: b.n, who, other: f.by, mag: b.hard, x: f.pct })
+    let by = f.by.to_u64()
+    if b.hard > 16.0 && f.by_t < 4.0 && by < m.f.len() && m.f[by].mods.shatter_wave { m.kit_wave(f.by, f.mid(), 6.0, Hit { dmg: 5.0, base: 7.0, scale: 2.0, what: A_NONE, far: true }, who) }
+    f = m.f[i]
+    if f.stun == 0 { return }
+    // Pressed to the wall for a moment: jump now, or crumple.
+    f.wall = if b.n.flat().len2() > 0.05 { b.n.flat().norm() } else { b.n }
+    f.v = V3 {}
+    f.launch = V3 {}
+    f.cling = 6
+    f.stop = 7
+    m.f[i] = f
+    if f.tech <= 5 { m.sim_tech(i) }
+}
+
+fn Match.sim_bounds(mut m: Match, i: u64) {
+    let f = m.f[i]
+    let d = f.p.sub(m.a.mid).flat()
+    let x: u32 = if f.p.y < m.a.floor { 1 } else if d.len2() > m.a.blast_r * m.a.blast_r { 0 } else if f.p.y > m.a.ceil && f.flying { 3 } else { 99 }
+    if x != 99 { m.fall(i.to_u32(), x) }
+}
+
+/// Takes a fighter out of play and says who earned it. `x`: 0 ring, 1 abyss, 2 shatter, 3 sky, 4 broken creature.
+pub fn Match.fall(mut m: Match, vic: u32, x: u32) {
+    let f = m.f[vic.to_u64()]
+    if f.state == S_DEAD { return }
+    let who = if f.by_t < 8.0 && f.by.to_u64() < m.f.len() && f.by != vic { f.by } else { NOBODY }
+    if who != NOBODY {
+        let w = who.to_u64()
+        m.f[w].kos += 1
+        m.f[w].streak += 1
+    }
+    if f.aid_t < 10.0 && f.aid.to_u64() < m.f.len() && f.aid != who && f.aid != vic && m.f[f.aid.to_u64()].team != f.team { m.f[f.aid.to_u64()].assists += 1 }
+    f.falls += 1
+    f.streak = 0
+    f.pose(S_DEAD)
+    f.act = A_NONE
+    f.stun = 0
+    f.stop = 0
+    f.launch = V3 {}
+    f.flying = false
+    f.carry = false
+    m.f[vic.to_u64()] = f
+    m.tell(Ev { kind: E_KO, p: f.mid(), d: f.v, who, other: vic, mag: f.v.length(), x: x.to_f32(), what: f.by_kind })
+}
+
+/// Puts a fighter into the world whole: fresh percent, full air options, a moment of safety. Keeps its level, relics and record.
+pub fn Match.revive(mut m: Match, i: u32, p: V3, yaw: f32) {
+    let f = m.f[i.to_u64()]
+    let g = Fighter {
+        kind: f.kind, team: f.team, slot: f.slot, bot: f.bot, tier: f.tier, p, yaw, aim: heading(yaw, 0.0), at: p.mad(heading(yaw, 0.0), 20.0),
+        level: f.level, xp: f.xp, shards: f.shards, relic: f.relic, kos: f.kos, falls: f.falls, assists: f.assists, dealt: f.dealt, best: f.best,
+        hp: f.hp_max, hp_max: f.hp_max, cd: f.cd, safe: if f.hero() { 120 } else { 0 },
+    }
+    m.f[i.to_u64()] = g
+    m.refit(i)
+    m.f[i.to_u64()].refresh()
+    m.tell(Ev { kind: E_SPAWN, p, who: i })
+}
+
+/// Bodies do not stand inside one another; the lighter gives way.
+fn Match.sim_apart(mut m: Match) {
+    let n = m.f.len()
+    for i in 0..n {
+        if !m.f[i].alive() { continue }
+        for j in i + 1..n {
+            if !m.f[j].alive() { continue }
+            let a = m.f[i]
+            let b = m.f[j]
+            let r = (GIRTH[a.kind.to_u64()] + GIRTH[b.kind.to_u64()]) * 0.92
+            let d = b.p.sub(a.p)
+            let l2 = d.x * d.x + d.z * d.z
+            if l2 >= r * r || d.y > TALL[a.kind.to_u64()] || d.y < -TALL[b.kind.to_u64()] { continue }
+            if a.act == A_DODGE || b.act == A_DODGE || a.state == S_HELD || b.state == S_HELD || a.state == S_RAIL || b.state == S_RAIL || a.stop > 0 || b.stop > 0 { continue }
+            let l = l2.sqrt()
+            let way = if l > 0.01 { v3(d.x / l, 0.0, d.z / l) } else { heading(i.to_f32() * 2.4, 0.0) }
+            let wa = a.weight()
+            let wb = b.weight()
+            let push = fmin((r - l) * 0.5, 0.16)
+            let ga = m.f[i]
+            let _ = m.sim_shift(mut ga, way.scale(-push * wb / (wa + wb) * 2.0))
+            m.f[i].p = ga.p
+            let gb = m.f[j]
+            let _ = m.sim_shift(mut gb, way.scale(push * wa / (wa + wb) * 2.0))
+            m.f[j].p = gb.p
+        }
+    }
+}
+
+// ── blows ───────────────────────────────────────────────────────────────────────────────────────
+
+/// How hard a blow sends a body: base and scaling against percent after the blow, mass, and the state it was in.
+pub fn launch_of(base: f32, scale: f32, pct: f32, mass: f32, g: f32) -> f32 {
+    let p = clampf(pct, 0.0, 999.0)
+    clampf((base + scale * (1.0 + 0.014 * p + 0.00008 * p * p)) / fmax(mass, 0.5) * g, 0.0, MAG_MAX)
+}
+pub fn stop_of(mag: f32) -> u32 { clampf(2.0 + mag * 0.18, 2.0, 14.0).to_u32() }
+/// Ticks unable to act; each blow of a long string holds for less, so none lasts for ever.
+pub fn stun_of(mag: f32, combo: u32) -> u32 {
+    let s = clampf(mag * 1.45, 6.0, 72.0)
+    let fade: f32 = if combo > 2 { std.f32.max(1.0 - 0.14 * (combo - 2).to_f32(), 0.3) } else { 1.0 }
+    fmax(s * fade, 4.0).to_u32()
+}
+
+/// Lands one blow on `vic` from `att` (or NOBODY). Returns the launch strength, 0 if it did not land.
+pub fn Match.strike(mut m: Match, att: u32, vic: u32, h: Hit) -> f32 {
+    let v = vic.to_u64()
+    if v >= m.f.len() || !m.f[v].alive() || m.f[v].safe > 0 || att == vic { return 0.0 }
+    let f = m.f[v]
+    let a = att.to_u64()
+    let by = a < m.f.len()
+    let am = if by { m.f[a].mods } else { Mods {} }
+    let d = h.dir.norm()
+    if f.kind == H_KAEL && f.act == A_W && f.act_t >= 1 && f.act_t <= 25 {
+        m.kit_parry(att, vic, h)
+        return 0.0
+    }
+    let dmg = h.dmg * am.dmg
+    if by {
+        m.f[a].dealt += dmg
+        if am.leech > 0.0 { m.f[a].pct = fmax(m.f[a].pct - dmg * am.leech, 0.0) }
+        if f.by != att {
+            f.aid = f.by
+            f.aid_t = f.by_t
+        }
+        f.by = att
+        f.by_t = 0.0
+        f.by_kind = h.what
+        f.shatter_at = am.shatter_at
+    }
+    if !f.hero() {
+        let mag = launch_of(h.base, h.scale, 40.0, 1.0, am.launch)
+        f.hp -= dmg
+        f.pct = 100.0 * (1.0 - sat(f.hp / fmax(f.hp_max, 1.0)))
+        if !h.quiet {
+            let n = if f.kind == H_TITAN { 2 } else { stop_of(mag) }
+            f.stop = n
+            if by && !h.far { m.f[a].stop = stop_of(mag) + h.freeze }
+            if f.kind == H_GOLEM && mag > 24.0 && f.armor_t <= 0.0 {
+                // A heavy blow staggers it, but not again at once.
+                f.stun = 26
+                f.act = A_NONE
+                f.v = d.flat().scale(mag * 0.25)
+                f.armor_t = 3.0
+            }
+        }
+        m.f[v] = f
+        m.tell(Ev { kind: E_HIT, p: f.mid(), d, who: att, other: vic, mag, x: f.pct, what: h.what })
+        if f.hp <= 0.0 { m.fall(vic, 4) }
+        return mag
+    }
+    f.pct = fmin(f.pct + dmg, 999.0)
+    let spike = h.spike && !f.grounded
+    let counter = f.act != A_NONE && f.act_t < kit_windup(f.kind, f.act) && f.act != A_DODGE && f.act != A_MANTLE
+    let g: f32 = if counter { 1.25 } else if f.grounded { 1.0 } else { 1.15 }
+    if f.grounded && f.state == S_CROUCH { g /= 1.25 }
+    let mag = launch_of(h.base, h.scale * (if spike { am.spike } else { 1.0 }), f.pct, f.weight(), g * am.launch * f.mods.guard)
+    let way = d
+    if f.grounded && way.y < 0.12 { way = way.flat().norm().up(0.16).norm() }
+    if h.dir.len2() < 0.0001 { way = v3(0.0, 1.0, 0.0) }
+    let push = way.scale(mag)
+    if f.kind == H_BASTION && f.grounded { push = v3(push.x * 0.85, push.y, push.z * 0.85) }
+    // Armour: takes the percent, keeps its feet.
+    let planted = f.kind == H_BASTION && f.grounded && f.state == S_CROUCH
+    let armour = f.armor_t > 0.0 || planted && mag < 16.0 || f.heavy_t > 0.0 && mag < 24.0
+    if h.quiet || armour {
+        if !armour { f.v = f.v.add(push.flat().scale(0.35)) } else { f.stop = fmax(f.stop.to_f32(), 2.0).to_u32() }
+        m.f[v] = f
+        m.tell(Ev { kind: E_HIT, p: f.mid(), d: way, who: att, other: vic, mag: if armour { mag * 0.3 } else { mag }, x: f.pct, what: h.what })
+        return mag
+    }
+    f.combo = if f.combo_t < 1.2 { f.combo + 1 } else { 1 }
+    f.combo_t = 0.0
+    let stop = stop_of(mag) + h.freeze + (if h.fire { 4 } else { 0 })
+    f.stop = stop
+    f.cling = 0
+    f.stun = stun_of(mag, f.combo) + (h.stun * 60.0).to_u32()
+    f.launch = push
+    f.mag = mag
+    f.flying = true
+    f.spiked = spike
+    f.drive = false
+    f.act = A_NONE
+    f.act_t = 0
+    f.arc = 0.0
+    f.latched = false
+    f.hook_who = NOBODY
+    f.want_t = 99
+    f.tech = 99
+    f.state = if mag > 18.0 { S_TUMBLE } else { S_AIR }
+    f.state_t = 0
+    m.f[v] = f
+    if by {
+        if !h.far { m.f[a].stop = stop }
+        if mag > m.f[a].best { m.f[a].best = mag }
+    }
+    m.tell(Ev { kind: E_HIT, p: f.mid(), d: way, who: att, other: vic, mag, x: f.pct, what: h.what })
+    if spike {
+        m.tell(Ev { kind: E_SPIKE, p: f.mid(), d: way, who: att, other: vic, mag, x: f.pct })
+        if am.spike_slow && m.offstage(vic) { m.sim_slow(0.22, 0.30) }
+    }
+    // A blow that looks like the end of someone holds its breath.
+    if mag > 44.0 && (att == m.you || vic == m.you) { m.sim_slow(0.35, 0.22) }
+    if f.mods.thorns > 0.0 && by && !h.far && m.f[a].hero() {
+        let back = Hit { dmg: dmg * 0.4, base: mag * f.mods.thorns, dir: way.scale(-1.0).flat().up(0.35), what: A_NONE, far: true }
+        // Thorns never answer thorns.
+        let keep = m.f[a].mods.thorns
+        m.f[a].mods.thorns = 0.0
+        if m.f[a].armor_t <= 0.0 { let _ = m.strike(vic, att, back) }
+        m.f[a].mods.thorns = keep
+    }
+    mag
+}
+/// Dramatic slow motion for `s` real seconds.
+pub fn Match.sim_slow(mut m: Match, pace: f32, s: f32) {
+    m.pace = pace
+    m.pace_t = s
+}
