@@ -1,12 +1,12 @@
-/// Vermilion Grotesk: the interface typeface. Each letter is a drawn skeleton (straight strokes and
+/// Shatter Grotesk: the interface typeface, square in the shoulder and made to be leaned on. Each letter is a drawn skeleton (straight strokes and
 /// quadratic corners on a 60-unit cap height), swept with a flat-ended pen at two weights and
 /// baked to a distance field, so it stays sharp from captions to countdown numerals.
 namespace shatterdrift
 
 /// Outer width, then the path: M move, L line, Q corner.
 const DRAWN: [str; 64] = [
-    "20", "14 M7 0L7 1M7 19L7 60", "", "", "42 M41 45Q41 60 26 60L16 60Q1 60 1 46Q1 33 15 31L27 29Q42 27 42 14Q42 0 26 0L16 0Q0 0 0 15M21 62L21 68M21 -8L21 -2",
-    "", "", "12 M6 46L6 60", "20 M20 66Q0 48 0 30Q0 12 20 -6", "20 M0 66Q20 48 20 30Q20 12 0 -6", "", "36 M0 30L36 30M18 12L18 48", "14 M8 0L4 -9",
+    "20", "14 M7 0L7 1M7 19L7 60", "24 M5 60L5 44M19 60L19 44", "46 M12 2L18 58M28 2L34 58M0 19L44 19M2 41L46 41", "42 M41 45Q41 60 26 60L16 60Q1 60 1 46Q1 33 15 31L27 29Q42 27 42 14Q42 0 26 0L16 0Q0 0 0 15M21 62L21 68M21 -8L21 -2",
+    "66 M0 50Q0 60 10 60L16 60Q26 60 26 50L26 42Q26 32 16 32L10 32Q0 32 0 42L0 50M40 18Q40 28 50 28L56 28Q66 28 66 18L66 10Q66 0 56 0L50 0Q40 0 40 10L40 18M52 60L14 0", "46 M46 0L12 40Q7 46 7 50Q7 60 18 60L23 60Q33 60 33 50Q33 42 22 36L12 30Q0 24 0 14Q0 0 16 0L20 0Q38 0 42 26", "12 M6 46L6 60", "20 M20 66Q0 48 0 30Q0 12 20 -6", "20 M0 66Q20 48 20 30Q20 12 0 -6", "30 M15 60L15 32M3 53L27 39M27 53L3 39", "36 M0 30L36 30M18 12L18 48", "14 M8 0L4 -9",
     "26 M0 29L26 29", "14 M7 0L7 1", "30 M0 0L30 60",
     "42 M0 17Q0 0 16 0L26 0Q42 0 42 17L42 43Q42 60 26 60L16 60Q0 60 0 43L0 17", "42 M27 0L27 60M27 59L7 45",
     "42 M0 43Q0 60 16 60L26 60Q42 60 42 45Q42 36 33 28L3 2M0 0L42 0",
@@ -27,16 +27,35 @@ const DRAWN: [str; 64] = [
     "42 M41 48Q40 60 26 60L16 60Q1 60 1 46Q1 34 15 31L27 29Q42 26 42 14Q42 0 26 0L16 0Q1 0 0 12", "41 M0 60L41 60M20 0L20 60",
     "43 M0 60L0 17Q0 0 16 0L27 0Q43 0 43 17L43 60", "45 M0 60L20 0M25 0L45 60", "66 M0 60L15 0M18 0L32 58M34 58L48 0M51 0L66 60",
     "44 M1 0L43 60M1 60L43 0", "44 M0 60L21 26M44 60L23 26M22 0L22 27", "40 M0 60L40 60M39 58L1 2M0 0L40 0",
-    "", "", "", "", "",
+    "18 M18 66L2 66L2 -6L18 -6", "30 M0 60L30 0", "18 M0 66L16 66L16 -6L0 -6", "30 M2 36L15 58L28 36", "36 M0 -5L36 -5",
 ]
+/// Small letters, a to z, for running text; the heavy cut is capitals throughout.
+const SMALL: [str; 26] = [
+    "35 M2 35Q4 42 14 42L20 42Q35 42 35 30L35 0M35 25L14 25Q0 25 0 12Q0 0 14 0L18 0Q35 0 35 12", "36 M0 60L0 0M0 12Q0 0 16 0L20 0Q36 0 36 14L36 28Q36 42 20 42L16 42Q0 42 0 30",
+    "33 M33 31Q33 42 20 42L15 42Q0 42 0 28L0 14Q0 0 15 0L20 0Q33 0 33 11", "36 M36 60L36 0M36 12Q36 0 20 0L16 0Q0 0 0 14L0 28Q0 42 16 42L20 42Q36 42 36 30",
+    "36 M0 22L36 22M36 22L36 28Q36 42 21 42L15 42Q0 42 0 28L0 14Q0 0 15 0L21 0Q32 0 35 9", "24 M24 60L18 60Q8 60 8 48L8 0M0 42L22 42",
+    "36 M36 42L36 -4Q36 -15 20 -15L14 -15Q4 -15 2 -9M36 12Q36 0 20 0L16 0Q0 0 0 14L0 28Q0 42 16 42L20 42Q36 42 36 30", "35 M0 60L0 0M0 28Q0 42 16 42L20 42Q35 42 35 28L35 0",
+    "12 M6 0L6 42M6 57L6 58", "16 M10 42L10 -6Q10 -15 0 -15M10 57L10 58", "34 M0 60L0 0M32 42L2 17M13 26L34 0", "15 M4 60L4 10Q4 0 15 0",
+    "56 M0 42L0 0M0 28Q0 42 14 42L16 42Q28 42 28 28L28 0M28 28Q28 42 42 42L44 42Q56 42 56 28L56 0", "35 M0 42L0 0M0 28Q0 42 16 42L20 42Q35 42 35 28L35 0",
+    "37 M0 14Q0 0 16 0L21 0Q37 0 37 14L37 28Q37 42 21 42L16 42Q0 42 0 28L0 14", "36 M0 42L0 -15M0 12Q0 0 16 0L20 0Q36 0 36 14L36 28Q36 42 20 42L16 42Q0 42 0 30",
+    "36 M36 42L36 -15M36 12Q36 0 20 0L16 0Q0 0 0 14L0 28Q0 42 16 42L20 42Q36 42 36 30", "24 M0 42L0 0M0 26Q0 42 16 42L24 42",
+    "32 M31 34Q30 42 18 42L14 42Q1 42 1 32Q1 24 12 22L21 20Q32 18 32 10Q32 0 18 0L14 0Q1 0 0 9", "24 M8 54L8 12Q8 0 18 0L24 0M0 42L22 42",
+    "35 M0 42L0 14Q0 0 16 0L19 0Q35 0 35 14M35 42L35 0", "36 M0 42L16 0M20 0L36 42", "54 M0 42L13 0M15 0L26 40M28 40L39 0M41 0L54 42", "34 M1 0L33 42M1 42L33 0",
+    "36 M0 42L16 2M36 42L18 -6Q14 -15 3 -15", "32 M0 42L32 42M31 40L1 2M0 0L32 0",
+]
+/// Cells across and down the atlas: the 64 capitals and signs, then the small letters.
+pub const TYPE_ROWS: u32 = 12
+fn drawn(g: u64) -> str { if g < 64 { DRAWN[g] } else { SMALL[g - 64] } }
 const HEAVY: f32 = 13.4
-const BOOK: f32 = 9.0
+const BOOK: f32 = 9.8
+/// How far into a corner a stroke runs before it turns; 0 is a plain round.
+const SHOULDER: f32 = 0.44
 
 @derive(Copy)
 struct Seg { pub ax: f32, pub ay: f32, pub bx: f32, pub by: f32, pub ca: bool, pub cb: bool, pub bend: bool }
 
 fn drawn_width(g: u64) -> f32 {
-    let s: [u8] = DRAWN[g]
+    let s: [u8] = drawn(g)
     let v: f32 = 0.0
     for c in s {
         if c < 48 || c > 57 { break }
@@ -47,7 +66,7 @@ fn drawn_width(g: u64) -> f32 {
 
 /// Reads a skeleton into segments; every loose end is flagged so the pen can square it off.
 fn drawn_path(g: u64) -> Vec<Seg> {
-    let s: [u8] = DRAWN[g]
+    let s: [u8] = drawn(g)
     let out: Vec<Seg> = []
     let nums: [f32; 4] = [0.0; 4]
     let k: u64 = 0
@@ -83,17 +102,28 @@ fn drawn_path(g: u64) -> Vec<Seg> {
                     x = nums[0]
                     y = nums[1]
                 } else if op == 'Q' {
+                    // Corners run straight for most of the way and turn late: the square shoulder of the face.
+                    let (sx, sy) = (mix(x, nums[0], SHOULDER), mix(y, nums[1], SHOULDER))
+                    let (ex, ey) = (mix(nums[2], nums[0], SHOULDER), mix(nums[3], nums[1], SHOULDER))
+                    out.push(Seg { ax: x, ay: y, bx: sx, by: sy, ca: out.len() == start, cb: false, bend: true })
+                    x = sx
+                    y = sy
                     let (px, py) = (x, y)
-                    for q in 1..8 {
-                        let t = q.to_f32() / 7.0
+                    let (qx, qy) = (nums[0], nums[1])
+                    let (fx, fy) = (nums[2], nums[3])
+                    for q in 1..7 {
+                        let t = q.to_f32() / 6.0
                         let a = (1.0 - t) * (1.0 - t)
                         let b = 2.0 * t * (1.0 - t)
-                        let nx = a * px + b * nums[0] + t * t * nums[2]
-                        let ny = a * py + b * nums[1] + t * t * nums[3]
+                        let nx = a * px + b * qx + t * t * ex
+                        let ny = a * py + b * qy + t * t * ey
                         out.push(Seg { ax: x, ay: y, bx: nx, by: ny, ca: out.len() == start, cb: false, bend: true })
                         x = nx
                         y = ny
                     }
+                    out.push(Seg { ax: x, ay: y, bx: fx, by: fy, ca: false, cb: false, bend: true })
+                    x = fx
+                    y = fy
                 }
                 if c == 'M' && out.len() > start {
                     // A path that comes back to where it began has no ends to square off.
@@ -140,56 +170,58 @@ fn inked(path: [Seg], x: f32, y: f32, h: f32, w: f32) -> f32 {
     best
 }
 
-/// Bakes both weights: red is heavy, green is book. 8 x 8 cells of 94 units, origin 16 in from each edge.
+/// Bakes both weights: red is heavy, green is book; blue holds the icons and alpha the portrait layers (see `icons.blood`). 8 x 12 cells of 94 units, origin 16 in from each edge.
 pub fn build_type(mut g: Gfx, tex: u32, size: u32) {
     let cell = size / 8
-    let px: Vec<u32> = Vec.filled<u32>((size * size).to_u64(), 0xff000000)
+    let px: Vec<u32> = Vec.filled<u32>((size * cell * TYPE_ROWS).to_u64(), 0)
     let unit_ = 94.0 / cell.to_f32()
-    for k in 0..64 {
+    for k in 0..90 {
         let path = drawn_path(k)
         if path.len() > 0 {
             let w = drawn_width(k)
-            let deep = k == 12 || k == 4 || k == 27 || k == 8 || k == 9
+            let deep = k == 12 || k == 4 || k == 27 || k == 8 || k == 9 || k == 59 || k == 61 || k == 63 || k == 70 || k == 73 || k == 79 || k == 80 || k == 88
             for j in 0..cell {
                 for i in 0..cell {
                     let x = (i.to_f32() + 0.5) * unit_ - 16.0
                     let y = (j.to_f32() + 0.5) * unit_ - 16.0
                     if x < w + 9.0 {
                         // Diagonals are planed flat at the baseline and cap height.
-                        let trim = if deep { -9.0 } else { fmax(-y, y - 60.0) }
+                        let trim = if deep { -9.0 } else { fmax(-y, y - (if k == 85 || k == 86 || k == 87 { 45.0 } else { 60.0 })) }
                         // M and N keep their diagonals inside their stems.
                         if k == 45 || k == 46 { trim = fmax(trim, fmax(-x, x - w)) }
                         let a = fmax(inked(path, x, y, HEAVY * 0.5, w), trim)
                         let b = fmax(inked(path, x, y, BOOK * 0.5, w), trim)
-                        let c = to_byte(sat(0.5 - a / 16.0)) | (to_byte(sat(0.5 - b / 16.0)) << 8) | 0xff000000
+                        let c = to_byte(sat(0.5 - a / 16.0)) | (to_byte(sat(0.5 - b / 16.0)) << 8)
                         px[((k.to_u32() / 8 * cell + j) * size + (k.to_u32() % 8) * cell + i).to_u64()] = c
                     }
                 }
             }
         }
     }
-    g.texture(tex, T_2D, F_RGBA8, size, size, 1, 0, S_LINEAR | S_MIPS)
-    g.tex_u32(tex, size, size, 0, px)
+    etch_cells(ICON, mut px, size, 16)
+    etch_cells(BUST, mut px, size, 24)
+    g.texture(tex, T_2D, F_RGBA8, size, cell * TYPE_ROWS, 1, 0, S_LINEAR | S_MIPS)
+    g.tex_u32(tex, size, cell * TYPE_ROWS, 0, px)
     g.mips(tex)
 }
 
 /// Pen advance in units, side bearings included.
 fn type_adv(c: u8, heavy: bool) -> f32 {
-    let g = glyph_of(c)
+    let g = glyph_of(c, heavy)
     let w = drawn_width(g)
-    if g == 0 { return if heavy { 19.0 } else { 22.0 } }
-    w + (if heavy { 7.5f32 } else { 12.5f32 })
+    if g == 0 { return if heavy { 19.0 } else { 20.0 } }
+    w + (if heavy { 7.5f32 } else { 9.5f32 })
 }
 pub fn type_width(s: str, heavy: bool) -> f32 {
     let w: f32 = 0.0
     let b: [u8] = s
     for c in b { w += type_adv(c, heavy) }
-    w - (if heavy { 7.5f32 } else { 12.5f32 })
+    w - (if heavy { 7.5f32 } else { 9.5f32 })
 }
-/// Which drawn letter a character uses; small letters borrow the capitals.
-fn glyph_of(c: u8) -> u64 {
+/// Which drawn letter a character uses; the heavy cut sets small letters as capitals.
+fn glyph_of(c: u8, heavy: bool) -> u64 {
     let k = c.to_u64()
-    if k >= 97 && k <= 122 { return k - 64 }
+    if k >= 97 && k <= 122 { return if heavy { k - 64 } else { k - 33 } }
     if k < 32 || k > 95 { return 0 }
     k - 32
 }

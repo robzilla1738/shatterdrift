@@ -1,4 +1,6 @@
-/// Placeholder menus.
+/// Every screen that is not the fight: title, mode, hero, settings, controls, pause and results. Each frame a page lays
+/// itself out and asks `Menu.spot` of each thing that can be chosen whether it was; the pointer, the arrow keys, a gamepad
+/// and a fingertip all work the same spots.
 namespace shatterdrift
 
 pub const SC_TITLE: u32 = 0
@@ -14,11 +16,661 @@ pub const GO_START: u32 = 1
 pub const GO_RESUME: u32 = 2
 pub const GO_TITLE: u32 = 3
 
-pub struct Menu { pub t: f32, pub page: u32, pub pick: Choice, pub sound: u32 }
-pub fn Menu.new() -> Menu { Menu { t: 0.0, page: 0, pick: Choice {}, sound: 0 } }
+pub const PG_TITLE: u32 = 0
+pub const PG_MODE: u32 = 1
+pub const PG_HERO: u32 = 2
+pub const PG_SET: u32 = 3
+pub const PG_KEYS: u32 = 4
+
+/// Menu sounds.
+pub const MS_MOVE: u32 = 1
+pub const MS_TAKE: u32 = 2
+pub const MS_BACK: u32 = 3
+
+@derive(Copy)
+struct Spot { pub id: u32, pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
+
+pub struct Menu {
+    pub t: f32, pub page: u32, pub pick: Choice, pub sound: u32,
+    /// Seconds on this page, which spot is lit and how brightly, and last frame's spots for the arrows to move among.
+    in_t: f32, hot: u32, glow_: f32, spots: Vec<Spot>, was: Vec<Spot>, mx: f32, my: f32, held: f32, take: bool, back: bool, side: i32, lean: bool, from: u32, touch: bool, pad: bool, turn_t: f32,
+}
+pub fn Menu.new() -> Menu { Menu { t: 0.0, page: PG_TITLE, pick: Choice {}, sound: 0, in_t: 0.0, hot: 0, glow_: 0.0, spots: [], was: [], mx: 0.0, my: 0.0, held: 0.0, take: false, back: false, side: 0, lean: false, from: PG_TITLE, touch: false, pad: false, turn_t: 9.0 } }
+/// Turns to a page.
+pub fn Menu.open(mut u: Menu, page: u32) {
+    u.from = u.page
+    u.page = page
+    u.in_t = 0.0
+    u.hot = 0
+    u.was.clear()
+    u.spots.clear()
+}
+/// Seconds since the hero on show was last changed.
+pub fn Menu.fresh_hero(u: Menu) -> f32 { u.turn_t }
+
+/// Reads the hands: where the light goes, and whether something is taken or left.
+fn Menu.hands(mut u: Menu, i: Input, dt: f32) {
+    u.touch = i.touch
+    u.pad = i.pad
+    u.sound = 0
+    u.take = i.just(K_ENTER) || i.just(8) || i.btn_hit & 1 == 1
+    u.back = i.just(K_ESC) || (i.btn_hit >> 1) & 1 == 1
+    u.side = 0
+    // Arrows, W A S D, the cross and the stick all move the light; a held stick repeats.
+    let (x, y) = (i.stick[0], i.stick[1])
+    let far = absf(x) > 0.55 || absf(y) > 0.55
+    u.held = if far { u.held - dt } else { 0.0 }
+    let dx: i32 = if i.just(K_RIGHT) || i.just(3) || (i.btn_hit >> 15) & 1 == 1 { 1 } else if i.just(K_LEFT) || i.just(1) || (i.btn_hit >> 14) & 1 == 1 { -1 } else { 0 }
+    let dy: i32 = if i.just(K_DOWN) || i.just(2) || (i.btn_hit >> 13) & 1 == 1 { 1 } else if i.just(K_UP) || i.just(0) || (i.btn_hit >> 12) & 1 == 1 { -1 } else { 0 }
+    if far && u.held <= 0.0 {
+        u.held = if u.lean { 0.15 } else { 0.34 }
+        u.lean = true
+        if absf(x) > absf(y) { dx = if x > 0.0 { 1 } else { -1 } } else { dy = if y > 0.0 { 1 } else { -1 } }
+    }
+    if !far { u.lean = false }
+    let old = u.hot
+    if i.touch {
+        // A finger lights what it lands on and takes it at once.
+        if i.tap { for s in u.was { if i.mx >= s.x && i.mx < s.x + s.w && i.my >= s.y && i.my < s.y + s.h {
+            u.hot = s.id
+            u.take = true
+        } } }
+    } else if absf(i.mx - u.mx) + absf(i.my - u.my) > 0.5 || i.tap {
+        u.mx = i.mx
+        u.my = i.my
+        for s in u.was { if i.mx >= s.x && i.mx < s.x + s.w && i.my >= s.y && i.my < s.y + s.h {
+            u.hot = s.id
+            if i.tap { u.take = true }
+        } }
+    }
+    if dx != 0 || dy != 0 {
+        u.side = dx
+        u.step(dx.to_f32(), dy.to_f32())
+    }
+    if u.hot != old {
+        u.glow_ = 0.0
+        u.sound = MS_MOVE
+    }
+    u.glow_ = damp(u.glow_, 1.0, 14.0, dt)
+}
+/// Moves the light to the nearest spot in a direction.
+fn Menu.step(mut u: Menu, dx: f32, dy: f32) {
+    let here = Spot { id: 0, x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    for s in u.was { if s.id == u.hot { here = s } }
+    if here.id == 0 {
+        if u.was.len() > 0 { u.hot = u.was[0].id }
+        return
+    }
+    let best: f32 = 1.0e9
+    for s in u.was {
+        if s.id == u.hot { continue }
+        let ex = (s.x + s.w * 0.5) - (here.x + here.w * 0.5)
+        let ey = (s.y + s.h * 0.5) - (here.y + here.h * 0.5)
+        // Edges, not middles, decide what lies beside a wide thing.
+        let along = ex * dx + ey * dy
+        let gap = if dx != 0.0 { fmax(0.0, absf(ey) - (s.h + here.h) * 0.5) } else { fmax(0.0, absf(ex) - (s.w + here.w) * 0.5) }
+        let off = if dx != 0.0 { absf(ey) } else { absf(ex) }
+        if along < 2.0 || dx != 0.0 && gap > here.h * 0.5 { continue }
+        let d = along + gap * 4.0 + off * 0.4
+        if d < best {
+            best = d
+            u.hot = s.id
+        }
+    }
+}
+/// Offers something to choose: how lit it is, 0..1, and whether it was taken this frame.
+fn Menu.spot(mut u: Menu, id: u32, x: f32, y: f32, w: f32, h: f32) -> (f32, bool) {
+    u.spots.push(Spot { id, x, y, w, h })
+    if u.hot == 0 { u.hot = id }
+    if u.hot != id { return (0.0, false) }
+    if u.take {
+        u.take = false
+        u.sound = MS_TAKE
+        return (1.0, true)
+    }
+    (u.glow_, false)
+}
+
+// ── pieces ──────────────────────────────────────────────────────────────────────────────────────
+/// A slanted bar with words on it. `main` ones are lit even at rest.
+fn Menu.button(mut u: Menu, mut q: Vec<f32>, id: u32, s: str, x: f32, y: f32, w: f32, h: f32, main: bool) -> bool {
+    let (g, hit) = u.spot(id, x, y, w, h)
+    let lean: f32 = 0.22
+    let c = if main { GOLD } else { CYAN }
+    let ox = x + g * h * 0.16
+    slab(mut q, ox, y, w, h, v3(0.02, 0.06, 0.10).lerp(c, if main { 0.24 + 0.6 * g } else { 0.06 + 0.78 * g }), 0.80 + 0.18 * g, h * 0.28, TR | BL, lean)
+    if g > 0.05 {
+        glow(mut q, ox + w * 0.5, y + h * 0.5, w * 0.62, c, 0.20 * g)
+        // A glint runs along the lit one.
+        let k = fract(u.t * 0.55)
+        fade(mut q, ox + w * k * 0.86, y + 2.0, w * 0.07, h - 4.0, WHITE, 0.0, 0.35 * g * sinf(k * PI), true)
+    }
+    slab_edge(mut q, ox, y, w, h, c, 0.45 + 0.55 * g, h * 0.28, TR | BL, lean, fmax(h * 0.035, 1.2))
+    let ink = if main || g > 0.0 { WHITE.lerp(v3(0.01, 0.04, 0.07), g) } else { WHITE }
+    let size = h * 0.34
+    let room = w - h * 0.9
+    let wide = wide_of(s, size, 1.0)
+    let k = if wide > room { room / wide } else { 1.0f32 }
+    write(mut q, s, ox + h * 0.52, y + h * 0.5 - size * k * 0.5, size * k, ink, 1.0, 0.0, 1.0, 0.14)
+    hit
+}
+/// The hints along the bottom: what the hands can do here.
+fn Menu.hints(u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32, back: str) {
+    if u.touch { return }
+    let y = h - 44.0 * k
+    let x = w - 48.0 * k
+    let say: [(str, str); 2] = if u.pad { [("B", back.clone()), ("A", "SELECT")] } else { [("ESC", back.clone()), ("ENTER", "SELECT")] }
+    for p in say {
+        let b: [u8] = p.1
+        if b.len() == 0 { continue }
+        write(mut q, p.1, x, y - 7.0 * k, 14.0 * k, DIM, 1.0, 1.0, 1.0, 0.0)
+        x -= wide_of(p.1, 14.0 * k, 1.0) + 12.0 * k
+        let cw = fmax(wide_of(p.0, 12.0 * k, 1.0) + 18.0 * k, 30.0 * k)
+        keycap(mut q, p.0, 99, x - cw * 0.5, y, 20.0 * k, 0.6)
+        x -= cw + 26.0 * k
+    }
+}
+fn Menu.title_bar(u: Menu, mut q: Vec<f32>, s: str, sub: str, x: f32, y: f32, k: f32) {
+    let a = smooth(0.0, 0.25, u.in_t)
+    let ox = (1.0 - a) * -60.0 * k
+    panel(mut q, x + ox, y, 7.0 * k, 50.0 * k, CYAN, a, 0.0, 0.22)
+    print(mut q, s, x + 24.0 * k + ox, y, 46.0 * k, WHITE, a, 0.0, 1.0, 0.20, T_SHEEN)
+    write(mut q, sub, x + 24.0 * k + ox, y + 64.0 * k, 15.0 * k, v3(0.70, 0.84, 0.90), a, 0.0, 0.0, 0.0)
+}
+/// A row of choices of which one is set; returns the new one.
+fn Menu.choice_row(mut u: Menu, mut q: Vec<f32>, id: u32, names: [str], now: u32, x: f32, y: f32, w: f32, h: f32) -> u32 {
+    let n = names.len().to_f32()
+    let out = now
+    for k in 0..names.len() {
+        let cw = w / n
+        let (g, hit) = u.spot(id + k.to_u32(), x + k.to_f32() * cw, y, cw - h * 0.10, h)
+        let on = now == k.to_u32()
+        slab(mut q, x + k.to_f32() * cw, y, cw - h * 0.10, h, v3(0.02, 0.06, 0.10).lerp(CYAN, if on { 0.62 } else { 0.10 * g }), 0.84, h * 0.24, TL | BR, 0.0)
+        slab_edge(mut q, x + k.to_f32() * cw, y, cw - h * 0.10, h, if g > 0.0 { WHITE } else { CYAN }, if g > 0.0 { 0.5 + 0.5 * g } else if on { 0.9 } else { 0.28 }, h * 0.24, TL | BR, 0.0, fmax(h * 0.04, 1.2))
+        write_in(mut q, names[k], x + (k.to_f32() + 0.5) * cw - h * 0.05, y + h * 0.34, h * 0.32, cw - h * 0.5, if on { v3(0.0, 0.04, 0.07) } else { WHITE }, 1.0, 0.5, 1.0, 0.0)
+        if hit { out = k.to_u32() }
+    }
+    out
+}
+/// A slider from nought to ten; left and right move it while it is lit, and so does a press along it.
+fn Menu.slider(mut u: Menu, mut q: Vec<f32>, id: u32, name: str, now: u32, i: Input, x: f32, y: f32, w: f32, h: f32) -> u32 {
+    let old = u.hot
+    let (g, hit) = u.spot(id, x, y, w, h)
+    let out = now
+    let bx = x + w * 0.42
+    let bw = w * 0.46
+    if g > 0.0 { slab(mut q, x, y, w, h, CYAN, 0.14 * g, h * 0.25, TL | BR, 0.0) }
+    write(mut q, name, x + h * 0.35, y + h * 0.34, h * 0.32, if g > 0.0 { WHITE } else { v3(0.80, 0.90, 0.94) }, 1.0, 0.0, 1.0, 0.0)
+    for k in 0u32..10 { panel(mut q, bx + k.to_f32() * bw * 0.1, y + h * 0.32, bw * 0.078, h * 0.36, if k < now { CYAN } else { WHITE }, if k < now { 0.95 } else { 0.16 }, 0.0, 0.22) }
+    write(mut q, number(now), x + w - h * 0.3, y + h * 0.33, h * 0.34, WHITE, 1.0, 1.0, 1.0, 0.0)
+    if hit && i.mx > bx - bw * 0.05 && i.mx < bx + bw * 1.06 && (i.tap || i.touch) { out = clampf((i.mx - bx) / bw * 10.0 + 0.6, 0.0, 10.0).to_u32() } else if i.down && !i.touch && old == id && i.mx > bx - bw * 0.05 && i.mx < bx + bw * 1.06 && i.my > y && i.my < y + h { out = clampf((i.mx - bx) / bw * 10.0 + 0.6, 0.0, 10.0).to_u32() }
+    if old == id && u.side != 0 { out = clampi(now.to_i32() + u.side, 0, 10).to_u32() }
+    if out != now { u.sound = MS_MOVE }
+    out
+}
+
+// ── words ───────────────────────────────────────────────────────────────────────────────────────
+fn hero_role(h: u32) -> (str, str) {
+    match h {
+        0 => ("KINETIC STRIKER", "Hit, slide, be gone. Speed is his weapon."),
+        1 => ("GRAVITY ANCHOR", "The one nobody moves, and the one who catches you."),
+        2 => ("AERO WEAVER", "She decides where everyone in the air is going."),
+        _ => ("METEOR VANGUARD", "Hunts below the ledge. Comes down like a star."),
+    }
+}
+/// Name and line for passive, basic, Q, W, E, R.
+fn kit_words(h: u32, k: u32) -> (str, str) {
+    match h * 6 + k {
+        0 => ("OVERDRIVE FRICTION", "Slides 35% faster and keeps it longer. Sliding charges the next shot."),
+        1 => ("TWIN ARC-PISTOLS", "Three-round bursts that stack percent at mid range."),
+        2 => ("RICOCHET BOLAS", "A tether-disc that banks off walls and stuns."),
+        3 => ("SLIPSTREAM PYLON", "A booster pad. Whoever crosses it is thrown forward and up."),
+        4 => ("PHASE DASH", "An 11 m blink any way you like. Your speed comes with you."),
+        5 => ("MACH CLEAVE", "A comet dash. The faster you were going, the farther they fly."),
+        6 => ("GYROSCOPIC PLATING", "Shrugs off part of every sideways launch. Crouch to plant."),
+        7 => ("SEISMIC MAUL", "Three wide swings, each heavier than the last."),
+        8 => ("AETHER HARPOON", "Yanks a foe to you, or reels a falling friend back home."),
+        9 => ("BULWARK MONOLITH", "Raises a crystal wall. Knock someone into it and they shatter."),
+        10 => ("THRUSTER SURGE", "A shoulder barge, forward and up, through anyone."),
+        11 => ("SINGULARITY DOME", "Triple gravity. Nobody inside stays in the air."),
+        12 => ("FEATHERFALL DRAFT", "Hold jump in the air to glide."),
+        13 => ("GALE CHAKRAMS", "Crescent blades that pierce and bend to your aim."),
+        14 => ("ZEPHYR ORB", "Sends the orb where you point. It gathers foes about it."),
+        15 => ("VECTOR DEFLECT", "Foes in flight turn the way you aim. Friends run faster."),
+        16 => ("UPDRAFT VAULT", "A column of wind, 16 m straight up, for all who stand in it."),
+        17 => ("TEMPEST EYE", "Drags everyone to the orb, holds them, and blows them apart."),
+        18 => ("SOLAR IGNITION", "Airborne hits light your fists. Three make the next ability burn."),
+        19 => ("CESTUS BRAWLER", "Punch, punch, kick. Jump mid-chain for a flying knee."),
+        20 => ("MAGMA SHOCKWAVE", "Splits the ground ahead and pops foes into the air."),
+        21 => ("AEGIS PARRY", "Take a blow on your guard, give back a worse one."),
+        22 => ("SKYHOOK GRAPPLE", "A 26 m cable to any stone. Swing, steer, let go."),
+        _ => ("COMET DROP", "Up, aim, and down. Meet someone on the way for a true spike."),
+    }
+}
+fn mode_words(k: u32) -> (str, str, str) {
+    match k {
+        1 => ("PRISM", "3 V 3  //  FIRST TO 25", "One broken coliseum, a pit in its heart, and two squads who want it. Fast rounds, a new relic at 8 and 16 knock-outs."),
+        2 => ("SKYFALL BREACH", "6 SQUADS  //  7 ISLES", "Drop in, clear the camps, forge relics, claim the anchors, and watch the islands break away. Then wake the Titan."),
+        _ => ("PROVING GROUND", "ALONE  //  NO RULES", "Empty stone and a few targets. Learn what your hands can do."),
+    }
+}
+
+// ── pages ───────────────────────────────────────────────────────────────────────────────────────
 /// Runs and draws the menu for `screen`; returns a GO_*.
 pub fn Menu.run(mut u: Menu, screen: u32, i: Input, m: Match, mut r: Render, dt: f32) -> u32 {
     u.t += dt
-    write(mut r.hud, "SHATTERDRIFT", r.w.to_f32() * 0.5, r.h.to_f32() * 0.3, r.h.to_f32() * 0.09, WHITE, 1.0, 0.5, 1.0, 0.2)
-    if i.tap { if screen == SC_PAUSE { GO_RESUME } else { GO_START } } else { GO_NOTHING }
+    u.in_t += dt
+    u.turn_t += dt
+    u.hands(i, dt)
+    u.spots.clear()
+    let (w, h) = (r.w.to_f32(), r.h.to_f32())
+    let k = ui_unit(w, h, i.touch)
+    let go = if u.page == PG_SET { u.settings(i, mut r.hud, w, h, k, screen) } else if u.page == PG_KEYS { u.keys_page(mut r.hud, w, h, k, screen) } else if screen == SC_PAUSE { u.pause(m, mut r.hud, w, h, k) } else if screen == SC_RESULT { u.result(m, mut r.hud, w, h, k) } else if u.page == PG_MODE { u.modes(mut r.hud, w, h, k) } else if u.page == PG_HERO { u.heroes(mut r.hud, w, h, k) } else { u.title(mut r.hud, w, h, k) }
+    // A page that was turned this frame has thrown its spots away already.
+    let n = u.spots.len()
+    u.was.clear()
+    for s in 0..n { u.was.push(u.spots[s]) }
+    // Held upright a phone has too little width to fight in.
+    if i.touch && h > w {
+        panel(mut r.hud, 0.0, h * 0.86, w, h * 0.14, INK, 0.92, 0.0, 0.0)
+        write(mut r.hud, "TURN YOUR PHONE SIDEWAYS", w * 0.5, h * 0.92, w * 0.030, WHITE, 1.0, 0.5, 1.0, 0.0)
+    }
+    go
+}
+/// The name of the game, split across by a falling line.
+fn Menu.logo(u: Menu, mut q: Vec<f32>, x: f32, y: f32, size: f32) {
+    let a = smooth(0.0, 0.5, u.t)
+    let s = 1.0 - a
+    glow(mut q, x + size * 3.0, y + size * 1.1, size * 5.2, CYAN, 0.13 * a)
+    print(mut q, "SHATTER", x - s * size, y, size, WHITE, a, 0.0, 1.0, 0.24, T_SHEEN | T_GLOW)
+    print(mut q, "DRIFT", x + size * 1.18 + s * size, y + size * 1.17, size, CYAN, a, 0.0, 1.0, 0.24, T_SHEEN | T_GLOW)
+    icon(mut q, IC_LOGO, x + size * 0.34, y + size * 1.68, size * 1.02, CYAN, a, 0.24)
+    // The break: a bright hairline between the words, and slivers coming off it.
+    let wide = wide_of("SHATTER", size, 1.0)
+    line(mut q, x - size * 0.2, y + size * 1.085, x + (wide + size * 1.2) * a, y + size * 1.085, size * 0.022, WHITE, 0.9 * a)
+    for k in 0..7 {
+        let g = h01(hash32(k.to_u32() + 11))
+        let d = fract(g * 7.0 + u.t * 0.06)
+        let sx = x + (0.3 + 0.7 * g) * wide + d * size * 1.6
+        dart(mut q, sx, y + size * (1.085 - 0.30 * d * (1.0 + g)), size * (0.030 + 0.045 * g) * (1.0 - d * 0.6), g * 6.0 + u.t * (0.3 + g), CYAN.lerp(WHITE, g), a * (1.0 - d), false)
+    }
+}
+fn Menu.title(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
+    fade(mut q, 0.0, 0.0, w * 0.62, h, v3(0.01, 0.03, 0.06), 0.80, 0.0, true)
+    fade(mut q, 0.0, h * 0.72, w, h * 0.28, v3(0.01, 0.03, 0.06), 0.0, 0.55, false)
+    let x = if u.touch { 76.0 } else { 112.0 } * k
+    let size = (if u.touch { 80.0 } else { 124.0 }) * k
+    let y = h * (if u.touch { 0.09 } else { 0.155 })
+    u.logo(mut q, x, y, size)
+    let ty = y + size * 2.42
+    write(mut q, "A KINETIC SKY BRAWLER", x + 4.0 * k, ty, (if u.touch { 14.0 } else { 19.0 }) * k, v3(0.80, 0.93, 0.98), smooth(0.4, 0.9, u.t), 0.0, 0.0, 0.0)
+    let bh = (if u.touch { 62.0 } else { 66.0 }) * k
+    let bw = (if u.touch { 330.0 } else { 400.0 }) * k
+    let gap = (if u.touch { 12.0 } else { 15.0 }) * k
+    let by = if u.touch { h - (bh + gap) * 3.0 - 32.0 * k } else { ty + 84.0 * k }
+    let names: [str; 4] = ["PLAY", "PROVING GROUND", "SETTINGS", "CONTROLS"]
+    let hit: u32 = 99
+    for n in 0u32..4 {
+        // On glass the four sit two by two where thumbs reach.
+        let (bx, yy) = if u.touch { (x + (n % 2).to_f32() * (bw + 26.0 * k) + (if n == 0 { 0.0 } else { 0.0 }), by + (n / 2).to_f32() * (bh + gap) + bh * 0.6) } else { (x - n.to_f32() * 0.0, by + n.to_f32() * (bh + gap)) }
+        let late = smooth(0.15 + 0.07 * n.to_f32(), 0.45 + 0.07 * n.to_f32(), u.in_t)
+        if u.button(mut q, n + 1, names[n.to_u64()], bx - (1.0 - late) * 140.0 * k, yy, bw, bh, n == 0) { hit = n }
+    }
+    if !u.touch { write(mut q, "WRITTEN IN BLOOD 0.0.30", x + 4.0 * k, h - 51.0 * k, 13.0 * k, DIM, 0.8, 0.0, 0.0, 0.0) }
+    u.hints(mut q, w, h, k, "")
+    match hit {
+        0 => { u.open(PG_MODE) },
+        1 => {
+            u.pick.mode = MODE_RANGE
+            u.open(PG_HERO)
+        },
+        2 => { u.open(PG_SET) },
+        3 => { u.open(PG_KEYS) },
+        _ => {},
+    }
+    GO_NOTHING
+}
+fn Menu.modes(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
+    fade(mut q, 0.0, 0.0, w, h, v3(0.01, 0.03, 0.06), 0.74, 0.60, false)
+    let e = (if u.touch { 64.0 } else { 96.0 }) * k
+    let top = (if u.touch { 30.0 } else { 78.0 }) * k
+    u.title_bar(mut q, "CHOOSE YOUR FIGHT", "Two ways to fall out of the sky.", e, top, k * (if u.touch { 0.8 } else { 1.0 }))
+    let cy = top + (if u.touch { 92.0 } else { 136.0 }) * k
+    let ch = h - cy - (if u.touch { 112.0 } else { 232.0 }) * k
+    let gap = 30.0 * k
+    let cw = (w - e * 2.0 - gap) * 0.5
+    let took: u32 = 9
+    for n in 0u32..2 {
+        let mode = n + 1
+        let late = smooth(0.06 * n.to_f32(), 0.28 + 0.08 * n.to_f32(), u.in_t)
+        let x = e + n.to_f32() * (cw + gap)
+        let y = cy + (1.0 - late) * 50.0 * k
+        let (g, hit) = u.spot(10 + n, x, y, cw, ch)
+        let c = if n == 0 { CYAN } else { GOLD }
+        glass(mut q, x, y - 8.0 * k * g, cw, ch, c.lerp(WHITE, 0.25 * g), 0.75 + 0.25 * g, 34.0 * k, TR | BL, 0.0)
+        if g > 0.0 { glow(mut q, x + cw * 0.72, y + ch * 0.36, ch * 0.62, c, 0.28 * g) }
+        u.emblem(mut q, n, x + cw * 0.74, y + ch * 0.37, ch * (if u.touch { 0.21 } else { 0.23 }), c, 0.55 + 0.45 * g)
+        let (name, tag, text) = mode_words(mode)
+        let s = if u.touch { 0.86 } else { 1.0f32 }
+        let ty = y + ch * (if u.touch { 0.40 } else { 0.56 }) - 8.0 * k * g
+        fade(mut q, x + 3.0 * k, y - 8.0 * k * g + ch * 0.34, cw - 6.0 * k, ch * 0.66 - 37.0 * k, v3(0.01, 0.03, 0.05), 0.0, 0.72, false)
+        write(mut q, tag, x + 36.0 * k, ty - 30.0 * k * s, 15.0 * k * s, c, 1.0, 0.0, 1.0, 0.0)
+        print(mut q, name, x + 36.0 * k, ty, 50.0 * k * s * (if name.len() > 8 { 0.86 } else { 1.0 }), WHITE, 1.0, 0.0, 1.0, 0.20, T_SHEEN)
+        let _ = paragraph(mut q, text, x + 36.0 * k, ty + 76.0 * k * s, 15.5 * k * s, cw - 80.0 * k, 29.0 * k * s, v3(0.80, 0.90, 0.95), 1.0)
+        if hit { took = mode }
+    }
+    let ry = h - (if u.touch { 84.0 } else { 160.0 }) * k
+    write(mut q, "RIVALS", e, ry + (if u.touch { 19.0 } else { 20.0 }) * k, 17.0 * k, DIM, 1.0, 0.0, 1.0, 0.0)
+    u.pick.tier = u.choice_row(mut q, 20, ["INITIATE", "CHALLENGER", "GRANDMASTER"], u.pick.tier, e + 130.0 * k, ry, fmin(760.0 * k, w - e * 2.0 - 380.0 * k), 56.0 * k)
+    let back = u.leave(mut q, w, h, k)
+    u.hints(mut q, w, h, k, "BACK")
+    if took < 9 {
+        u.pick.mode = took
+        u.open(PG_HERO)
+    } else if back { u.open(PG_TITLE) }
+    GO_NOTHING
+}
+/// A drawn sign for each mode: a prism of two sides, and seven isles round a heart.
+fn Menu.emblem(u: Menu, mut q: Vec<f32>, n: u32, cx: f32, cy: f32, r: f32, c: V3, a: f32) {
+    if n == 0 {
+        for s in 0..2 {
+            let d = if s == 0 { ALLY } else { FOE }
+            let ang = if s == 0 { PI } else { 0.0f32 }
+            let o = (if s == 0 { -1.0 } else { 1.0 }) * r * (0.34 + 0.03 * sinf(u.t * 1.6))
+            dart(mut q, cx + o, cy, r * 1.05, ang, d, a * 0.30, false)
+            dart(mut q, cx + o, cy, r * 1.05, ang, d, a, true)
+        }
+        slab(mut q, cx - r * 0.17, cy - r * 0.60, r * 0.34, r * 1.2, WHITE, a * 0.92, r * 0.17, 15, 0.0)
+        for k in 0..3 {
+            let g = r * (1.25 + k.to_f32() * 0.16)
+            let t = u.t * (0.05 + 0.03 * k.to_f32())
+            arc(mut q, cx, cy, g, 0.985, fract(t), fract(t) + 0.3, c, a * 0.6)
+            arc(mut q, cx, cy, g, 0.985, fract(t) + 0.5, fract(t) + 0.8, c, a * 0.6)
+        }
+    } else {
+        for k in 0..6 {
+            let g = k.to_f32() * TAU / 6.0 + 0.3
+            line(mut q, cx, cy, cx + cosf(g) * r * 1.02, cy + sinf(g) * r * 0.86, r * 0.03, CYAN, a * 0.5)
+        }
+        for k in 0..6 {
+            let g = k.to_f32() * TAU / 6.0 + 0.3
+            let b = sinf(u.t * 0.9 + k.to_f32() * 1.7) * r * 0.05
+            let (x, y) = (cx + cosf(g) * r * 1.02, cy + sinf(g) * r * 0.86 + b)
+            dart(mut q, x, y + r * 0.10, r * 0.24, PI * 0.5, c, a * 0.35, false)
+            slab(mut q, x - r * 0.22, y - r * 0.10, r * 0.44, r * 0.16, c, a, r * 0.07, 15, 0.0)
+        }
+        dart(mut q, cx, cy + r * 0.18, r * 0.42, PI * 0.5, VIOLET, a * 0.5, false)
+        icon(mut q, IC_TITAN, cx, cy - r * 0.10, r * 0.66, VIOLET.lerp(WHITE, 0.35), a, 0.0)
+    }
+}
+/// The way back for a finger.
+fn Menu.leave(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> bool {
+    if !u.touch { return u.back && u.say_back() }
+    let hit = u.button(mut q, 90, "BACK", w - 236.0 * k, 28.0 * k, 172.0 * k, 54.0 * k, false)
+    hit || u.back && u.say_back()
+}
+fn Menu.say_back(mut u: Menu) -> bool {
+    u.sound = MS_BACK
+    true
+}
+fn Menu.heroes(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
+    let s = if u.touch { 0.74 } else { 1.0f32 }
+    let e = (if u.touch { 60.0 } else { 84.0 }) * k
+    let c = match u.pick.hero { 0 => v3(0.36, 0.72, 1.0), 1 => v3(0.95, 0.76, 0.42), 2 => v3(0.36, 0.95, 0.70), _ => v3(1.0, 0.42, 0.26) }
+    fade(mut q, 0.0, 0.0, w * 0.50, h, v3(0.01, 0.03, 0.06), 0.96, 0.0, true)
+    fade(mut q, w * 0.64, 0.0, w * 0.36, h, v3(0.01, 0.03, 0.06), 0.0, 0.82, true)
+    fade(mut q, 0.0, h * 0.74, w, h * 0.26, v3(0.01, 0.03, 0.06), 0.0, 0.80, false)
+    let a = smooth(0.0, 0.3, u.turn_t) * smooth(0.0, 0.25, u.in_t)
+    let ox = (1.0 - a) * -40.0 * k
+    // Who.
+    let y = (if u.touch { 26.0 } else { 70.0 }) * k
+    let (role, line_) = hero_role(u.pick.hero)
+    panel(mut q, e + ox, y, 6.0 * k, 92.0 * k * s, c, a, 0.0, 0.22)
+    write(mut q, role, e + 26.0 * k + ox, y, 15.0 * k, c, a, 0.0, 1.0, 0.0)
+    print(mut q, hero_name(u.pick.hero), e + 22.0 * k + ox, y + 27.0 * k, 64.0 * k * s, WHITE, a, 0.0, 1.0, 0.20, T_SHEEN)
+    if !u.touch { write(mut q, line_, e + 26.0 * k + ox, y + 112.0 * k, 16.0 * k, v3(0.82, 0.91, 0.95), a, 0.0, 0.0, 0.0) }
+    // What they do. Passive and basics first, then the four keys.
+    let ky = y + (if u.touch { 92.0 } else { 168.0 }) * k
+    let foot = (if u.touch { 136.0 } else { 196.0 }) * k
+    let row = fmin((h - foot - ky) / 6.0, 104.0 * k)
+    let keys: [str; 6] = ["", "LMB", "Q", "RMB", "E", "R"]
+    let pads: [str; 6] = ["", "RT", "LB", "X", "RB", "Y"]
+    let room = w * (if u.touch { 0.34 } else { 0.30 })
+    glass(mut q, e - 20.0 * k, ky - 20.0 * k, room + 118.0 * k, row * 6.0 + 16.0 * k, CYAN, 0.62 * a, 26.0 * k, TR | BL, 0.0)
+    for n in 0u32..6 {
+        let (name, text) = kit_words(u.pick.hero, n)
+        let yy = ky + n.to_f32() * row
+        let late = sat(u.turn_t * 7.0 - n.to_f32() * 0.35)
+        let x = e + (1.0 - late) * -30.0 * k
+        let r = fmin(row * 0.40, 30.0 * k)
+        let tint = if n == 5 { GOLD } else if n == 0 { c } else { CYAN }
+        slab(mut q, x, yy, r * 2.0, r * 2.0, v3(0.02, 0.06, 0.09).lerp(tint, 0.14), 0.86 * late, r * 0.4, TL | BR, 0.0)
+        slab_edge(mut q, x, yy, r * 2.0, r * 2.0, tint, 0.8 * late, r * 0.4, TL | BR, 0.0, 1.8 * k)
+        let ic = if n == 0 { IC_STAR } else if n == 1 { IC_BASIC + u.pick.hero } else { u.pick.hero * 4 + n - 2 }
+        icon(mut q, ic, x + r, yy + r, r * 1.25, if n == 0 { c } else { WHITE }, late, 0.0)
+        let tx = x + r * 2.0 + 16.0 * k
+        let size = 15.0 * k * (if u.touch { 0.95 } else { 1.0 })
+        write(mut q, name, tx, yy + 1.0 * k, size, WHITE, late, 0.0, 1.0, 0.0)
+        let key = if n == 0 { "PASSIVE" } else if u.touch { "" } else if u.pad { pads[n.to_u64()] } else { keys[n.to_u64()] }
+        write(mut q, key, tx + wide_of(name, size, 1.0) + 14.0 * k, yy + 2.5 * k, size * 0.78, tint, late, 0.0, 1.0, 0.0)
+        let _ = paragraph(mut q, text, tx, yy + size + 9.0 * k, (if u.touch { 12.8 } else { 13.6 }) * k, room, (if u.touch { 18.0 } else { 22.0 }) * k, v3(0.74, 0.85, 0.90), late)
+    }
+    // The first relic.
+    let rw = (if u.touch { 330.0 } else { 408.0 }) * k
+    let rx = w - e - rw
+    let ry = (if u.touch { 104.0 } else { 96.0 }) * k
+    let rh = (if u.touch { 78.0 } else { 98.0 }) * k
+    write(mut q, "FIRST RELIC", rx, ry - 26.0 * k, 15.0 * k, GOLD, 1.0, 0.0, 1.0, 0.0)
+    for n in 0u32..4 {
+        let (name, text, _) = relic_info(n + 1)
+        let yy = ry + n.to_f32() * (rh + 8.0 * k)
+        let (g, hit) = u.spot(40 + n, rx, yy, rw, rh)
+        let on = u.pick.relic == n
+        slab(mut q, rx, yy, rw, rh, v3(0.02, 0.06, 0.09).lerp(GOLD, if on { 0.26 } else { 0.07 * g }), 0.84, 16.0 * k, TR | BL, 0.0)
+        slab_edge(mut q, rx, yy, rw, rh, if g > 0.0 { WHITE } else if on { GOLD } else { CYAN }, if g > 0.0 { 0.45 + 0.55 * g } else if on { 0.95 } else { 0.25 }, 16.0 * k, TR | BL, 0.0, 1.8 * k)
+        icon(mut q, IC_RELIC + n, rx + rh * 0.5, yy + rh * 0.5, rh * 0.50, if on { GOLD } else { v3(0.80, 0.90, 0.95) }, 1.0, 0.0)
+        write(mut q, name, rx + rh + 2.0 * k, yy + 15.0 * k * s + 2.0 * k, 15.0 * k, if on { GOLD } else { WHITE }, 1.0, 0.0, 1.0, 0.0)
+        let _ = paragraph(mut q, text, rx + rh + 2.0 * k, yy + 15.0 * k * s + 26.0 * k, (if u.touch { 12.0 } else { 13.0 }) * k, rw - rh - 18.0 * k, (if u.touch { 17.0 } else { 21.0 }) * k, v3(0.74, 0.85, 0.90), 1.0)
+        if hit { u.pick.relic = n }
+    }
+    // The four, and the way in.
+    let tw = (if u.touch { 92.0 } else { 128.0 }) * k
+    let gy = h - tw - (if u.touch { 26.0 } else { 44.0 }) * k
+    let gx = w * 0.5 - (tw + 14.0 * k) * 2.0 + 7.0 * k
+    let was = u.pick.hero
+    for n in 0u32..4 {
+        let x = gx + n.to_f32() * (tw + 14.0 * k)
+        let (g, hit) = u.spot(30 + n, x, gy, tw, tw)
+        let on = u.pick.hero == n
+        let lift = (if on { 10.0 } else { 0.0 } + 5.0 * g) * k
+        let cc = if on { c } else { CYAN }
+        slab(mut q, x, gy - lift, tw, tw, v3(0.04, 0.10, 0.15).lerp(cc, if on { 0.34 } else { 0.0 }), 0.94, 20.0 * k * s, TL | BR, 0.0)
+        fade(mut q, x + 3.0 * k, gy - lift + tw * 0.4, tw - 6.0 * k, tw * 0.58, cc, 0.0, if on { 0.55 } else { 0.25 }, false)
+        portrait(mut q, n, x + 4.0 * k, gy - lift + 4.0 * k, tw - 8.0 * k, 1.0, if on || g > 0.0 { 0.0 } else { 0.45 })
+        slab_edge(mut q, x, gy - lift, tw, tw, if g > 0.0 { WHITE } else { cc }, if on || g > 0.0 { 1.0 } else { 0.4 }, 20.0 * k * s, TL | BR, 0.0, (if on { 3.0 } else { 1.8 }) * k)
+        if !u.touch { write(mut q, hero_name(n), x + tw * 0.5, gy + tw + 10.0 * k - lift * 0.6, 13.0 * k, if on { WHITE } else { DIM }, 1.0, 0.5, 1.0, 0.0) }
+        // The light moving onto a hero is enough to meet them, except by finger.
+        if hit || g > 0.0 && !on && u.sound == MS_MOVE { u.pick.hero = n }
+    }
+    if was != u.pick.hero { u.turn_t = 0.0 }
+    let bw = (if u.touch { 250.0 } else { 408.0 }) * k
+    let bh = (if u.touch { 74.0 } else { 88.0 }) * k
+    let name = match u.pick.mode { 0 => "ENTER THE GROUND", 1 => "FIGHT FOR THE PRISM", _ => "DROP INTO THE RIFT" }
+    write(mut q, mode_words(u.pick.mode).0, w - e - bw + 10.0 * k, h - bh - (if u.touch { 46.0 } else { 104.0 }) * k, 14.0 * k, DIM, 1.0, 0.0, 1.0, 0.0)
+    if u.button(mut q, 50, if u.touch { "FIGHT" } else { name }, w - e - bw - 10.0 * k, h - bh - (if u.touch { 24.0 } else { 78.0 }) * k, bw, bh, true) { return GO_START }
+    if u.leave(mut q, w, h, k) { u.open(if u.pick.mode == MODE_RANGE { PG_TITLE } else { PG_MODE }) }
+    u.hints(mut q, w, h, k, "BACK")
+    GO_NOTHING
+}
+fn Menu.settings(mut u: Menu, i: Input, mut q: Vec<f32>, w: f32, h: f32, k: f32, screen: u32) -> u32 {
+    fade(mut q, 0.0, 0.0, w, h, v3(0.01, 0.03, 0.06), 0.78, 0.70, false)
+    let e = (if u.touch { 64.0 } else { 96.0 }) * k
+    let top = (if u.touch { 30.0 } else { 78.0 }) * k
+    u.title_bar(mut q, "SETTINGS", "Kept for next time.", e, top, k * (if u.touch { 0.8 } else { 1.0 }))
+    let pw = fmin(980.0 * k, w - e * 2.0)
+    let y = top + (if u.touch { 100.0 } else { 150.0 }) * k
+    let row = (if u.touch { 78.0 } else { 86.0 }) * k
+    glass(mut q, e, y, pw, row * 4.0 + 44.0 * k, CYAN, 1.0, 30.0 * k, TR | BL, 0.0)
+    let x = e + 24.0 * k
+    let rw = pw - 48.0 * k
+    u.pick.sens = u.slider(mut q, 60, "LOOK SPEED", u.pick.sens, i, x, y + 22.0 * k, rw, row * 0.84)
+    u.pick.volume = u.slider(mut q, 61, "VOLUME", u.pick.volume, i, x, y + 22.0 * k + row, rw, row * 0.84)
+    u.pick.music = u.slider(mut q, 62, "MUSIC", u.pick.music, i, x, y + 22.0 * k + row * 2.0, rw, row * 0.84)
+    let yy = y + 22.0 * k + row * 3.0
+    let old = u.hot
+    let (g, hit) = u.spot(63, x, yy, rw, row * 0.84)
+    if g > 0.0 { slab(mut q, x, yy, rw, row * 0.84, CYAN, 0.14 * g, row * 0.2, TL | BR, 0.0) }
+    write(mut q, "INVERT LOOK", x + row * 0.29, yy + row * 0.29, row * 0.27, if g > 0.0 { WHITE } else { v3(0.80, 0.90, 0.94) }, 1.0, 0.0, 1.0, 0.0)
+    let bx = x + rw * 0.42
+    let on = u.pick.invert
+    slab(mut q, bx, yy + row * 0.24, row * 0.86, row * 0.36, if on { CYAN } else { WHITE }, if on { 0.85 } else { 0.16 }, row * 0.1, TL | BR, 0.0)
+    slab(mut q, bx + (if on { row * 0.44 } else { row * 0.05 }), yy + row * 0.28, row * 0.37, row * 0.28, if on { INK } else { WHITE }, 0.95, row * 0.08, TL | BR, 0.0)
+    write(mut q, if on { "ON" } else { "OFF" }, x + rw - row * 0.25, yy + row * 0.29, row * 0.28, WHITE, 1.0, 1.0, 1.0, 0.0)
+    if hit || old == 63 && u.side != 0 { u.pick.invert = !on }
+    u.hints(mut q, w, h, k, "BACK")
+    if u.leave(mut q, w, h, k) { u.open(PG_TITLE) }
+    GO_NOTHING
+}
+fn Menu.keys_page(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32, screen: u32) -> u32 {
+    fade(mut q, 0.0, 0.0, w, h, v3(0.01, 0.03, 0.06), 0.80, 0.72, false)
+    let e = (if u.touch { 64.0 } else { 96.0 }) * k
+    let top = (if u.touch { 30.0 } else { 78.0 }) * k
+    u.title_bar(mut q, "CONTROLS", "Percent does not kill you. Falling does.", e, top, k * (if u.touch { 0.8 } else { 1.0 }))
+    let y = top + (if u.touch { 96.0 } else { 146.0 }) * k
+    let list: [(str, str, str, str, u32); 11] = [
+        ("MOVE", "W A S D", "LEFT STICK", "Left thumb", 99), ("LOOK", "MOUSE", "RIGHT STICK", "Slide on the right", 99), ("STRIKE", "LMB", "RT", "", IC_BASIC), ("ABILITIES", "Q  RMB  E  R", "LB  X  RB  Y", "", 2),
+        ("JUMP, AGAIN IN THE AIR", "SPACE", "A", "", IC_JUMP), ("DODGE", "SHIFT", "B", "", IC_DODGE), ("SLIDE, CROUCH", "CTRL  C", "LT", "", IC_SLIDE), ("RELIC", "1  X", "D-PAD UP", "", IC_RELIC + 9),
+        ("USE: RAIL, ANVIL, ANCHOR", "F  G", "D-PAD DOWN", "", IC_USE), ("SCORES", "TAB", "VIEW", "", IC_LIST), ("PAUSE", "ESC  P", "MENU", "", IC_PAUSE),
+    ]
+    let two = true
+    let row = (if u.touch { 66.0 } else { 78.0 }) * k
+    let cw = (w - e * 2.0 - 28.0 * k) * 0.5
+    for n in 0..11 {
+        let p = list[n]
+        let x = e + (if n >= 6 { cw + 28.0 * k } else { 0.0 })
+        let yy = y + (n % 6).to_f32() * row
+        slab(mut q, x, yy, cw, row * 0.88, v3(0.02, 0.055, 0.09), 0.82, row * 0.22, TL | BR, 0.0)
+        slab_edge(mut q, x, yy, cw, row * 0.88, CYAN, 0.30, row * 0.22, TL | BR, 0.0, 1.4 * k)
+        write_in(mut q, p.0, x + 22.0 * k, yy + row * 0.33, 15.5 * k, cw * 0.50, WHITE, 1.0, 0.0, 1.0, 0.0)
+        if u.touch {
+            if p.4 < 64 { icon(mut q, p.4, x + cw - 40.0 * k, yy + row * 0.44, row * 0.46, CYAN, 1.0, 0.0) } else { write(mut q, p.3, x + cw - 22.0 * k, yy + row * 0.33, 14.0 * k, CYAN, 1.0, 1.0, 1.0, 0.0) }
+        } else { write(mut q, if u.pad { p.2 } else { p.1 }, x + cw - 22.0 * k, yy + row * 0.33, 15.5 * k, CYAN, 1.0, 1.0, 1.0, 0.0) }
+    }
+    // What nobody would guess.
+    let ty = y + row * 6.0 + 26.0 * k
+    let tips: [str; 4] = ["Slide down slopes to gather speed, and jump to keep it.", "Thrown at a wall, press JUMP as you hit it to spring off.", "While a blow holds you frozen, lean the way you want to fly.", "Ledges catch you by themselves. Get near one."]
+    if !u.touch { for n in 0..4 {
+        let x = e + (n % 2).to_f32() * (cw + 28.0 * k)
+        let yy = ty + (n / 2).to_f32() * 46.0 * k
+        icon(mut q, IC_LOGO, x + 12.0 * k, yy + 8.0 * k, 24.0 * k, GOLD, 1.0, 0.0)
+        write(mut q, tips[n], x + 36.0 * k, yy, 15.5 * k, v3(0.84, 0.92, 0.96), 1.0, 0.0, 0.0, 0.0)
+    } }
+    u.hints(mut q, w, h, k, "BACK")
+    if u.leave(mut q, w, h, k) || u.take { u.open(PG_TITLE) }
+    GO_NOTHING
+}
+fn Menu.pause(mut u: Menu, m: Match, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
+    fade(mut q, 0.0, 0.0, w, h, v3(0.01, 0.03, 0.06), 0.80, 0.30, true)
+    let e = (if u.touch { 76.0 } else { 112.0 }) * k
+    let top = h * (if u.touch { 0.07 } else { 0.17 })
+    u.title_bar(mut q, "PAUSED", "The sky waits.", e, top, k * (if u.touch { 0.85 } else { 1.15 }))
+    let bw = (if u.touch { 340.0 } else { 400.0 }) * k
+    let bh = (if u.touch { 64.0 } else { 66.0 }) * k
+    let y = top + (if u.touch { 96.0 } else { 150.0 }) * k
+    let names: [str; 5] = ["RESUME", "SETTINGS", "CONTROLS", "START OVER", "LEAVE THE FIGHT"]
+    let hit: u32 = 9
+    for n in 0u32..5 { if u.button(mut q, n + 1, names[n.to_u64()], e, y + n.to_f32() * (bh + 13.0 * k), bw, bh, n == 0) { hit = n } }
+    let mine = m.f[m.you.to_u64()].team
+    if !u.touch && w / k > 1700.0 {
+        let pw = 940.0 * k
+        let rows: f32 = 46.0 * k
+        let heads: u32 = 0
+        let teams: u32 = 0
+        for f in m.f { if f.hero() {
+            heads += 1
+            if f.team + 1 > teams { teams = f.team + 1 }
+        } }
+        let row = fmin(rows, h * 0.70 / (heads.to_f32() + teams.to_f32() * 0.45 + 2.0))
+        let ph = row * (heads.to_f32() + teams.to_f32() * 0.45 + 1.4)
+        glass(mut q, w - pw - 96.0 * k, (h - ph) * 0.5, pw, ph, CYAN, 1.0, 28.0 * k, TL | BR, 0.0)
+        table_rows(m, mut q, w - pw - 96.0 * k, (h - ph) * 0.5, pw, row, teams, mine, k)
+    }
+    u.hints(mut q, w, h, k, "RESUME")
+    if u.back { return GO_RESUME }
+    match hit {
+        0 => GO_RESUME,
+        1 => {
+            u.open(PG_SET)
+            GO_NOTHING
+        },
+        2 => {
+            u.open(PG_KEYS)
+            GO_NOTHING
+        },
+        3 => GO_START,
+        4 => GO_TITLE,
+        _ => GO_NOTHING,
+    }
+}
+fn Menu.result(mut u: Menu, m: Match, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
+    let y0 = m.you.to_u64()
+    let mine = m.f[y0].team
+    let won = m.won()
+    let c = if won { GOLD } else { FOE }
+    fade(mut q, 0.0, 0.0, w, h * 0.34, v3(0.01, 0.03, 0.06), 0.80, 0.0, false)
+    fade(mut q, w * 0.42, 0.0, w * 0.58, h, v3(0.01, 0.03, 0.06), 0.0, 0.82, true)
+    let e = (if u.touch { 60.0 } else { 88.0 }) * k
+    let a = smooth(0.0, 0.3, u.in_t)
+    let size = (if u.touch { 64.0 } else { 104.0 }) * k * (1.0 + 0.6 * (1.0 - a))
+    let y = (if u.touch { 30.0 } else { 66.0 }) * k
+    glow(mut q, e + size * 2.4, y + size * 0.5, size * 3.6, c, 0.22 * a)
+    print(mut q, if won { "VICTORY" } else { "DEFEAT" }, e, y, size, c, a, 0.0, 1.0, 0.24, T_SHEEN | T_GLOW)
+    let b = m.brief()
+    write(mut q, b.head, e + 6.0 * k, y + size + 22.0 * k, 16.0 * k, WHITE, a, 0.0, 1.0, 0.0)
+    // The best of everyone: the most knock-outs, then the most percent dealt.
+    let top: u64 = 0
+    let best: f32 = -1.0
+    for i in 0..m.f.len() {
+        let f = m.f[i]
+        let s = f.kos.to_f32() * 120.0 + f.assists.to_f32() * 40.0 + f.dealt * 0.25 - f.falls.to_f32() * 30.0 + 500.0
+        if f.hero() && s > best {
+            best = s
+            top = i
+        }
+    }
+    let heads: u32 = 0
+    let teams: u32 = 0
+    for f in m.f { if f.hero() {
+        heads += 1
+        if f.team + 1 > teams { teams = f.team + 1 }
+    } }
+    let pw = fmin(900.0 * k, w * 0.56)
+    let ty = (if u.touch { 92.0 } else { 150.0 }) * k
+    let row = fmin(50.0 * k, (h - ty - (if u.touch { 118.0 } else { 190.0 }) * k) / (heads.to_f32() + teams.to_f32() * 0.45 + 1.4))
+    let ph = row * (heads.to_f32() + teams.to_f32() * 0.45 + 1.4)
+    let x = w - e - pw + (1.0 - a) * 120.0 * k
+    glass(mut q, x, ty, pw, ph, c, a, 28.0 * k, TL | BR, 0.0)
+    table_rows(m, mut q, x, ty, pw, row, teams, mine, k)
+    if !u.touch {
+        let f = m.f[top]
+        write(mut q, "FINEST OF THE FIGHT", x + 6.0 * k, 76.0 * k, 14.0 * k, GOLD, a, 0.0, 1.0, 0.0)
+        write(mut q, hero_name(f.kind), x + 6.0 * k, 100.0 * k, 28.0 * k, WHITE, a, 0.0, 1.0, 0.14)
+        icon(mut q, IC_CROWN, x + wide_of(hero_name(f.kind), 28.0 * k, 1.0) + 40.0 * k, 113.0 * k, 28.0 * k, GOLD, a, 0.0)
+    }
+    let bh = (if u.touch { 64.0 } else { 78.0 }) * k
+    let bw = (if u.touch { 260.0 } else { 330.0 }) * k
+    let by = h - bh - (if u.touch { 30.0 } else { 78.0 }) * k
+    let again = u.button(mut q, 1, "FIGHT AGAIN", x + 10.0 * k, by, bw, bh, true)
+    let other = u.button(mut q, 2, "CHANGE HERO", x + bw + 34.0 * k, by, bw * 0.9, bh, false)
+    u.hints(mut q, w, h, k, "TITLE")
+    if again { return GO_START }
+    if other {
+        u.open(PG_HERO)
+        return GO_TITLE
+    }
+    if u.back {
+        u.sound = MS_BACK
+        return GO_TITLE
+    }
+    GO_NOTHING
 }

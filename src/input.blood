@@ -21,6 +21,43 @@ pub struct Input {
     pub stick: [f32; 4] = [0.0; 4], pub trig: [f32; 2] = [0.0; 2], pub btn: u32 = 0, pub btn_hit: u32 = 0, pub pad: bool = false,
     /// Up to eight touches: id + 1, then x and y in canvas pixels.
     pub tid: [f32; 8] = [0.0; 8], pub tx: [f32; 8] = [0.0; 8], pub ty: [f32; 8] = [0.0; 8],
+    /// What each finger is for, by the order above: 0 nothing, 1 the stick, 2 looking, 3 and up a thumb button.
+    pub role: [u32; 8] = [0; 8],
+    /// The glass stick: where the thumb landed and how far it leans, and the thumb buttons held and newly pressed (bit by TB_*).
+    pub thumb: bool = false, pub ox: f32 = 0.0, pub oy: f32 = 0.0, pub sx: f32 = 0.0, pub sy: f32 = 0.0, pub tb: u32 = 0, pub tb_hit: u32 = 0,
+}
+
+// Thumb buttons.
+pub const TB_ATTACK: u64 = 0
+pub const TB_Q: u64 = 1
+pub const TB_W: u64 = 2
+pub const TB_E: u64 = 3
+pub const TB_R: u64 = 4
+pub const TB_JUMP: u64 = 5
+pub const TB_DODGE: u64 = 6
+pub const TB_SLIDE: u64 = 7
+pub const TB_RELIC: u64 = 8
+pub const TB_USE: u64 = 9
+pub const TB_PAUSE: u64 = 10
+pub const TB_LIST: u64 = 11
+/// Where each sits, in picture heights from the bottom right corner, and its radius. The last two hang from the top middle.
+const THUMB: [(f32, f32, f32); 12] = [
+    (0.310, 0.250, 0.112), (0.540, 0.320, 0.072), (0.455, 0.462, 0.072), (0.295, 0.512, 0.072), (0.135, 0.445, 0.080), (0.530, 0.140, 0.076),
+    (0.125, 0.240, 0.066), (0.700, 0.110, 0.066), (0.695, 0.285, 0.056), (0.610, 0.500, 0.060), (-0.255, 0.075, 0.045), (0.255, 0.075, 0.045),
+]
+/// The bit of Pad each button presses.
+const THUMB_BIT: [u32; 12] = [B_ATTACK, B_Q, B_W, B_E, B_R, B_JUMP, B_DODGE, B_CROUCH, B_RELIC, B_USE, 0, 0]
+/// A thumb button's middle and radius in canvas pixels.
+pub fn thumb_spot(k: u64, w: f32, h: f32) -> V3 {
+    let q = THUMB[k]
+    // Held upright there is less room, so everything is measured from the shorter side.
+    let s = fmin(h, w * 0.62)
+    if k >= TB_PAUSE { v3(w * 0.5 + q.0 * s, q.1 * s, q.2 * s) } else { v3(w - q.0 * s, h - q.1 * s, q.2 * s) }
+}
+/// Where the stick rests until a thumb takes it, and how far it travels.
+pub fn stick_rest(w: f32, h: f32) -> V3 {
+    let s = fmin(h, w * 0.62)
+    v3(0.30 * s, h - 0.27 * s, 0.135 * s)
 }
 pub fn Input.read(mut i: Input, a: [f32]) {
     i.dt = a[0]
@@ -43,8 +80,10 @@ pub fn Input.read(mut i: Input, a: [f32]) {
     let b = a[70].to_u32()
     i.btn_hit = b & (i.btn ^ 0xffffffff)
     i.btn = b
+    if i.key[0] + i.key[1] + i.key[2] + i.key[3] > 0.5 || i.hit != 0 { i.pad = false }
     if b != 0 || absf(i.stick[0]) + absf(i.stick[1]) > 0.5 { i.pad = true }
     let was = i.tid
+    let (wx, wy, job) = (i.tx, i.ty, i.role)
     for k in 0..8 {
         i.tid[k] = a[80 + k * 3]
         i.tx[k] = a[81 + k * 3] * i.w
@@ -56,6 +95,58 @@ pub fn Input.read(mut i: Input, a: [f32]) {
         i.down = true
         if was[0] != i.tid[0] { i.tap = true }
     }
+    if i.touch { i.fingers(was, wx, wy, job) }
+}
+/// Sorts the fingers on the glass: one that lands low on the left steers, one that lands on a button presses it, and any on
+/// the right, button or not, turns the view as it slides.
+fn Input.fingers(mut i: Input, was: [f32; 8], wx: [f32; 8], wy: [f32; 8], job: [u32; 8]) {
+    let held: u32 = 0
+    i.thumb = false
+    i.sx = 0.0
+    i.sy = 0.0
+    for k in 0..8 {
+        i.role[k] = 0
+        if i.tid[k] < 0.5 { continue }
+        let old: u64 = 8
+        for j in 0..8 { if was[j] == i.tid[k] { old = j } }
+        let (x, y) = (i.tx[k], i.ty[k])
+        if old == 8 {
+            let r: u32 = 2
+            for b in 0..12 {
+                let s = thumb_spot(b, i.w, i.h)
+                if (x - s.x) * (x - s.x) + (y - s.y) * (y - s.y) < sq(s.z * 1.16) { r = 3 + b.to_u32() }
+            }
+            if r == 2 && x < i.w * 0.42 && y > i.h * 0.30 {
+                r = 1
+                i.ox = x
+                i.oy = y
+            }
+            i.role[k] = r
+        } else {
+            i.role[k] = job[old]
+            if job[old] >= 2 {
+                // A swipe of half the picture's height turns about ninety degrees.
+                i.mdx += (x - wx[old]) / i.h * 1150.0
+                i.mdy += (y - wy[old]) / i.h * 1000.0
+            }
+        }
+        let r = i.role[k]
+        if r == 1 {
+            let reach = stick_rest(i.w, i.h).z
+            let (dx, dy) = (x - i.ox, y - i.oy)
+            let l = (dx * dx + dy * dy).sqrt()
+            // Past its reach the stick is dragged along, so a turn back is felt at once.
+            if l > reach {
+                i.ox = x - dx / l * reach
+                i.oy = y - dy / l * reach
+            }
+            i.thumb = true
+            i.sx = clampf(dx / reach, -1.0, 1.0)
+            i.sy = clampf(dy / reach, -1.0, 1.0)
+        } else if r >= 3 { held = held | (1 << (r - 3)) }
+    }
+    i.tb_hit = held & (i.tb ^ 0xffffffff)
+    i.tb = held
 }
 pub fn Input.on(i: Input, k: u64) -> bool { i.key[k] > 0.5 }
 pub fn Input.just(i: Input, k: u64) -> bool { i.key[k] > 1.5 }
@@ -63,8 +154,8 @@ pub fn Input.just(i: Input, k: u64) -> bool { i.key[k] > 1.5 }
 /// Keyboard, mouse and gamepad in play. W A S D move; left button strikes; Q, right button (or F), E and R are the abilities;
 /// Space jumps, Shift dodges, Ctrl or C slides, 1 or X wakes the relic, G uses what is near.
 pub fn Input.play(i: Input, mut p: Pad, yaw: f32) {
-    let x = (if i.on(3) { 1.0f32 } else { 0.0f32 }) - (if i.on(1) { 1.0f32 } else { 0.0f32 }) + i.stick[0]
-    let z = (if i.on(0) { 1.0f32 } else { 0.0f32 }) - (if i.on(2) { 1.0f32 } else { 0.0f32 }) - i.stick[1]
+    let x = (if i.on(3) { 1.0f32 } else { 0.0f32 }) - (if i.on(1) { 1.0f32 } else { 0.0f32 }) + i.stick[0] + i.sx
+    let z = (if i.on(0) { 1.0f32 } else { 0.0f32 }) - (if i.on(2) { 1.0f32 } else { 0.0f32 }) - i.stick[1] - i.sy
     let f = heading(yaw, 0.0)
     // The camera's right hand: +X is left when looking down +Z.
     let d = f.scale(z).add(v3(-f.z, 0.0, f.x).scale(x))
@@ -77,8 +168,14 @@ pub fn Input.play(i: Input, mut p: Pad, yaw: f32) {
         if i.on(q.0) { held = held | q.1 }
         if i.just(q.0) { hit = hit | q.1 }
     }
-    if i.held & 1 != 0 { held = held | B_ATTACK }
-    if i.hit & 1 != 0 { hit = hit | B_ATTACK }
+    if !i.touch {
+        if i.held & 1 != 0 { held = held | B_ATTACK }
+        if i.hit & 1 != 0 { hit = hit | B_ATTACK }
+    }
+    for k in 0..12 {
+        if (i.tb >> k.to_u32()) & 1 == 1 { held = held | THUMB_BIT[k] }
+        if (i.tb_hit >> k.to_u32()) & 1 == 1 { hit = hit | THUMB_BIT[k] }
+    }
     if i.held & 2 != 0 { held = held | B_W }
     if i.hit & 2 != 0 { hit = hit | B_W }
     // Standard pad: A jump, B dodge, X W-ability, Y ultimate, LB Q, RB E, RT strike, LT slide, up relic, down use.

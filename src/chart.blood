@@ -1,0 +1,100 @@
+/// The map as seen from above: isles photographed straight down into a small texture, and their rims remembered so that
+/// anyone in the air can be shown the way home. It is taken a few rows a frame so no frame pays for it.
+namespace shatterdrift
+
+/// The chart's texture, and the unit the interface reads it from.
+pub const TX_CHART: u32 = 32
+const CH_SIDE: u32 = 96
+const CH_MOST: u64 = 8
+
+pub struct Chart {
+    /// Which map is on it, and how far the picture has got.
+    pub id: u32, pub at: u32, pub made: bool, pub ready: bool,
+    pub px: Vec<u32>, pub rim: Vec<V3>, pub of: Vec<u32>,
+    /// Middle and side of the square that holds each isle, in the isle's own frame.
+    pub mid: [V3; 8], pub side: [f32; 8],
+}
+pub fn Chart.new() -> Chart { Chart { id: 98, at: 0, made: false, ready: false, px: Vec.filled<u32>((CH_SIDE * CH_SIDE * 8).to_u64(), 0), rim: [], of: [], mid: [V3 {}; 8], side: [1.0; 8] } }
+
+/// Works on the picture for one frame and sends finished rows to the card.
+pub fn Chart.take(mut c: Chart, a: Arena, mut g: Gfx) {
+    if !c.made {
+        c.made = true
+        g.texture(TX_CHART, T_2D, F_RGBA8, CH_SIDE, CH_SIDE * 8, 1, 1, S_LINEAR)
+        g.tex_u32(TX_CHART, CH_SIDE, CH_SIDE * 8, 0, c.px)
+    }
+    g.bind_tex(7, TX_CHART)
+    if c.id != a.id {
+        c.id = a.id
+        c.at = 0
+        c.ready = false
+        c.rim.clear()
+        c.of.clear()
+        for k in 0..c.px.len() { c.px[k] = 0 }
+        g.tex_u32(TX_CHART, CH_SIDE, CH_SIDE * 8, 0, c.px)
+        for k in 0..CH_MOST {
+            if k >= a.isles.len() { break }
+            let (lo, hi) = (a.isles[k].lo, a.isles[k].hi)
+            c.mid[k] = lo.add(hi).scale(0.5)
+            c.side[k] = fmax(hi.x - lo.x, hi.z - lo.z) * 1.06
+        }
+    }
+    let n = if a.isles.len() > CH_MOST { 8u32 } else { a.isles.len().to_u32() }
+    if c.at >= n * CH_SIDE {
+        c.ready = true
+        return
+    }
+    let from = c.at
+    for _ in 0..6 { if c.at < n * CH_SIDE { c.row(a) } }
+    let w = CH_SIDE.to_u64()
+    g.tex_u32(TX_CHART, CH_SIDE, c.at - from, from, c.px[from.to_u64() * w..c.at.to_u64() * w])
+}
+/// Photographs one row, and finds the rim once an isle is complete.
+fn Chart.row(mut c: Chart, a: Arena) {
+    let k = (c.at / CH_SIDE).to_u64()
+    let j = c.at % CH_SIDE
+    let n = CH_SIDE.to_f32()
+    let top = a.isles[k].hi.y + 1.0
+    for i in 0..CH_SIDE {
+        let x = c.mid[k].x + c.side[k] * (0.5 - (i.to_f32() + 0.5) / n)
+        let z = c.mid[k].z + c.side[k] * (0.5 - (j.to_f32() + 0.5) / n)
+        let q = a.isles[k].ray(v3(x, top, z), v3(0.0, -1.0, 0.0), 200.0)
+        let y = top - q.t
+        // Red: there is ground. Green: how high, to shade by. Blue: height in quarter metres for the rim.
+        let v: u32 = if q.hit && y > -9.0 { 255 | (to_byte(0.4 + y * 0.03) << 8) | (clampi(((y + 20.0) * 4.0).to_i32(), 0, 255).to_u32() << 16) } else { 0 }
+        c.px[(c.at * CH_SIDE + i).to_u64()] = v | 0xff000000
+    }
+    c.at += 1
+    if j + 1 < CH_SIDE { return }
+    let w = CH_SIDE.to_u64()
+    let base = k * w * w
+    for y in 1..w - 1 {
+        for x in 1..w - 1 {
+            let o = base + y * w + x
+            let p = c.px[o]
+            if p & 255 == 0 { continue }
+            if c.px[o - 1] & 255 != 0 && c.px[o + 1] & 255 != 0 && c.px[o - w] & 255 != 0 && c.px[o + w] & 255 != 0 { continue }
+            c.rim.push(v3(c.mid[k].x + c.side[k] * (0.5 - (x.to_f32() + 0.5) / n), (p >> 16 & 255).to_f32() * 0.25 - 20.0, c.mid[k].z + c.side[k] * (0.5 - (y.to_f32() + 0.5) / n)))
+            c.of.push(k.to_u32())
+        }
+    }
+}
+/// The rim point that is easiest to get back to from `p`, and whether there is one. Climbing costs more than drifting.
+pub fn Chart.home(c: Chart, a: Arena, p: V3) -> (V3, bool) {
+    let best: f32 = 1.0e9
+    let out = p
+    for i in 0..c.rim.len() {
+        let k = c.of[i].to_u64()
+        if k >= a.isles.len() || a.isles[k].state > 1 { continue }
+        let q = a.isles[k].m.point(c.rim[i])
+        let d = q.sub(p)
+        let s = (d.x * d.x + d.z * d.z).sqrt() + (if d.y > 0.0 { d.y * 1.6 } else { -d.y * 0.25 })
+        if s < best {
+            best = s
+            out = q
+        }
+    }
+    (out, best < 1.0e8)
+}
+/// Whether nothing is below to land on.
+pub fn off_stage(a: Arena, p: V3) -> bool { !a.under(p, 0.5, 26.0).hit }

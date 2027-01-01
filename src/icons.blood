@@ -1,0 +1,289 @@
+/// Pictures of the interface: ability and relic icons, signs, and the layered portraits of the fighters.
+/// Each is a few words of drawing on a 60-unit square with +Y up, baked beside the typeface as distance fields:
+/// S w pen half-width, M L Q a path (open paths are stroked, Z closes and fills, W closes and strokes),
+/// O x y r ring, D x y r disc, C cut what follows out, U add again.
+namespace shatterdrift
+
+// Abilities are hero * 4 + (Q, W, E, R); then the basic attacks by hero.
+pub const IC_BASIC: u32 = 16
+pub const IC_RELIC: u32 = 20
+/// KO causes in the order of E_KO's x.
+pub const IC_KO: u32 = 32
+pub const IC_CROWN: u32 = 37
+pub const IC_SKULL: u32 = 38
+pub const IC_ANCHOR: u32 = 39
+pub const IC_SHARD: u32 = 40
+pub const IC_LMB: u32 = 41
+pub const IC_RMB: u32 = 42
+pub const IC_JUMP: u32 = 43
+pub const IC_DODGE: u32 = 44
+pub const IC_SLIDE: u32 = 45
+pub const IC_USE: u32 = 46
+pub const IC_PAUSE: u32 = 47
+pub const IC_LOCK: u32 = 48
+pub const IC_UP: u32 = 49
+pub const IC_VAULT: u32 = 50
+pub const IC_STAR: u32 = 51
+pub const IC_SPIKE: u32 = 52
+pub const IC_HEART: u32 = 53
+pub const IC_TITAN: u32 = 54
+pub const IC_GEAR: u32 = 55
+pub const IC_LOGO: u32 = 56
+pub const IC_CHECK: u32 = 57
+pub const IC_LIST: u32 = 58
+pub const IC_TIMER: u32 = 59
+
+const ICON: [str; 64] = [
+    // Vane: bolas off a wall, pylon, phase dash, mach cleave.
+    "S2.4 M0 34L16 8L33 36 O44 46 11 D44 46 4.5 M34 56L39 52M54 36L49 40M55 57L51 53",
+    "M4 2L56 2L48 13L12 13Z S3 M14 21L30 35L46 21M14 35L30 49L46 35 S2 M22 51L30 58L38 51",
+    "M30 58L58 30L30 2L40 30Z S2.6 M8 44L26 44M0 30L30 30M8 16L26 16",
+    "D27 31 29 C D17 40 27 U S2.4 M8 6L52 50 M52 50L58 58L44 54L42 46Z",
+    // Bastion: harpoon, bulwark, surge, dome.
+    "S3.2 M2 2L30 30 D32 32 8 S3 M34 36Q28 54 46 60M36 34Q54 28 60 46M36 36L50 50 M58 58L46 54L54 46Z",
+    "M4 6L4 34L12 44L20 34L20 6Z M22 6L22 48L31 60L40 48L40 6Z M42 6L42 30L49 40L57 30L57 6Z S1.8 M0 1L60 1 C S1 M31 54L31 10M12 38L12 10M49 34L49 10",
+    "M24 56L42 56L60 30L42 4L24 4L42 30Z S2.8 M2 46L22 46M0 30L28 30M2 14L22 14",
+    "S2.8 M4 14Q4 56 30 56Q56 56 56 14 S2 M0 6L60 6 S2.8 M30 46L30 22 M19 27L41 27L30 12Z S1.6 M15 40L15 24M45 40L45 24",
+    // Sera: orb, deflect, updraft, tempest.
+    "D30 30 9 S2.2 M4 20Q-2 32 24 44Q52 56 57 44Q62 32 36 18Q10 6 4 20 D9 46 3.4 D52 14 3.4 D46 54 2.6",
+    "S3 M2 10L24 10Q43 10 43 28L43 40 M30 38L56 38L43 58Z S2.2 M8 30L24 46M2 42L12 52",
+    "S3 M8 54L46 54Q58 54 54 46M14 41L44 41M19 28L40 28M24 15L36 15M28 4L32 4 S2 M2 34L2 48M58 14L58 30",
+    "S2.6 M1 30Q30 64 59 30Q30 -4 1 30W D30 30 10 C D30 30 4.5 U S2 M30 60L30 54M30 6L30 0M8 52L13 47M52 52L47 47M8 8L13 13M52 8L47 13",
+    // Kael: fissure, parry, skyhook, comet.
+    "M2 4L9 30L17 4Z M19 4L32 59L44 4Z M45 4L51 24L58 4Z S1.6 M0 1L60 1M10 44L16 36M50 46L46 36",
+    "M30 60L55 50L55 30Q55 10 30 0Q5 10 5 30L5 50Z C M33 52L17 27L28 27L26 10L43 35L32 35Z",
+    "S2.8 O44 51 6 M44 44L44 22Q44 5 28 5Q13 5 13 20 M4 18L13 34L23 18Z S1.8 M52 58L60 60",
+    "D18 18 16 M22 36L60 60L36 20Z M6 36L30 60L22 38Z M36 6L60 32L38 22Z C D18 18 7",
+    // The basics: pistol, maul, chakram, fist.
+    "M2 42L50 42L58 36L58 30L32 30L30 24L20 24L16 4L4 4L10 30L2 32Z S1.6 M38 48L58 48 C M36 38L50 38L50 35L36 35Z",
+    "M6 34L6 58L44 58L44 34Z S3.2 M25 34L40 2 C S1.2 M14 34L14 58M36 34L36 58 U M48 52L58 46L48 40Z",
+    "S3 O30 30 20 C M30 30L60 34L60 46Z M30 30L0 26L0 14Z U D30 30 5 M44 46L60 60L52 40Z M16 14L0 0L8 20Z",
+    "M6 16L6 40L16 48L24 46L32 50L40 46L48 46L54 38L54 20L46 10L16 10Z C S1.2 M19 46L19 32M29 48L29 32M39 46L39 32M12 29L50 29",
+    // Relics: wings on a greave, lead core, prism gauntlet, cloak, crown, discharge, then coil, fang, mantle, lantern, rail, hourglass.
+    "M16 58L32 58L32 26L54 14L54 4L12 4Z S2.4 M36 50L56 56M36 42L52 46M36 34L46 37",
+    "M30 60L56 45L56 15L30 0L4 15L4 45Z C M30 50L47 40L47 20L30 10L13 20L13 40Z U D30 30 11",
+    "M30 60L52 40L30 0L8 40Z C S1.4 M8 40L52 40M30 60L22 40L30 2M30 60L38 40L30 2",
+    "M30 60L40 50L56 2L42 8L30 2L18 8L4 2L20 50Z C M30 46L37 18L30 12L23 18Z",
+    "M4 8L2 46L17 30L30 56L43 30L58 46L56 8Z C M10 16L50 16L50 12L10 12Z",
+    "D30 30 9 S3 M30 60L30 46M30 14L30 0M0 30L14 30M46 30L60 30M9 51L19 41M51 51L41 41M9 9L19 19M51 9L41 19",
+    "S3.4 M30 58L10 42L50 34L10 24L50 16L30 2",
+    "M8 58L30 50L52 58L44 26L30 0L16 26Z C M22 42L30 22L38 42L30 38Z",
+    "M30 60L55 50L55 30Q55 10 30 0Q5 10 5 30L5 50Z C M30 50L45 44L45 30Q45 18 30 11Q15 18 15 30L15 44Z",
+    "M30 60Q52 34 48 20Q44 0 30 0Q16 0 12 20Q10 30 18 38L22 30Q26 44 30 60Z C M30 28Q38 18 34 10Q30 6 26 10Q22 18 30 28Z",
+    "S3 M0 12Q20 12 30 30Q40 48 60 48 S2 M0 24Q14 24 22 36M38 24Q46 36 60 36 M44 60L60 48L44 38Z",
+    "M8 60L52 60L52 54L34 30L52 6L52 0L8 0L8 6L26 30L8 54Z C M18 52L42 52L30 36Z M18 8L30 22L42 8Z",
+    // How one falls: over the ring, into the abyss, against a wall, out of the sky, broken.
+    "S3 M44 12Q32 0 18 6Q2 14 4 32Q8 50 26 54 S3.4 M22 30L46 30 M42 46L60 30L42 14Z",
+    "S4 M30 60L30 32 M12 36L48 36L30 14Z S2.6 M0 8Q8 0 15 6Q22 12 30 6Q38 0 45 6Q52 12 60 6",
+    "M30 60L56 45L56 15L30 0L4 15L4 45Z C S2 M30 32L46 54M30 32L54 24M30 32L24 2M30 32L2 30M30 32L18 52M42 46L54 46M26 18L12 14",
+    "S4 M30 0L30 28 M12 24L48 24L30 46Z S2.4 M8 54L20 54M40 54L52 54M26 56L34 56",
+    "M30 58L50 48L54 26L42 20L42 4L18 4L18 20L6 26L10 48Z C D20 32 6.5 D40 32 6.5 M26 20L34 20L30 26Z S1.4 M26 4L26 13M34 4L34 13",
+    "M4 8L2 46L17 30L30 56L43 30L58 46L56 8Z",
+    "M30 58L50 48L54 26L42 20L42 4L18 4L18 20L6 26L10 48Z C D20 32 6.5 D40 32 6.5 M26 20L34 20L30 26Z S1.4 M26 4L26 13M34 4L34 13",
+    "S3.4 O30 51 6 M30 44L30 4M16 34L44 34M6 22Q8 4 30 4Q52 4 54 22 M0 18L7 32L15 19Z M45 19L53 32L60 18Z",
+    "M30 60L46 38L38 4L22 4L14 38Z C S1.3 M14 38L46 38M30 60L30 4",
+    "S2.4 M10 24L10 40Q10 58 30 58Q50 58 50 40L50 20Q50 2 30 2Q10 2 10 20L10 24 M10 32L10 40Q10 58 29 58L29 32Z",
+    "S2.4 M10 24L10 40Q10 58 30 58Q50 58 50 40L50 20Q50 2 30 2Q10 2 10 20L10 24 M50 32L50 40Q50 58 31 58L31 32Z",
+    "S4 M12 18L30 36L48 18M12 34L30 52L48 34",
+    "S3.6 M2 44L20 44M2 30L14 30M2 16L20 16 M26 56L56 30L26 4L34 30Z",
+    "S4 M4 52L28 28L56 16 M56 16L40 14L48 28Z S2.6 M2 8L58 8",
+    "M12 2L48 2L52 30L46 34L42 30L40 52L34 54L32 34L30 58L24 58L22 34L20 54L14 52L13 26L6 34L2 28Z",
+    "M12 4L12 56L24 56L24 4Z M36 4L36 56L48 56L48 4Z",
+    "M10 2L10 32L50 32L50 2Z S3.4 M18 32L18 42Q18 57 30 57Q42 57 42 42L42 32 C D30 19 4.4",
+    "M30 60L56 32L40 32L40 2L20 2L20 32L4 32Z",
+    "M30 60L50 44L50 18L30 0L10 18L10 44Z C M30 46L40 38L40 22L30 13L20 22L20 38Z U M30 38L35 30L30 21L25 30Z",
+    "M30 60L37 39L59 38L42 25L48 3L30 15L12 3L18 25L1 38L23 39Z",
+    "M30 0L44 26L34 24L34 60L26 60L26 24L16 26Z M6 20L12 34L16 16Z M54 20L48 34L44 16Z",
+    "M30 4L56 32L54 50L42 56L30 46L18 56L6 50L4 32Z",
+    "M30 52L44 58L58 44L50 34L48 10L36 2L24 2L12 10L10 34L2 44L16 58Z C M16 34L26 29L26 23L18 27Z M44 34L34 29L34 23L42 27Z M28 14L32 14L32 8L28 8Z",
+    "S5 O30 30 15 M30 60L30 48M30 12L30 0M0 30L12 30M48 30L60 30M9 51L17 43M51 51L43 43M9 9L17 17M51 9L43 17",
+    "M31 60L46 34L33 36Z M28 57L30 33L14 30Z M12 26L30 29L26 2Z M30 2L34 31L50 29Z",
+    "S5 M6 28L24 10L56 50",
+    "M2 50L10 50L10 42L2 42Z M2 34L10 34L10 26L2 26Z M2 18L10 18L10 10L2 10Z S3.6 M20 46L58 46M20 30L58 30M20 14L58 14",
+    "S3.4 O30 28 24 M30 28L30 44M30 28L40 22M24 59L36 59",
+    "", "", "", "",
+]
+
+/// Portrait layers, ten to a kind, back to front; `BUST_TINT` colours them.
+const BUST: [str; 64] = [
+    // Vane
+    "M0 0L0 9L14 18L46 18L60 9L60 0Z", "S1.5 M8 0L16 17M52 0L44 17", "M19 47L18 34L20 25L27 16L33 16L40 25L42 34L41 47Z M24 20L24 8L36 8L36 20Z",
+    "M33 47L41 47L42 34L40 25L33 16L30 16L34 26L33 35Z", "M12 21L22 17L30 13L38 17L48 21L51 10L41 3L30 1L19 3L9 10Z C S0.8 M14 13L29 6M46 13L32 6",
+    "M17 33L14 42L6 43L12 48L7 54L17 54L19 60L28 56L36 60L39 55L49 57L46 50L54 47L46 42L43 33L41 42L36 39L31 43L25 39L19 43Z", "M10 50L20 52L17 47Z M19 58L28 54L23 50Z M33 54L36 59L39 51Z M43 49L52 47L43 45Z",
+    "M15 48L45 48L46 38L34 37L30 40L26 37L14 38Z", "M17 46L28 46L27 40.5L18 40.5Z M32 46L43 46L42 40.5L33 40.5Z", "M21 34.5L28 32.5L28 30L22 31Z M32 32.5L39 34.5L38 31L32 30Z M27 22.5L33 23L33 21.4L27 21Z",
+    // Bastion
+    "M0 0L0 18L14 24L46 24L60 18L60 0Z", "M0 3L0 21L12 28L19 15L13 2Z M60 3L60 21L48 28L41 15L47 2Z", "M16 20L13 40L19 54L30 59L41 54L47 40L44 20L36 11L24 11Z",
+    "M33 59L41 54L47 40L44 20L36 11L32 11L37 22L38 42Z", "M20 43L40 43L39 28L33 17L27 17L21 28Z", "M26 59L34 59L33 45L30 39L27 45Z M13 41L20 43L20 30L15 27Z M47 41L40 43L40 30L45 27Z",
+    "M21.5 39L28 36L28 32L23 34Z M38.5 39L32 36L32 32L37 34Z", "S0.9 M25.5 27L34.5 27M26.5 23.5L33.5 23.5M28 20L32 20", "D30 3 6.5", "",
+    // Sera
+    "M10 0L6 24L10 46L19 57L30 60L41 57L50 46L54 24L50 0Z", "M2 0L8 10L22 16L30 5L38 16L52 10L58 0Z", "M20 46L19 32L22 23L28 16.5L32 16.5L38 23L41 32L40 46L30 51Z M25 20L25 10L30 6L35 10L35 20Z",
+    "M33 50L40 46L41 32L38 23L32 16.5L30 16.5L34 28L34 38Z", "M30 56L17 49L13 34L15 18L20 34L24 43L30 48L37 43L40 34L45 18L47 34L43 49Z", "S1.3 M22 16L30 4L38 16 D30 3 2.4 S0.9 M19 44L30 47.5L41 44",
+    "M30 52L33 47L30 42L27 47Z D14 22 2 D46 22 2", "M21.5 35L28 33.5L28 31L23 31.6Z M38.5 35L32 33.5L32 31L37 31.6Z", "M26.5 23.4L30 24.3L33.5 23.4L30 21.2Z", "S1 M17 52L12 38M43 52L48 38",
+    // Kael
+    "M2 0L8 13L20 18L40 18L54 13L60 0Z", "M0 0L0 17L10 24L23 19L26 7L20 0Z", "S1.5 M0 17L10 24L23 19L26 7L20 0", "M18 47L17 32L19 22L25 13L35 13L41 22L43 32L42 47Z M22 18L22 7L38 7L38 18Z",
+    "M34 47L42 47L43 32L41 22L35 13L31 13L35 24L34 34Z", "M17 35L14 48L19 56L31 60L43 56L47 47L43 35L41 45L30 48L21 44Z", "M17.5 31L19 21L25 12.5L35 12.5L41 21L42.5 31L38 25.5L34 24.5L30 25.5L26 24.5L22 25.5Z C M26 21.5L34 21.5L33 19.6L27 19.6Z",
+    "M21 56L28 49L33 59Z", "M20 37L28 34L28 31L22 32Z M40 37L32 34L32 31L38 32Z", "S0.7 M37 42L40 28",
+    // Golem
+    "M4 0L1 20L12 34L16 50L28 58L44 54L49 36L59 22L56 0Z", "M34 57L44 54L49 36L59 22L56 0L34 0L40 20L36 38Z", "M18 40L30 36L42 40L40 28L30 24L20 28Z", "M21 36L28 33L28 30L22 31Z M39 36L32 33L32 30L38 31Z",
+    "S0.9 M10 24L18 18L16 6M50 24L42 14L46 4M30 56L28 46L33 40", "D30 10 6", "", "", "", "",
+    // Titan
+    "M30 52L46 60L60 48L52 34L58 16L52 0L8 0L2 16L8 34L0 48L14 60Z", "M34 54L46 60L60 48L52 34L58 16L52 0L34 0L42 18L38 38Z", "M14 40L30 34L46 40L42 24L30 16L18 24Z", "M18 36L28 31L28 26L20 29Z M42 36L32 31L32 26L40 29Z",
+    "S1 M30 50L30 40M10 24L18 14M50 24L42 14", "D30 7 7", "", "", "", "",
+    "", "", "", "",
+]
+/// 0xRRGGBB for each layer.
+const BUST_TINT: [u32; 64] = [
+    0x1f4f93, 0xf0b84a, 0xf0bd95, 0xc98a66, 0x36c6d8, 0x5d3620, 0x9a6236, 0x1c2634, 0x8bf0ff, 0x2a1614,
+    0x7a5a30, 0xe6dfcc, 0xe6dfcc, 0xa99e84, 0x17242a, 0xc08c3e, 0x66fff0, 0xc08c3e, 0x66fff0, 0,
+    0x23161d, 0x1b9a70, 0xf4cdae, 0xd69c7e, 0x3b2631, 0xf0cc70, 0x5dffc4, 0x1d2c28, 0xc2505c, 0x5dffc4,
+    0x2b2a32, 0xc22c25, 0xf2b94c, 0xdfa47a, 0xb57650, 0x221818, 0x2c1e1c, 0xff7d30, 0x170f0f, 0xff7d30,
+    0x6d6a7c, 0x46435a, 0x2a2738, 0xd79bff, 0xb06cff, 0xc08aff, 0, 0, 0, 0,
+    0x574a5c, 0x383048, 0x1f1a2c, 0xff8a5c, 0xff5c3c, 0xff7448, 0, 0, 0, 0, 0, 0, 0, 0,
+]
+
+/// One stroke, disc, ring or filled shape of a drawing.
+@derive(Copy)
+struct Etch { pub op: u32, pub cut: bool, pub w: f32, pub x: f32, pub y: f32, pub r: f32, pub from: u64, pub to: u64 }
+const ET_PATH: u32 = 0
+const ET_FILL: u32 = 1
+const ET_RING: u32 = 2
+const ET_DISC: u32 = 3
+
+/// Reads a drawing into shapes and the points they run through.
+fn etch_read(s: str, mut pts: Vec<V3>) -> Vec<Etch> {
+    let b: [u8] = s
+    let out: Vec<Etch> = []
+    let n = b.len()
+    let op: u8 = ' '
+    let v: [f32; 4] = [0.0; 4]
+    let k: u64 = 0
+    let i: u64 = 0
+    let cut = false
+    let pen: f32 = 2.5
+    let from: u64 = 0
+    pts.clear()
+    while i <= n {
+        let c: u8 = if i < n { b[i] } else { 'E' }
+        if c >= 48 && c <= 57 || c == '-' || c == '.' {
+            let neg = c == '-'
+            if neg { i += 1 }
+            let x: f32 = 0.0
+            let scale: f32 = 0.0
+            while i < n && (b[i] >= 48 && b[i] <= 57 || b[i] == '.') {
+                if b[i] == '.' { scale = 1.0 } else {
+                    x = x * 10.0 + (b[i].to_u32() - 48).to_f32()
+                    scale *= 10.0
+                }
+                i += 1
+            }
+            if scale > 0.0 { x = x / scale }
+            if k < 4 { v[k] = if neg { -x } else { x } }
+            k += 1
+            continue
+        }
+        i += 1
+        if c == ' ' { continue }
+        // A new word: first carry out the one before it, whose numbers are all in.
+        if op == 'S' { pen = v[0] } else if op == 'M' || op == 'L' { pts.push(v3(v[0], v[1], 0.0)) } else if op == 'Q' {
+            let a = pts[pts.len() - 1]
+            for q in 1..9 {
+                let t = q.to_f32() / 8.0
+                let (e, f, g) = ((1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t)
+                pts.push(v3(e * a.x + f * v[0] + g * v[2], e * a.y + f * v[1] + g * v[3], 0.0))
+            }
+        } else if op == 'O' || op == 'D' { out.push(Etch { op: if op == 'O' { ET_RING } else { ET_DISC }, cut, w: pen, x: v[0], y: v[1], r: v[2], from: 0, to: 0 }) }
+        k = 0
+        if c == 'Z' || c == 'W' {
+            if c == 'W' { pts.push(pts[from]) }
+            out.push(Etch { op: if c == 'Z' { ET_FILL } else { ET_PATH }, cut, w: pen, x: 0.0, y: 0.0, r: 0.0, from, to: pts.len() })
+            from = pts.len()
+        } else if c != 'L' && c != 'Q' {
+            if pts.len() > from + 1 { out.push(Etch { op: ET_PATH, cut, w: pen, x: 0.0, y: 0.0, r: 0.0, from, to: pts.len() }) }
+            from = pts.len()
+        }
+        if c == 'C' { cut = true }
+        if c == 'U' { cut = false }
+        op = c
+    }
+    out
+}
+
+fn to_piece(x: f32, y: f32, a: V3, b: V3) -> f32 {
+    let (ex, ey) = (b.x - a.x, b.y - a.y)
+    let (wx, wy) = (x - a.x, y - a.y)
+    let t = sat((wx * ex + wy * ey) / fmax(ex * ex + ey * ey, 0.0001))
+    let (dx, dy) = (wx - ex * t, wy - ey * t)
+    (dx * dx + dy * dy).sqrt()
+}
+/// Signed distance to a drawing, negative inside.
+fn etch_at(list: [Etch], pts: [V3], x: f32, y: f32) -> f32 {
+    let d: f32 = 99.0
+    for e in list {
+        let s: f32 = 99.0
+        if e.op >= ET_RING {
+            let q = ((x - e.x) * (x - e.x) + (y - e.y) * (y - e.y)).sqrt() - e.r
+            s = if e.op == ET_RING { absf(q) - e.w } else { q }
+        } else if e.op == ET_PATH {
+            for k in e.from..e.to - 1 { s = fmin(s, to_piece(x, y, pts[k], pts[k + 1])) }
+            s -= e.w
+        } else {
+            let inside = false
+            for k in e.from..e.to {
+                let a = pts[k]
+                let b = pts[if k + 1 == e.to { e.from } else { k + 1 }]
+                s = fmin(s, to_piece(x, y, a, b))
+                if (a.y > y) != (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x { inside = !inside }
+            }
+            if inside { s = -s }
+        }
+        d = if e.cut { fmax(d, -s) } else { fmin(d, s) }
+    }
+    d
+}
+/// Bakes 64 drawings into one byte of each texel, in the same cells as the letters.
+pub fn etch_cells(what: [str; 64], mut px: Vec<u32>, size: u32, shift: u32) {
+    let cell = size / 8
+    let unit_ = 94.0 / cell.to_f32()
+    let pts: Vec<V3> = []
+    for k in 0..64 {
+        let list = etch_read(what[k], mut pts)
+        if list.len() == 0 { continue }
+        for j in 0..cell {
+            for i in 0..cell {
+                let x = (i.to_f32() + 0.5) * unit_ - 16.0
+                let y = (j.to_f32() + 0.5) * unit_ - 16.0
+                if x < -9.0 || y < -9.0 || x > 69.0 || y > 69.0 { continue }
+                let c = to_byte(sat(0.5 - etch_at(list, pts, x, y) / 16.0)) << shift
+                let at = ((k.to_u32() / 8 * cell + j) * size + (k.to_u32() % 8) * cell + i).to_u64()
+                px[at] = px[at] | c
+            }
+        }
+    }
+}
+
+/// One icon fitted into a square of side `size` about (cx, cy).
+pub fn icon(mut h: Vec<f32>, id: u32, cx: f32, cy: f32, size: f32, c: V3, a: f32, shear: f32) {
+    let k = size / 60.0
+    quad12(mut h, cx - 46.0 * k, cy - 48.0 * k, 94.0 * k, 94.0 * k, c, a, 1.0, id.to_f32(), 16.0, shear)
+}
+/// The same with a dark edge, for icons that float over the world.
+pub fn icon_edged(mut h: Vec<f32>, id: u32, cx: f32, cy: f32, size: f32, c: V3, a: f32, shear: f32) {
+    let k = size / 60.0
+    quad12(mut h, cx - 46.0 * k, cy - 48.0 * k, 94.0 * k, 94.0 * k, c, a, 1.0, id.to_f32(), 18.0, shear)
+}
+/// A fighter's likeness filling a square whose corner is (x, y). `dim` greys it while they are out.
+pub fn portrait(mut h: Vec<f32>, kind: u32, x: f32, y: f32, size: f32, a: f32, dim: f32) {
+    let k = size / 60.0
+    for q in 0u32..10 {
+        let id = kind * 10 + q
+        let s = BUST[id.to_u64()]
+        let b: [u8] = s
+        if b.len() == 0 { continue }
+        let c = tone(BUST_TINT[id.to_u64()])
+        let g = (c.x + c.y + c.z) * 0.22
+        c = c.lerp(v3(g, g, g * 1.1), dim)
+        quad12(mut h, x - 16.0 * k, y - 18.0 * k, 94.0 * k, 94.0 * k, c, a, 1.0, id.to_f32(), 32.0, 0.0)
+    }
+}
+/// 0xRRGGBB to a colour.
+pub fn tone(c: u32) -> V3 { v3((c >> 16 & 255).to_f32(), (c >> 8 & 255).to_f32(), (c & 255).to_f32()).scale(0.003921569) }

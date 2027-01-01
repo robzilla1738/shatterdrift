@@ -1,5 +1,5 @@
 /// The interface's own shader: every shape is one rectangle that knows what to draw inside itself.
-/// Three texels a shape: (x, y, w, h), (colour, alpha), (kind, three parameters).
+/// Three texels a shape: (x, y, w, h), (colour, alpha), (kind, three parameters). See `draw2d.blood` for what each kind is.
 namespace shatterdrift
 
 pub const V_HUD: str = r#"
@@ -7,21 +7,60 @@ uniform highp sampler2D s2;out vec2 vQ;out vec2 vZ;flat out vec4 vC;flat out vec
 vec4 inst(int k){return texelFetch(s2,ivec2(k&511,k>>9),0);}
 void main(){int b=int(D[0].x)+gl_InstanceID*3;vec4 r=inst(b);vC=inst(b+1);vK=inst(b+2);int v=gl_VertexID;vec2 q=vec2(v==1||v==2||v==4?1.:0.,v==2||v==4||v==5?1.:0.);
  vZ=r.zw;vec2 p;vQ=q;int k=int(vK.x+.5);
- if(k==3){vec2 c=(q-.5)*(r.zw+2.);vQ=c;float s=sin(vK.y),o=cos(vK.y);p=r.xy+vec2(c.x*o-c.y*s,c.x*s+c.y*o);}
+ if(k==3||k==10||k==11){vec2 c=(q-.5)*(r.zw+2.);vQ=c;float s=sin(vK.y),o=cos(vK.y);p=r.xy+vec2(c.x*o-c.y*s,c.x*s+c.y*o);}
  else if(k==1){p=r.xy+q*r.zw;p.x+=(1.-q.y-.1702)*r.w*vK.w;}
- else{vec2 e=vec2(1.5);p=r.xy-e+q*(r.zw+2.*e);vQ=p-r.xy;if(k==0)p.x+=(r.w-vQ.y)*vK.z;}
+ else{float e0=k==7?14.:1.5;p=r.xy-e0+q*(r.zw+2.*e0);vQ=p-r.xy;float s=k==0||k==6||k==7||k==8?vK.z:k==15?vK.y:0.;p.x+=(r.w-vQ.y)*s;}
  gl_Position=vec4(p.x/D[0].y*2.-1.,1.-p.y/D[0].z*2.,0.,1.);}
 "#
 pub const F_HUD: str = r#"
-in vec2 vQ;in vec2 vZ;flat in vec4 vC;flat in vec4 vK;out vec4 O;uniform sampler2D s8;
+in vec2 vQ;in vec2 vZ;flat in vec4 vC;flat in vec4 vK;out vec4 O;uniform sampler2D s8;uniform sampler2D s7;uniform sampler2D s10;
+float hh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float hn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+1.),f.x),f.y);}
+// Distance to a box with some corners planed off.
+float slab(vec2 q,vec2 z,float cut,float m){vec2 h=z*.5,d=abs(q-h)-h;float s=max(d.x,d.y);vec2 c=q-h;int k=int(m+.5);
+ int b=c.y<0.?(c.x<0.?1:2):(c.x<0.?8:4);if((k&b)!=0)s=max(s,(d.x+d.y+cut)*.7071);return s;}
+float turn(float a){return abs(fract(a/6.28318+.5)-.5)*6.28318;}
+// What is behind the panel, out of focus.
+vec3 frost(vec2 p){vec2 u=1./vec2(textureSize(s10,0));vec3 c=vec3(0);for(int i=0;i<10;i++){float a=float(i)*2.4,r=(3.+float(i)*2.6);c+=texture(s10,(p+vec2(cos(a),sin(a))*r)*u).rgb;}return c*.1;}
 void main(){int k=int(vK.x+.5);float a=1.;
  if(k==0){vec2 h=vZ*.5;float r=min(vK.y,min(h.x,h.y));vec2 d=abs(vQ-h)-h+r;float s=length(max(d,0.))+min(max(d.x,d.y),0.)-r;a=clamp(.5-s,0.,1.);if(vK.w>0.)a*=clamp(s+vK.w+.5,0.,1.);}
- else if(k==1){int g=int(vK.y+.5);vec2 u=(vec2(g&7,g>>3)+vec2(vQ.x,1.-vQ.y))/8.;vec2 t=texture(s8,u).rg;float d=vK.z>.5?t.r:t.g;float w=max(fwidth(d)*.62,.004);a=smoothstep(.5-w,.5+w,d);
-  // a breath of shadow so light type holds on any background
-  float sh=smoothstep(.12,.5,vK.z>.5?t.r:max(t.g,t.r*.8))*.42*step(.5,vC.g);float A=a+sh*(1.-a);O=vec4(vC.rgb*a*vC.a,A*vC.a);return;}
+ else if(k==1){
+  int g=int(vK.y+.5),m=int(vK.z+.5);vec4 t=texture(s8,(vec2(g&7,g>>3)+vec2(vQ.x,1.-vQ.y))/vec2(8.,12.));
+  float d=(m&32)!=0?t.a:(m&16)!=0?t.b:(m&1)!=0?t.r:t.g,w=max(fwidth(d)*.62,.004);a=smoothstep(.5-w,.5+w,d);vec3 c=vC.rgb;
+  if((m&4)!=0){float y=clamp((vQ.y-.19)/.64,0.,1.);c=mix(mix(c,vec3(1),.55),c*mix(vec3(1.),c,.5)*.86,smoothstep(.05,.95,y));c+=smoothstep(.60,.5,d)*.10;}
+  float o=0.;vec3 oc=vec3(0);
+  if((m&32)!=0)o=0.;else if((m&2)!=0)o=smoothstep(.16,.16+w*2.,d)*.82;else o=smoothstep(.10,.5,d)*.5*step(.5,max(vC.g,vC.r));
+  if((m&8)!=0){float e=pow(smoothstep(.0,.42,d),1.6)*smoothstep(.46,.34,d),k2=smoothstep(.30,.38,d)*.72;O=vec4((c*a+c*e*(1.-a)*.34)*vC.a,(a+(1.-a)*max(k2,e*.30))*vC.a);return;}
+  O=vec4((c*a+oc*o*(1.-a))*vC.a,(a+o*(1.-a))*vC.a);return;}
  else if(k==2){vec2 h=vZ*.5;vec2 q=(vQ-h)/h.x;float r=length(q);float an=atan(q.x,-q.y)/6.28318;float w=1.5/h.x;float c=(vK.z+vK.w)*.5,e=(vK.w-vK.z)*.5;float t=abs(fract(an-c+.5)-.5);a=smoothstep(1.,1.-w,r)*smoothstep(vK.y-w,vK.y,r)*clamp((e-t)*6.28318*r*h.x+.5,0.,1.);}
  else if(k==3){vec2 d=vZ*.5-abs(vQ);a=clamp(d.x+.5,0.,1.)*clamp(d.y+.5,0.,1.);}
- else if(k==4){float r=length((vQ-vZ*.5)/(vZ*.5));a=pow(max(1.-r,0.),1.6);}
- else{vec2 q=vQ/vZ;a=mix(vK.y,vK.z,clamp(vK.w>.5?q.x:q.y,0.,1.));}
+ else if(k==4){float r=length((vQ-vZ*.5)/(vZ*.5));a=pow(max(1.-r,0.),1.6)*vC.a;O=vec4(vC.rgb*a,a*(vC.r+vC.g+vC.b<.3?1.:.25));return;}
+ else if(k==5){vec2 q=vQ/vZ;a=mix(vK.y,vK.z,smoothstep(0.,1.,vK.w>.5?q.x:q.y));}
+ else if(k==6){float m=floor(vK.w*.01),t=vK.w-m*100.,s=slab(vQ,vZ,vK.y,m);a=clamp(.5-s,0.,1.);if(t>0.)a*=clamp(s+t+.5,0.,1.);}
+ else if(k==7){float s=slab(vQ,vZ,vK.y,floor(vK.w*.01)+.1);float in_=clamp(.5-s,0.,1.);vec2 q=vQ/vZ;
+  vec3 b=mix(frost(gl_FragCoord.xy)*.30,vec3(.022,.052,.088),.66);b+=vC.rgb*(.055*(1.-q.y)+.10*exp(s*.09));
+  b+=vC.rgb*.05*smoothstep(.06,0.,abs(fract(q.x*.5+q.y*.35)-.3))*(1.-q.y);
+  float e=smoothstep(1.3,.3,abs(s+1.2));float g=s>0.?exp(-s*.34)*.22*smoothstep(14.,4.,s):0.;float lit=.55+.45*smoothstep(.9,0.,min(q.x,1.)*.5+q.y*.5);
+  O=vec4(b*in_*.9+vC.rgb*(e*lit+g),in_*.86+e*lit*.14+g*.35)*vC.a;return;}
+ else if(k==8){float s=slab(vQ,vZ,vC.g,vC.r*.01+.1);vec2 q=vQ-vZ*.5;float an=atan(q.x,-q.y);an=an<0.?an+6.28318:an;float e=(1.-vK.y)*6.28318;
+  float in_=clamp(.5-s,0.,1.),d=(an-e)*length(q);float un=clamp(d+.5,0.,1.);float rim=smoothstep(2.2,.6,abs(d))*step(.003,vK.y);
+  O=vec4(vec3(.55,.95,1.)*rim*.8,un*.66+rim*.3)*in_*vC.a;return;}
+ else if(k==9){vec2 q=vQ/vZ;float y=(q.y-.5)*2.,v=0.;
+  for(int i=0;i<3;i++){float f=float(i),t=floor(vK.y*14.+f*5.)*7.3+vK.z;float n=(hn(vec2(q.x*7.+t,f))-.5)*1.5+(hn(vec2(q.x*23.+t,f+9.))-.5)*.5;float on=step(.45,hh(vec2(t,f+3.)));float e=abs(y-n)*vZ.y*.5;v+=on*(exp(-e*.8)*1.6+exp(-e*.16)*.22);}
+  v*=smoothstep(0.,.12,q.x)*smoothstep(1.,.88,q.x);O=vec4(mix(vC.rgb,vec3(1.),clamp(v-.8,0.,1.))*v,v*.2)*vC.a;return;}
+ else if(k==10){
+  // One isle on the chart. vC: middle of the chart's disc and its radius in framebuffer pixels; the tint is chosen by the last number.
+  vec2 q=vQ/vZ+.5;if(min(q.x,q.y)<0.||max(q.x,q.y)>1.)discard;float z=vK.z;vec2 uv=vec2(q.x,(z+clamp(q.y,.006,.994))/8.);
+  vec2 px=vec2(1./96.,1./768.);float c=texture(s7,uv).r;float l=0.;for(int i=0;i<4;i++){vec2 o=i==0?vec2(1,0):i==1?vec2(-1,0):i==2?vec2(0,1):vec2(0,-1);l+=texture(s7,uv+o*px).r;}
+  float in_=smoothstep(.4,.6,c),ed=smoothstep(.02,.3,c)*(1.-smoothstep(.52,.8,c*.5+l*.125));float hi=texture(s7,uv).g,bl=texture(s7,uv+px*vec2(1.2,1.2)).g-texture(s7,uv-px*vec2(1.2,1.2)).g;
+  vec3 tn=vK.w>1.5?vec3(1.,.75,.3):vK.w>.5?vec3(1.,.38,.28):vec3(.45,.86,.95);vec3 b=mix(vec3(.16,.22,.24),vec3(.46,.52,.48),hi)+bl*1.1;if(vK.w>.5&&vK.w<1.5)b*=vec3(.9,.55,.5);
+  float r=length(gl_FragCoord.xy-vC.xy)-vC.z;float cl=clamp(.5-r,0.,1.)*vC.a;O=vec4(b*in_*.85+tn*ed*.8,max(in_*.85,ed*.8))*cl;return;}
+ else if(k==11){vec2 q=vQ/(vZ*.5);float s=max(abs(q.y)*.86+q.x*.5-.42,-q.x-.5);if(vK.z>.5)s=max(s,-(max(abs(q.y)*.86+(q.x+.52)*.5-.42,-q.x-1.)));a=clamp(.5-s*vZ.x*.5,0.,1.);}
+ else if(k==12){vec2 c=vQ-vZ*.5;float R=vZ.x/2.7,r=length(c),s=r-R;vec2 dir=vec2(cos(vK.y),sin(vK.y));float al=dot(c,dir),ac=abs(dot(c,vec2(-dir.y,dir.x)));
+  float tip=max(ac+(al-R*1.30)*.8,R*.6-al)*.78;s=min(s,tip);float in_=clamp(.5-s,0.,1.);float e=smoothstep(2.6,1.2,abs(s+2.));float fr=pow(clamp(r/R,0.,1.),4.);float sp=smoothstep(.5,0.,length(c/R-vec2(-.38,-.52)))*.28;
+  float g=s>0.?exp(-s*.3)*.3:0.;O=vec4(vec3(.03,.07,.11)*in_+vC.rgb*(e+fr*in_*.35+g)+sp*in_,in_*.72+e*.28+g*.3)*vC.a;return;}
+ else if(k==13){vec2 h=vZ*.5;vec2 q=(vQ-h)/h.x;float r=length(q),t=turn(atan(q.y,q.x)-vK.y)/vK.z;float w=max(1.-t,0.);float in_=1.-vK.w*w;float f=smoothstep(in_,1.,r)*smoothstep(1.,1.-1.5/h.x,r);a=f*smoothstep(0.,.35,w);}
+ else if(k==14){vec2 h=vZ*.5;vec2 q=(vQ-h)/h.x;float r=length(q),t=turn(atan(q.y,q.x)-vK.y);a=pow(max(1.-r,0.),.8)*clamp((vK.z-t)*r*h.x+.5,0.,1.);O=vec4(vC.rgb*a,a*.5)*vC.a;return;}
+ else{vec2 q=vQ/vZ;vec2 d=abs(vQ-vZ*.5)-vZ*.5;a=clamp(.5-max(d.x,d.y),0.,1.);vec3 c=vC.rgb*mix(.72,1.08,q.x)+.16*(1.-smoothstep(0.,.5,q.y));c+=smoothstep(5.,0.,vZ.x-vQ.x)*.5;O=vec4(c*a,a)*vC.a;return;}
  a*=vC.a;O=vec4(vC.rgb*a,a);}
 "#

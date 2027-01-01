@@ -1,30 +1,322 @@
-/// The eye behind the hero: 4.2 m back, 1.8 m above, looking a little down, widening with speed.
+/// The eye behind the hero: 4.2 m back from a point 1.8 m up, over the right shoulder, looking a little down. It widens with
+/// speed, leans into slides, dips on landings, shakes across the line of a blow, pulls back on launches so the way home
+/// stays in view, and tells the lens (`Look`) what it feels.
 namespace shatterdrift
 
 pub struct Eye {
     pub cam: Cam, pub yaw: f32, pub pitch: f32, pub dist: f32, pub shake: f32, pub kick: V3, pub t: f32, pub at: V3,
+    /// Picture width over height, set by the game; the way home from `Chart`, and whether there is nothing underfoot.
+    pub aspect: f32, pub home: V3, pub off: bool,
+    /// Whom the eye follows now (you, or a team-mate once you are out) and seconds since you fell.
+    pub watch: u32, pub dead_t: f32,
+    /// How much the crosshair has opened (radians), for the interface.
+    pub bloom: f32,
+    /// Seconds since a hand last turned the view; assistance waits for it.
+    quiet: f32, axis: V3, kick_v: V3, dip: f32, dip_v: f32, roll: f32, launch: f32, push: f32, punch: f32, speed: f32, fresh: bool,
+    chroma: f32, flash: f32, hurt: f32, grey: f32, lines: f32, rumble: f32, ko_p: V3, ko_by: u32, end_t: f32, fell: V3,
 }
-pub fn Eye.new() -> Eye { Eye { cam: Cam { p: v3(0.0, 4.0, -8.0), f: v3(0.0, 0.0, 1.0) }, yaw: 0.0, pitch: -0.244, dist: 4.2, shake: 0.0, kick: V3 {}, t: 0.0, at: V3 {} } }
+pub fn Eye.new() -> Eye {
+    Eye {
+        cam: Cam { p: v3(0.0, 4.0, -8.0), f: v3(0.0, 0.0, 1.0) }, yaw: 0.0, pitch: -0.244, dist: 4.2, shake: 0.0, kick: V3 {}, t: 0.0, at: V3 {},
+        aspect: 1.777, home: V3 {}, off: false, watch: 0xffff, dead_t: 0.0, bloom: 0.0,
+        quiet: 9.0, axis: v3(1.0, 0.0, 0.0), kick_v: V3 {}, dip: 0.0, dip_v: 0.0, roll: 0.0, launch: 0.0, push: 0.0, punch: 0.0, speed: 0.0, fresh: true,
+        chroma: 0.0, flash: 0.0, hurt: 0.0, grey: 0.0, lines: 0.0, rumble: 0.0, ko_p: V3 {}, ko_by: NOBODY, end_t: 0.0, fell: V3 {},
+    }
+}
 /// Turns with the mouse or stick.
 pub fn Eye.turn(mut e: Eye, dx: f32, dy: f32) {
+    if absf(dx) + absf(dy) > 0.0006 { e.quiet = 0.0 }
     e.yaw = wrap_pi(e.yaw - dx)
     e.pitch = clampf(e.pitch - dy, -1.25, 1.05)
 }
 /// Where the crosshair points.
 pub fn Eye.aim(e: Eye) -> V3 { heading(e.yaw, e.pitch) }
+/// The eye's right hand.
+pub fn right_of(f: V3) -> V3 { v3(-f.z, 0.0, f.x).norm() }
+/// A level angle of view across a 16:9 picture, in degrees, as the up-and-down angle the lens wants. Tall pictures get
+/// more height so that the sides do not close in.
+pub fn lens_of(deg: f32, aspect: f32) -> f32 {
+    let t = std.f32.tan(deg * PI / 360.0)
+    2.0 * std.f32.atan(t / clampf(aspect, 1.15, 1.7778))
+}
+/// Shakes across `d`, the line of a blow.
+fn Eye.jolt(mut e: Eye, d: V3, amount: f32) {
+    if amount < e.shake { return }
+    e.shake = fmin(amount, 0.34)
+    let a = d.cross(e.cam.f)
+    e.axis = if a.len2() > 0.02 { a.norm() } else { v3(0.0, 1.0, 0.0) }
+}
 /// Takes in what happened this tick.
 pub fn Eye.hear(mut e: Eye, m: Match) {
-    for q in m.ev { if q.kind == E_HIT && (q.who == m.you || q.other == m.you) { e.shake = fmax(e.shake, q.mag * 0.01) } }
+    let you = m.you
+    for q in m.ev {
+        let near = 1.0 - smooth(6.0, 46.0, q.p.sub(e.cam.p).length())
+        if q.kind == E_HIT {
+            if q.other == you {
+                e.jolt(q.d, 0.03 + q.mag * 0.0060)
+                e.kick_v = e.kick_v.mad(q.d, fmin(q.mag * 0.10, 4.5))
+                e.hurt = fmin(e.hurt + 0.25 + q.mag * 0.012, 1.0)
+                if q.mag > 22.0 {
+                    e.chroma = fmax(e.chroma, sat(q.mag / 60.0))
+                    e.launch = fmax(e.launch, smooth(16.0, 46.0, q.mag))
+                }
+            } else if q.who == you {
+                e.jolt(q.d, 0.010 + q.mag * 0.0034)
+                e.kick_v = e.kick_v.mad(q.d, fmin(q.mag * 0.035, 1.6))
+                if q.mag > 26.0 { e.chroma = fmax(e.chroma, smooth(22.0, 60.0, q.mag) * 0.8) }
+            } else { e.jolt(q.d, near * q.mag * 0.0012) }
+        } else if q.kind == E_SHATTER {
+            let mine = q.who == you || q.other == you
+            e.jolt(q.d, if mine { 0.30 } else { near * 0.16 })
+            e.chroma = fmax(e.chroma, if mine { 1.0 } else { near * 0.5 })
+            if mine { e.flash = fmax(e.flash, 0.35) }
+        } else if q.kind == E_KO {
+            e.ko_p = q.p
+            e.ko_by = q.who
+            if q.other == you {
+                e.dead_t = 0.0
+                e.fell = q.p
+                e.flash = 0.4
+                e.chroma = 1.0
+            } else if q.who == you {
+                e.flash = fmax(e.flash, 0.14)
+                e.chroma = fmax(e.chroma, 0.7)
+                e.punch = -0.06
+            }
+        } else if q.kind == E_LAND && q.who == you { e.dip_v -= clampf((q.mag - 3.0) * 0.11, 0.0, 2.6) } else if q.kind == E_JUMP && q.who == you { e.dip_v -= 0.45 } else if q.kind == E_AIRJUMP && q.who == you { e.dip_v += 0.5 } else if q.kind == E_CAST && q.who == you {
+            if q.what == A_R { e.push = 1.0 }
+            if q.what == A_E || q.what == A_DODGE { e.punch = 0.10 }
+        } else if q.kind == E_FIRE {
+            if q.who == you {
+                e.bloom = fmin(e.bloom + (if q.what == A_BASIC { 0.014 } else { 0.03 }), 0.07)
+                if q.what == A_R { e.jolt(q.d, 0.16) } else if q.what != A_BASIC { e.jolt(q.d, 0.05) }
+            } else if q.what == A_R || q.what == A_SLAM { e.jolt(v3(1.0, 0.0, 0.0), near * 0.15) }
+        } else if q.kind == E_PARRY {
+            if q.who == you { e.flash = 0.22 }
+            e.jolt(q.d, near * 0.12)
+        } else if q.kind == E_SPIKE && (q.who == you || q.other == you) {
+            e.chroma = 1.0
+            e.jolt(v3(0.0, 1.0, 0.0), 0.24)
+        } else if q.kind == E_GEYSER && q.who == you { e.punch = 0.08 } else if q.kind == E_MATCH {
+            let x = q.x.to_u32()
+            if x == 5 || x == 6 || x == 7 { e.rumble = 1.0 }
+        } else if q.kind == E_SPAWN && q.who == you {
+            e.fresh = true
+            e.yaw = m.f[you.to_u64()].yaw
+            e.pitch = -0.2
+        }
+    }
+}
+/// Chooses whom to watch while you are out: `step` moves on to the next of your side.
+pub fn Eye.pass(mut e: Eye, m: Match, step: bool) {
+    let n = m.f.len().to_u32()
+    let team = m.f[m.you.to_u64()].team
+    let from = if e.watch < n { e.watch } else { m.you }
+    if !step && from != m.you && m.f[from.to_u64()].alive() { return }
+    for k in 1..n + 1 {
+        let i = (from + k) % n
+        if i != m.you && m.f[i.to_u64()].team == team && m.f[i.to_u64()].alive() {
+            e.watch = i
+            return
+        }
+    }
+    e.watch = m.you
+}
+/// The farthest the eye may sit behind `p` along `back`, feeling for walls with the corners of the lens as well as its middle.
+fn Eye.reach(e: Eye, m: Match, p: V3, back: V3, want: f32) -> f32 {
+    let x = right_of(e.aim())
+    let best = want
+    for k in 0..5 {
+        let o = if k == 0 { V3 {} } else { x.scale(if k & 1 == 0 { 0.30 } else { -0.30 }).up(if k > 2 { 0.20 } else { -0.20 }) }
+        let d = back.scale(want).add(o)
+        let l = d.length()
+        let q = m.a.ray(p, d.scale(1.0 / l), l + 0.25)
+        if q.hit { best = fmin(best, fmax(q.t / l * want - 0.28, 0.35)) }
+    }
+    best
 }
 /// Follows fighter `m.you` for one frame.
 pub fn Eye.follow(mut e: Eye, m: Match, dt: f32) {
-    let f = m.f[m.you.to_u64()]
+    let y = m.you.to_u64()
     e.t += dt
-    e.shake = damp(e.shake, 0.0, 9.0, dt)
-    e.at = f.p.up(1.8)
+    e.quiet += dt
+    let lost = !m.f[y].alive()
+    if lost { e.dead_t += dt } else { e.dead_t = 0.0 }
+    let who = y
+    if lost && e.dead_t > 1.5 {
+        let was = e.watch
+        e.pass(m, false)
+        if was != e.watch { e.fresh = true }
+        if e.watch.to_u64() < m.f.len() { who = e.watch.to_u64() }
+    } else { e.watch = m.you }
+    let f = m.f[who]
+    if lost && (who == y || e.dead_t < 1.5) {
+        // Where you went, seen from where you were, with the lens closing in.
+        e.settle(dt)
+        let d = e.fell.sub(e.cam.p)
+        if d.len2() > 1.0 { e.cam.f = e.cam.f.lerp(d.norm(), 1.0 - expf(-4.0 * dt)).norm() }
+        e.cam.up = v3(0.0, 1.0, 0.0)
+        e.cam.fov = damp(e.cam.fov, lens_of(58.0, e.aspect), 2.5, dt)
+        return
+    }
+    if who != y {
+        // Watching a friend: drift round behind them unless the view is being turned by hand.
+        if e.quiet > 1.2 && f.v.flat().length() > 2.0 { e.yaw = wrap_pi(e.yaw + wrap_pi(yaw_of(f.v) - e.yaw) * (1.0 - expf(-1.1 * dt))) }
+    }
+    let size = TALL[f.kind.to_u64()] / 1.82
+    let v = f.v.length()
+    let low = f.state == S_SLIDE || f.state == S_CROUCH
+    let fly = f.state == S_TUMBLE || f.flying
+    e.speed = damp(e.speed, if f.stop > 0 { e.speed } else { v }, 7.0, dt)
+    if !fly && f.grounded { e.launch = damp(e.launch, 0.0, 2.2, dt) } else { e.launch = damp(e.launch, 0.0, 0.25, dt) }
+    let away = e.off && !f.grounded
+    // While you are thrown, and your hand is still, the view swings until the ledge you want is in it.
+    if who == y && away && (fly || e.launch > 0.1) && e.quiet > 0.3 {
+        let d = e.home.sub(f.p)
+        let turn = wrap_pi(yaw_of(d) - e.yaw)
+        let over = absf(turn) - 0.45
+        let k = smooth(0.3, 0.9, e.quiet)
+        if over > 0.0 { e.yaw = wrap_pi(e.yaw + signf(turn) * fmin(over, 1.0) * k * 2.6 * dt) }
+        let p = clampf(atan2f(d.y, d.flat().length()) * 0.6 - 0.12, -0.7, 0.45)
+        e.pitch += clampf(p - e.pitch, -0.6, 0.6) * k * 1.4 * dt
+    }
     let d = e.aim()
-    let hit = m.a.ray(e.at, d.scale(-1.0), 4.4)
-    e.cam.f = d
-    e.cam.p = e.at.mad(d, -fmin(4.2, hit.t - 0.2)).add(v3(sinf(e.t * 91.0), cosf(e.t * 77.0), 0.0).scale(e.shake * 0.3))
-    e.cam.fov = damp(e.cam.fov, mix(1.02, 1.25, smooth(7.0, 24.0, f.v.length())), 6.0, dt)
+    let x = right_of(d)
+    // The point looked past: eager along the ground, lazy up and down so steps and hops do not rattle the picture.
+    let goal = f.p.up((if low { 1.42 } else { 1.8 }) * (0.55 + 0.45 * size))
+    if e.fresh || goal.sub(e.at).length() > 9.0 {
+        e.at = goal
+        e.dist = 4.2 * size
+        e.dip = 0.0
+        e.dip_v = 0.0
+    }
+    let was = e.at
+    e.at.x = damp(was.x, goal.x, 22.0, dt)
+    e.at.z = damp(was.z, goal.z, 22.0, dt)
+    e.at.y = damp(was.y, goal.y, if absf(goal.y - was.y) > 0.8 { 20.0 } else { 11.0 }, dt)
+    let lag = goal.sub(e.at)
+    let most: f32 = 1.05
+    if lag.length() > most { e.at = goal.mad(lag.norm(), -most) }
+    e.settle(dt)
+    let hip: f32 = if f.act == A_R { 0.35 } else { 0.62 }
+    let side = m.a.ray(e.at, x, hip * size + 0.3)
+    let p = e.at.mad(x, fmin(hip * size, fmax(side.t - 0.3, 0.0)))
+    let want = 4.2 * (0.35 + 0.65 * size) + 1.1 * smooth(9.0, 26.0, e.speed) + 4.2 * e.launch + (if away { 0.9 } else { 0.0 }) - 0.9 * e.push
+    let room = e.reach(m, p, d.scale(-1.0), want)
+    // In at once when a wall demands it, out again without hurry.
+    e.dist = if room < e.dist { fmin(damp(e.dist, room, 34.0, dt), room + 0.5) } else { damp(e.dist, room, 4.5, dt) }
+    if room < want - 0.02 { e.dist = fmin(e.dist, room) }
+    e.cam.p = p.mad(d, -e.dist).add(e.kick).up(e.dip)
+    // Blows shake across their own line; held frames shake hardest.
+    let s = e.shake * (if f.stop > 0 { 1.25 } else { 1.0 })
+    let j = sinf(e.t * 118.0) * s * 0.55
+    let r = e.rumble * 0.035
+    e.cam.p = e.cam.p.mad(e.axis, j).add(v3(sinf(e.t * 47.0), sinf(e.t * 61.0 + 1.0), sinf(e.t * 53.0 + 2.0)).scale(r + s * 0.10))
+    // Wind in the face at speed.
+    let gust = smooth(15.0, 30.0, e.speed) * 0.0045
+    e.cam.f = d.add(x.scale(sinf(e.t * 23.0) * gust)).add(v3(0.0, sinf(e.t * 31.0) * gust + e.dip * 0.05, 0.0)).norm()
+    let across = f.v.dot(x)
+    let lean = clampf(-across * 0.0030, -0.035, 0.035) + (if f.state == S_SLIDE { clampf(-across * 0.006, -0.05, 0.05) - 0.018 } else { 0.0 }) + (if f.state == S_RAIL { -across * 0.004 } else { 0.0 })
+    e.roll = damp(e.roll, clampf(lean, -0.11, 0.11) + sinf(e.t * 97.0) * s * 0.07, 8.0, dt)
+    e.cam.up = v3(0.0, 1.0, 0.0).about(e.cam.f, e.roll)
+    let deg = mix(78.0, 96.0, smooth(7.5, 22.0, e.speed)) + 8.0 * e.launch - 9.0 * e.push
+    e.cam.fov = if e.fresh { lens_of(deg, e.aspect) } else { damp(e.cam.fov, lens_of(deg, e.aspect) * (1.0 + e.punch), 9.0, dt) }
+    e.fresh = false
+}
+/// Springs and fading feelings, one frame on.
+fn Eye.settle(mut e: Eye, dt: f32) {
+    // Two half steps keep the springs steady on slow machines.
+    let h = fmin(dt, 0.05) * 0.5
+    for _ in 0..2 {
+        e.kick_v = e.kick_v.add(e.kick.scale(-260.0 * h)).scale(expf(-17.0 * h))
+        e.kick = e.kick.mad(e.kick_v, h)
+        e.dip_v = (e.dip_v - e.dip * 210.0 * h) * expf(-15.0 * h)
+        e.dip += e.dip_v * h
+    }
+    e.shake = damp(e.shake, 0.0, 8.0, dt)
+    if e.shake < 0.0006 { e.shake = 0.0 }
+    e.push = damp(e.push, 0.0, 1.9, dt)
+    e.punch = damp(e.punch, 0.0, 6.0, dt)
+    e.rumble = damp(e.rumble, 0.0, 0.7, dt)
+    e.bloom = damp(e.bloom, 0.0, 7.0, dt)
+    e.chroma = damp(e.chroma, 0.0, 4.5, dt)
+    e.flash = damp(e.flash, 0.0, 9.0, dt)
+    e.hurt = damp(e.hurt, 0.0, 2.6, dt)
+}
+/// What the lens should show of it all.
+pub fn Eye.look(mut e: Eye, m: Match, dt: f32) -> Look {
+    let f = m.f[m.you.to_u64()]
+    let out = !f.alive()
+    e.grey = damp(e.grey, if out && e.dead_t < 1.5 { 0.85 } else if out { 0.35 } else { 0.0 }, 5.0, dt)
+    e.lines = damp(e.lines, if out { 0.0 } else { smooth(15.0, 30.0, e.speed) * 0.55 + e.launch * 0.35 }, 7.0, dt)
+    // Past a hundred and twenty the edges of the picture beat like a pulse.
+    let beat = if out { 0.0 } else { smooth(110.0, 190.0, f.pct) * (0.10 + 0.14 * sq(sq(sinf(e.t * 3.4)))) }
+    Look { chroma: e.chroma * 0.5 + e.lines * 0.10, lines: e.lines, flash: e.flash * 0.7, hurt: fmin(e.hurt * 0.75 + beat, 1.0), grey: e.grey, dt }
+}
+
+/// A slow flight round the arena for the title, never through a wall.
+pub fn Eye.drift(mut e: Eye, m: Match, dt: f32) {
+    e.t += dt
+    let r = clampf(m.a.blast_r * 0.42, 24.0, 62.0)
+    let a = e.t * 0.045 + 2.3
+    let p = m.a.mid.add(v3(sinf(a) * r, 11.0 + sinf(e.t * 0.11) * 3.5, cosf(a) * r))
+    let to = m.a.mid.add(v3(sinf(a + 1.9) * r * 0.22, 2.0, cosf(a + 1.9) * r * 0.22)).sub(p)
+    e.cam = Cam { p, f: to.norm(), fov: lens_of(74.0, e.aspect) }
+    e.fresh = true
+}
+/// A close, low lens on someone standing at `p` facing `yaw`; they stand `aside` of the middle (-1 left .. 1 right).
+pub fn Eye.study(mut e: Eye, m: Match, p: V3, yaw: f32, tall: f32, aside: f32, back: f32, dt: f32) {
+    e.t += dt
+    let a = yaw + 0.34 + sinf(e.t * 0.35) * 0.05
+    let d = heading(a, 0.05)
+    let x = right_of(d.scale(-1.0))
+    let wide = 2.0 * std.f32.tan(lens_of(40.0, e.aspect) * 0.5) * back * e.aspect
+    let eye = p.mad(d, back).up(tall * 0.52).mad(x, -aside * wide * 0.5)
+    let to = p.up(tall * 0.42).mad(x, -aside * wide * 0.5)
+    let c = Cam { p: eye, f: to.sub(eye).norm(), fov: lens_of(40.0, e.aspect) }
+    if e.fresh { e.cam = c } else {
+        e.cam.p = e.cam.p.lerp(c.p, 1.0 - expf(-7.0 * dt))
+        e.cam.f = e.cam.f.lerp(c.f, 1.0 - expf(-7.0 * dt)).norm()
+        e.cam.fov = c.fov
+        e.cam.up = c.up
+    }
+    e.fresh = false
+}
+/// The last blow: the lens runs out after the one who fell, then comes back to circle the one who did it.
+pub fn Eye.finale(mut e: Eye, m: Match, t: f32, dt: f32) {
+    e.t += dt
+    e.settle(dt)
+    if t < 1.5 {
+        let d = e.ko_p.sub(e.cam.p)
+        if d.len2() > 1.0 { e.cam.f = e.cam.f.lerp(d.norm(), 1.0 - expf(-7.0 * dt)).norm() }
+        e.cam.up = v3(0.0, 1.0, 0.0).about(e.cam.f, 0.10 * smooth(0.0, 1.2, t))
+        e.cam.fov = damp(e.cam.fov, lens_of(44.0, e.aspect), 3.0, dt)
+        return
+    }
+    let who = if e.ko_by.to_u64() < m.f.len() && m.f[e.ko_by.to_u64()].alive() { e.ko_by.to_u64() } else { m.you.to_u64() }
+    let f = m.f[who]
+    let tall = TALL[f.kind.to_u64()]
+    let d = heading(f.yaw + 0.9 - (t - 1.5) * 0.28, 0.0)
+    let at = f.p.up(tall * 0.62)
+    let q = m.a.ray(at, d, tall * 1.9 + 0.3)
+    let p = at.mad(d, fmax(q.t - 0.3, 0.6)).up(-tall * 0.28)
+    e.cam = Cam { p, f: at.sub(p).norm(), fov: lens_of(62.0, e.aspect) }
+}
+/// How close the eye is to the one it follows, 1 touching: the game fades the body out of the way.
+pub fn Eye.crowd(e: Eye) -> f32 { 1.0 - smooth(0.9, 1.7, e.dist) }
+pub fn Eye.restart(mut e: Eye, yaw: f32) {
+    e.yaw = yaw
+    e.pitch = -0.244
+    e.fresh = true
+}
+
+/// Where a place falls on the picture, in pixels from the top left, and how far in front of the lens it is (behind it, negative).
+pub fn Cam.spot(c: Cam, p: V3, w: f32, h: f32) -> V3 {
+    let z = c.f.norm()
+    let x = z.cross(c.up).norm()
+    let y = x.cross(z)
+    let d = p.sub(c.p)
+    let depth = d.dot(z)
+    let k = h * 0.5 / (std.f32.tan(c.fov * 0.5) * fmax(absf(depth), 0.01))
+    v3(w * 0.5 + d.dot(x) * k, h * 0.5 - d.dot(y) * k, depth)
 }

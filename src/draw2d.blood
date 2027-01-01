@@ -9,7 +9,7 @@ pub const GOLD: V3 = V3 { x: 1.0, y: 0.78, z: 0.34 }
 pub const CRIMSON: V3 = V3 { x: 1.0, y: 0.26, z: 0.22 }
 pub const VIOLET: V3 = V3 { x: 0.74, y: 0.42, z: 1.0 }
 
-fn quad12(mut h: Vec<f32>, x: f32, y: f32, w: f32, hh: f32, c: V3, a: f32, k: f32, p: f32, q: f32, r: f32) {
+pub fn quad12(mut h: Vec<f32>, x: f32, y: f32, w: f32, hh: f32, c: V3, a: f32, k: f32, p: f32, q: f32, r: f32) {
     if h.len() > 36000 { return }
     for e in [x, y, w, hh, c.x, c.y, c.z, a, k, p, q, r] { h.push(e) }
 }
@@ -32,18 +32,76 @@ pub fn line(mut h: Vec<f32>, x0: f32, y0: f32, x1: f32, y1: f32, th: f32, c: V3,
 pub fn glow(mut h: Vec<f32>, cx: f32, cy: f32, r: f32, c: V3, a: f32) { quad12(mut h, cx - r, cy - r, r * 2.0, r * 2.0, c, a, 4.0, 0.0, 0.0, 0.0) }
 pub fn fade(mut h: Vec<f32>, x: f32, y: f32, w: f32, hh: f32, c: V3, a0: f32, a1: f32, across: bool) { quad12(mut h, x, y, w, hh, c, 1.0, 5.0, a0, a1, if across { 1.0 } else { 0.0 }) }
 
+/// A triangle about (cx, cy) whose tip points along `ang` (0 right, turning down the screen). `open` leaves only a chevron.
+pub fn dart(mut h: Vec<f32>, cx: f32, cy: f32, r: f32, ang: f32, c: V3, a: f32, open: bool) { quad12(mut h, cx, cy, r * 2.0, r * 2.0, c, a, 11.0, ang, if open { 1.0 } else { 0.0 }, 0.0) }
+/// Which corners of a cut box are cut.
+pub const TL: u32 = 1
+pub const TR: u32 = 2
+pub const BR: u32 = 4
+pub const BL: u32 = 8
+/// A filled box with the corners in `mask` planed off by `cut`.
+pub fn slab(mut h: Vec<f32>, x: f32, y: f32, w: f32, hh: f32, c: V3, a: f32, cut: f32, mask: u32, shear: f32) { quad12(mut h, x, y, w, hh, c, a, 6.0, cut, shear, (mask * 100).to_f32()) }
+/// The outline of the same, `thick` wide (under 90).
+pub fn slab_edge(mut h: Vec<f32>, x: f32, y: f32, w: f32, hh: f32, c: V3, a: f32, cut: f32, mask: u32, shear: f32, thick: f32) { quad12(mut h, x, y, w, hh, c, a, 6.0, cut, shear, (mask * 100).to_f32() + thick) }
+/// Dark frosted glass with a lit edge of colour `c`: the surface every panel is made of.
+pub fn glass(mut h: Vec<f32>, x: f32, y: f32, w: f32, hh: f32, c: V3, a: f32, cut: f32, mask: u32, shear: f32) { quad12(mut h, x, y, w, hh, c, a, 7.0, cut, shear, (mask * 100).to_f32()) }
+/// The unlit part of a dial laid over a slanted tile: `left` of it still to go, turning clockwise from the top.
+pub fn sweep(mut h: Vec<f32>, x: f32, y: f32, w: f32, hh: f32, left: f32, cut: f32, mask: u32, shear: f32, a: f32) { quad12(mut h, x, y, w, hh, v3((mask * 100).to_f32(), cut, 0.0), a, 8.0, left, shear, 0.0) }
+/// Lightning that wanders over a box.
+pub fn crackle(mut h: Vec<f32>, x: f32, y: f32, w: f32, hh: f32, c: V3, a: f32, t: f32, seed: f32) { quad12(mut h, x, y, w, hh, c, a, 9.0, t, seed, 0.0) }
+/// A glass lens with a bright rim and a beak pointing along `ang`.
+pub fn lens(mut h: Vec<f32>, cx: f32, cy: f32, r: f32, c: V3, a: f32, ang: f32) { quad12(mut h, cx - r * 1.35, cy - r * 1.35, r * 2.7, r * 2.7, c, a, 12.0, ang, 0.0, 0.0) }
+/// A soft-ended arc for where a blow came from: centred on `ang`, `half` radians to each side.
+pub fn soft_arc(mut h: Vec<f32>, cx: f32, cy: f32, r: f32, thick: f32, ang: f32, half: f32, c: V3, a: f32) { quad12(mut h, cx - r, cy - r, r * 2.0, r * 2.0, c, a, 13.0, ang, half, thick / r) }
+/// A fan of light from (cx, cy), fading outward.
+pub fn fan(mut h: Vec<f32>, cx: f32, cy: f32, r: f32, ang: f32, half: f32, c: V3, a: f32) { quad12(mut h, cx - r, cy - r, r * 2.0, r * 2.0, c, a, 14.0, ang, half, 0.0) }
+/// A bar that runs from one colour to lighter, slanted, with a bright leading edge.
+pub fn bar(mut h: Vec<f32>, x: f32, y: f32, w: f32, hh: f32, c: V3, a: f32, shear: f32) { if w > 0.5 { quad12(mut h, x, y, w, hh, c, a, 15.0, shear, 0.0, 0.0) } }
+
+// How a line of type may be dressed.
+pub const T_EDGE: u32 = 2
+pub const T_SHEEN: u32 = 4
+pub const T_GLOW: u32 = 8
 /// Text with cap height `size`; `y` is the top of the capitals. `align` 0 left, 0.5 centre, 1 right.
 /// `bold` above one half picks the heavy cut; below it the book cut, set wider.
-pub fn write(mut h: Vec<f32>, s: str, x: f32, y: f32, size: f32, c: V3, a: f32, align: f32, bold: f32, shear: f32) {
+pub fn write(mut h: Vec<f32>, s: str, x: f32, y: f32, size: f32, c: V3, a: f32, align: f32, bold: f32, shear: f32) { print(mut h, s, x, y, size, c, a, align, bold, shear, 0) }
+/// `write` with T_EDGE for a dark outline, T_SHEEN for a lit gradient down the letters, T_GLOW for a halo.
+pub fn print(mut h: Vec<f32>, s: str, x: f32, y: f32, size: f32, c: V3, a: f32, align: f32, bold: f32, shear: f32, dress: u32) {
     let k = size / 60.0
     let heavy = bold > 0.5
     let b: [u8] = s
     let pen = x - type_width(s, heavy) * k * align
     for ch in b {
-        let g = glyph_of(ch)
-        if g != 0 { quad12(mut h, pen - 16.0 * k, y - 18.0 * k, 94.0 * k, 94.0 * k, c, a, 1.0, g.to_f32(), if heavy { 1.0 } else { 0.0 }, shear) }
+        let g = glyph_of(ch, heavy)
+        if g != 0 { quad12(mut h, pen - 16.0 * k, y - 18.0 * k, 94.0 * k, 94.0 * k, c, a, 1.0, g.to_f32(), (dress + (if heavy { 1 } else { 0 })).to_f32(), shear) }
         pen += type_adv(ch, heavy) * k
     }
+}
+/// Sets a line no wider than `room`, shrinking it when it must.
+pub fn write_in(mut h: Vec<f32>, s: str, x: f32, y: f32, size: f32, room: f32, c: V3, a: f32, align: f32, bold: f32, shear: f32) {
+    let w = wide_of(s, size, bold)
+    let k = if w > room { room / w } else { 1.0f32 }
+    write(mut h, s, x, y + size * (1.0 - k) * 0.5, size * k, c, a, align, bold, shear)
+}
+/// Breaks words into lines of at most `room` and returns the y below the last.
+pub fn paragraph(mut h: Vec<f32>, s: str, x: f32, y: f32, size: f32, room: f32, lead: f32, c: V3, a: f32) -> f32 {
+    let line: str = ""
+    let at = y
+    for w in s.split(" ") {
+        let was = line.len()
+        let next: str = ""
+        next.push(line)
+        if was > 0 { next.push(" ") }
+        next.push(w)
+        if was > 0 && wide_of(next, size, 0.0) > room {
+            write(mut h, line, x, at, size, c, a, 0.0, 0.0, 0.0)
+            at += lead
+            line = ""
+            line.push(w)
+        } else { line = next }
+    }
+    write(mut h, line, x, at, size, c, a, 0.0, 0.0, 0.0)
+    at + lead
 }
 /// How wide `write` will set a line.
 pub fn wide_of(s: str, size: f32, bold: f32) -> f32 { type_width(s, bold > 0.5) * size / 60.0 }
@@ -69,29 +127,13 @@ pub fn number(n: u32) -> str {
     num(mut s, n, 1)
     s
 }
-pub fn clock_text(t: f32) -> str {
-    let c = (fmax(t, 0.0) * 1000.0).to_u32()
-    let s: str = ""
-    num(mut s, c / 60000, 1)
-    s.push(":")
-    num(mut s, c / 1000 % 60, 2)
-    s.push(".")
-    num(mut s, c % 1000, 3)
-    s
-}
 pub fn joined(a: str, b: str) -> str {
     let s: str = ""
     s.push(a)
     s.push(b)
     s
 }
-/// Seconds with a sign, to `places` decimals: +0.342
-pub fn gap_text(t: f32, places: u32) -> str {
-    let s: str = if t < 0.0 { "-" } else { "+" }
-    let k: u32 = if places == 3 { 1000 } else if places == 1 { 10 } else { 100 }
-    let c = (absf(t) * k.to_f32() + 0.5).to_u32()
-    num(mut s, c / k, 1)
-    s.push(".")
-    num(mut s, c % k, places)
-    s
+/// The instability ramp: white, gold at sixty, crimson at a hundred and twenty, violet past a hundred and eighty.
+pub fn heat(p: f32) -> V3 {
+    if p < 60.0 { WHITE.lerp(GOLD, smooth(8.0, 60.0, p)) } else if p < 120.0 { GOLD.lerp(CRIMSON, smooth(60.0, 120.0, p)) } else { CRIMSON.lerp(VIOLET, smooth(140.0, 185.0, p)) }
 }

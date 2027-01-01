@@ -2,15 +2,19 @@
 namespace shatterdrift
 
 pub struct Game {
-    pub r: Render, pub m: Match, pub an: Vec<Anim>, pub fx: Fx, pub eye: Eye, pub hud: Hud, pub menu: Menu, pub sound: Sound, pub i: Input, pub sky: Sky,
+    pub r: Render, pub m: Match, pub an: Vec<Anim>, pub fx: Fx, pub eye: Eye, pub hud: Hud, pub menu: Menu, pub sound: Sound, pub i: Input, pub sky: Sky, pub chart: Chart,
     pub screen: u32, pub t: f32, pub left: f32, pub stage: u32, pub press: u32, pub dirty: bool,
     /// Test hooks: a fixed camera, and a fixed light on one body.
     pub free: bool, pub auto: bool,
+    /// Seconds since the last blow of the match, how dark the picture is while one scene gives way to another, and the seed of the next match.
+    pub end_t: f32, pub veil: f32, pub seed: u32,
+    /// The bodies on the stand: the chosen hero, or your squad after the fight.
+    pub cast: Vec<Anim>, pub cast_kind: [u32; 3],
 }
 pub fn Game.new(seed: u32, mobile: bool) -> Game {
     Game {
-        r: Render.new(mobile), m: Match.new(MAP_COLISEUM, MODE_PRISM, Choice {}, seed), an: [], fx: Fx.new(), eye: Eye.new(), hud: Hud.new(), menu: Menu.new(), sound: Sound.new(), i: Input {}, sky: golden_hour(),
-        screen: SC_TITLE, t: 0.0, left: 0.0, stage: 0, press: 0, dirty: false, free: false, auto: true,
+        r: Render.new(mobile), m: Match.new(MAP_COLISEUM, MODE_PRISM, Choice {}, seed), an: [], fx: Fx.new(), eye: Eye.new(), hud: Hud.new(), menu: Menu.new(), sound: Sound.new(), i: Input {}, sky: golden_hour(), chart: Chart.new(),
+        screen: SC_TITLE, t: 0.0, left: 0.0, stage: 0, press: 0, dirty: false, free: false, auto: true, end_t: 0.0, veil: 1.0, seed, cast: [], cast_kind: [99; 3],
     }
 }
 /// Opens a match with the player's choices.
@@ -20,10 +24,12 @@ pub fn Game.start(mut g: Game, pick: Choice, seed: u32) {
     g.fx = Fx.new()
     g.hud = Hud.new()
     g.eye = Eye.new()
-    g.eye.yaw = g.m.f[g.m.you.to_u64()].yaw
+    g.eye.restart(g.m.f[g.m.you.to_u64()].yaw)
     g.screen = SC_PLAY
     g.auto = false
     g.left = 0.0
+    g.end_t = 0.0
+    g.veil = 1.0
     g.r.cut = true
 }
 /// One sixtieth of a second of game, and everyone who listens to it.
@@ -41,38 +47,180 @@ pub fn Game.tick(mut g: Game) {
     g.hud.hear(g.m)
     g.sound.hear(g.m, g.eye.cam)
 }
+/// Goes back to the title, with a match of bots for a view.
+pub fn Game.home(mut g: Game) {
+    let pick = g.menu.pick
+    g.seed = hash32(g.seed + 1)
+    g.start(Choice { hero: g.seed % 4, tier: 1, mode: MODE_PRISM }, g.seed)
+    g.menu.pick = pick
+    g.screen = SC_TITLE
+    g.auto = true
+}
+/// Whether the menu wants the hero shown close up, with the match behind held still.
+fn Game.showing(g: Game) -> bool { g.screen == SC_TITLE && g.menu.page == PG_HERO || g.screen == SC_RESULT }
+/// Where a hero stands to be looked at: on open floor with the arena behind.
+fn Game.stand(g: Game) -> (V3, f32) {
+    for k in g.m.a.marks { if k.kind == MK_SPAWN { return (k.p, k.yaw + PI) } }
+    (V3 {}, 0.0)
+}
+/// Turns the view and fills your pad from whatever you are holding.
+fn Game.hands(mut g: Game) {
+    let dt = g.i.dt
+    let y = g.m.you.to_u64()
+    let k = 0.0011 + 0.00036 * g.menu.pick.sens.to_f32()
+    let flip: f32 = if g.menu.pick.invert { -1.0 } else { 1.0 }
+    let (sx, sy) = (g.i.stick[2], g.i.stick[3])
+    // A stick or a thumb is coarser than a mouse, so the view slows while it passes over a foe.
+    let ease = if g.i.pad || g.i.touch { g.grip() } else { 1.0f32 }
+    let fast = 2.3 + 0.22 * g.menu.pick.sens.to_f32()
+    g.eye.turn((g.i.mdx * k + sx * absf(sx) * dt * fast) * ease, (g.i.mdy * k + sy * absf(sy) * dt * fast * 0.68) * flip * ease)
+    g.i.play(mut g.m.pad[y], g.eye.yaw)
+    let aim = g.eye.aim()
+    // What the crosshair rests on, seen from the eye but never behind the hero.
+    let from = g.eye.cam.p.mad(aim, g.eye.dist * 0.95)
+    g.m.pad[y].aim = aim
+    g.m.pad[y].at = from.mad(aim, g.m.a.ray(from, aim, 80.0).t)
+    // A foe under the crosshair is nearer than the wall behind.
+    let best = g.m.pad[y].at.sub(from).dot(aim)
+    for f in g.m.f {
+        if !f.alive() || f.team == g.m.f[y].team { continue }
+        let d = f.mid().sub(from)
+        let t = d.dot(aim)
+        if t > 0.5 && t < best && d.mad(aim, -t).length() < GIRTH[f.kind.to_u64()] + 0.35 {
+            best = t
+            g.m.pad[y].at = from.mad(aim, t)
+        }
+    }
+    if !g.m.f[y].alive() && g.m.pad[y].hit & (B_JUMP | B_ATTACK) != 0 { g.eye.pass(g.m, true) }
+    if g.i.just(K_ESC) || g.i.just(25) || (g.i.btn_hit >> 9) & 1 == 1 || (g.i.tb_hit >> TB_PAUSE.to_u32()) & 1 == 1 {
+        g.menu.open(PG_TITLE)
+        g.screen = SC_PAUSE
+    }
+}
+/// How freely the view turns: less when a foe is close to the crosshair.
+fn Game.grip(g: Game) -> f32 {
+    let aim = g.eye.aim()
+    let team = g.m.f[g.m.you.to_u64()].team
+    let out: f32 = 1.0
+    for f in g.m.f {
+        if !f.alive() || f.team == team { continue }
+        let d = f.mid().sub(g.eye.cam.p)
+        let l = d.length()
+        if l < 45.0 && d.dot(aim) > 0.0 {
+            let miss = d.mad(aim, -d.dot(aim)).length() - GIRTH[f.kind.to_u64()]
+            out = fmin(out, mix(0.52, 1.0, smooth(0.0, 0.9 + l * 0.02, miss)))
+        }
+    }
+    out
+}
 pub fn Game.frame(mut g: Game) {
     let dt = g.i.dt
     g.t += dt
     g.r.begin()
     g.press = 0
-    let run = g.screen != SC_PAUSE
-    if g.screen == SC_PLAY && !g.auto {
-        let k = 0.0011 + 0.00036 * g.menu.pick.sens.to_f32()
-        let flip: f32 = if g.menu.pick.invert { -1.0 } else { 1.0 }
-        g.eye.turn(g.i.mdx * k + g.i.stick[2] * absf(g.i.stick[2]) * dt * 3.4, (g.i.mdy * k + g.i.stick[3] * absf(g.i.stick[3]) * dt * 2.3) * flip)
-        let y = g.m.you.to_u64()
-        g.i.play(mut g.m.pad[y], g.eye.yaw)
-        let aim = g.eye.aim()
-        // What the crosshair rests on, seen from the eye but never behind the hero.
-        let from = g.eye.cam.p.mad(aim, 4.0)
-        g.m.pad[y].aim = aim
-        g.m.pad[y].at = from.mad(aim, g.m.a.ray(from, aim, 80.0).t)
-        if g.i.just(K_ESC) || g.i.just(25) || (g.i.btn_hit >> 9) & 1 == 1 { g.screen = SC_PAUSE }
+    let y = g.m.you.to_u64()
+    let live = g.screen == SC_PLAY && !g.auto
+    let show = g.showing()
+    g.chart.take(g.m.a, mut g.r.g)
+    g.eye.aspect = g.r.w.to_f32() / fmax(g.r.h.to_f32(), 1.0)
+    if live && g.end_t == 0.0 { g.hands() } else if live { g.m.pad[y] = Pad { aim: g.eye.aim() } }
+    // The last blow is worth seeing slowly.
+    let pace = g.m.pace
+    if live && g.m.over() {
+        g.end_t += dt
+        pace *= if g.end_t < 1.5 { 0.22 } else { 0.55 }
+        if g.end_t > 5.2 {
+            g.menu.open(PG_TITLE)
+            g.screen = SC_RESULT
+            g.end_t = 0.01
+            g.cut_to()
+        }
     }
-    if run {
-        g.left = fmin(g.left + dt * g.m.pace, 0.1)
+    if g.screen != SC_PAUSE && !show {
+        // Two and a half frames at most are made up for; past that the game would rather run slow than jump.
+        g.left = fmin(g.left + dt * pace, 0.1)
         while g.left >= TICK {
             g.left -= TICK
             g.tick()
         }
         while g.an.len() < g.m.f.len() { g.an.push(Anim {}) }
-        for k in 0..g.m.f.len() { g.an[k].pose(g.m, k, dt * g.m.pace) }
-        g.fx.step(g.m, g.an, dt * g.m.pace)
-        if !g.free { g.eye.follow(g.m, dt) }
+        for k in 0..g.m.f.len() { g.an[k].pose(g.m, k, dt * pace) }
+        g.fx.step(g.m, g.an, dt * pace)
     }
-    let y = g.m.you.to_u64()
+    let f = g.m.f[y]
+    g.eye.off = f.alive() && !f.grounded && off_stage(g.m.a, f.p)
+    if g.eye.off { g.eye.home = g.chart.home(g.m.a, f.p).0 }
+    let look = Look { dt }
+    if !g.free {
+        if live && g.end_t > 0.0 {
+            g.eye.finale(g.m, g.end_t, dt)
+            look = Look { dt, chroma: 0.4 * expf(-g.end_t * 1.5), flash: 0.5 * expf(-g.end_t * 7.0), lens: if g.end_t > 1.5 { 0.7 } else { 0.0 }, focus: 3.4 }
+        } else if g.screen == SC_PLAY || g.screen == SC_PAUSE {
+            if g.screen == SC_PLAY { g.eye.follow(g.m, dt) }
+            look = g.eye.look(g.m, dt)
+        } else if show {
+            let (p, yaw) = g.stand()
+            let tall = TALL[g.menu.pick.hero.to_u64()]
+            let res = g.screen == SC_RESULT
+            if res { g.end_t += dt }
+            let back = if res { 5.6 } else { 2.3 + tall * 1.15 }
+            g.eye.study(g.m, p, yaw, if res { 2.1 } else { tall }, if res { -0.52 } else { 0.0 }, back, dt)
+            look.focus = back
+            look.lens = 0.85
+        } else {
+            g.eye.drift(g.m, dt)
+            look.vignette = 0.62
+        }
+    }
+    if g.screen == SC_PAUSE { look.blur = 0.0 }
     g.r.place_map(g.m.a)
+    if show { g.pose_hero(dt) } else { g.place_people() }
+    if !show { g.fx.draw(g.m, g.an, mut g.r, g.eye.cam) }
+    if g.screen == SC_PLAY && (!g.auto || g.free) && g.end_t < 1.2 {
+        g.hud.pad = g.i.pad
+        g.hud.table = g.i.on(K_TAB) || (g.i.btn >> 8) & 1 == 1 || (g.i.tb >> TB_LIST.to_u32()) & 1 == 1
+        g.hud.thumb = g.i.thumb
+        g.hud.ox = g.i.ox
+        g.hud.oy = g.i.oy
+        g.hud.sx = g.i.sx
+        g.hud.sy = g.i.sy
+        g.hud.tb = g.i.tb
+        g.hud.off = g.eye.off
+        g.hud.home = g.eye.home
+        g.hud.spread = g.eye.bloom
+        g.hud.watch = g.eye.watch
+        g.hud.scout(g.m, g.chart, g.eye.cam.p, dt)
+        g.hud.draw(g.m, mut g.r, g.eye.cam, g.i.touch, dt)
+    }
+    if g.screen != SC_PLAY || g.auto && !g.free {
+        let was = g.menu.pick
+        let page = g.menu.page
+        let go = g.menu.run(g.screen, g.i, g.m, mut g.r, dt)
+        g.press = g.menu.sound
+        if !same_choice(was, g.menu.pick) { g.dirty = true }
+        if (page == PG_HERO) != (g.menu.page == PG_HERO) && g.screen == SC_TITLE { g.cut_to() }
+        if go == GO_START {
+            g.seed = hash32(g.seed + (g.t * 1000.0).to_u32())
+            g.start(g.menu.pick, g.seed)
+        } else if go == GO_RESUME { g.screen = SC_PLAY } else if go == GO_TITLE { g.home() }
+    }
+    g.veil = damp(g.veil, 0.0, 5.0, dt)
+    look.fade = fmax(look.fade, g.veil)
+    look.dt = dt
+    g.r.adapt(dt)
+    g.r.draw(g.eye.cam, if show { g.stand().0 } else { f.p }, g.sky, g.t, look)
+}
+/// A new scene begins: dark for a moment, and nothing carried over from the last one.
+fn Game.cut_to(mut g: Game) {
+    g.veil = 1.0
+    g.r.cut = true
+    g.eye.restart(g.eye.yaw)
+}
+fn same_choice(a: Choice, b: Choice) -> bool { a.mode == b.mode && a.hero == b.hero && a.tier == b.tier && a.relic == b.relic && a.sens == b.sens && a.volume == b.volume && a.music == b.music && a.invert == b.invert }
+/// Everyone in the match, lit by whose side they are on.
+fn Game.place_people(mut g: Game) {
+    let y = g.m.you.to_u64()
+    let who = g.eye.watch.to_u64()
     for k in 0..g.m.f.len() {
         let f = g.m.f[k]
         if !f.alive() { continue }
@@ -80,23 +228,40 @@ pub fn Game.frame(mut g: Game) {
         g.r.people.push(Person {
             kind: f.kind, root: g.an[k].root, bone: g.an[k].bone, pct: f.pct, flash: if f.stop > 0 && f.stun > 0 { 0.5 } else { 0.0 },
             rim: if k == y { v3(0.55, 0.95, 1.0) } else if mine { v3(0.25, 0.70, 1.0) } else if f.team == WILD { v3(0.8, 0.4, 1.0) } else { v3(1.0, 0.30, 0.20) },
+            ghost: if g.screen == SC_PLAY && k == who { g.eye.crowd() * 0.85 } else { 0.0 },
             team: f.team.to_f32(), act: f.act.to_f32(), seed: k.to_f32(),
         })
     }
-    g.fx.draw(g.m, g.an, mut g.r, g.eye.cam)
-    if g.screen == SC_PLAY { g.hud.draw(g.m, mut g.r, g.eye.cam, g.i.touch, dt) }
-    let look = Look { dt }
-    if g.screen != SC_PLAY || g.auto && !g.free {
-        let go = g.menu.run(g.screen, g.i, g.m, mut g.r, dt)
-        g.press = g.menu.sound
-        if go == GO_START { g.start(g.menu.pick, (g.t * 1000.0).to_u32() + 7) }
-        if go == GO_RESUME { g.screen = SC_PLAY }
-        if go == GO_TITLE {
-            g.start(Choice {}, 5)
-            g.screen = SC_TITLE
-            g.auto = true
-        }
+}
+/// The chosen hero alone on the stand, or after a fight your squad side by side.
+fn Game.pose_hero(mut g: Game, dt: f32) {
+    let (p, yaw) = g.stand()
+    while g.cast.len() < 3 { g.cast.push(Anim {}) }
+    if g.screen != SC_RESULT {
+        let kind = g.menu.pick.hero
+        g.put_on(0, kind, p, yaw, g.menu.fresh_hero(), 0, dt)
+        return
     }
-    g.r.adapt(dt)
-    g.r.draw(g.eye.cam, g.m.f[y].p, g.sky, g.t, look)
+    let y = g.m.you.to_u64()
+    let won = g.m.won()
+    let x = right_of(heading(yaw, 0.0))
+    let n: u64 = 1
+    g.put_on(0, g.m.f[y].kind, p, yaw, g.end_t, if won { 1 } else { 2 }, dt)
+    for k in 0..g.m.f.len() {
+        let f = g.m.f[k]
+        if k == y || f.team != g.m.f[y].team || !f.hero() || n > 2 { continue }
+        let s: f32 = if n == 1 { 1.0 } else { -1.0 }
+        let gap = 0.75 + GIRTH[f.kind.to_u64()] + GIRTH[g.m.f[y].kind.to_u64()]
+        g.put_on(n, f.kind, p.mad(x, s * gap).mad(heading(yaw, 0.0), -0.9), yaw - s * 0.14, g.end_t, if won { 1 } else { 2 }, dt)
+        n += 1
+    }
+}
+/// Poses one body of the cast; `how` 0 stands, 1 celebrates, 2 takes it badly.
+fn Game.put_on(mut g: Game, n: u64, kind: u32, p: V3, yaw: f32, clock: f32, how: u32, dt: f32) {
+    if g.cast_kind[n] != kind {
+        g.cast_kind[n] = kind
+        g.cast[n] = Anim {}
+    }
+    if how == 1 { g.cast[n].cheer(kind, clock, dt) } else if how == 2 { g.cast[n].slump(kind, clock, dt) } else { g.cast[n].show(kind, clock, dt) }
+    g.r.people.push(Person { kind, root: M4.yaw(p, yaw), bone: g.cast[n].bone, rim: v3(0.55, 0.95, 1.0), seed: 90.0 + n.to_f32() })
 }
