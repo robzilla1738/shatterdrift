@@ -5,14 +5,14 @@
 /// the same height, so colour and relief always agree.
 ///
 /// What the two uploads hold: albedo rgb + roughness (cut-out alpha for the last three layers); then normal xy, a mask, and
-/// occlusion. The mask says how much of the texel is bare metal (marble, tiles, blocks, bronze) or how high it stands (the rest).
+/// occlusion. The mask says how much of the texel is bare metal (bronze), or how high it stands (the rest), unless the layer says otherwise.
 namespace shatterdrift
 
-/// White marble slabs, gold-veined and cracked.
+/// Polished white marble. The shader adds its veins. Mask: fine cracks.
 pub const L_MARBLE: u32 = 0
-/// Circular-platform paving: fitted marble tiles with worn joints.
+/// As a material: paving of fitted marble flags, laid out by the shader. As a picture: cleft stone; mask: how an isle tears.
 pub const L_TILE: u32 = 1
-/// Coursed ashlar for walls.
+/// As a material: coursed ashlar, laid out by the shader. As a picture: the scrollwork on gold.
 pub const L_BLOCK: u32 = 2
 pub const L_CLIFF: u32 = 3
 pub const L_ROCK: u32 = 4
@@ -158,8 +158,8 @@ fn sk_cells(n: u32, px: u32, py: u32, seed: u32, jit: f32, wx: [f32], wy: [f32],
     let fy = py.to_f32() / n.to_f32()
     let i: u64 = 0
     for y in 0..n { for x in 0..n {
-        let u = (x.to_f32() + 0.5) * fx + (wx[i] - 0.5) * amount * px.to_f32() + px.to_f32()
-        let v = (y.to_f32() + 0.5) * fy + (wy[i] - 0.5) * amount * py.to_f32() + py.to_f32()
+        let u = (x.to_f32() + 0.5) * fx + (wx[i] - 0.5) * amount * px.to_f32() + (px * 2).to_f32()
+        let v = (y.to_f32() + 0.5) * fy + (wy[i] - 0.5) * amount * py.to_f32() + (py * 2).to_f32()
         i += 1
         let cu = u.to_u32()
         let cv = v.to_u32()
@@ -304,152 +304,134 @@ fn Course.at(c: Course, u: f32, v: f32, split: f32) -> Stone {
     round - (ox * ox + oy * oy).sqrt() - fmin(fmax(qx, qy), 0.0)
 }
 
-/// The marble itself, shared by slabs, tiles and blocks: warm cloud, soft grey shadow beside tan veins, flat patches of brushwork.
-struct Marble { c: Vec<V3>, wx: Vec<f32>, wy: Vec<f32>, big: Vec<f32> }
-fn sk_marble(n: u32, seed: u32, vein: f32) -> Marble {
-    let wx = sk_noise(n, 4, 4, 4, seed + 1)
-    let wy = sk_noise(n, 4, 4, 4, seed + 2)
-    let big = sk_noise(n, 3, 3, 4, seed + 3)
-    let v1 = sk_warp(sk_noise(n, 2, 3, 3, seed + 4), n, wx, wy, 0.34)
-    let v2 = sk_warp(sk_noise(n, 5, 4, 3, seed + 5), n, wy, wx, 0.20)
-    let brush = sk_cells(n, 11, 15, seed + 6, 1.0, wx, wy, 0.16)
-    let c: Vec<V3> = Vec.with_capacity<V3>(big.len())
-    for i in 0..big.len() {
-        let t = smooth(0.30, 0.70, big[i])
-        let q = v3(0.845, 0.800, 0.715).lerp(v3(0.745, 0.735, 0.715), t)
-        q = q.lerp(v3(0.80, 0.71, 0.57), smooth(0.56, 0.78, wx[i]) * 0.55)
-        let tone = sk_r(brush.id[i], 3) - 0.5
-        q = sk_mul(q, 1.0 + tone * 0.085 * smooth(0.0, 0.10, brush.e[i]))
-        let soft = sat(1.0 - absf(v1[i] - 0.5) / 0.10)
-        q = sk_mul(q, 1.0 - soft * soft * 0.11 * vein)
-        let gate = smooth(0.38, 0.62, wy[i])
-        q = q.lerp(v3(0.60, 0.50, 0.38), sk_line(v1[i], 0.014) * (0.25 + 0.6 * gate) * vein)
-        q = q.lerp(v3(0.63, 0.58, 0.53), sk_line(v2[i], 0.016) * 0.55 * (1.0 - gate) * vein)
-        c.push(q)
+/// Walks a crack across the plane: straight runs that turn sharply, thinning to nothing, now and then splitting in two.
+/// It is written into the mask, and the height drops a little along it.
+fn Skin.crack(mut s: Skin, mut r: Rng, x: f32, y: f32, ang: f32, len: f32, wide: f32, forks: u32) {
+    let n = s.n
+    let m = n - 1
+    let steps = len.to_u32() + 1
+    let px = x + (n * 4).to_f32()
+    let py = y + (n * 4).to_f32()
+    let a = ang
+    let left = 6.0 + 20.0 * r.f()
+    for k in 0..steps {
+        let t = k.to_f32() / steps.to_f32()
+        left -= 1.0
+        if left < 0.0 {
+            a = ang + (r.f() - 0.5) * 1.5
+            left = (5.0 + 26.0 * r.f() * r.f() + 4.0) * n.to_f32() / 512.0
+            if forks > 0 && r.chance(0.30) {
+                let b = a + (if r.chance(0.5) { 0.9 } else { -0.9f32 })
+                let l = len * (1.0 - t) * (0.35 + 0.4 * r.f())
+                s.crack(mut r, px, py, b, l, wide * (1.0 - t) * 0.75, forks - 1)
+            }
+        }
+        px += cosf(a)
+        py += sinf(a)
+        let w = wide * (1.0 - t * t) * (0.7 + 0.6 * h01(hash2i((k / 5).to_i32(), x.to_i32(), 77))) + 0.15
+        let q = w.to_i32() + 1
+        for oy in -q..q + 1 { for ox in -q..q + 1 {
+            let ix = floorf(px).to_i32() + ox
+            let iy = floorf(py).to_i32() + oy
+            let dx = ix.to_f32() + 0.5 - px
+            let dy = iy.to_f32() + 0.5 - py
+            let c = sat(w - (dx * dx + dy * dy).sqrt() + 0.5)
+            if c <= 0.0 { continue }
+            let i = ((iy.to_u32() & m) * n + (ix.to_u32() & m)).to_u64()
+            s.mask[i] = fmax(s.mask[i], c)
+        } }
     }
-    Marble { c: move c, wx: move wx, wy: move wy, big: move big }
 }
-const SK_GOLD: V3 = V3 { x: 0.93, y: 0.74, z: 0.40 }
-const SK_MOSS: V3 = V3 { x: 0.37, y: 0.42, z: 0.18 }
 
+/// Polished marble: broad calm patches of brushwork, hardly any relief, and a few families of fine cracks. The veins are not
+/// here: the shader cuts them through the solid stone, so they run on round corners and columns. Mask: cracks.
 fn sk_slabs(mut g: Gfx, n: u32) {
-    let m = sk_marble(n, 100, 1.0)
-    let s = Skin.new(n, V3 {}, 0.42, 1.0)
-    let crack = sk_cells(n, 3, 3, 131, 1.0, m.wx, m.wy, 0.16)
-    let hair = sk_cells(n, 7, 6, 137, 1.0, m.wx, m.wy, 0.14)
-    let gate = sk_noise(n, 3, 3, 2, 141)
-    let fine = sk_noise(n, 48, 48, 3, 142)
-    let worn = sk_warp(sk_noise(n, 6, 6, 4, 143), n, m.wy, m.wx, 0.10)
-    for i in 0..s.h.len() {
-        let c = m.c[i]
-        let h = m.big[i] * 5.0 + fine[i] * 0.7
-        let rough = 0.40 + 0.16 * m.wx[i]
-        // Patches where the polished skin has flaked away leave a low, chalky floor with a crisp lip.
-        let f = smooth(0.655, 0.668, worn[i])
-        h -= f * (1.9 + 2.0 * fine[i])
-        c = c.lerp(v3(0.80, 0.71, 0.58), f * 0.45)
-        rough = mix(rough, 0.86, f)
-        // Hairlines come and go; the great cracks run on, chipped along their lips.
-        let q = smooth(0.58, 0.72, gate[i])
-        let k = smooth(0.022, 0.005, hair.e[i]) * q
-        h -= k * 1.8
-        c = sk_mul(c, 1.0 - k * 0.24)
-        let wide = 0.008 + 0.028 * smooth(0.55, 0.85, fine[i])
-        let e = crack.e[i]
-        let run = smooth(0.50, 0.60, m.wy[i])
-        let deep = smooth(wide + 0.006, wide * 0.5, e) * run
-        let gold = smooth(0.565, 0.60, sk_noise_of(gate[i], m.big[i])) * smooth(0.022, 0.014, e)
-        h -= smooth(0.075, 0.0, e) * 1.6 * run
-        h = mix(h - deep * 3.8, h + 1.2, gold)
-        c = c.lerp(v3(0.27, 0.22, 0.18), deep * 0.62 * (1.0 - gold))
-        c = c.lerp(SK_GOLD, gold)
-        s.c[i] = c
-        s.h[i] = h
-        s.mask[i] = gold
-        s.rough[i] = mix(rough, 0.26, gold)
+    let s = Skin.new(n, V3 {}, 0.36, 1.0)
+    let px = n.to_f32() / 512.0
+    let wx = sk_noise(n, 4, 4, 4, 101)
+    let wy = sk_noise(n, 4, 4, 4, 102)
+    let big = sk_noise(n, 2, 2, 3, 103)
+    let dust = sk_warp(sk_noise(n, 9, 9, 4, 104), n, wx, wy, 0.06)
+    let brush = sk_cells(n, 6, 8, 106, 1.0, wx, wy, 0.30)
+    let r = Rng { s: 1207 }
+    for k in 0u32..4 {
+        let x = (0.15 + 0.5 * (k % 2).to_f32() + 0.2 * r.f()) * n.to_f32()
+        let y = (0.15 + 0.5 * (k / 2).to_f32() + 0.2 * r.f()) * n.to_f32()
+        let a = r.f() * TAU
+        let l = (130.0 + 110.0 * r.f()) * px
+        s.crack(mut r, x, y, a, l, 1.35 * px, 2)
+        let back = a + 2.3 + r.f()
+        s.crack(mut r, x, y, back, l * 0.4, 1.1 * px, 1)
     }
-    s.finish(mut g, L_MARBLE, Finish { steep: 0.95, dark: 0.45, lit: 0.45 })
+    for i in 0..s.h.len() {
+        let c = v3(0.885, 0.860, 0.815).lerp(v3(0.825, 0.815, 0.800), smooth(0.30, 0.70, big[i]))
+        let id = brush.id[i]
+        let tone = sk_r(id, 3) - 0.5
+        let in_ = smooth(0.0, 0.16, brush.e[i])
+        c = sk_mul(c, 1.0 + tone * 0.060 * in_ + (dust[i] - 0.5) * 0.050)
+        c = c.lerp(v3(0.83, 0.775, 0.69), smooth(0.60, 0.80, wx[i]) * 0.35)
+        s.c[i] = c
+        s.h[i] = big[i] * 4.0 + (brush.x[i] * (sk_r(id, 1) - 0.5) + brush.y[i] * (sk_r(id, 2) - 0.5)) * 2.0 * in_ + dust[i] * 0.5 - s.mask[i] * 0.9
+        s.rough[i] = 0.30 + 0.16 * wx[i] + 0.10 * (dust[i] - 0.5) + 0.3 * s.mask[i]
+    }
+    s.finish(mut g, L_MARBLE, Finish { steep: 0.8, dark: 0.22, lit: 0.30, edge: v3(0.97, 0.95, 0.90) })
 }
-@inline fn sk_noise_of(a: f32, b: f32) -> f32 { a * 0.6 + (1.0 - b) * 0.4 }
 
+/// Cleft stone for the faces of rough-cut blocks. Its mask is something else: the map of cracks along which a severed isle comes apart.
 fn sk_tiles(mut g: Gfx, n: u32) {
-    let m = sk_marble(n, 200, 0.7)
     let s = Skin.new(n, V3 {}, 0.6, 1.0)
-    let lay = sk_courses(5, 3, 5, 0.40, 211)
-    let chip = sk_noise(n, 14, 14, 3, 212)
-    let fine = sk_noise(n, 56, 56, 2, 213)
-    let moss = sk_noise(n, 3, 3, 4, 214)
-    // The mask of this layer is something else: the map of cracks along which a severed isle comes apart.
-    let rend = sk_cells(n, 4, 4, 221, 1.0, m.wx, m.wy, 0.11)
-    let twig = sk_cells(n, 10, 10, 222, 1.0, m.wx, m.wy, 0.10)
-    let i: u64 = 0
-    for y in 0..n { for x in 0..n {
-        let u = (x.to_f32() + 0.5) / n.to_f32() + (m.wx[i] - 0.5) * 0.022
-        let v = (y.to_f32() + 0.5) / n.to_f32() + (m.wy[i] - 0.5) * 0.022
-        let t = lay.at(u, v, 0.28)
-        let a = sk_r(t.id, 5)
-        let b = sk_r(t.id, 6)
-        let d = t.depth(0.006 + 0.02 * b) * 512.0 - 1.5 - 10.0 * smooth(0.60, 0.82, chip[i]) * a
-        let on = smooth(-0.6, 1.4, d)
-        // Every tile has settled its own way, so each catches the sun a little differently.
-        let h = on * 3.4 + smooth(0.0, 9.0, d) * 1.8 + (t.x * (a - 0.5) + t.y * (b - 0.5)) * 46.0 * on + m.big[i] * 2.5 + fine[i] * 0.8 + (a - 0.5) * 2.2 * on
-        let c = sk_mul(m.c[i], 0.86 + 0.20 * b).lerp(v3(0.80, 0.68, 0.51), a * 0.30)
-        if a > 0.84 { c = c.lerp(v3(0.66, 0.66, 0.66), 0.45) }
-        // One tile in three is broken across.
-        let w = cosf(a * 40.0) * t.x + sinf(a * 40.0) * t.y + (m.wy[i] - 0.5) * 0.07
-        let k = if sk_r(t.id, 7) < 0.26 { smooth(0.0040, 0.0012, absf(w)) * on } else { 0.0 }
-        h -= k * 3.0
-        c = sk_mul(c, 1.0 - k * 0.32)
-        // Joints fill with earth, and with moss where it is damp.
-        let damp = smooth(0.47, 0.66, moss[i])
-        let joint = v3(0.62, 0.52, 0.39).lerp(SK_MOSS, damp)
-        c = joint.lerp(c, on)
-        h += (1.0 - on) * damp * (1.5 + fine[i] * 3.0)
-        let creep = damp * smooth(9.0, 1.0, d) * smooth(0.40, 0.62, fine[i] * 0.6 + chip[i] * 0.4) * on
-        c = c.lerp(sk_mul(SK_MOSS, 1.0 + fine[i] * 0.5), creep * 0.85)
+    let wx = sk_noise(n, 4, 4, 4, 201)
+    let wy = sk_noise(n, 4, 4, 4, 202)
+    let big = sk_noise(n, 3, 3, 3, 203)
+    let face = sk_cells(n, 7, 8, 204, 1.0, wx, wy, 0.10)
+    let rend = sk_cells(n, 4, 4, 221, 1.0, wx, wy, 0.11)
+    let twig = sk_cells(n, 10, 10, 222, 1.0, wx, wy, 0.10)
+    for i in 0..s.h.len() {
+        let c = v3(0.845, 0.815, 0.765).lerp(v3(0.775, 0.765, 0.755), smooth(0.30, 0.70, big[i]))
+        let id = face.id[i]
+        s.c[i] = sk_mul(c, 0.975 + 0.05 * sk_r(id, 3) + (wx[i] - 0.5) * 0.06)
+        s.h[i] = face.facet(i, 9.0, 1.5) + big[i] * 4.0
         let fork = sat(1.0 - twig.e[i] * 5.0) * smooth(0.30, 0.05, rend.e[i]) * 0.9
         s.mask[i] = fmax(sat(1.0 - rend.e[i] * 2.6), fork)
-        s.c[i] = c
-        s.h[i] = h + creep * 1.5
-        s.rough[i] = mix(0.92, 0.50 + 0.22 * m.wx[i] + creep * 0.3, on)
-        i += 1
-    } }
-    s.finish(mut g, L_TILE, Finish { steep: 0.85, dark: 0.40, lit: 0.42, hollow: v3(0.50, 0.42, 0.36) })
+        s.rough[i] = 0.48 + 0.16 * wy[i]
+    }
+    s.finish(mut g, L_TILE, Finish { steep: 0.7, dark: 0.22, lit: 0.26, edge: v3(0.95, 0.92, 0.86) })
 }
 
+/// The goldsmith's pattern pressed into every gold band: running scrolls with leaves between them, raised on a stippled ground.
+/// Drawn as tone (light where it stands proud), for the shader to lay over any metal.
 fn sk_blocks(mut g: Gfx, n: u32) {
-    let m = sk_marble(n, 300, 0.45)
-    let s = Skin.new(n, V3 {}, 0.7, 1.0)
-    let lay = sk_courses(6, 3, 4, 0.22, 311)
-    let chip = sk_noise(n, 11, 11, 3, 312)
-    let fine = sk_noise(n, 50, 50, 3, 313)
-    let face = sk_cells(n, 17, 15, 314, 1.0, m.wx, m.wy, 0.08)
-    let hair = sk_cells(n, 4, 4, 315, 1.0, m.wx, m.wy, 0.2)
+    let s = Skin.new(n, v3(0.5, 0.5, 0.5), 0.4, 1.0)
+    let fine = sk_noise(n, 64, 64, 2, 301)
     let i: u64 = 0
     for y in 0..n { for x in 0..n {
-        let u = (x.to_f32() + 0.5) / n.to_f32() + (m.wx[i] - 0.5) * 0.010
-        let v = (y.to_f32() + 0.5) / n.to_f32() + (m.wy[i] - 0.5) * 0.010
-        let t = lay.at(u, v, 0.10)
-        let a = sk_r(t.id, 5)
-        let b = sk_r(t.id, 6)
-        let d = t.depth(0.008) * 512.0 - 1.2 - 12.0 * smooth(0.64, 0.84, chip[i]) * (0.2 + a)
-        let on = smooth(-0.6, 1.6, d)
-        // Chiselled planes across each face inside a smooth drafted margin.
-        let id = face.id[i]
-        let in_ = smooth(7.0, 12.0, d)
-        let h = on * 3.8 + smooth(0.0, 6.0, d) * 1.7 + in_ * (1.2 + (face.x[i] * (sk_r(id, 1) - 0.5) + face.y[i] * (sk_r(id, 2) - 0.5)) * 3.2) + fine[i] * 1.3 + (a - 0.5) * 3.0 * on
-        let c = sk_mul(m.c[i], 0.88 + 0.16 * b + (sk_r(id, 3) - 0.5) * 0.07 * in_).lerp(v3(0.77, 0.66, 0.50), a * 0.34)
-        if b > 0.85 { c = c.lerp(v3(0.62, 0.62, 0.63), 0.4) }
-        let k = smooth(0.020, 0.004, hair.e[i]) * smooth(0.56, 0.66, m.big[i]) * on
-        h -= k * 3.0
-        c = sk_mul(c, 1.0 - k * 0.34)
-        c = v3(0.62, 0.53, 0.41).lerp(c, on)
-        s.c[i] = c
-        s.h[i] = h
-        s.rough[i] = mix(0.94, 0.62 + 0.2 * m.wx[i], on)
+        let u = (x.to_f32() + 0.5) / n.to_f32() * 4.0
+        let v = (y.to_f32() + 0.5) / n.to_f32() * 4.0
+        let hand: f32 = if (u.to_u32() + v.to_u32()) % 2 == 0 { 1.0 } else { -1.0 }
+        let cx = (fract(u) - 0.5) * 2.0
+        let cy = (fract(v) - 0.5) * 2.0
+        let sx = cx * hand
+        let r = (sx * sx + cy * cy).sqrt()
+        let a = atan2f(cy, sx) / TAU
+        // A spiral stem that swells outward and ends in a bud.
+        let q = absf(fract(r * 1.75 - a) - 0.5)
+        let stem = smooth(0.34, 0.12, q) * smooth(0.96, 0.88, r) * smooth(0.14, 0.22, r)
+        let bud = smooth(0.20, 0.10, r)
+        // Leaves sprouting from the stem's outer side.
+        let leaf = smooth(0.30, 0.10, absf(fract(a * 9.0 + r * 1.2) - 0.5)) * smooth(0.60, 0.72, r) * smooth(0.98, 0.84, r) * 0.55
+        // Four-petalled flowers where four scrolls meet.
+        let kx = 1.0 - absf(cx)
+        let ky = 1.0 - absf(cy)
+        let kr = (kx * kx + ky * ky).sqrt()
+        let pet = smooth(0.36, 0.28, kr + 0.10 * absf(kx - ky) / (kr + 0.05)) * 0.9 - smooth(0.10, 0.06, kr) * 0.4
+        let t = sat(fmax(fmax(stem, bud), fmax(leaf, pet)))
+        s.h[i] = t * 7.0 + fine[i] * 0.8 * (1.0 - t)
+        s.mask[i] = t
+        let k = 0.34 + 0.66 * t
+        s.c[i] = v3(k, k, k)
         i += 1
     } }
-    s.finish(mut g, L_BLOCK, Finish { steep: 0.85, dark: 0.42, lit: 0.42, hollow: v3(0.50, 0.42, 0.36) })
+    s.finish(mut g, L_BLOCK, Finish { steep: 0.9, dark: 0.2, lit: 0.2, reach: 4 })
 }
 
 // ── rock and ground ─────────────────────────────────────────────────────────────────────────────
@@ -462,62 +444,62 @@ fn sk_blocks(mut g: Gfx, n: u32) {
 
 fn sk_cliff(mut g: Gfx, n: u32) {
     let s = Skin.new(n, V3 {}, 0.85, 1.0)
-    let wx = sk_noise(n, 4, 4, 4, 401)
-    let wy = sk_noise(n, 4, 4, 4, 402)
+    let wx = sk_noise(n, 3, 3, 4, 401)
+    let wy = sk_noise(n, 3, 3, 4, 402)
     let big = sk_noise(n, 3, 2, 3, 403)
-    let fine = sk_noise(n, 40, 30, 3, 404)
-    // Tall columns split by vertical joints, each broken again into smaller leaning faces.
-    let tall = sk_cells(n, 5, 2, 405, 0.9, wx, wy, 0.07)
-    let part = sk_cells(n, 10, 3, 406, 1.0, wx, wy, 0.04)
+    let fine = sk_noise(n, 30, 12, 3, 404)
+    // Tall columns with flat faces leaning their own way, a few of them split once more. Each face is one flat touch of paint.
+    let tall = sk_cells(n, 5, 1, 405, 1.0, wx, wy, 0.05)
+    let part = sk_cells(n, 9, 2, 406, 1.0, wx, wy, 0.03)
     let i: u64 = 0
     for y in 0..n { for x in 0..n {
         let v = (y.to_f32() + 0.5) / n.to_f32()
         let id = tall.id[i]
-        // Beds of rock: each ledge juts out, then undercuts the one above.
-        let bed = v * 9.0 + (wy[i] - 0.5) * 2.2 + (sk_r(id, 7) - 0.5) * 0.7
+        let pid = part.id[i]
+        // Wide beds: each ends in a soft ledge that catches the light and shades what is under it.
+        let bed = v * 4.0 + (wy[i] - 0.5) * 1.1 + (sk_r(id, 7) - 0.5) * 0.9
         let f = fract(bed)
-        let which = hash2i(floorf(bed).to_i32() % 9, 3, 407)
-        let hard = h01(which)
-        let ledge = smooth(0.0, 0.10, f) * smooth(1.0, 0.80, f)
+        let hard = h01(hash2i(((floorf(bed).to_i32() % 4) + 4) % 4, 3, 407))
+        let ledge = smooth(0.0, 0.05, f) * smooth(1.0, 0.86, f)
         let joint = smooth(0.0, 0.035, tall.e[i])
-        let small = 1.0 - smooth(0.030, 0.0, part.e[i]) * smooth(0.50, 0.62, wx[i])
-        let h = tall.facet(i, 46.0, 18.0) + part.facet(i, 30.0, 9.0) + ledge * (1.5 + 5.0 * hard) + joint * 6.0 + small * 2.0 + fine[i] * 2.4
-        let a = sk_r(part.id[i], 4)
-        let warm = v3(0.575, 0.475, 0.385).lerp(v3(0.50, 0.465, 0.445), smooth(0.35, 0.65, big[i]))
-        let c = warm.lerp(v3(0.68, 0.565, 0.445), hard * hard * 0.55)
-        c = c.lerp(v3(0.43, 0.385, 0.375), sk_r(id, 8) * 0.45)
-        c = sk_mul(c, (0.86 + 0.26 * a) * (0.94 + 0.12 * fine[i]))
-        c = sk_mul(c, 0.70 + 0.30 * joint * (0.45 + 0.55 * small))
-        c = sk_mul(c, 1.0 - 0.18 * smooth(0.22, 0.0, f) * hard)
+        let split = sk_r(id, 9)
+        let small = if split > 0.35 { 1.0 - smooth(0.030, 0.0, part.e[i]) } else { 1.0 }
+        let lean = if split > 0.35 { 1.0 } else { 0.35 }
+        let h = tall.facet(i, 60.0, 22.0) + part.facet(i, 30.0, 9.0) * lean + ledge * (1.5 + 4.0 * hard) + joint * 3.0 + small * 0.8 + fine[i] * 1.3
+        let c = v3(0.565, 0.512, 0.462).lerp(v3(0.515, 0.487, 0.468), smooth(0.35, 0.65, big[i]))
+        c = c.lerp(v3(0.665, 0.605, 0.535), sk_r(pid, 4) * sk_r(pid, 4) * 0.70 * lean + hard * 0.16)
+        c = c.lerp(v3(0.415, 0.380, 0.385), sk_r(id, 8) * 0.50)
+        c = sk_mul(c, 0.97 + 0.06 * fine[i])
+        c = sk_mul(c, 0.84 + 0.16 * joint * (0.6 + 0.4 * small))
+        c = sk_mul(c, 1.0 - 0.10 * smooth(0.20, 0.0, f) * (0.4 + hard))
         s.c[i] = c
         s.h[i] = h
         s.mask[i] = sat(h * 0.02 + 0.4)
-        s.rough[i] = 0.78 + 0.14 * fine[i]
+        s.rough[i] = 0.80 + 0.10 * fine[i]
         i += 1
     } }
-    s.finish(mut g, L_CLIFF, Finish { steep: 0.75, dark: 0.34, lit: 0.34, reach: 6, edge: v3(0.86, 0.72, 0.55) })
+    s.finish(mut g, L_CLIFF, Finish { steep: 0.72, dark: 0.18, lit: 0.34, reach: 6, edge: v3(0.80, 0.735, 0.655) })
 }
 
 fn sk_rock(mut g: Gfx, n: u32) {
     let s = Skin.new(n, V3 {}, 0.85, 1.0)
-    let wx = sk_noise(n, 4, 4, 4, 501)
-    let wy = sk_noise(n, 4, 4, 4, 502)
+    let wx = sk_noise(n, 3, 3, 4, 501)
+    let wy = sk_noise(n, 3, 3, 4, 502)
     let big = sk_noise(n, 3, 3, 3, 503)
-    let fine = sk_noise(n, 36, 36, 3, 504)
-    let face = sk_cells(n, 4, 4, 505, 1.0, wx, wy, 0.05)
-    let part = sk_cells(n, 8, 8, 506, 1.0, wx, wy, 0.04)
+    let fine = sk_noise(n, 20, 20, 3, 504)
+    let face = sk_cells(n, 3, 3, 505, 1.0, wx, wy, 0.04)
+    let part = sk_cells(n, 6, 6, 506, 1.0, wx, wy, 0.03)
     for i in 0..s.h.len() {
-        let crack = 1.0 - smooth(0.024, 0.0, face.e[i]) * smooth(0.44, 0.58, wy[i])
-        let small = 1.0 - smooth(0.02, 0.0, part.e[i]) * smooth(0.55, 0.65, wx[i])
-        let h = face.facet(i, 52.0, 12.0) + part.facet(i, 34.0, 10.0) + crack * 4.0 + small * 1.4 + fine[i] * 2.4
-        let c = v3(0.585, 0.525, 0.455).lerp(v3(0.505, 0.495, 0.49), smooth(0.35, 0.65, big[i])).lerp(v3(0.66, 0.54, 0.41), sk_r(face.id[i], 5) * 0.4)
-        c = sk_mul(c, (0.86 + 0.26 * sk_r(part.id[i], 4)) * (0.94 + 0.12 * fine[i]) * (0.66 + 0.34 * crack))
+        let crack = 1.0 - smooth(0.022, 0.0, face.e[i]) * smooth(0.46, 0.60, wy[i])
+        let h = face.facet(i, 62.0, 12.0) + part.facet(i, 34.0, 9.0) + crack * 2.0 + fine[i] * 1.2
+        let c = v3(0.590, 0.545, 0.490).lerp(v3(0.525, 0.505, 0.492), smooth(0.35, 0.65, big[i])).lerp(v3(0.665, 0.600, 0.520), sk_r(face.id[i], 5) * 0.4)
+        c = sk_mul(c, (0.88 + 0.22 * sk_r(part.id[i], 4)) * (0.97 + 0.06 * fine[i]) * (0.82 + 0.18 * crack))
         s.c[i] = c
         s.h[i] = h
         s.mask[i] = sat(h * 0.02 + 0.4)
-        s.rough[i] = 0.76 + 0.16 * fine[i]
+        s.rough[i] = 0.78 + 0.12 * fine[i]
     }
-    s.finish(mut g, L_ROCK, Finish { steep: 0.75, dark: 0.32, lit: 0.34, reach: 7, edge: v3(0.88, 0.78, 0.64) })
+    s.finish(mut g, L_ROCK, Finish { steep: 0.72, dark: 0.18, lit: 0.34, reach: 7, edge: v3(0.84, 0.78, 0.69) })
 }
 
 /// Lays one tapering brush stroke, bending as it goes: a blade of grass seen from above.
