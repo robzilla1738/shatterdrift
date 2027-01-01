@@ -70,7 +70,10 @@ pub fn vm_lab(h: u64, a: [f32]) {
         m.f[i].v = v3(a[2], a[3], a[4])
         m.f[i].grounded = false
         m.f[i].state = S_AIR
-    } else if c == 4 { m.a.string([v3(a[1], a[2], a[3]), v3(a[4], a[5], a[6])], 0, 0) } else if c == 5 { m.a = map_arena(a[1].to_u32()) } else if c == 6 && i < m.a.isles.len() {
+    } else if c == 4 { m.a.string([v3(a[1], a[2], a[3]), v3(a[4], a[5], a[6])], 0, 0) } else if c == 5 {
+        m.a = map_arena(a[1].to_u32())
+        if a[1] < 0.5 { m.a.close_in() }
+    } else if c == 6 && i < m.a.isles.len() {
         m.a.isles[i].state = 1
         m.a.isles[i].lean = m.a.isles[i].at.flat().norm()
     }

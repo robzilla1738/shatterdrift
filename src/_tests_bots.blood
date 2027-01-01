@@ -1,7 +1,20 @@
 /// The minds: the survey they stand on, and that they play on, alike from alike, without losing their heads.
 namespace shatterdrift
 
-fn bt_stage(seed: u32, tier: u32) -> Match { Match.new(MAP_COLISEUM, MODE_PRISM, Choice { mode: MODE_PRISM, hero: 0, tier, relic: 0 }, seed) }
+fn bt_stage(seed: u32, tier: u32) -> Match {
+    let m = Match.new(MAP_COLISEUM, MODE_PRISM, Choice { mode: MODE_PRISM, hero: 0, tier, relic: 0 }, seed)
+    m.minds.nav.finish(m.a)
+    m
+}
+test "a survey made little by little is the survey made at once, and is done before the count is" {
+    let a = bt_stage(3, 1)
+    let b = Match.new(MAP_COLISEUM, MODE_PRISM, Choice { mode: MODE_PRISM, hero: 0, tier: 1, relic: 0 }, 3)
+    assert b.minds.nav.rest.len() == 0
+    bt_ticks(mut b, 230)
+    assert b.minds.nav.ready() && b.rules.phase == PH_COUNT
+    assert a.minds.nav.link.len() == b.minds.nav.link.len() && a.minds.nav.rim.len() == b.minds.nav.rim.len()
+    for k in 0..a.minds.nav.link.len() { assert a.minds.nav.link[k].to == b.minds.nav.link[k].to && a.minds.nav.link[k].kind == b.minds.nav.link[k].kind }
+}
 fn bt_ticks(mut m: Match, n: u32) {
     for i in 0..m.f.len() { m.f[i].bot = true }
     for _ in 0..n {

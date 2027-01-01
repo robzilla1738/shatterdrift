@@ -54,6 +54,9 @@ const BT_DI: [f32; 3] = [0.22, 0.62, 0.88]
 const BT_COMBO: [f32; 3] = [0.30, 0.65, 0.90]
 /// Ticks between decisions to use an ability, at least.
 const BT_PAUSE: [u32; 3] = [55, 30, 16]
+/// Least ticks spent pressing, and drawing off.
+const BT_PRESS: [u32; 3] = [70, 80, 100]
+const BT_EASY: [u32; 3] = [140, 100, 70]
 const BT_DODGE: [f32; 3] = [0.08, 0.32, 0.55]
 /// How much they care where a blow will send someone.
 const BT_HERD: [f32; 3] = [0.4, 1.1, 1.6]
@@ -72,6 +75,8 @@ const BT_TEMPER: [Temper; 3] = [
 
 // ── what they carry in their heads ──────────────────────────────────────────────────────────────
 
+/// Ticks spent on each of the survey's three stages.
+const BT_SURVEY: u64 = 70
 /// What someone looked like at one tick.
 @derive(Copy)
 struct Snap { p: V3 = V3 {}, v: V3 = V3 {}, dir: V3 = V3 {}, act: u32 = 0, act_t: u32 = 0, state: u32 = 0, stun: u32 = 0, ground: bool = false, up: bool = false }
@@ -107,6 +112,10 @@ struct Brain {
     read: u32 = 0,
     /// Whom an ability is meant for, ticks until its mood may change, whether its foe is out over the clouds, and the foe's own distance to an edge.
     on: u32 = 0xffff, mood_t: u32 = 0, over: bool = false, brink: f32 = 30.0, out: V3 = V3 {}, air_t: u32 = 0,
+    /// Nobody presses for ever: it goes in for a while (`beat` ticks left), then draws off to move about and look for the next way in (`easy`).
+    easy: bool = false, beat: u32 = 60,
+    /// A rail worth a ride between two rushes: where it passes, and ticks left to get there.
+    tour: V3 = V3 {}, tour_t: u32 = 0,
     /// Ticks idle, for the measuring tools.
     idle: u32 = 0,
 }
@@ -119,9 +128,10 @@ pub struct Minds {
     focus: [u32; 16],
     luck: u32,
 }
-/// Surveys the ground. Needs the arena whole and at rest, as the map builder leaves it.
+/// Sets out to survey the ground, which `think` then does a little every tick: a match opens at once, and the count or the drop is long
+/// enough to finish. Needs the arena whole and at rest, as the map builder leaves it.
 pub fn Minds.new(a: Arena) -> Minds {
-    Minds { goal: [Goal {}; 16], nav: Nav.survey(a), b: [], snap: [], path: [], rng: Rng { s: 1 }, turn: NOBODY, next: 0, focus: [NOBODY; 16], luck: 0 }
+    Minds { goal: [Goal {}; 16], nav: Nav.begin(a), b: [], snap: [], path: [], rng: Rng { s: 1 }, turn: NOBODY, next: 0, focus: [NOBODY; 16], luck: 0 }
 }
 /// Makes room for everyone in the match.
 fn Match.bt_room(mut m: Match) {
@@ -147,7 +157,12 @@ fn Match.bt_room(mut m: Match) {
 /// Fills the pads of every fighter whose `bot` is set.
 pub fn Match.think(mut m: Match) {
     m.bt_room()
-    if m.minds.nav.id != m.a.id || m.minds.nav.isles != m.a.isles.len() { m.minds.nav = Nav.survey(m.a) }
+    if m.minds.nav.id != m.a.id || m.minds.nav.isles != m.a.isles.len() { m.minds.nav = Nav.begin(m.a) }
+    if !m.minds.nav.ready() {
+        m.minds.nav.nav_work(m.a, BT_SURVEY)
+        for i in 0..m.f.len() { if m.f[i].bot && m.f[i].hero() { m.pad[i] = Pad { aim: m.f[i].aim, at: m.f[i].at } } }
+        return
+    }
     for i in 0..m.f.len() {
         let f = m.f[i]
         m.minds.snap[i * BT_PAST + (m.tick % 32).to_u64()] = Snap { p: f.p, v: f.v, dir: f.dir, act: f.act, act_t: f.act_t, state: f.state, stun: f.stun + f.stop, ground: f.grounded, up: f.alive() && f.safe == 0 }
@@ -227,6 +242,13 @@ fn Match.bt_mind(mut m: Match, i: u64) {
     if b.low_t > 0 { b.low_t -= 1 }
     if b.free_t > 0 { b.free_t -= 1 }
     if b.mood_t > 0 { b.mood_t -= 1 }
+    if b.tour_t > 0 { b.tour_t -= 1 }
+    if b.beat > 0 { b.beat -= 1 } else {
+        b.easy = !b.easy
+        let n = if b.easy { BT_EASY[tier] } else { BT_PRESS[tier] }
+        b.beat = n + m.minds.rng.pick(n)
+        if b.easy && m.minds.rng.f() < 0.45 { m.bt_plan_tour(i, mut b) }
+    }
     b.path_age += 1
     let p = Pad {}
     if (m.tick + i.to_u32() * 3) % 4 == 0 { m.bt_tactics(i, mut b) }

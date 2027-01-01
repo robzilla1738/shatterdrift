@@ -27,6 +27,8 @@ pub struct Task {
     pub owner: u32 = 0xffff, pub by: u32 = 0xffff, pub progress: f32 = 0.0,
     /// Rival squads stand on it together, so nothing moves.
     pub contested: bool = false,
+    /// How fast a claim moves just now, in parts of the whole a second: above 0 it grows for `by`, below it is being undone, 0 it stands still.
+    pub rate: f32 = 0.0,
     /// The creature of a camp, the titan, or the heart's carrier; and the mark it came from.
     pub who: u32 = 0xffff, pub mark: u32 = 0, pub t: f32 = 0.0,
 }
@@ -110,7 +112,19 @@ fn Rules.new() -> Rules {
     }
 }
 
-pub fn Match.new(map: u32, mode: u32, pick: Choice, seed: u32) -> Match { Match.on(move map_arena(map), mode, pick, seed) }
+/// Prism's stage ends closer than the clouds do: a clean finisher from the middle must be able to reach it.
+const PRISM_R: f32 = 70.0
+const PRISM_TOP: f32 = 38.0
+pub fn Match.new(map: u32, mode: u32, pick: Choice, seed: u32) -> Match {
+    let a = map_arena(map)
+    if mode == MODE_PRISM { a.close_in() }
+    Match.on(move a, mode, pick, seed)
+}
+/// Draws the stage's limits in to what Prism plays by.
+fn Arena.close_in(mut a: Arena) {
+    a.blast_r = fmin(a.blast_r, PRISM_R)
+    a.ceil = fmin(a.ceil, PRISM_TOP)
+}
 /// The same on any ground that has the marks.
 pub fn Match.on(move a: Arena, mode: u32, pick: Choice, seed: u32) -> Match {
     let minds = Minds.new(a)
@@ -127,7 +141,8 @@ pub fn Match.on(move a: Arena, mode: u32, pick: Choice, seed: u32) -> Match {
         let step = 1 + m.rng.pick(3)
         for k in 0..size {
             let kind = if k == 0 { hero } else { md_other(hero, step, k) }
-            m.f.push(Fighter { kind, team: s, slot: k, tier: pick.tier })
+            // On the gentlest setting your companions are a cut above their rivals.
+            m.f.push(Fighter { kind, team: s, slot: k, tier: if s == 0 && pick.tier == 0 { 1 } else { pick.tier } })
             m.pad.push(Pad {})
         }
     }
@@ -220,6 +235,17 @@ fn Match.md_hold(mut m: Match, i: u64) {
     m.f[i].act = A_NONE
     m.f[i].act_t = 0
 }
+/// The open anchor whose ring fighter `i` stands in, an index into `goals`, or NOBODY: what the claim bar and the claiming hum are about.
+pub fn Match.claim_of(m: Match, i: u32) -> u32 {
+    let f = m.f[i.to_u64()]
+    if !f.alive() { return NOBODY }
+    for g in 0..m.rules.goals.len() {
+        let c = m.rules.goals[g]
+        let d = f.p.sub(c.p)
+        if c.kind == TK_ANCHOR && c.state == GS_OPEN && absf(d.y) < 4.0 && d.flat().len2() < ANCHOR_R * ANCHOR_R { return g.to_u32() }
+    }
+    NOBODY
+}
 /// Whoever fell since the last look: score, feed, loot, and how long until they are back.
 fn Match.md_deaths(mut m: Match) {
     for i in 0..m.f.len() {
@@ -233,8 +259,10 @@ fn Match.md_deaths(mut m: Match) {
         let who = if f.by_t < 8.0 && f.by.to_u64() < m.f.len() && f.by.to_u64() != i { f.by } else { NOBODY }
         let x: u32 = 0
         let what: u32 = 0
+        // The blow-by-blow account decides, so score, feed and the fighters' own counts never disagree.
         for e in m.ev {
             if e.kind == E_KO && e.other == i.to_u32() {
+                who = e.who
                 x = e.x.to_u32()
                 what = e.what
             }

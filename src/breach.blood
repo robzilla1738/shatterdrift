@@ -485,6 +485,8 @@ fn Match.br_anchors(mut m: Match) {
         let late = c.t > 100.0
         let rate: f32 = if sides == 0 { 0.0 } else if sides == 1 { 1.0 + 0.3 * (n[most] - 1).to_f32() } else if late && !tie { 0.6 } else { 0.0 }
         if late { rate *= 1.5 }
+        let was = c.progress
+        let whose = c.by
         if rate > 0.0 {
             let d = rate * TICK / BR_CAPTURE
             if c.by == most.to_u32() || c.progress <= 0.0 {
@@ -492,6 +494,7 @@ fn Match.br_anchors(mut m: Match) {
                 c.progress += d
             } else { c.progress = fmax(c.progress - 2.0 * d, 0.0) }
         } else if sides == 0 { c.progress = fmax(c.progress - 0.02 * TICK, 0.0) }
+        c.rate = if whose == c.by { (c.progress - was) / TICK } else { c.progress / TICK }
         let owner = if c.progress >= 1.0 { c.by } else { NOBODY }
         if c.t > 200.0 && owner == NOBODY {
             // It will not wait for ever: it goes to whoever has done most, or is nearest.
@@ -517,6 +520,7 @@ fn Match.br_claim(mut m: Match, g: u64, team: u32) {
     m.rules.goals[g].owner = team
     m.rules.goals[g].by = team
     m.rules.goals[g].progress = 1.0
+    m.rules.goals[g].rate = 0.0
     m.rules.goals[g].contested = false
     m.rules.claimed += 1
     m.rules.squad[team.to_u64()].anchors += 1

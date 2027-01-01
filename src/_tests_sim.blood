@@ -236,3 +236,139 @@ test "nobody is pulled up through a thin slab" {
         }
     }
 }
+
+test "the same blow over and over wears thin, and another freshens it" {
+    let m = lab_match(2, H_KAEL, 3)
+    let took: [f32; 4] = [0.0; 4]
+    for k in 0..4 {
+        m.f[1] = Fighter { kind: H_KAEL, team: 1, p: v3(4.0, 0.0, 0.0), grounded: true, state: S_GROUND }
+        if k == 3 { for _ in 0..4 { let _ = m.strike(0, 1, Hit { dmg: 0.0, base: 1.0, scale: 0.1, dir: v3(0.0, 0.3, 1.0), what: A_E }) } }
+        m.f[1] = Fighter { kind: H_KAEL, team: 1, p: v3(4.0, 0.0, 0.0), grounded: true, state: S_GROUND }
+        let _ = m.strike(0, 1, Hit { dmg: 10.0, base: 8.0, scale: 5.0, dir: v3(0.0, 0.3, 1.0), what: A_Q })
+        took[k] = m.f[1].pct
+    }
+    assert took[0] == 10.0 && took[1] < took[0] && took[2] < took[1]
+    assert took[3] > took[2]
+}
+test "no string goes past its last link" {
+    let m = lab_match(2, H_KAEL, 3)
+    let landed: u32 = 0
+    // Half a second of it: the last link throws clear and cannot be followed up at once.
+    for _ in 0..30 {
+        if m.strike(0, 1, Hit { dmg: 3.0, base: 4.0, scale: 0.1, dir: v3(0.0, 0.3, 1.0), what: A_BASIC }) > 0.0 { landed += 1 }
+        m.ev.clear()
+        m.tick()
+        assert m.f[1].combo <= STRING_MAX
+    }
+    assert landed == STRING_MAX
+    assert m.f[1].v.add(m.f[1].launch).length() > 8.0
+}
+test "stone breaks the badly hurt at a lesser speed, never the fresh" {
+    assert shatter_speed(120.0, 120.0) > 47.0 && shatter_speed(230.0, 120.0) == SHATTER_V && shatter_speed(400.0, 120.0) == SHATTER_V
+    assert shatter_speed(150.0, 95.0) < shatter_speed(150.0, 120.0)
+}
+test "whoever sent a body flying is thanked until it has stood again" {
+    let m = lab_match(3, H_KAEL, 3)
+    m.f[1].p = v3(0.0, 30.0, 0.0)
+    m.f[1].grounded = false
+    let _ = m.strike(0, 1, Hit { dmg: 5.0, base: 20.0, scale: 1.0, dir: v3(0.0, 1.0, 0.0), what: A_Q })
+    for _ in 0..600 {
+        // Kept in the air for ten seconds.
+        m.f[1].p = v3(0.0, 30.0, 0.0)
+        m.ev.clear()
+        m.tick()
+    }
+    m.ev.clear()
+    m.fall(1, 1)
+    assert m.f[0].kos == 1 && m.ev[0].kind == E_KO && m.ev[0].who == 0 && m.ev[0].what == A_Q
+}
+/// A body thrown at a wall; whether it shattered.
+fn tst_thrown(relic: u32, pct: f32, speed: f32) -> bool {
+    let m = lab_match(2, H_KAEL, 3)
+    let s = Solid.new()
+    s.box(v3(0.0, 0.0, 12.0), 0.0, 20.0, 12.0, 1.0)
+    let _ = m.a.add("WALL", V3 {}, 0.0, move s)
+    m.f[0].relic = [relic, 0, 0]
+    m.f[0].p = v3(-30.0, 0.0, 0.0)
+    m.refit(0)
+    let _ = m.strike(0, 1, Hit { dmg: 0.0, base: 9.0, scale: 0.1, dir: v3(0.0, 0.3, 1.0), what: A_Q, far: true })
+    m.f[1].pct = pct
+    m.f[1].p = v3(0.0, 3.0, 6.0)
+    m.f[1].stop = 0
+    m.f[1].stun = 40
+    m.f[1].v = v3(0.0, 0.0, speed)
+    for _ in 0..30 {
+        m.ev.clear()
+        m.tick()
+        for e in m.ev { if e.kind == E_SHATTER { return true } }
+    }
+    false
+}
+test "the shatterprism breaks bodies from ninety-five" {
+    assert tst_thrown(5, 100.0, 60.0) && !tst_thrown(0, 100.0, 60.0)
+    assert tst_thrown(0, 130.0, 60.0) && !tst_thrown(5, 90.0, 60.0)
+}
+test "the gale cloak gives a second dodge and heals a fifth on a tech" {
+    let m = lab_match(1, H_KAEL, 3)
+    m.f[0].relic = [6, 0, 0]
+    m.refit(0)
+    m.f[0].refresh()
+    assert m.f[0].dodges == 2
+    m.f[0].pct = 100.0
+    m.f[0].wall = v3(0.0, 0.0, -1.0)
+    m.ev.clear()
+    m.sim_tech(0)
+    assert absf(m.f[0].pct - 80.0) < 0.01
+    let told = false
+    for e in m.ev { if e.kind == E_HEAL && absf(e.mag - 20.0) < 0.01 { told = true } }
+    assert told
+}
+test "the meteor crown sends spikes harder" {
+    let mag: [f32; 2] = [0.0; 2]
+    for k in 0..2 {
+        let m = lab_match(2, H_KAEL, 3)
+        m.f[0].relic = [if k == 1 { 9 } else { 0 }, 0, 0]
+        m.refit(0)
+        m.f[1].p = v3(0.0, 20.0, 0.0)
+        m.f[1].grounded = false
+        mag[k] = m.strike(0, 1, Hit { dmg: 10.0, base: 5.0, scale: 10.0, dir: v3(0.0, -1.0, 0.1), what: A_BASIC, spike: true })
+        assert m.f[1].spiked
+    }
+    assert mag[1] > mag[0] * 1.12
+}
+test "the perpetual engine turns speed into readiness" {
+    let left: [f32; 3] = [0.0; 3]
+    for k in 0..3 {
+        let m = lab_match(1, H_KAEL, 3)
+        m.f[0].relic = [if k > 0 { 12 } else { 0 }, 0, 0]
+        m.refit(0)
+        m.f[0].cd[0] = 6.0
+        for _ in 0..60 {
+            m.f[0].p = v3(0.0, 20.0, 0.0)
+            m.f[0].v = v3(0.0, 0.0, if k == 2 { 20.0 } else { 0.0 })
+            m.ev.clear()
+            m.tick()
+        }
+        left[k] = m.f[0].cd[0]
+    }
+    assert absf(left[0] - 5.0) < 0.02 && left[1] < left[0] + 0.01 && left[2] < 4.5
+}
+test "inside a rival's dome a body in the air is dragged down, a friend's is not" {
+    let fell: [f32; 3] = [0.0; 3]
+    for k in 0..3 {
+        let m = lab_match(2, H_KAEL, 3)
+        m.f[1].p = v3(0.0, 9.0, 0.0)
+        m.f[1].grounded = false
+        m.f[1].state = S_AIR
+        m.pad[1].held = B_JUMP
+        if k > 0 { m.zone.push(Zone { kind: Z_DOME, who: 0, team: if k == 1 { 0 } else { 1 }, p: v3(0.0, 0.5, 0.0), r: 14.0, life: 4.5 }) }
+        for n in 0..20 {
+            m.pad[1].hit = if n == 4 { B_JUMP } else { 0 }
+            m.ev.clear()
+            m.tick()
+        }
+        fell[k] = 9.0 - m.f[1].p.y
+    }
+    assert fell[1] > fell[0] + 2.0
+    assert absf(fell[2] - fell[0]) < 0.3
+}

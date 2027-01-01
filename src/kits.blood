@@ -310,9 +310,9 @@ fn Match.kit_dodge(mut m: Match, i: u64) {
         d = d.up(y)
         f.dir = if d.len2() > 0.04 { d.norm() } else { f.aim }
     }
-    // Speed along the dash is kept. What a blow was still carrying is only half shaken off.
+    // Speed along the dash is kept. Most of what a blow was still carrying is not shaken off.
     let along = fmax(f.v.dot(f.dir), 0.0)
-    f.from = if f.flying { f.v.mad(f.dir, -f.v.dot(f.dir)).add(f.dir.scale(fmin(f.v.dot(f.dir), 0.0))).scale(0.5) } else { V3 {} }
+    f.from = if f.flying { f.v.mad(f.dir, -f.v.dot(f.dir)).add(f.dir.scale(fmin(f.v.dot(f.dir), 0.0))).scale(0.75) } else { V3 {} }
     f.power = clampf(along, 8.0, 24.0)
     f.act = A_DODGE
     f.act_t = 0
@@ -472,7 +472,7 @@ fn Match.kit_cleaver(mut m: Match, i: u64) {
     f.v = d.scale(f.power)
     f.drive = true
     m.f[i] = f
-    let h = Hit { dmg: 20.0, base: 9.0, scale: (18.0 + 1.6 * f.power) * 0.19, dir: lifted(d, 24.0), what: A_R, freeze: 3 }
+    let h = Hit { dmg: 20.0, base: 9.0, scale: (18.0 + 1.6 * f.power) * 0.22, dir: lifted(d, 24.0), what: A_R, freeze: 3 }
     let n = m.kit_cleave(i, f.mid(), d, 1.7, -0.4, h, false)
     if n > 0 && m.f[i].act == A_R { m.f[i].act_t = fmax(t.to_f32(), 30.0).to_u32() }
     if m.f[i].act_t >= 42 { m.f[i].v = d.scale(f.power * 0.55) }
@@ -622,16 +622,14 @@ fn Match.kit_pulse(mut m: Match, i: u64) {
             if near { m.f[j].haste_t = 4.0 }
         } else if o.flying && (o.mid().sub(p).len2() < 256.0 || o.mid().sub(f.p).len2() < 256.0) {
             // Their flight now goes where she looks.
-            let s = fmax((if o.stop > 0 { o.launch } else { o.v }).length() * 1.08, 24.0)
+            let s = fmax((if o.stop > 0 { o.launch } else { o.v }).length(), 23.0)
             let to = f.at.sub(o.mid())
             let d = if to.len2() > 9.0 && to.norm().dot(f.aim) > 0.0 { to.norm() } else { f.aim }
             if o.stop > 0 { o.launch = d.scale(s) } else { o.v = d.scale(s) }
             o.stun = fmax(o.stun.to_f32(), 26.0).to_u32()
             o.pose(S_TUMBLE)
             o.pct += 4.0
-            o.by = who
-            o.by_t = 0.0
-            o.by_kind = A_W
+            o.blame(who, A_W)
             o.shatter_at = f.mods.shatter_at
             o.mag = s
             m.f[j] = o
@@ -832,7 +830,7 @@ fn Match.kit_comet(mut m: Match, i: u64) {
         f.struck = [0; 2]
         m.f[i] = f
         m.tell(Ev { kind: E_FIRE, p: f.p, d: v3(0.0, 1.0, 0.0), who: i.to_u32(), mag: 4.0, x: 1.0, what: A_R })
-        let h = Hit { dmg: 20.0, base: 11.0, scale: 8.6 * (if hot { 1.2 } else { 1.0 }), dir: v3(0.0, 0.8, 1.0), what: A_R, fire: hot, freeze: 2 }
+        let h = Hit { dmg: 20.0, base: 11.0, scale: 9.6 * (if hot { 1.2 } else { 1.0 }), dir: v3(0.0, 0.8, 1.0), what: A_R, fire: hot, freeze: 2 }
         let _ = m.kit_cleave(i, f.p.up(0.6), f.dir, 5.0, -1.1, h, true)
         return
     }
@@ -1060,7 +1058,7 @@ fn Match.kit_meets(mut m: Match, k: u64, a: V3, b: V3) -> bool {
         let d = q.v.norm()
         if q.kind == P_BOLT {
             let c = q.power
-            let h = if c > 0.0 { Hit { dmg: 1.35 + 9.0 * c, base: 5.0 + 4.0 * c, scale: 1.0 + 6.0 * c, dir: lifted(d, 22.0), what: A_BASIC, far: true } } else { Hit { dmg: 1.33, base: 1.6, scale: 0.3, dir: d.flat().up(0.1), what: A_BASIC, far: true, quiet: true } }
+            let h = if c > 0.0 { Hit { dmg: 1.35 + 11.0 * c, base: 5.0 + 5.0 * c, scale: 1.0 + 10.5 * c, dir: lifted(d, 22.0), what: A_BASIC, far: true } } else { Hit { dmg: 1.33, base: 1.6, scale: 0.3, dir: d.flat().up(0.1), what: A_BASIC, far: true, quiet: true } }
             let _ = m.strike(q.who, who, h)
             return true
         }
@@ -1141,9 +1139,7 @@ fn Match.kit_pad(mut m: Match, k: u64) {
             // Bait taken: no steering for a moment, and the fall is Vane's.
             f.stun = 20
             f.flying = true
-            f.by = z.who
-            f.by_t = 0.0
-            f.by_kind = A_W
+            f.blame(z.who, A_W)
             f.pose(S_TUMBLE)
         } else { f.flying = false }
         m.f[j] = f
@@ -1186,9 +1182,7 @@ fn Match.kit_column(mut m: Match, k: u64) {
         if f.team != z.team {
             f.stun = 16
             f.flying = true
-            f.by = z.who
-            f.by_t = 0.0
-            f.by_kind = A_E
+            f.blame(z.who, A_E)
         } else {
             f.flying = false
             f.stun = 0
@@ -1225,7 +1219,7 @@ fn Match.kit_eye(mut m: Match, k: u64) {
             m.f[j] = f
             let d = f.mid().sub(z.p).flat()
             let way = (if d.len2() > 0.01 { d.norm() } else { heading(j.to_f32() * 2.1, 0.0) }).up(0.55)
-            let _ = m.strike(z.who, j.to_u32(), Hit { dmg: 3.0, base: 15.0, scale: 9.5, dir: way, what: A_R, freeze: 3, far: true })
+            let _ = m.strike(z.who, j.to_u32(), Hit { dmg: 3.0, base: 15.0, scale: 11.0, dir: way, what: A_R, freeze: 3, far: true })
         } else if last && f.kind == H_GOLEM && inside { let _ = m.strike(z.who, j.to_u32(), Hit { dmg: 20.0, base: 15.0, scale: 9.0, dir: f.mid().sub(z.p), what: A_R, far: true }) }
     }
     if last { m.tell(Ev { kind: E_ZONE, p: z.p, who: z.who, mag: z.r, x: 1.0, what: Z_SHOCK }) }

@@ -134,10 +134,12 @@ pub struct Fighter {
     pub hops: u32 = 0, pub wall_v: V3 = V3 {}, pub cling: u32 = 0,
     /// Seconds: until the next ground dash, geyser or pylon, slide boost; left in a cannon's arc; and glide left, 0..1.
     pub dash_cd: f32 = 0.0, pub vent_cd: f32 = 0.0, pub slide_cd: f32 = 0.0, pub arc: f32 = 0.0, pub glide: f32 = 1.0,
-    /// Blows taken in a row, the attacker before the last, the percent at which walls shatter this body, and whether it was spiked.
+    /// Blows taken in a row (a burst of shots is one): the number to show for a string. Then the time since the last, the attacker before the last, the percent at which walls shatter this body, and whether it was spiked.
     pub combo: u32 = 0, pub combo_t: f32 = 0.0, pub aid: u32 = 0xffff, pub aid_t: f32 = 99.0, pub shatter_at: f32 = 120.0, pub spiked: bool = false,
     /// The action moves the body itself this tick; bodies this action has already struck; its strength; a hook that stays without holding.
     pub drive: bool = false, pub struck: [u32; 2] = [0; 2], pub power: f32 = 0.0, pub latched: bool = false,
+    /// How worn each of this fighter's moves is, 0 fresh .. 1 stale, by `what` (15 is the blow that closes a string). See `Fighter.wear`.
+    pub stale: [f32; 16] = [0.0; 16],
 }
 @inline pub fn Fighter.alive(f: Fighter) -> bool { f.state != S_DEAD && !f.out }
 @inline pub fn Fighter.mid(f: Fighter) -> V3 { v3(f.p.x, f.p.y + TALL[f.kind.to_u64()] * 0.55, f.p.z) }

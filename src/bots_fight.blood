@@ -60,6 +60,10 @@ fn Match.bt_tactics(mut m: Match, i: u64, mut b: Brain) {
     let melee = f.kind == H_BASTION || f.kind == H_KAEL
     let range = BT_RANGE[f.kind.to_u64()]
     if b.flee { range += 5.0 }
+    // Between two rushes it keeps its distance, unless there is someone to be finished.
+    let prey = o.hero() && (s.stun > 6 && b.far < 12.0 && o.pct > 100.0 || b.over || o.pct > 150.0)
+    if prey && b.easy && b.beat > 12 && b.far < 14.0 { b.beat = 12 }
+    if b.easy && o.hero() && !prey { range += if melee { 6.5 } else { 4.0 } }
     if !melee { range *= 0.85 + 0.15 * tm.nerve + 0.2 * sinf(m.t * 0.4 + i.to_f32() * 2.0) }
     if melee { range += GIRTH[o.kind.to_u64()] }
     if !s.up && m.f[j].safe > 30 { range = fmax(range, 6.5) }
@@ -77,6 +81,20 @@ fn Match.bt_tactics(mut m: Match, i: u64, mut b: Brain) {
             w = m.minds.nav.out[e.to_u64()]
             range = if melee { 2.0 } else { fmax(range - 5.0, 4.0) }
         }
+    }
+    if b.tour_t > 0 && !prey && !busy && f.state != S_RAIL {
+        // Off to the wind, and back in from wherever it leads.
+        if b.tour.sub(f.p).flat().len2() < 11.0 && absf(b.tour.y - f.p.y) < 3.2 {
+            b.look = f.p.mad(f.v.flat().norm(), 20.0).up(1.5)
+            let _ = b.tap(B_USE, 2)
+            b.beat = 90
+            return
+        }
+        b.spot = b.tour
+        b.walk = true
+        m.bt_ask(i, mut b, b.tour)
+        m.bt_moves(i, mut b, s, tier, mine)
+        return
     }
     b.spot = base.mad(w, -range)
     b.slack = if melee { 0.5 } else { 2.0 }
@@ -105,6 +123,26 @@ fn Match.bt_tactics(mut m: Match, i: u64, mut b: Brain) {
         }
     }
     m.bt_moves(i, mut b, s, tier, mine)
+}
+/// The nearest wind-rail within a short run, if there is floor to take it from.
+fn Match.bt_plan_tour(m: Match, i: u64, mut b: Brain) {
+    let f = m.f[i]
+    if !f.grounded || m.mode == MODE_BREACH { return }
+    let near: f32 = 26.0
+    for r in m.a.rails {
+        if !r.live { continue }
+        let k: u64 = 0
+        while k < r.p.len() {
+            let q = m.minds.nav.nav_at(r.p[k], 1.0, 3.2)
+            let d = r.p[k].sub(f.p).length()
+            if q != NOBODY && d < near && d > 4.0 {
+                near = d
+                b.tour = m.minds.nav.nav_place(m.a, q)
+                b.tour_t = 240
+            }
+            k += 1
+        }
+    }
 }
 /// Asks for a path when the one it has has gone stale.
 fn Match.bt_ask(mut m: Match, i: u64, mut b: Brain, q: V3) {
@@ -248,11 +286,12 @@ fn Match.bt_moves(mut m: Match, i: u64, mut b: Brain, s: Snap, tier: u64, mine: 
     // Whoever threw the bolas is waiting for them to land.
     let down = s.stun > 8 || f.kind == H_VANE && o.stun > 8 && o.by == i.to_u32() && o.by_t > 0.06
     let arm = GIRTH[o.kind.to_u64()] - 0.4
-    b.fire = b.see && s.up && !(f.kind == H_BASTION && d > 4.6 + arm || f.kind == H_KAEL && d > 4.2 + arm) && d < 34.0 && (if f.kind == H_VANE || f.kind == H_SERA { absf(up) < 20.0 } else { up < 3.0 && up > -2.0 })
+    b.fire = b.see && s.up && !(b.easy && hero) && !(f.kind == H_BASTION && d > 4.6 + arm || f.kind == H_KAEL && d > 4.2 + arm) && d < 34.0 && (if f.kind == H_VANE || f.kind == H_SERA { absf(up) < 20.0 } else { up < 3.0 && up > -2.0 })
     // Zero-point discharge: crowded and ripe.
     if f.mods.vent && f.cd[4] <= 0.0 && f.pct > 70.0 && (d < 5.0 || f.pct > 120.0) && awake { let _ = b.tap(B_RELIC, 3) }
     if f.kind == H_BASTION && q && m.bt_rescue(i, mut b, tier) { return }
     if b.cast != 0 || !awake { return }
+    if b.easy && hero && !down && !b.over { return }
     // Follow-ups on someone already reeling need no pause.
     if b.rest > 0 && !down && !b.over { return }
     match f.kind {
@@ -274,7 +313,7 @@ fn Match.bt_moves(mut m: Match, i: u64, mut b: Brain, s: Snap, tier: u64, mine: 
         1 => {
             let n = m.bt_count(f.team, f.p, 11.0)
             let flying = m.bt_over(f.team, f.p, 13.0)
-            if r && (flying > 0 || n >= 2 && ripe > 80.0) { b.bt_mean(B_R, NOBODY, s.p.up(1.0), 0.0, 3.0, pause) } else if w && hero && down && d < 3.4 && level && o.pct > o.shatter_at - 32.0 && b.brink > 5.0 { b.bt_mean(B_W, who, V3 {}, 300.0, 0.25, 8) } else if q && b.see && d > 5.5 && d < 18.5 && hero { b.bt_mean(B_Q, who, V3 {}, 48.0, 0.06, pause) } else if e && level && d > 5.0 && d < 12.0 && b.see && !down && m.bt_firm(f.p, s.p.sub(f.p), 7.0, 19.0) && mine > 2.0 {
+            if r && (flying > 0 || n >= 2 && ripe > 80.0) { b.bt_mean(B_R, NOBODY, s.p.up(1.0), 0.0, 3.0, pause) } else if w && hero && down && d < 3.4 && level && o.pct > o.shatter_at - 32.0 && b.brink > 5.0 { b.bt_mean(B_W, who, V3 {}, 300.0, 0.25, 8) } else if q && b.see && d > 5.5 && d < 18.5 && hero && !m.bt_worried(i) { b.bt_mean(B_Q, who, V3 {}, 48.0, 0.06, pause) } else if e && level && d > 5.0 && d < 12.0 && b.see && !down && m.bt_firm(f.p, s.p.sub(f.p), 7.0, 19.0) && mine > 2.0 {
                 b.free = s.p.sub(f.p).flat().norm()
                 b.free_t = 6
                 let _ = b.tap(B_E, 3)
@@ -328,6 +367,14 @@ fn Match.bt_hurry(m: Match, i: u64) -> bool {
     for o in m.f { if o.team == m.f[i].team && o.alive() && o.haste_t <= 0.0 && o.v.len2() > 36.0 && o.p.sub(m.f[i].p).len2() < 90.0 { n += 1 } }
     n >= 2
 }
+/// Whether a friend near enough to be caught is in such a state that the claw had better be kept for him.
+fn Match.bt_worried(m: Match, i: u64) -> bool {
+    for j in 0..m.f.len() {
+        let o = m.f[j]
+        if j != i && o.team == m.f[i].team && o.alive() && o.pct > 90.0 && o.by_t < 3.0 && o.p.sub(m.f[i].p).len2() < 500.0 { return true }
+    }
+    false
+}
 /// A friend is going over: throw them the cable.
 fn Match.bt_rescue(mut m: Match, i: u64, mut b: Brain, tier: u64) -> bool {
     let f = m.f[i]
@@ -337,7 +384,7 @@ fn Match.bt_rescue(mut m: Match, i: u64, mut b: Brain, tier: u64) -> bool {
         let s = m.bt_past(j, BT_REACT[tier])
         if s.ground || m.minds.nav.nav_at(o.p, 1.0, 16.0) != NOBODY || !m.open(f.mid(), o.mid()) { continue }
         if b.cast == B_Q && b.on == j.to_u32() { return true }
-        b.bt_mean(B_Q, j.to_u32(), V3 {}, 48.0, 0.09, 20)
+        b.bt_mean(B_Q, j.to_u32(), V3 {}, 48.0, 0.14, 20)
         return true
     }
     false

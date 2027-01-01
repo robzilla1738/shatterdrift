@@ -80,6 +80,8 @@ fn Match.bt_walk(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
                 let _ = b.tap(if f.cd[2] <= 0.0 && f.kind != H_KAEL { B_E } else { B_DODGE }, 2)
             }
         }
+        // A wall in passing is as good as a floor.
+        if f.wall_t < 7 && f.hops < 3 && b.hold[5] == 0 && b.air_t > 6 && f.act == A_NONE && m.minds.rng.f() < 0.2 { let _ = b.tap(B_JUMP, 9) }
         // Steering a jump: straight on, and a second jump now and then for height.
         if b.hold[5] == 0 && b.far < 20.0 && b.air_t == 24 && m.minds.rng.f() < 0.12 { let _ = b.tap(B_JUMP, 10) }
     }
@@ -127,9 +129,9 @@ fn Match.bt_flow(mut m: Match, i: u64, mut b: Brain, go: V3, s: f32, straight: b
     }
     if s < 7.2 && !(fall > 0.4 && s > 3.0) { return }
     if go.dot(h) < s * 0.75 { return }
-    if fall > 0.5 { b.low_t = 8 } else if (straight || f.kind == H_VANE && b.far < 24.0 && f.charge < 0.3 && b.free_t == 0) && f.slide_cd <= 0.0 && m.minds.rng.f() < 0.05 {
+    if fall > 0.5 { b.low_t = 8 } else if (straight || f.kind == H_VANE && b.far < 24.0 && f.charge < 0.3 && b.free_t == 0 || b.easy && b.far < 30.0) && f.slide_cd <= 0.0 && m.minds.rng.f() < 0.05 {
         // Vane's pistols drink up a slide, so she takes one whenever there is room in a fight.
-        b.low_t = 26 + m.minds.rng.pick(20) } else if b.hop_t == 0 && (straight || b.far < 22.0) && m.minds.rng.f() < 0.02 && m.bt_clear_ahead(f, 9.0) {
+        b.low_t = 26 + m.minds.rng.pick(20) } else if b.hop_t == 0 && (straight || b.far < 22.0) && m.minds.rng.f() < (if b.easy { 0.06f32 } else { 0.02f32 }) && m.bt_clear_ahead(f, 9.0) {
         let _ = b.tap(B_JUMP, 4 + m.minds.rng.pick(12))
         b.hop_t = 90 + m.minds.rng.pick(140)
     }
@@ -274,7 +276,7 @@ fn Match.bt_ride(mut m: Match, i: u64, mut b: Brain, mut p: Pad) {
             }
         }
     }
-    if safe && (near < 30.0 || since > 220 || !on) {
+    if safe && (near < 30.0 || since > 220 || !on) && (b.tour_t == 0 || since > 70) {
         let _ = b.tap(B_JUMP, 10)
         p.go = b.spot.sub(f.p).flat().norm()
     }

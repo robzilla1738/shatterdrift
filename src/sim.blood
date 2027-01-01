@@ -17,8 +17,12 @@ const SIM_FALL: f32 = 36.0
 const SIM_FLAT: f32 = 0.62
 /// Most any blow can send a body, so nothing ever outruns the ground checks.
 pub const MAG_MAX: f32 = 100.0
-/// Impact speed a wall needs to end someone.
+/// Impact speed the wall Bastion raises needs to end someone; stone asks for more, see `shatter_speed`.
 pub const SHATTER_V: f32 = 28.0
+/// How much harder a shaken body flies than its percent alone would say: nothing to speak of under 60%, near half again at 150%, and ever on.
+pub fn overdrive(pct: f32) -> f32 { 1.0 + 0.45 * smooth(60.0, 150.0, pct) + 0.4 * smooth(150.0, 240.0, pct) }
+/// Blows in a row after which the victim is shaken loose and cannot be struck for a moment.
+pub const STRING_MAX: u32 = 8
 pub const SLIDE_TOP: f32 = 19.0
 const SIM_COYOTE: u32 = 6
 const SIM_BUFFER: u32 = 7
@@ -97,7 +101,7 @@ pub fn Match.below(m: Match, p: V3, up: f32, down: f32) -> Touch { m.sight(p.up(
 
 /// What a body met while moving.
 @derive(Copy)
-struct Bump { floor: bool = false, fnorm: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, fhard: f32 = 0.0, isle: u32 = 0, kind: u32 = 0, wall: bool = false, n: V3 = V3 {}, hard: f32 = 0.0 }
+struct Bump { floor: bool = false, fnorm: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, fhard: f32 = 0.0, isle: u32 = 0, kind: u32 = 0, wall: bool = false, n: V3 = V3 {}, hard: f32 = 0.0, raised: bool = false }
 
 /// Moves a body by `d` in short steps, pushing it out of whatever it meets and taking away the speed that went into it.
 fn Match.sim_shift(m: Match, mut f: Fighter, d: V3) -> Bump {
@@ -145,6 +149,7 @@ fn Match.sim_shift(m: Match, mut f: Fighter, d: V3) -> Bump {
                 out.wall = true
                 out.n = best.n
                 out.hard = fmax(out.hard, into)
+                out.raised = best.kind == G_CRYSTAL && best.isle == NOBODY
             }
             if into > 0.0 { f.v = f.v.mad(best.n, into) }
             let left = one.dot(best.n)
@@ -222,8 +227,10 @@ fn Match.sim_clock(mut m: Match, i: u64) {
     f.age += TICK
     f.aim = p.aim
     f.at = p.at
-    f.by_t += TICK
+    // Whoever put a body in the air keeps the credit for as long as it has not had its feet under it since.
+    if f.grounded || f.by_t < 6.0 || f.state == S_RAIL || f.air_t.to_f32() * TICK + 0.6 < f.by_t { f.by_t += TICK }
     f.aid_t += TICK
+    for k in 0..16 { f.stale[k] *= 1.0 - 0.05 * TICK }
     f.combo_t += TICK
     if f.combo_t > 1.2 { f.combo = 0 }
     let sink: [f32; 9] = [f.slow_t, f.haste_t, f.armor_t, f.heavy_t, f.rail_cd, f.dash_cd, f.vent_cd, f.slide_cd, f.arc]
@@ -294,9 +301,19 @@ fn Match.sim_frozen(mut m: Match, i: u64) {
         }
         if f.cling == 0 {
             f.stop = 0
-            f.v = f.wall.scale(4.5).up(2.0)
-            f.stun = f.stun / 3 + 34
-            f.pose(S_STUN)
+            let hard = -f.wall_v.dot(f.wall)
+            if hard > REBOUND_V {
+                // Too hard to crumple: it comes back off the stone, still flying.
+                f.v = f.wall_v.mad(f.wall, 2.0 * hard).scale(0.66)
+                f.v = f.v.up(fmax(hard * 0.34 - fmax(f.v.y, 0.0) * 0.4, 0.0))
+                f.stun = fmax(f.stun.to_f32(), 30.0).to_u32()
+                f.flying = true
+                f.pose(S_TUMBLE)
+            } else {
+                f.v = f.wall.scale(4.5).up(2.0)
+                f.stun = f.stun / 3 + 26
+                f.pose(S_STUN)
+            }
         }
     } else if f.stop == 0 && f.launch.len2() > 0.0 {
         let p = m.pad[i]
@@ -310,6 +327,8 @@ fn Match.sim_frozen(mut m: Match, i: u64) {
     m.f[i] = f
 }
 
+/// What the air takes from a launched body each second, by its speed.
+pub fn flight_drag(s: f32) -> f32 { 0.12 + 0.005 * s }
 /// Turns a launch toward a wish by at most eighteen degrees, keeping its strength.
 pub fn bend(v: V3, u: V3) -> V3 {
     let s = v.length()
@@ -337,7 +356,8 @@ fn Match.sim_tech(mut m: Match, i: u64) {
     f.tech = 99
     f.press_t = 99
     f.jump_t = 0
-    f.pct = fmax(f.pct - f.pct * f.mods.tech_heal, 0.0)
+    let heal = f.pct * f.mods.tech_heal
+    f.pct = fmax(f.pct - heal, 0.0)
     f.act = A_TECH
     f.act_t = 0
     f.grounded = false
@@ -345,7 +365,7 @@ fn Match.sim_tech(mut m: Match, i: u64) {
     f.pose(S_AIR)
     m.f[i] = f
     m.tell(Ev { kind: E_TECH, p: f.mid(), d: n, who: i.to_u32() })
-    if f.mods.tech_heal > 0.0 { m.tell(Ev { kind: E_HEAL, p: f.mid(), who: i.to_u32(), mag: f.mods.tech_heal * f.pct }) }
+    if f.mods.tech_heal > 0.0 { m.tell(Ev { kind: E_HEAL, p: f.mid(), who: i.to_u32(), mag: heal }) }
 }
 /// What touching ground or teching gives back.
 pub fn Fighter.refresh(mut f: Fighter) {
@@ -536,7 +556,7 @@ fn Match.sim_air(mut m: Match, i: u64, mut f: Fighter, go: V3, up: bool, low: bo
     if !free || f.flying && f.stun > 0 {
         // In flight from a blow. Air drag bites hardest on the fast, so it leaps off and then hangs.
         let s = f.v.length()
-        let drag = expf(-(0.16 + 0.0062 * s) * TICK)
+        let drag = expf(-flight_drag(s) * TICK)
         f.v = f.v.scale(drag)
         f.v.y = fmax(f.v.y - g * (if heavy { 3.0 } else if f.spiked { 0.9 } else if f.flying { 0.62 } else { 1.0 }) * TICK, -60.0)
         return
@@ -949,11 +969,15 @@ fn Match.sim_swing(mut m: Match, i: u64, mut f: Fighter, go: V3) {
 
 // ── hitting walls, leaving the world ────────────────────────────────────────────────────────────
 
+/// A wall met harder than this throws the body back instead of holding it.
+const REBOUND_V: f32 = 22.0
+/// How hard solid stone must be met to end a body at this percent: a great deal just past the threshold, less the further past it is.
+pub fn shatter_speed(pct: f32, at: f32) -> f32 { SHATTER_V + 20.0 * sat(1.0 - (pct - at) / 110.0) }
 /// A launched body meets something solid hard.
 fn Match.sim_slam(mut m: Match, i: u64, b: Bump) {
     let f = m.f[i]
     let who = i.to_u32()
-    if f.pct >= f.shatter_at && b.hard >= SHATTER_V && f.hero() {
+    if f.pct >= f.shatter_at && b.hard >= (if b.raised { SHATTER_V } else { shatter_speed(f.pct, f.shatter_at) }) && f.hero() {
         m.tell(Ev { kind: E_SHATTER, p: f.mid(), d: b.n, who: f.by, other: who, mag: b.hard, x: f.pct })
         let by = f.by.to_u64()
         if f.by_t < 8.0 && by < m.f.len() {
@@ -1080,18 +1104,23 @@ pub fn Match.strike(mut m: Match, att: u32, vic: u32, h: Hit) -> f32 {
         m.kit_parry(att, vic, h)
         return 0.0
     }
-    let dmg = h.dmg * am.dmg
+    let key: u64 = if h.what == A_BASIC && h.scale > 2.0 { 15 } else { (h.what % 15).to_u64() }
+    let worn = if by && h.what != A_NONE { m.f[a].stale[key] } else { 0.0 }
+    // A string that goes on adds less with every blow.
+    let long: f32 = if f.combo_t < 1.2 && f.combo > 2 { fmax(1.0 - 0.15 * (f.combo - 2).to_f32(), 0.3) } else { 1.0 }
+    let dmg = h.dmg * am.dmg * (if f.hero() { long * (1.0 - 0.6 * worn) } else { 1.0 })
     if by {
         m.f[a].dealt += dmg
+        if f.hero() && h.what != A_NONE { m.f[a].wear(key, if h.quiet { 0.012 } else if key == A_BASIC.to_u64() { 0.2 } else { 0.3 }) }
         if am.leech > 0.0 { m.f[a].pct = fmax(m.f[a].pct - dmg * am.leech, 0.0) }
-        if f.by != att {
-            f.aid = f.by
-            f.aid_t = f.by_t
+        // A graze on someone already sent flying is a helping hand, no more.
+        if h.quiet && f.by != att && f.by_t < 4.0 && f.flying {
+            f.aid = att
+            f.aid_t = 0.0
+        } else {
+            f.blame(att, h.what)
+            f.shatter_at = am.shatter_at
         }
-        f.by = att
-        f.by_t = 0.0
-        f.by_kind = h.what
-        f.shatter_at = am.shatter_at
     }
     if !f.hero() {
         let mag = launch_of(h.base, h.scale, 40.0, 1.0, am.launch)
@@ -1119,7 +1148,9 @@ pub fn Match.strike(mut m: Match, att: u32, vic: u32, h: Hit) -> f32 {
     let counter = f.act != A_NONE && f.act_t < kit_windup(f.kind, f.act) && f.act != A_DODGE && f.act != A_MANTLE
     let g: f32 = if counter { 1.25 } else if f.grounded { 1.0 } else { 1.15 }
     if f.grounded && f.state == S_CROUCH { g /= 1.25 }
-    let mag = launch_of(h.base, h.scale * (if spike { am.spike } else { 1.0 }), f.pct, f.weight(), g * am.launch * f.mods.guard)
+    // Past a hundred or so a body begins to come apart, and everything throws it harder.
+    g *= overdrive(f.pct)
+    let mag = launch_of(h.base, h.scale * (if spike { am.spike } else { 1.0 }), f.pct, f.weight(), g * am.launch * f.mods.guard * (1.0 - 0.08 * worn))
     let way = d
     if f.grounded && way.y < 0.12 { way = way.flat().norm().up(0.16).norm() }
     if h.dir.len2() < 0.0001 { way = v3(0.0, 1.0, 0.0) }
@@ -1131,17 +1162,32 @@ pub fn Match.strike(mut m: Match, att: u32, vic: u32, h: Hit) -> f32 {
     // Held in a tempest's eye: blows pile up percent without tearing anyone loose.
     let held = f.state == S_HELD
     if h.quiet || armour || held {
+        // A burst of shots into someone reeling is one more link of the string.
+        if h.quiet && f.combo_t < 1.2 && f.combo_t > 0.2 && f.stun > 0 {
+            f.combo += 1
+            f.combo_t = 0.0
+        }
         if held { f.combo_t = 0.0 } else if !armour { f.v = f.v.add(push.flat().scale(0.35)) } else { f.stop = fmax(f.stop.to_f32(), 2.0).to_u32() }
         m.f[v] = f
         m.tell(Ev { kind: E_HIT, p: f.mid(), d: way, who: att, other: vic, mag: if armour { mag * 0.3 } else { mag }, x: f.pct, what: h.what })
         return mag
     }
+    // A light blow does not stop someone in full flight: it joins what already carries them.
+    let going = if f.stop > 0 { f.launch } else { f.v }
+    if f.flying && f.stun > 0 && f.cling == 0 && going.length() > fmax(mag, 20.0) && !spike { push = going.scale(0.9).add(push.scale(0.4)) }
     f.combo = if f.combo_t < 1.2 { f.combo + 1 } else { 1 }
     f.combo_t = 0.0
     let stop = stop_of(mag) + h.freeze + (if h.fire { 4 } else { 0 })
     f.stop = stop
     f.cling = 0
-    f.stun = stun_of(mag, f.combo) + (h.stun * 60.0).to_u32()
+    // The greatest blows carry well beyond the longest hitstun.
+    f.stun = fmax((if f.flying && push.length() > mag { f.stun } else { 0 }).to_f32(), stun_of(mag, f.combo).to_f32()).to_u32() + clampf((mag - 48.0) * 0.5, 0.0, 20.0).to_u32() + (h.stun * 60.0 * fmax(1.0 - 0.2 * (f.combo - 1).to_f32(), 0.0)).to_u32()
+    if f.combo >= STRING_MAX {
+        // Enough: thrown clear of it, and out of reach until well after.
+        push = way.flat().norm().up(0.55).norm().scale(fmax(mag, 19.0))
+        f.safe = stop + f.stun + 20
+        f.combo_t = 9.0
+    }
     f.launch = push
     f.mag = mag
     f.flying = true
@@ -1177,6 +1223,20 @@ pub fn Match.strike(mut m: Match, att: u32, vic: u32, h: Hit) -> f32 {
         m.f[a].mods.thorns = keep
     }
     mag
+}
+/// The same move again and again wears thin, and any other freshens it.
+fn Fighter.wear(mut f: Fighter, key: u64, by: f32) {
+    for k in 0u64..16 { f.stale[k] = if k == key { fmin(f.stale[k] + by, 1.0) } else { f.stale[k] * (1.0 - by * 0.5) } }
+}
+/// Names who is to be thanked if this body falls. Whoever was named before is remembered as having helped.
+fn Fighter.blame(mut f: Fighter, who: u32, what: u32) {
+    if f.by != who {
+        f.aid = f.by
+        f.aid_t = f.by_t
+    }
+    f.by = who
+    f.by_t = 0.0
+    f.by_kind = what
 }
 /// Dramatic slow motion for `s` real seconds.
 pub fn Match.sim_slow(mut m: Match, pace: f32, s: f32) {

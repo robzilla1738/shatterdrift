@@ -38,10 +38,10 @@ pub fn vm_bots_run(h: u64, n: u32, think: u32, mut o: [f32]) -> u32 {
         for k in 0..q.m.pad.len() { q.m.pad[k].hit = 0 }
         done += 1
         for e in q.m.ev {
-            if e.kind != E_KO && e.kind != E_TECH && e.kind != E_RESCUE && e.kind != E_DEFLECT && e.kind != E_PARRY && e.kind != E_SPIKE && e.kind != E_CAST && e.kind != E_MATCH && e.kind != E_RAIL_ON && e.kind != E_GEYSER && e.kind != E_WALL && e.kind != E_SLIDE && e.kind != E_HIT { continue }
+            if e.kind != E_KO && e.kind != E_TECH && e.kind != E_RESCUE && e.kind != E_DEFLECT && e.kind != E_PARRY && e.kind != E_SPIKE && e.kind != E_CAST && e.kind != E_MATCH && e.kind != E_RAIL_ON && e.kind != E_GEYSER && e.kind != E_WALL && e.kind != E_SLIDE && e.kind != E_WALLJUMP && e.kind != E_HIT { continue }
             let at = 1 + c * 7
             if at + 7 > o.len() { continue }
-            let w: [f32; 7] = [e.kind.to_f32(), e.who.to_f32(), e.other.to_f32(), e.x, q.m.t, e.what.to_f32(), e.mag]
+            let w: [f32; 7] = [e.kind.to_f32(), e.who.to_f32(), e.other.to_f32(), e.x, q.m.t, if e.kind == E_HIT && e.other.to_u64() < q.m.f.len() { (e.what + 16 * q.m.f[e.other.to_u64()].combo).to_f32() } else { e.what.to_f32() }, e.mag]
             for k in 0u64..7 { o[at + k] = w[k] }
             c += 1
         }

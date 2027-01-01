@@ -59,7 +59,7 @@ fn Match.bt_bend(mut m: Match, i: u64, mut b: Brain) {
         for _ in 0..n {
             let q = p
             for _ in 0..2 {
-                v = v.scale(expf(-(0.16 + 0.0062 * v.length()) * 0.05))
+                v = v.scale(expf(-flight_drag(v.length()) * 0.05))
                 v.y -= drop * 0.05
                 p = p.mad(v, 0.05)
             }
@@ -68,7 +68,7 @@ fn Match.bt_bend(mut m: Match, i: u64, mut b: Brain) {
             let t = m.a.ray(q, d.scale(1.0 / fmax(l, 0.01)), l)
             if t.hit {
                 let hard = -v.dot(t.n)
-                score = if f.pct >= f.shatter_at && hard > SHATTER_V - 3.0 { -400.0 } else if t.n.y > 0.6 { 30.0 } else if b.tech { 24.0 } else { 8.0 }
+                score = if f.pct >= f.shatter_at && hard > shatter_speed(f.pct, f.shatter_at) - 3.0 { -400.0 } else if t.n.y > 0.6 { 30.0 } else if b.tech { 24.0 } else { 8.0 }
                 p = t.p
                 break
             }

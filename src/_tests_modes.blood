@@ -124,7 +124,10 @@ test "an anchor is taken by standing there alone, and an isle is lost for it" {
         m.f[0].pct = 0.0
         m.f[3].p = v3(0.0, 100.0, 0.0)
         tmd_run(mut m, 1)
+        // Someone just come back is not counted until he can be struck.
+        if m.rules.goals[g].state == GS_OPEN && m.f[0].safe == 0 { assert m.claim_of(0) == g.to_u32() && m.rules.goals[g].rate > 0.0 }
     }
+    assert m.claim_of(0) == NOBODY
     assert m.rules.goals[g].state == GS_DONE && m.rules.goals[g].owner == 0 && m.rules.squad[0].charges == had + ANCHOR_CHARGES
     assert m.f[0].mods.speed > 1.03
     for _ in 0..1100 {
