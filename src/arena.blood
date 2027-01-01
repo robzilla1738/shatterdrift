@@ -86,7 +86,7 @@ pub fn Solid.sector(mut s: Solid, c: V3, r0: f32, r1: f32, lo: f32, hi: f32, a0:
 /// A straight ramp from the middle of its low edge to the middle of its high edge; `skirt` is how far its sides reach down.
 pub fn Solid.ramp(mut s: Solid, a: V3, b: V3, w: f32, skirt: f32) {
     let f = v3(b.x - a.x, 0.0, b.z - a.z).norm()
-    let x = v3(f.z, 0.0, -f.x).scale(w * 0.5)
+    let x = v3(-f.z, 0.0, f.x).scale(w * 0.5)
     let dn = v3(0.0, -skirt, 0.0)
     let p = a.add(x)
     let q = a.sub(x)

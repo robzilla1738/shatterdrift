@@ -1,0 +1,42 @@
+/// Every solid must face outward, or bodies fall through it and it draws inside out.
+namespace shatterdrift
+
+/// Triangles whose front looks at the middle of a convex piece.
+fn ar_inward(s: Solid) -> u32 {
+    let mid: V3 = V3 {}
+    for p in s.v { mid = mid.add(p) }
+    mid = mid.scale(1.0 / s.v.len().to_f32())
+    let bad: u32 = 0
+    for k in 0..s.v.len() / 3 {
+        let a = s.v[k * 3]
+        let n = s.v[k * 3 + 1].sub(a).cross(s.v[k * 3 + 2].sub(a))
+        if n.dot(a.sub(mid)) <= 0.0 { bad += 1 }
+    }
+    bad
+}
+test "ramps face outward whichever way they climb" {
+    for k in 0..8 {
+        let s = Solid.new()
+        s.ramp(v3(3.0, 1.0, -2.0), v3(3.0, 1.0, -2.0).add(heading(k.to_f32() * 0.785, 0.0).scale(12.0)).up(5.0), 4.0, 1.5)
+        assert s.k.len() == 12
+        assert ar_inward(s) == 0
+    }
+}
+test "boxes and drums face outward" {
+    let s = Solid.new()
+    s.box(v3(1.0, 2.0, 3.0), 0.6, 4.0, 3.0, 2.0)
+    assert ar_inward(s) == 0
+    let d = Solid.new()
+    d.drum(v3(1.0, 2.0, 3.0), 2.0, 1.5, 6.0, 12)
+    assert ar_inward(d) == 0
+}
+test "a ramp holds what stands on it" {
+    let a = Arena.none()
+    let s = Solid.new()
+    s.ramp(v3(0.0, 0.0, 0.0), v3(0.0, 5.0, 10.0), 4.0, 1.5)
+    let _ = a.add("T", V3 {}, 0.0, move s)
+    let t = a.under(v3(0.5, 2.5, 5.0), 2.0, 4.0)
+    assert t.hit
+    assert absf(t.p.y - 2.5) < 0.01
+    assert t.n.y > 0.8
+}
