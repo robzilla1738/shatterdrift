@@ -19,6 +19,8 @@ fn Forge.mk_open(mut b: Forge) -> MkSet {
     if b.m.mat == 0 { b.m.tex(L_MARBLE, 4, MK_STONE) }
     MkSet { mat: b.m.mat, tint: b.m.tint }
 }
+/// Spreads the stone's cracks over small pieces, so a baluster shows one vein rather than a whole wall's worth.
+fn Forge.mk_fine(mut b: Forge) { if b.m.mat & 255 == M_TEX && (b.m.mat >> 8) & 255 == L_MARBLE { b.m.mat = (b.m.mat & 0xff00ffff) | (1 << 16) } }
 fn Forge.mk_back(mut b: Forge, s: MkSet) { b.m.set(s.mat, s.tint) }
 pub fn Forge.gold(mut b: Forge) { b.m.set(mat4b(M_METAL, 70, 88, 0), MK_GOLD) }
 pub fn Forge.glow(mut b: Forge, tint: u32, strength: u32, pulse: u32) { b.m.set(mat4b(M_GLOW, strength, pulse, 0), tint) }
@@ -1143,7 +1145,10 @@ fn Forge.mk_spike(mut b: Forge, p: V3, d: V3, h: f32, r: f32, seg: u32) {
 const MK_TURN: [(f32, f32); 9] = [(0.085, 0.80), (0.085, 0.75), (0.045, 0.70), (0.040, 0.58), (0.072, 0.42), (0.100, 0.30), (0.088, 0.22), (0.045, 0.17), (0.095, 0.12)]
 /// Rails along a path and turned posts beneath, with square posts every few metres.
 fn Forge.mk_balusters(mut b: Forge, q: MkPath, len: f32, at: |f32| -> (V3, f32)) {
-    let st = b.mk_open()
+    let _ = b.mk_open()
+    let was = b.m.mat
+    b.mk_fine()
+    let st = MkSet { mat: b.m.mat, tint: b.m.tint }
     b.m.mould(q.p, q.o, q.u, [(-0.15, 0.0), (-0.15, 0.10), (-0.11, 0.13), (0.11, 0.13), (0.15, 0.10), (0.15, 0.0)], false)
     b.m.mould(q.p, q.o, q.u, [(-0.10, 0.79), (-0.16, 0.86), (-0.17, 0.94), (-0.11, 0.99), (0.11, 0.99), (0.17, 0.94), (0.16, 0.86), (0.10, 0.79), (-0.10, 0.79)], false)
     b.gold()
@@ -1162,9 +1167,10 @@ fn Forge.mk_balusters(mut b: Forge, q: MkPath, len: f32, at: |f32| -> (V3, f32))
         let n = fmax(len / bays.to_f32() / 0.46, 2.0).to_u32()
         for j in 1..n {
             let (e, _) = at((k.to_f32() + j.to_f32() / n.to_f32()) / bays.to_f32())
-            b.m.turned(e, MK_TURN, 6)
+            b.m.turned(e, MK_TURN, 7)
         }
     }
+    b.m.mat = was
 }
 /// A balustrade with turned posts, straight or along an arc. Low enough to vault.
 pub fn Forge.rail_wall(mut b: Forge, a: V3, e: V3) {
@@ -1397,6 +1403,7 @@ fn Forge.mk_tuft(mut b: Forge, p: V3, lean: V3, h: f32, n: u32) {
         b.leaf.tri(i, i + 1, i + 2)
     }
 }
+fn mk_ragged(u: f32, s: u32) -> f32 { 0.46 + 0.98 * fbm(u, 0.3, 9, 3, s) }
 /// Grass and flowers over a disc; `dense` 1 is a lawn. No ground of its own.
 pub fn Forge.meadow(mut b: Forge, c: V3, r: f32, dense: f32) {
     if !b.look { return }
@@ -1408,7 +1415,7 @@ pub fn Forge.meadow(mut b: Forge, c: V3, r: f32, dense: f32) {
     let n = clampf(r * 7.0, 14.0, 60.0).to_u32()
     for i in 0..n {
         let u = i.to_f32() / n.to_f32()
-        let p = c.mad(heading(u * TAU, 0.0), r * (0.74 + 0.42 * fbm(u, 0.3, 7, 3, s))).up(0.012)
+        let p = c.mad(heading(u * TAU, 0.0), r * mk_ragged(u, s)).up(0.012)
         let _ = b.m.vert(p, v3(0.0, 1.0, 0.0), p.x, p.z)
     }
     for i in 0..n { b.m.tri(mid, mid + 1 + i, mid + 1 + (i + 1) % n) }
@@ -1418,7 +1425,7 @@ pub fn Forge.meadow(mut b: Forge, c: V3, r: f32, dense: f32) {
     for _ in 0..tufts {
         let a = b.rng.range(0.0, TAU)
         let k = b.rng.f().sqrt()
-        let p = c.mad(heading(a, 0.0), r * k * (0.80 + 0.36 * fbm(a / TAU, 0.3, 7, 3, s)))
+        let p = c.mad(heading(a, 0.0), r * k * 1.06 * mk_ragged(a / TAU, s))
         b.mk_tuft(p, V3 {}, mix(0.42, 0.20, k * k) * (0.6 + 0.8 * vnoise(p.x * 0.7 + 50.0, p.z * 0.7 + 50.0, 128, 5)), 4)
     }
     for _ in 0..(area * dense * 0.8).to_u32() {

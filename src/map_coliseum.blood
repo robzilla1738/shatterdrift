@@ -90,10 +90,10 @@ fn cs_rim(a: f32) -> f32 {
 fn cs_cut(a: f32) -> [V3; 11] {
     let r = cs_rim(a)
     let u = fract(a / TAU + 2.0)
-    let h = 0.66 + 0.68 * fbm(u, 0.2, 7, 2, 91)
+    let h = 0.44 + 1.0 * fbm(u, 0.2, 9, 2, 91)
     [
-        v3(r, CS_SHELF, 0.0), v3(r * 0.985, 0.0, 0.0), v3(r * 0.93, -5.5, 0.0), v3(r * 0.80, -11.5 * h, 0.0), v3(r * 0.60, -18.0 * h, 0.0), v3(r * 0.42, -25.0 * h, 0.0),
-        v3(r * 0.32, -25.5 * h, 0.0), v3(10.6, -15.0, 0.0), v3(7.9, -8.0, 0.0), v3(6.3, -3.0, 0.0), v3(5.9, -0.7, 0.0),
+        v3(r, CS_SHELF, 0.0), v3(r * 0.985, 0.0, 0.0), v3(r * 0.95, -5.5, 0.0), v3(r * 0.87, -12.5 * h, 0.0), v3(r * 0.68, -20.0 * h, 0.0), v3(r * 0.45, -28.0 * h, 0.0),
+        v3(r * 0.33, -27.0 * h, 0.0), v3(10.6, -15.0, 0.0), v3(7.9, -8.0, 0.0), v3(6.3, -3.0, 0.0), v3(5.9, -0.7, 0.0),
     ]
 }
 fn Forge.cs_rock(mut b: Forge) {
@@ -135,14 +135,16 @@ fn Forge.cs_rock(mut b: Forge) {
             let s = j.to_f32() / (h - 1).to_f32()
             let c = curve_at(cut, s)
             let t = curve_at(cut, fmin(s + 0.02, 1.0)).sub(curve_at(cut, fmax(s - 0.02, 0.0))).norm()
-            let k = (mk_crag(u, s * 0.96, 30, 5) + 0.25) * 2.5 * smooth(0.0, 0.06, s) * smooth(1.0, 0.86, s)
+            // Great buttresses first, then the splits in them.
+            let butt = cells(u, fract(s * 0.20 + 0.1), 13, 23)
+            let k = (mk_crag(u, s * 0.96, 30, 5) * 2.4 + (h01(butt.2) - 0.30) * 4.2 * smooth(0.0, 0.10, butt.1 - butt.0) - 0.3) * smooth(0.0, 0.07, s) * smooth(0.95, 0.72, s)
             g[(j * w + i).to_u64()] = d.scale(c.x - t.y * k).up(c.y + t.x * k)
         }
     }
     b.m.set(mat4b(M_TRI, L_CLIFF, 2, 128), 0xffffffff)
     b.m.mk_sheet(g, w, h, false, |i, j| {
         let p = g[(j * w + i).to_u64()]
-        mk_blend(mk_blend(0xfffff6e6, 0xffe4d8c4, vnoise(p.y * 0.5 + 40.0, 0.5, 97, 3)), 0xffc8b0a0, (4.0 - p.y) / 34.0)
+        mk_blend(mk_blend(0xfffff6e6, 0xfff0e6d8, vnoise(p.y * 0.5 + 40.0, 0.5, 97, 3)), 0xfff0dcd0, (4.0 - p.y) / 34.0)
     })
     // The shelf's grass, in two rings so it can undulate a little where nobody treads.
     b.m.set(mat4b(M_TRI, L_GRASS, 4, 128), 0xffffffff)
@@ -164,7 +166,15 @@ fn Forge.cs_rock(mut b: Forge) {
         let x = v3(d.z, 0.0, -d.x).scale(b.rng.range(-1.6, 1.6))
         b.m.limb([d.scale(r - 0.4).up(3.0), d.scale(r + 1.0).up(3.0 - l * 0.25).add(x.scale(0.3)), d.scale(r + 0.9).up(3.0 - l * 0.6), d.scale(r + 1.3).add(x).up(3.0 - l)], b.rng.range(0.10, 0.24), 0.02, 5, 8)
     }
-    b.debris(v3(0.0, -9.0, 0.0), 47.0, 13.0, 46)
+    b.debris(v3(0.0, -9.0, 0.0), 47.0, 13.0, 44)
+    b.m.set(mat4b(M_TRI, L_CLIFF, 4, 128), 0xffffffff)
+    for k in 0..14 {
+        // Bigger pieces that broke from the gaps, in two loose trails.
+        let t = (k % 7).to_f32()
+        let m: f32 = if k < 7 { 1.0 } else { -1.0 }
+        let z = 1.9 - t * 0.20 + b.rng.range(-0.4, 0.4)
+        b.m.boulder(cs_p(m * (121.0 + b.rng.range(-5.0, 5.0) - t * 1.5), 42.5 + t * 1.5, -2.5 - t * 1.3 + b.rng.range(-1.2, 1.2)), v3(z, z * 1.15, z * 0.85), b.rng.next() >> 8)
+    }
 }
 
 // ── isle 0: terraces ────────────────────────────────────────────────────────────────────────────
@@ -178,7 +188,7 @@ fn cs_sweep(s: f32) -> [V3; 6] {
     [cs_p(141.0 * s, 35.2, CS_Y2), cs_p(131.0 * s, 39.2, 7.75), cs_p(119.5 * s, 40.2, 6.35), cs_p(110.0 * s, 37.4, 4.95), cs_p(105.5 * s, 32.8, 4.20), cs_p(104.0 * s, 28.6, CS_Y1 + 0.03)]
 }
 /// The short chutes that throw a slider clean across the pit.
-fn cs_leap(s: f32) -> [V3; 5] { [cs_p(135.0 * s, 17.05, CS_Y1), cs_p(135.0 * s, 14.6, 2.85), cs_p(135.0 * s, 11.8, 1.15), cs_p(135.0 * s, 9.3, 0.32), cs_p(135.0 * s, 7.3, 0.50)] }
+fn cs_leap(s: f32) -> [V3; 6] { [cs_p(135.0 * s, 17.05, CS_Y1), cs_p(135.0 * s, 14.9, 2.55), cs_p(135.0 * s, 12.7, 0.95), cs_p(135.0 * s, 10.5, 0.25), cs_p(135.0 * s, 8.4, 0.85), cs_p(135.0 * s, 6.5, 2.42)] }
 
 fn cs_terraces(mut b: Forge) {
     b.cs_rock()
@@ -442,10 +452,36 @@ fn cs_ruins(mut b: Forge) {
         b.rail_arc(c, 3.95, a + 0.45, a + 1.35)
         b.cs_medal(c, 2.6)
     }
+    // Broken parapets and garden walls: cover, and something to be thrown against.
+    for s in 0..2 {
+        let m: f32 = if s == 0 { 1.0 } else { -1.0 }
+        b.of(L_MARBLE, 4, MK_STONE)
+        b.wall_ruin(cs_p(131.0 * m, 33.4, CS_Y1), cs_p(140.4 * m, 33.2, CS_Y1), 3.6, 0.8)
+        b.wall_ruin(cs_p(147.5 * m, 20.0, CS_Y1), cs_p(147.5 * m, 24.6, CS_Y1), 2.6, 0.7)
+        b.wall_ruin(cs_p(84.0 * m, 21.4, CS_Y1), cs_p(72.5 * m, 22.2, CS_Y1), 2.2, 0.7)
+        // Urns on plinths where paths meet.
+        for q in [(33.0f32, 24.4f32, 4.0f32), (172.0f32, 27.9f32, 4.0f32), (22.5f32, 35.6f32, 8.5f32), (97.5f32, 32.9f32, 4.0f32)] { b.cs_urn(cs_p(q.0 * m, q.1, q.2)) }
+    }
     b.cs_medal(cs_p(57.0, 34.5, CS_Y2), 2.8)
     b.cs_medal(cs_p(-57.0, 34.5, CS_Y2), 2.8)
     b.cs_medal(cs_p(150.0, 34.0, CS_Y2), 2.8)
     b.cs_medal(cs_p(210.0, 34.0, CS_Y2), 2.8)
+}
+/// A marble urn with gold bands on a square plinth.
+fn Forge.cs_urn(mut b: Forge, p: V3) {
+    if b.hard { b.s.drum(p, 0.55, 0.45, 1.9, 6) }
+    if !b.look { return }
+    b.of(L_MARBLE, 5, MK_STONE)
+    let f = M4.yaw(p, yaw_of(p))
+    b.m.brick(f, v3(0.0, 0.11, 0.0), v3(0.56, 0.11, 0.56), 0.03, 0.0)
+    b.m.brick(f, v3(0.0, 0.46, 0.0), v3(0.43, 0.25, 0.43), 0.03, 0.0)
+    b.m.brick(f, v3(0.0, 0.77, 0.0), v3(0.51, 0.06, 0.51), 0.02, 0.0)
+    b.m.turned(p, [(0.40, 1.92), (0.52, 1.94), (0.54, 1.88), (0.40, 1.80), (0.36, 1.70), (0.52, 1.52), (0.56, 1.36), (0.50, 1.20), (0.30, 1.04), (0.15, 0.97), (0.14, 0.93), (0.27, 0.88), (0.29, 0.83)], 14)
+    b.gold()
+    b.m.turned(p, [(0.53, 1.58), (0.57, 1.56), (0.585, 1.50), (0.54, 1.48)], 14)
+    b.m.turned(p, [(0.18, 1.00), (0.20, 0.96), (0.18, 0.92)], 10)
+    for k in 0..4 { b.mk_gem_at(f.point(v3(0.0, 0.46, 0.0)).mad(heading(yaw_of(p) + k.to_f32() * PI * 0.5, 0.0), 0.43), yaw_of(p) + k.to_f32() * PI * 0.5, 0.15, 0.13) }
+    b.mk_clump(p.up(2.0), v3(0.46, 0.30, 0.46), 12, p.up(1.6), 0xff9ce8b0)
 }
 /// A low stone kerb round a planted bed; feet step over it.
 fn Forge.cs_kerb(mut b: Forge, p: V3, r: f32) {
@@ -510,7 +546,7 @@ fn cs_gardens(mut b: Forge) {
         b.lamp(cs_p(97.5 * m, 20.5, CS_Y1), MK_CYAN)
         b.banner(cs_p(168.5 * m, 36.0, CS_Y2), cs_in(168.5 * m), 7.0, 0xffb4682c)
         b.banner(cs_p(13.5 * m, 37.2, CS_Y2), cs_in(13.5 * m), 7.0, 0xffb4682c)
-        b.banner(cs_p(56.0 * m, 30.8, CS_Y2), cs_in(56.0 * m), 5.5, 0xffb4682c)
+        b.banner(cs_p(49.5 * m, 38.6, CS_Y2), cs_in(49.5 * m), 6.5, 0xffb4682c)
     }
     b.rune(v3(0.0, 0.0, 0.0).add(cs_p(0.0, 11.6, 0.0)), 2.7, MK_CYAN)
     b.rune(cs_p(180.0, 11.6, 0.0), 2.7, MK_CYAN)
@@ -578,6 +614,7 @@ fn Forge.cs_span(mut b: Forge) {
             let p = v3(-cosf(a) * rr * 0.86, sinf(a) * rr * 1.12 - 0.5, (if e & 4 != 0 { w } else { -w }) * 0.95)
             q[e.to_u64()] = p.add(v3(mk_at(p, 2) - 0.5, mk_at(p, 3) - 0.5, mk_at(p, 4) - 0.5).scale(0.5))
         }
+        b.m.mat = mat4b(M_TRI, L_CLIFF, 3, if k > 2 && k < 6 { 128 } else { 1 })
         // The two neighbours of a joint hash different corners, so each block is its own split boulder.
         if b.look { b.m.stone(q, 0.16) }
         if b.hard {
