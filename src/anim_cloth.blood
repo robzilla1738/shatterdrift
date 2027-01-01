@@ -4,17 +4,18 @@
 namespace shatterdrift
 
 /// How an extra bone moves. One that is not free rides on its parent. `hold` is the pull toward its rest place for each
-/// metre away, `drag` how readily the wind takes it, `fold` how far it may turn against its rest (-1 is all the way).
+/// metre away, `drag` how readily the wind takes it, `fold` how far it may turn against its rest (-1 is all the way),
+/// `ride` how much of its anchor's moving it shares, so that quick shoulders do not crack it like a whip.
 @derive(Copy)
-struct Hang { tip: V3 = V3 {}, free: bool = false, hold: f32 = 100.0, drag: f32 = 4.0, fall: f32 = 9.0, flap: f32 = 0.25, fold: f32 = -0.3 }
+struct Hang { tip: V3 = V3 {}, free: bool = false, hold: f32 = 100.0, drag: f32 = 4.0, fall: f32 = 9.0, flap: f32 = 0.25, fold: f32 = -0.3, ride: f32 = 0.0 }
 
 fn cl_hang(kind: u32, e: u64, r: Rig) -> Hang {
     if kind == H_VANE {
-        if e < 5 { return Hang { tip: if e < 4 { r.ex[e + 1] } else { v3(0.10, 0.895, -0.235) }, free: true, hold: 70.0 / (1.0 + e.to_f32()), drag: 5.5, fall: 5.5, flap: 0.20 } }
+        if e < 5 { return Hang { tip: if e < 4 { r.ex[e + 1] } else { v3(0.10, 0.895, -0.235) }, free: true, hold: 70.0 / (1.0 + e.to_f32()), drag: 5.5, fall: 5.5, flap: 0.20, fold: 0.0, ride: 0.35 } }
         if e < 7 { return Hang { tip: r.ex[e].add(v3(0.0, -0.20, -0.03)), free: true, hold: 260.0, drag: 3.0, fall: 9.0, flap: 0.12 } }
     }
     if kind == H_KAEL {
-        if e < 4 { return Hang { tip: if e < 3 { r.ex[e + 1] } else { v3(0.19, 0.700, -0.240) }, free: true, hold: 130.0 / (1.0 + e.to_f32()), drag: 3.2, fall: 12.0, flap: 0.18 } }
+        if e < 4 { return Hang { tip: if e < 3 { r.ex[e + 1] } else { v3(0.19, 0.700, -0.240) }, free: true, hold: 130.0 / (1.0 + e.to_f32()), drag: 3.0, fall: 13.0, flap: 0.15, fold: 0.60, ride: 0.82 } }
         if e < 6 { return Hang { tip: r.ex[e].add(v3(0.0, -0.36, if e == 4 { 0.03f32 } else { -0.05f32 })), free: true, hold: 110.0, drag: 3.2, fall: 9.0, flap: 0.14 } }
     }
     if kind == H_SERA {
@@ -81,8 +82,10 @@ pub fn Anim.cloth(mut a: Anim, kind: u32, r: Rig, turn: M4, floor: f32, fresh: b
                 if fresh && s == 0 {
                     a.tip[e] = want
                     a.tipv[e] = V3 {}
+                    a.rest[e] = want
                 }
-                let was = a.tip[e]
+                let was = a.tip[e].mad(want.sub(a.rest[e]), q.ride)
+                a.rest[e] = want
                 let v = a.tipv[e]
                 // Flutter runs down the cloth across the wind.
                 let fl = sinf(a.t * (7.0 + blow * 0.45) - e.to_f32() * 1.15) * q.flap * blow

@@ -32,7 +32,7 @@ pub struct Anim {
     /// Which way each held thing points, in the body's frame.
     pub held: [V3; 2] = [V3 {}; 2],
     /// Cloth weights.
-    pub tip: [V3; 13] = [V3 {}; 13], pub tipv: [V3; 13] = [V3 {}; 13], pub wind: V3 = V3 {},
+    pub tip: [V3; 13] = [V3 {}; 13], pub tipv: [V3; 13] = [V3 {}; 13], pub rest: [V3; 13] = [V3 {}; 13], pub wind: V3 = V3 {},
 }
 
 /// What stands in for the game when a body is only being looked at.
