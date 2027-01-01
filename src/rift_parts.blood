@@ -528,9 +528,7 @@ pub fn Forge.rp_aqueduct(mut b: Forge, p: V3, q: V3, w: f32, low: f32, bays: u32
         b.hard = was
     }
     if b.look {
-        b.glass.set(mat4b(M_WATER, 0, 0, 0), 0xffffffff)
-        let z = w * 0.5 - 0.6
-        b.glass.quad(p.mad(x, z).up(0.22), q.mad(x, z).up(0.22), q.mad(x, -z).up(0.22), p.mad(x, -z).up(0.22))
+        b.brook([p.up(0.22), q.up(0.22)], w * 0.5 - 0.6)
     }
     let bay = len / bays.to_f32()
     for k in 0..bays + 1 {
@@ -932,23 +930,26 @@ pub fn Forge.rp_lava(mut b: Forge, p: V3, q: V3, w: f32) {
     b.m.quad_uv(p.sub(x), q.sub(x), q.add(x), p.add(x), 0.0, 0.0, d.length(), w)
 }
 
-/// Still or sliding water over part of a ring. Picture only.
+/// Still water over part of a ring, shallow along its banks. Picture only.
 pub fn Forge.rp_water(mut b: Forge, c: V3, r0: f32, r1: f32, a0: f32, a1: f32, seg: u32) {
     if !b.look { return }
-    b.glass.set(mat4b(M_WATER, 0, 0, 0), 0xffffffff)
     let base = b.glass.count()
+    let whole = a1 - a0 > TAU - 0.01
+    let bank = fmin((r1 - r0) * 0.35, 1.3)
     for k in 0..seg + 1 {
         let u = heading(mix(a0, a1, k.to_f32() / seg.to_f32()), 0.0)
-        for e in 0..2 {
-            let p = c.mad(u, if e == 0 { r0 } else { r1 })
+        for e in 0..4 {
+            let dry = e == 0 || e == 3 || !whole && (k == 0 || k == seg)
+            b.glass.set(mat4b(M_WATER, 0, 0, 0), if dry { 0x00ffffff } else { 0xffffffff })
+            let p = c.mad(u, if e == 0 { r0 } else if e == 1 { r0 + bank } else if e == 2 { r1 - bank } else { r1 })
             let _ = b.glass.vert(p, v3(0.0, 1.0, 0.0), p.x, p.z)
         }
     }
-    for k in 0..seg {
-        let q = base + k * 2
-        b.glass.tri(q, q + 1, q + 3)
-        b.glass.tri(q, q + 3, q + 2)
-    }
+    for k in 0..seg { for e in 0u32..3 {
+        let q = base + k * 4 + e
+        b.glass.tri(q, q + 1, q + 5)
+        b.glass.tri(q, q + 5, q + 4)
+    } }
 }
 /// A metal trough to slide down, top first: a polished bed between rolled lips that glow.
 pub fn Forge.rp_chute(mut b: Forge, pts: [V3], w: f32, glow: u32) {

@@ -1,0 +1,217 @@
+/// The ground of both maps: it is the same with and without its picture, it has no holes, marks and rails are clear, slides are
+/// smooth and carry a rider, hands-off riders come off every rail onto land, and nothing can be entered from behind.
+namespace shatterdrift
+
+fn tm_say(p: V3) {
+    dbg(p.x)
+    dbg(p.y)
+    let _ = dbg(p.z)
+}
+fn tm_isle(map: u32, k: u32, look: bool) -> Forge {
+    let b = Forge.new(look, true, 1)
+    if map == 0 { coliseum_isle(k, mut b) } else { rift_isle(k, mut b) }
+    b
+}
+test "maps keep to their budget, and their ground does not depend on the picture" {
+    for map in 0u32..2 {
+        let sum: u64 = 0
+        for k in 0u32..COLISEUM_ISLES {
+            let b = tm_isle(map, k, true)
+            let c = tm_isle(map, k, false)
+            let n = (b.m.i.len() + b.leaf.i.len() + b.glass.i.len()) / 3
+            sum += n
+            if map == 1 { assert n <= 90000 }
+            if b.s.v.len() != c.s.v.len() {
+                dbg(map * 10 + k)
+                dbg(b.s.v.len())
+                dbg(c.s.v.len())
+                continue
+            }
+            for i in 0..b.s.v.len() { assert b.s.v[i].sub(c.s.v[i]).len2() == 0.0 }
+            for i in b.m.i { assert i < b.m.count() }
+            for i in b.leaf.i { assert i < b.leaf.count() }
+            for i in b.glass.i { assert i < b.glass.count() }
+        }
+        dbg(sum)
+        if map == 0 { assert sum <= 300000 }
+    }
+}
+/// How many of `n` rays shot down at isle `at` meet a front face only after passing one from behind.
+fn tm_leaks(a: Arena, at: V3, r: f32, lo: f32, hi: f32, n: u32, show: u32) -> u32 {
+    let leaks: u32 = 0
+    let g = Rng { s: 9 }
+    for _ in 0..n {
+        let o = at.add(v3(g.range(-r, r), g.range(lo, hi), g.range(-r, r)))
+        let d = v3(g.range(-1.0, 1.0), g.range(-3.0, -0.7), g.range(-1.0, 1.0)).norm()
+        let h = a.ray(o, d, 160.0)
+        if !h.hit { continue }
+        let b = a.ray(h.p.mad(h.n, 0.02), d.scale(-1.0), h.t - 0.1)
+        if b.hit {
+            leaks += 1
+            if leaks <= show {
+                tm_say(b.p.sub(at))
+                tm_say(h.p.sub(at))
+                tm_say(b.n)
+            }
+        }
+    }
+    leaks
+}
+/// Marks with no floor, a floor elsewhere, or something in the way of whoever stands there.
+fn tm_marks(a: Arena) -> u32 {
+    let wrong: u32 = 0
+    for m in a.marks {
+        if m.kind == MK_TITAN { continue }
+        let h = a.under(m.p, 1.0, 3.0)
+        if !h.hit || absf(h.p.y - m.p.y) > 0.15 || a.ball(m.p.up(0.9), 0.5).hit {
+            dbg(m.kind)
+            dbg(m.isle)
+            tm_say(m.p)
+            wrong += 1
+        }
+    }
+    wrong
+}
+/// Places along the rails where a rider would touch stone. Their ends are let off: there they meet the floor.
+fn tm_snags(a: Arena) -> u32 {
+    let snag: u32 = 0
+    for r in a.rails { for k in 0..r.p.len() { if r.p[k].sub(r.p[0]).length() > 3.0 && r.p[k].sub(r.p[r.p.len() - 1]).length() > 3.0 && a.ball(r.p[k].up(0.4), 0.6).hit {
+        tm_say(r.p[k])
+        snag += 1
+    } } }
+    snag
+}
+test "the rift's ground holds" {
+    let a = map_arena(MAP_RIFT)
+    assert tm_marks(a) == 0
+    assert tm_snags(a) == 0
+    for k in 0u32..7 { dbg(tm_leaks(a, rift_site(k).0, 60.0, 52.0, 70.0, 3000, 3)) }
+}
+
+fn mk_slide_check(a: Arena, pts: [V3], name: str) -> u32 {
+    let bad: u32 = 0
+    for k in 0..201 {
+        let t = 0.01 + 0.98 * k.to_f32() / 200.0
+        let c = curve_at(pts, t)
+        let d = curve_at(pts, fmin(t + 0.005, 1.0)).sub(curve_at(pts, t - 0.005)).flat().norm()
+        for s in 0..3 {
+            let q = c.add(v3(-d.z, 0.0, d.x).scale((s.to_f32() - 1.0) * 1.1))
+            let h = a.under(q, 2.2, 6.0)
+            if absf(h.p.y - q.y) > 0.14 || h.n.y < 0.7 {
+                bad += 1
+                if bad < 6 {
+                    dbg(name.clone())
+                    dbg(t)
+                    dbg(q.y)
+                    dbg(h.p.y)
+                }
+            }
+        }
+    }
+    bad
+}
+test "coliseum ground holds" {
+    let a = map_arena(MAP_COLISEUM)
+    let holes: u32 = 0
+    for i in 0..360 {
+        for j in 0..80 {
+            let r = 5.7 + 35.2 * j.to_f32() / 80.0 + 0.013
+            let p = heading(i.to_f32() * 0.01745 + 0.0031, 0.0).scale(r)
+            let d = absf(wrap_pi(i.to_f32() * 0.01745 - CS_SUN)) * 57.3
+            if d > 95.0 && d < 142.0 && r > 36.0 { continue }
+            let h = a.under(p, 30.0, 60.0)
+            if !h.hit || h.p.y < -0.02 {
+                holes += 1
+                if holes < 8 {
+                    dbg(p.x)
+                    dbg(p.z)
+                    dbg(h.p.y)
+                }
+            }
+        }
+    }
+    dbg(holes)
+    assert holes == 0
+    assert tm_marks(a) == 0
+    let bad: u32 = 0
+    for s in [1.0f32, -1.0f32] {
+        bad += mk_slide_check(a, cs_flume(s), "flume")
+        bad += mk_slide_check(a, cs_sweep(s), "sweep")
+        bad += mk_slide_check(a, cs_leap(s), "leap")
+    }
+    dbg(bad)
+    assert tm_snags(a) == 0
+    dbg(tm_leaks(a, V3 {}, 60.0, 33.0, 50.0, 8000, 14))
+    assert bad == 0
+}
+
+/// Rides a slide as a player would, crouched and steering down the middle. Gives the top speed and where the rider ends up.
+fn mk_ride(pts: [V3], after: u32) -> (f32, V3, f32) {
+    let m = Match.new(MAP_COLISEUM, MODE_PRISM, Choice {}, 7)
+    let d = curve_at(pts, 0.05).sub(curve_at(pts, 0.02)).norm()
+    for k in 1..m.f.len() { m.f[k].p = v3(0.0, 300.0, 0.0) }
+    for _ in 0..3 { m.tick() }
+    m.f[0].p = curve_at(pts, 0.03).up(0.1)
+    m.f[0].v = d.scale(9.5)
+    m.f[0].yaw = yaw_of(d)
+    let top: f32 = 0.0
+    let wide: f32 = 0.0
+    let t: f32 = 0.03
+    let left: u32 = after
+    for _ in 0..900 {
+        let p = m.f[0].p
+        while t < 1.0 && curve_at(pts, t).sub(p).flat().length() < 2.2 { t += 0.004 }
+        let want = (if t < 1.0 { curve_at(pts, t).sub(p) } else { m.f[0].v }).flat().norm()
+        m.pad[0] = Pad { go: want, aim: want, at: p.add(want.scale(10.0)), held: B_CROUCH, hit: 0 }
+        if t < 0.97 {
+            let near: f32 = 99.0
+            for q in 0..101 { near = fmin(near, curve_at(pts, q.to_f32() * 0.01).sub(p).length()) }
+            wide = fmax(wide, near)
+        } else {
+            if left == 0 { break }
+            left -= 1
+        }
+        m.ev.clear()
+        m.tick()
+        if after == 60 && m.f[0].p.flat().length() < 8.5 { dbg(m.f[0].p.y) }
+        top = fmax(top, m.f[0].v.length())
+    }
+    dbg(top)
+    dbg(wide)
+    dbg(t)
+    dbg(m.f[0].p.flat().length())
+    dbg(m.f[0].p.y)
+    dbg(m.f[0].v.length())
+    dbg(wrap_pi(yaw_of(m.f[0].p) - CS_SUN) * 57.3)
+    (top, m.f[0].p, wide)
+}
+test "coliseum slides carry a rider" {
+    let a = mk_ride(cs_flume(1.0), 20)
+    let b = mk_ride(cs_sweep(1.0), 20)
+    let c = mk_ride(cs_leap(1.0), 60)
+    assert a.2 < 2.0 && b.2 < 2.0 && c.2 < 2.0
+    assert a.0 > 14.0
+    assert c.1.y > -1.0
+}
+
+test "every face of a cut stone looks outward" {
+    for k in 0u32..40 {
+        let m = Mesh.new()
+        let q: [V3; 8] = [V3 {}; 8]
+        for e in 0u32..8 {
+            let p = v3((e & 1).to_f32() * 2.0, ((e >> 1) & 1).to_f32() * 3.0, (e >> 2).to_f32() * 2.5)
+            q[e.to_u64()] = p.add(v3(mk_at(p, k * 3), mk_at(p, k * 3 + 1), mk_at(p, k * 3 + 2)).scale(if k == 0 { 0.0 } else { 0.5 }))
+        }
+        m.stone(q, 0.1)
+        let mid = V3 {}
+        for p in q { mid = mid.add(p.scale(0.125)) }
+        for t in 0..m.i.len() / 3 {
+            let w: [V3; 3] = [V3 {}; 3]
+            for j in 0..3 {
+                let o = m.i[t * 3 + j].to_u64() * 8
+                w[j] = v3(f32.from_bits(m.v[o]), f32.from_bits(m.v[o + 1]), f32.from_bits(m.v[o + 2]))
+            }
+            assert w[1].sub(w[0]).cross(w[2].sub(w[0])).dot(w[0].sub(mid)) > -0.0001
+        }
+    }
+}

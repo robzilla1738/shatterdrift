@@ -496,6 +496,8 @@ pub struct Bay {
     pub wedges: bool = true, pub cornice: bool = true,
     /// Whether the cornice also turns the corner at both ends.
     pub ends: bool = false,
+    /// A gold key under the cornice and suns beside the arch.
+    pub frieze: bool = false,
 }
 /// Height of a bay's masonry at `x` across it.
 fn mk_bay_top(f: M4, y: Bay, x: f32) -> f32 {
@@ -511,7 +513,7 @@ pub fn Forge.bay(mut b: Forge, f: M4, y: Bay) {
     let rise = fmin(half, y.crown * 0.5)
     let spring = y.crown - rise
     let hz = y.deep * 0.5
-    let n: u32 = if y.wedges && b.look { 14 } else { 10 }
+    let n: u32 = if y.wedges && b.look && !b.hard { 14 } else { 10 }
     let st = b.mk_open()
     // The wall above the opening, in upright strips; the same strips make the ground.
     let fr = f.dir(v3(0.0, 0.0, 1.0))
@@ -647,6 +649,7 @@ fn Forge.mk_bay_crown(mut b: Forge, f: M4, y: Bay, st: MkSet) {
         b.m.mould(l.p, l.o, l.u, [(0.38, 0.02), (0.43, 0.01), (0.43, -0.06), (0.38, -0.08)], false)
         b.m.mould(l.p, l.o, l.u, [(0.0, -0.86), (0.07, -0.87), (0.07, -0.95), (0.0, -0.97)], false)
         b.mk_back(st)
+        if y.frieze { b.mk_key(x1 - x0, y.top - 1.46, 0.42, |x| (f.point(v3(x0 + x, 0.0, sz * hz)), f.dir(v3(0.0, 0.0, sz)))) }
         let n = ((x1 - x0) / 0.44).to_u32()
         for k in 0..n {
             let x = x0 + (k.to_f32() + 0.5) / n.to_f32() * (x1 - x0)
@@ -807,15 +810,16 @@ pub fn Forge.face_arc(mut b: Forge, c: V3, r: f32, lo: f32, hi: f32, a0: f32, a1
         // Pilasters share out the wall.
         b.m.mk_cube(f, v3(0.0, h * 0.5 - 0.25, 0.0), v3(0.30, h * 0.5 - 0.27, 0.13))
         b.gold()
-        b.mk_gem_at(f.point(v3(0.0, h * 0.70, 0.13)), yaw_of(f.dir(v3(0.0, 0.0, 1.0))), 0.13, 0.34)
+        b.mk_gem_at(f.point(v3(0.0, h * 0.60, 0.13)), yaw_of(f.dir(v3(0.0, 0.0, 1.0))), 0.20, 0.58)
         b.m.mk_cube(f, v3(0.0, h - 0.76, 0.0), v3(0.34, 0.06, 0.17))
         b.m.mk_cube(f, v3(0.0, 0.74, 0.0), v3(0.34, 0.05, 0.17))
         b.mk_back(st)
         if k == n || !doors || h < 2.6 { continue }
         let e = mix(a0, a1, (k.to_f32() + 0.5) / n.to_f32())
         let w = M4.yaw(c.mad(heading(e, 0.0), r - side * (r * (1.0 - cosf(0.5 * (a1 - a0) / n.to_f32())) - 0.02)).up(lo), if side > 0.0 { e } else { e + PI })
-        b.mk_blind(w, 0.72, fmin(h * 0.62, 2.6), k % 3 == 1, st)
+        if k % 3 == 2 { b.mk_sun(M4.mul(w, M4.yaw(v3(0.0, h * 0.46, 0.0), 0.0)), 0.95) } else { b.mk_blind(w, 0.72, fmin(h * 0.62, 2.6), k % 3 == 1, st) }
     }
+    if h > 2.6 { b.mk_key((a1 - a0) * r, lo + h - 1.18, 0.36, |x| (c.mad(heading(a0 + x / r, 0.0), r), heading(a0 + x / r, 0.0).scale(side))) }
 }
 /// A blind arch on a wall face: gold-rimmed frame round a dark bronze leaf or a shadowed panel.
 fn Forge.mk_blind(mut b: Forge, f: M4, half: f32, h: f32, lit: bool, st: MkSet) {
@@ -981,10 +985,10 @@ pub fn Forge.bank(mut b: Forge, c: V3, r0: f32, r1: f32, lo: f32, hi: f32, a0: f
 // ── slides ──────────────────────────────────────────────────────────────────────────────────────
 
 /// How many straight pieces a slide through `n` points is made of; picture and ground share it.
-fn mk_steps(n: u64) -> u64 { (n - 1) * 8 }
+fn mk_steps(pts: [V3]) -> u64 { if pts[1].sub(pts[0]).length() > 4.0 { (pts.len() - 1) * 8 } else { (pts.len() - 1) * 5 } }
 /// A polished slide-ramp through centre points (top first), `w` wide, with raised lips and glowing cyan edge strips.
 pub fn Forge.slide(mut b: Forge, pts: [V3], w: f32) {
-    let n = mk_steps(pts.len())
+    let n = mk_steps(pts)
     let q = MkPath { p: [], o: [], u: [] }
     for k in 0..n + 1 {
         let t = k.to_f32() / n.to_f32()
@@ -1026,17 +1030,17 @@ pub fn Forge.slide(mut b: Forge, pts: [V3], w: f32) {
     // The channel is rubbed smooth: same stone, far glossier, faintly dished at the sides.
     b.m.tex(L_MARBLE, 4, 0xfffffcf6)
     b.m.mat = (b.m.mat & 0xffffff) | (52 << 24)
-    b.m.mould(q.p, q.o, q.u, [(-h - 0.05, lip), (-h + 0.03, 0.12), (-h + 0.14, 0.03), (-h + 0.34, 0.004), (0.0, 0.0), (h - 0.34, 0.004), (h - 0.14, 0.03), (h - 0.03, 0.12), (h + 0.05, lip)], false)
+    b.m.mould(q.p, q.o, q.u, [(-h - 0.05, lip), (-h + 0.05, 0.10), (-h + 0.26, 0.008), (0.0, 0.0), (h - 0.26, 0.008), (h - 0.05, 0.10), (h + 0.05, lip)], false)
     b.mk_back(st)
     for s in 0..2 {
         let sx: f32 = if s == 0 { -1.0 } else { 1.0 }
         let o: Vec<V3> = []
         for k in 0..n + 1 { o.push(q.o[k].scale(sx)) }
         b.m.mould(q.p, o, q.u, [(h + 0.05, lip), (h + 0.07, lip + 0.02), (h + 0.10, lip + 0.02)], false)
-        b.m.mould(q.p, o, q.u, [(h + 0.22, lip + 0.02), (h + 0.38, lip + 0.02), (h + 0.43, lip - 0.03), (h + 0.43, lip - 0.14), (h + 0.36, lip - 0.20), (h + 0.30, lip - 0.34), (h + 0.30, -0.22), (h + 0.36, -0.30), (h + 0.34, -0.46), (h + 0.16, -0.66), (0.0, -0.78)], true)
+        b.m.mould(q.p, o, q.u, [(h + 0.22, lip + 0.02), (h + 0.40, lip + 0.01), (h + 0.43, lip - 0.14), (h + 0.30, lip - 0.28), (h + 0.30, -0.22), (h + 0.36, -0.32), (h + 0.20, -0.66), (0.0, -0.78)], true)
         b.gold()
-        b.m.mould(q.p, o, q.u, [(h + 0.42, lip - 0.04), (h + 0.47, lip - 0.05), (h + 0.47, lip - 0.12), (h + 0.42, lip - 0.13)], false)
-        b.m.mould(q.p, o, q.u, [(h + 0.34, -0.24), (h + 0.40, -0.27), (h + 0.40, -0.34), (h + 0.34, -0.37)], false)
+        b.m.mould(q.p, o, q.u, [(h + 0.40, lip - 0.02), (h + 0.475, lip - 0.06), (h + 0.43, lip - 0.14)], false)
+        b.m.mould(q.p, o, q.u, [(h + 0.32, -0.24), (h + 0.405, -0.31), (h + 0.34, -0.39)], false)
         b.glow(MK_CYAN, 46, 2)
         b.mk_strip(q, sx * (h + 0.16), lip + 0.035, 0.065)
         b.glow(MK_CYAN, 26, 2)
@@ -1045,13 +1049,96 @@ pub fn Forge.slide(mut b: Forge, pts: [V3], w: f32) {
     }
     for s in 0..2 {
         let k = if s == 0 { 0u64 } else { n }
-        for e in 0..2 {
-            let p = q.p[k].mad(q.o[k], (if e == 0 { 1.0f32 } else { -1.0f32 }) * (h + 0.24))
-            let d = heading(yaw_of(q.p[n].sub(q.p[n - 1])), 0.0)
-            b.mk_beacon(p.up(-0.75), yaw_of(v3(-q.o[k].z, 0.0, q.o[k].x)), 0.27, 1.45)
+        for e in 0..2 { b.mk_gatepost(q.p[k].mad(q.o[k], (if e == 0 { 1.0f32 } else { -1.0f32 }) * (h + 0.30)).up(-0.8), yaw_of(v3(-q.o[k].z, 0.0, q.o[k].x))) }
+    }
+    // Gold joints over the lips, and chevrons of light that say which way is down.
+    let step: u64 = if n > 30 { 8 } else { 10 }
+    for j in 1..n / step {
+        let k = j * step
+        let d = q.p[k + 1].sub(q.p[k - 1]).norm()
+        b.gold()
+        for s in 0..2 {
+            let o = q.o[k].scale(if s == 0 { -1.0 } else { 1.0 })
+            let c = d.scale(0.13)
+            let prof: [(f32, f32); 6] = [(h - 0.02, 0.15), (h + 0.05, lip + 0.05), (h + 0.40, lip + 0.05), (h + 0.50, lip - 0.03), (h + 0.50, lip - 0.19), (h + 0.38, -0.40)]
+            for i in 0..5 {
+                let (x0, y0) = prof[i]
+                let (x1, y1) = prof[i + 1]
+                let p0 = q.p[k].mad(o, x0).up(y0)
+                let p1 = q.p[k].mad(o, x1).up(y1)
+                b.m.mk_flat(p0.sub(c), p1.sub(c), p1.add(c), p0.add(c), o.scale(y0 - y1).up(x1 - x0))
+            }
         }
+        b.glow(MK_CYAN, 18, 2)
+        for s in 0..2 {
+            let o = q.o[k].scale(if s == 0 { -1.0 } else { 1.0 })
+            let p = q.p[k].up(0.025)
+            b.m.mk_flat(p.mad(d, 0.62), p.mad(d, 0.34), p.mad(o, 0.62).mad(d, -0.12), p.mad(o, 0.62).mad(d, 0.16), v3(0.0, 1.0, 0.0))
+        }
+        b.mk_back(st)
     }
     b.m.mat = keep
+}
+/// The square pier at a slide's end: stepped foot, a lit slot on each face, a wide gold-lined cap and a tall flame-crystal.
+fn Forge.mk_gatepost(mut b: Forge, p: V3, yaw: f32) {
+    let st = b.mk_open()
+    let f = M4.yaw(p, yaw)
+    b.m.mk_cube(f, v3(0.0, 0.95, 0.0), v3(0.33, 0.95, 0.33))
+    let l = mk_loop(f, 0.33, 0.33)
+    b.m.mould(l.p, l.o, l.u, [(0.0, 1.14), (0.10, 1.04), (0.10, 0.0)], false)
+    b.m.mould(l.p, l.o, l.u, [(-0.33, 2.12), (-0.05, 2.06), (0.15, 2.02), (0.17, 1.90), (0.06, 1.80), (0.0, 1.66)], false)
+    b.gold()
+    b.m.mould(l.p, l.o, l.u, [(0.155, 2.00), (0.20, 1.98), (0.20, 1.93), (0.155, 1.91)], false)
+    b.m.mould(l.p, l.o, l.u, [(0.0, 1.20), (0.12, 1.15), (0.12, 1.05), (0.09, 1.03)], false)
+    b.m.turned(p.up(2.06), [(0.13, 0.20), (0.20, 0.17), (0.11, 0.07), (0.24, 0.0)], 8)
+    b.glow(MK_CYAN, 44, 1)
+    for k in 0..4 {
+        let n = heading(yaw + k.to_f32() * PI * 0.5, 0.0)
+        let x = v3(n.z, 0.0, -n.x).scale(0.07)
+        let c = p.mad(n, 0.345)
+        b.m.mk_flat(c.sub(x).up(1.30), c.add(x).up(1.30), c.add(x).up(1.60), c.sub(x).up(1.60), n)
+    }
+    b.glow(MK_CYAN, 64, 1)
+    b.mk_spike(p.up(2.24), v3(0.0, 1.0, 0.0), 0.72, 0.15, 5)
+    b.mk_back(st)
+}
+/// A gold Greek key running `len` metres along a wall, `h` tall from height `y`; `at` gives the wall's foot and its way out at
+/// so many metres along. Some of it has fallen off.
+fn Forge.mk_key(mut b: Forge, len: f32, y: f32, h: f32, at: |f32| -> (V3, V3)) {
+    if !b.look { return }
+    let st = MkSet { mat: b.m.mat, tint: b.m.tint }
+    b.gold()
+    let n = fmax(len / (h * 1.55) + 0.5, 1.0).to_u32()
+    let w = len / n.to_f32()
+    for k in 0..n {
+        let x = k.to_f32() * w
+        if mk_at(at(x).0.up(y), 31) < 0.07 { continue }
+        for q in [(0.0f32, 0.17f32, 0.0f32, 1.0f32), (0.17f32, 0.78f32, 0.80f32, 1.0f32), (0.62f32, 0.78f32, 0.36f32, 0.80f32), (0.36f32, 0.62f32, 0.36f32, 0.56f32), (0.17f32, 1.0f32, 0.0f32, 0.20f32)] {
+            let (p0, o) = at(x + q.0 * w)
+            let (p1, _) = at(x + q.1 * w)
+            b.m.mk_flat(p0.mad(o, 0.035).up(y + q.2 * h), p1.mad(o, 0.035).up(y + q.2 * h), p1.mad(o, 0.035).up(y + q.3 * h), p0.mad(o, 0.035).up(y + q.3 * h), o)
+        }
+    }
+    b.mk_back(st)
+}
+fn mk_ray(f: M4, r: f32, a: f32, q: f32, d: f32) -> V3 { f.point(v3(sinf(a) * q * r, cosf(a) * q * r, d)) }
+/// A gold sun in relief on an upright face: boss, ring and rays, `r` across from the middle.
+fn Forge.mk_sun(mut b: Forge, f: M4, r: f32) {
+    let st = MkSet { mat: b.m.mat, tint: b.m.tint }
+    let z = f.dir(v3(0.0, 0.0, 1.0))
+    b.gold()
+    for k in 0..12 {
+        let a0 = k.to_f32() / 12.0 * TAU
+        let a1 = (k + 1).to_f32() / 12.0 * TAU
+        let am = (a0 + a1) * 0.5
+        b.m.mk_flat(mk_ray(f, r, a0, 0.0, 0.13), mk_ray(f, r, a0, 0.30, 0.03), mk_ray(f, r, a1, 0.30, 0.03), mk_ray(f, r, a1, 0.0, 0.13), z)
+        b.m.mk_flat(mk_ray(f, r, a0, 0.40, 0.05), mk_ray(f, r, a0, 0.50, 0.05), mk_ray(f, r, a1, 0.50, 0.05), mk_ray(f, r, a1, 0.40, 0.05), z)
+        let tip = mk_ray(f, r, am, if k % 2 == 0 { 1.0 } else { 0.78 }, 0.02)
+        let c = mk_ray(f, r, am, 0.56, 0.10)
+        b.m.mk_flat(mk_ray(f, r, am - 0.15, 0.56, 0.01), c, tip, tip, z)
+        b.m.mk_flat(c, mk_ray(f, r, am + 0.15, 0.56, 0.01), tip, tip, z)
+    }
+    b.mk_back(st)
 }
 /// A flat ribbon lying along a path at `x` to the side; v runs on in metres so light can flow down it.
 fn Forge.mk_strip(mut b: Forge, q: MkPath, x: f32, y: f32, half: f32) {
@@ -1142,15 +1229,15 @@ fn Forge.mk_spike(mut b: Forge, p: V3, d: V3, h: f32, r: f32, seg: u32) {
 
 // ── balustrades ─────────────────────────────────────────────────────────────────────────────────
 
-const MK_TURN: [(f32, f32); 9] = [(0.085, 0.80), (0.085, 0.75), (0.045, 0.70), (0.040, 0.58), (0.072, 0.42), (0.100, 0.30), (0.088, 0.22), (0.045, 0.17), (0.095, 0.12)]
+const MK_TURN: [(f32, f32); 6] = [(0.090, 0.80), (0.046, 0.70), (0.044, 0.56), (0.104, 0.30), (0.048, 0.18), (0.095, 0.12)]
 /// Rails along a path and turned posts beneath, with square posts every few metres.
 fn Forge.mk_balusters(mut b: Forge, q: MkPath, len: f32, at: |f32| -> (V3, f32)) {
     let _ = b.mk_open()
     let was = b.m.mat
     b.mk_fine()
     let st = MkSet { mat: b.m.mat, tint: b.m.tint }
-    b.m.mould(q.p, q.o, q.u, [(-0.15, 0.0), (-0.15, 0.10), (-0.11, 0.13), (0.11, 0.13), (0.15, 0.10), (0.15, 0.0)], false)
-    b.m.mould(q.p, q.o, q.u, [(-0.10, 0.79), (-0.16, 0.86), (-0.17, 0.94), (-0.11, 0.99), (0.11, 0.99), (0.17, 0.94), (0.16, 0.86), (0.10, 0.79), (-0.10, 0.79)], false)
+    b.m.mould(q.p, q.o, q.u, [(-0.15, 0.0), (-0.14, 0.12), (0.14, 0.12), (0.15, 0.0)], false)
+    b.m.mould(q.p, q.o, q.u, [(-0.10, 0.79), (-0.17, 0.90), (-0.11, 0.99), (0.11, 0.99), (0.17, 0.90), (0.10, 0.79), (-0.10, 0.79)], false)
     b.gold()
     for s in 0..2 {
         let sx: f32 = if s == 0 { 1.0 } else { -1.0 }
@@ -1167,7 +1254,7 @@ fn Forge.mk_balusters(mut b: Forge, q: MkPath, len: f32, at: |f32| -> (V3, f32))
         let n = fmax(len / bays.to_f32() / 0.46, 2.0).to_u32()
         for j in 1..n {
             let (e, _) = at((k.to_f32() + j.to_f32() / n.to_f32()) / bays.to_f32())
-            b.m.turned(e, MK_TURN, 7)
+            b.m.turned(e, MK_TURN, 6)
         }
     }
     b.m.mat = was
@@ -1260,8 +1347,8 @@ pub fn Forge.cliff(mut b: Forge, c: V3, r: f32, deep: f32, seed: u32, edge: |f32
     }
     if !b.look { return }
     let st = MkSet { mat: b.m.mat, tint: b.m.tint }
-    let w = clampf(r * 7.0, 36.0, 200.0).to_u32()
-    let h = clampf(deep * 1.3, 12.0, 26.0).to_u32()
+    let w = clampf(r * 5.4, 32.0, 160.0).to_u32()
+    let h = clampf(deep * 1.1, 11.0, 22.0).to_u32()
     let per = clampf(r * 1.1, 6.0, 26.0).to_i32() / 2 * 2
     let rough = clampf(r * 0.20, 0.40, 2.6)
     let g: Vec<V3> = Vec.with_capacity<V3>((w * h).to_u64())
@@ -1313,6 +1400,28 @@ pub fn Forge.cliff(mut b: Forge, c: V3, r: f32, deep: f32, seed: u32, edge: |f32
         b.m.limb([p, p.mad(d, 0.55 + rough * 0.4).up(-l * 0.30), p.mad(d, 0.25 + rough * 0.3).add(x.scale(0.6)).up(-l * 0.7), p.mad(d, 0.5).add(x).up(-l)], clampf(r * 0.013, 0.05, 0.16), 0.012, 5, 7)
     }
     b.debris(c.up(-deep * 0.45), r * 1.05, deep * 0.4, (r * 0.9).to_u32() + 3)
+    b.mk_back(st)
+}
+/// A lump of hanging rock with a green top, for far off: a few hundred faces and nothing to stand on.
+pub fn Forge.crag(mut b: Forge, c: V3, r: f32, deep: f32, seed: u32) {
+    if !b.look { return }
+    let st = MkSet { mat: b.m.mat, tint: b.m.tint }
+    let w: u32 = 26
+    let h: u32 = 9
+    let g: Vec<V3> = []
+    for j in 0..h { for i in 0..w {
+        let u = i.to_f32() / w.to_f32()
+        let t = j.to_f32() / (h - 1).to_f32()
+        let hang = 0.45 + 1.0 * fbm(u, 0.2, 6, 2, seed)
+        let k = (1.0 - 0.72 * smooth(0.15, 1.0, t)) * (1.0 - sq(sq(t))) + 0.16 * (h01(hash2i(i.to_i32(), (j / 2).to_i32(), seed)) - 0.4) * smooth(0.0, 0.2, t) * (1.0 - t)
+        g.push(c.mad(heading(u * TAU, 0.0), fmax(r * k * (1.0 + 0.16 * sinf(u * TAU * 2.0 + seed.to_f32())), 0.02)).up(-deep * t * mix(1.0, hang, t)))
+    } }
+    b.m.set(mat4b(M_TRI, L_CLIFF, 5, 128), 0xfff0e6dc)
+    b.m.mk_sheet(g, w, h, false, |i, j| if j == 0 { 0xff8ab090 } else { 0xfff0e6dc })
+    b.m.set(mat4b(M_TRI, L_GRASS, 8, 128), 0xffffffff)
+    let o = b.m.vert(c.up(0.2), v3(0.0, 1.0, 0.0), c.x, c.z)
+    for i in 0..w { let _ = b.m.vert(g[i.to_u64()], v3(0.0, 1.0, 0.0), g[i.to_u64()].x, g[i.to_u64()].z) }
+    for i in 0..w { b.m.tri(o, o + 1 + i, o + 1 + (i + 1) % w) }
     b.mk_back(st)
 }
 /// A fringe of turf along an edge: it lips out, then hangs by uneven lengths. `at` gives the edge at 0..1, `out` the way off it.
@@ -1410,7 +1519,7 @@ pub fn Forge.meadow(mut b: Forge, c: V3, r: f32, dense: f32) {
     let st = MkSet { mat: b.m.mat, tint: b.m.tint }
     // A ragged mat of turf under the blades, so gaps are green rather than stone.
     b.m.set(mat4b(M_TRI, L_GRASS, 6, 128), 0xffffffff)
-    let s = (c.x * 31.0 + c.z * 17.0 + 900.0).to_i32().to_u32()
+    let s = (c.x * 31.0 + c.z * 17.0 + 900.0).to_i32().to_u32() & 0xffff
     let mid = b.m.vert(c.up(0.035), v3(0.0, 1.0, 0.0), c.x, c.z)
     let n = clampf(r * 7.0, 14.0, 60.0).to_u32()
     for i in 0..n {
@@ -1551,18 +1660,41 @@ pub fn Forge.pool(mut b: Forge, c: V3, r: f32) {
     b.gold()
     b.m.mould(q.p, q.o, q.u, [(-0.34, 0.118), (-0.28, 0.145), (-0.20, 0.145), (-0.14, 0.128)], false)
     b.mk_back(st)
-    b.glass.set(mat4b(M_WATER, 0, 0, 0), 0xffffffff)
-    let m = b.glass.vert(c.up(0.05), v3(0.0, 1.0, 0.0), c.x, c.z)
+    // Measured from its middle, and saying how wide it is, so the shader knows where the shore lies.
+    b.glass.set(mat4b(M_WATER, 0, fmin(r * 8.0 + 0.5, 255.0).to_u32(), 0), 0xffffffff)
+    let m = b.glass.vert(c.up(0.05), v3(0.0, 1.0, 0.0), 0.0, 0.0)
     let n = q.p.len().to_u32()
-    for p in q.p { let _ = b.glass.vert(p.up(0.05), v3(0.0, 1.0, 0.0), p.x, p.z) }
+    for p in q.p { let _ = b.glass.vert(p.up(0.05), v3(0.0, 1.0, 0.0), p.x - c.x, p.z - c.z) }
     for k in 0..n - 1 { b.glass.tri(m, m + 1 + k, m + 2 + k) }
+}
+/// Water running in a channel along `pts`, `half` wide to either side: shallow at both banks, open at both ends.
+pub fn Forge.brook(mut b: Forge, pts: [V3], half: f32) {
+    if !b.look { return }
+    let up = v3(0.0, 1.0, 0.0)
+    let base = b.glass.count()
+    let n = pts.len()
+    for k in 0..n {
+        let d = pts[if k + 1 < n { k + 1 } else { k }].sub(pts[if k > 0 { k - 1 } else { 0u64 }]).flat().norm()
+        let x = v3(d.z, 0.0, -d.x)
+        for s in 0..4 {
+            let bank = s == 0 || s == 3
+            b.glass.set(mat4b(M_WATER, 0, 0, 0), if bank { 0x00ffffff } else { 0xffffffff })
+            let p = pts[k].mad(x, half * (if s == 0 { 1.0f32 } else if s == 1 { 0.45f32 } else if s == 2 { -0.45f32 } else { -1.0f32 }))
+            let _ = b.glass.vert(p, up, p.x, p.z)
+        }
+    }
+    for k in 0..n.to_u32() - 1 { for s in 0u32..3 {
+        let q = base + k * 4 + s
+        b.glass.tri(q, q + 4, q + 5)
+        b.glass.tri(q, q + 5, q + 1)
+    } }
 }
 /// Water falling from the middle of a lip, facing `yaw`, `w` wide, `h` down; ends in spray.
 pub fn Forge.fall(mut b: Forge, p: V3, yaw: f32, w: f32, h: f32) {
     if !b.look { return }
     let o = heading(yaw, 0.0)
     let x = v3(o.z, 0.0, -o.x)
-    b.glass.set(mat4b(M_WATER, 1, 0, 0), 0xffffffff)
+    b.glass.set(mat4b(M_WATER, 1, clampf(h + 0.5, 1.0, 255.0).to_u32(), 0), 0xffffffff)
     for s in 0..3 {
         // Three sheets at different throws give it body.
         let ww = w * (if s == 0 { 1.0f32 } else if s == 1 { 0.62f32 } else { 0.40f32 })
@@ -1639,6 +1771,62 @@ pub fn Forge.banner(mut b: Forge, p: V3, yaw: f32, h: f32, tint: u32) {
         }
     }
 }
+/// A banner hanging flat from a gold bar at `p`, `l` long; nothing stands under it.
+pub fn Forge.hanging(mut b: Forge, p: V3, yaw: f32, l: f32, tint: u32) {
+    if !b.look { return }
+    let st = b.mk_open()
+    let o = heading(yaw, 0.0)
+    let x = v3(o.z, 0.0, -o.x)
+    let w = l * 0.24
+    b.gold()
+    b.m.tube(p.mad(x, -w - 0.16), p.mad(x, w + 0.16), 0.045, 0.045, 6, true)
+    for s in 0..2 {
+        let e = p.mad(x, (w + 0.18) * (if s == 0 { 1.0f32 } else { -1.0f32 }))
+        b.m.ball(e, 0.09, 0.09, 0.09, 6)
+        b.m.tube(e.mad(x, if s == 0 { -0.25 } else { 0.25 }), e.mad(x, if s == 0 { -0.25 } else { 0.25 }).mad(o, -0.4).up(0.14), 0.03, 0.03, 4, false)
+    }
+    b.mk_back(st)
+    b.leaf.set(mat4b(M_CLOTH, 0, 0, 0), tint)
+    let base = b.leaf.count()
+    for j in 0..9 {
+        let v = j.to_f32() / 8.0
+        for i in 0..5 {
+            let u = i.to_f32() / 4.0
+            let cut = if j == 8 { absf(u - 0.5) * 2.0 * l * 0.13 } else { 0.0f32 }
+            let _ = b.leaf.vert(p.up(-0.04 - v * l - cut).mad(x, (u - 0.5) * 2.0 * w).mad(o, 0.02 + 0.05 * sinf(u * 9.0) * v), o, u, v)
+        }
+    }
+    for j in 0u32..8 { for i in 0u32..4 {
+        let k = base + j * 5 + i
+        b.leaf.tri(k, k + 5, k + 6)
+        b.leaf.tri(k, k + 6, k + 1)
+    } }
+}
+/// A bowl of greenery on gold chains, hanging `l` under `p`.
+pub fn Forge.basket(mut b: Forge, p: V3, l: f32, r: f32) {
+    if !b.look { return }
+    let st = b.mk_open()
+    let c = p.up(-l)
+    b.gold()
+    b.m.turned(c, [(r * 0.90, 0.03), (r, 0.0), (r * 0.98, -0.10), (r * 0.72, -r * 0.55), (r * 0.30, -r * 0.80), (0.0, -r * 0.95)], 10)
+    for k in 0..3 { b.m.tube(c.mad(heading(k.to_f32() * 2.094, 0.0), r * 0.92), p, 0.018, 0.018, 3, false) }
+    b.mk_back(st)
+    b.mk_clump(c.up(r * 0.22), v3(r * 1.05, r * 0.55, r * 1.05), 14, c.up(-r), 0xff9ce8b0)
+    for k in 0..3 {
+        let d = heading(k.to_f32() * 2.094 + 1.0, 0.0)
+        b.ivy(c.mad(d, r * 0.95).up(0.06), d, r * 0.9, r * b.rng.range(2.0, 3.4))
+    }
+}
+/// A plain small column for upper storeys, seen from below: gold at neck and foot, `r` thick, `h` tall.
+pub fn Forge.slim(mut b: Forge, p: V3, r: f32, h: f32) {
+    if b.hard { b.s.drum(p, r * 1.05, r * 0.95, h, 6) }
+    if !b.look { return }
+    let st = b.mk_open()
+    b.m.turned(p, [(r * 1.5, h), (r * 1.5, h - r * 0.35), (r * 0.92, h - r * 1.1), (r * 0.86, h - r * 1.5), (r, r * 0.9), (r * 1.4, 0.0)], 10)
+    b.gold()
+    b.m.turned(p, [(r * 0.90, h - r * 1.3), (r * 1.06, h - r * 1.4), (r * 0.90, h - r * 1.72)], 10)
+    b.mk_back(st)
+}
 /// A crystal spike leaning along `d`.
 pub fn Forge.crystal(mut b: Forge, p: V3, d: V3, h: f32, r: f32, tint: u32) {
     let t = d.norm()
@@ -1690,9 +1878,17 @@ pub fn Forge.pad(mut b: Forge, p: V3, r: f32) {
     b.m.turned(p, [(r * 0.94, 0.05), (r * 0.98, 0.17), (r * 1.12, 0.17), (r * 1.17, 0.13), (r * 1.18, 0.09), (r * 1.34, 0.08), (r * 1.40, 0.04), (r * 1.41, 0.0)], 36)
     b.gold()
     b.m.turned(p, [(r * 1.00, 0.165), (r * 1.02, 0.20), (r * 1.07, 0.20), (r * 1.09, 0.165)], 36)
+    b.m.turned(p, [(r * 1.33, 0.085), (r * 1.345, 0.10), (r * 1.375, 0.08), (r * 1.385, 0.05)], 36)
     for k in 0..8 {
         let a = k.to_f32() / 8.0 * TAU
         b.m.brick(M4.yaw(p, a), v3(0.0, 0.10, r * 1.20), v3(r * 0.10, 0.08, r * 0.10), 0.02, 0.0)
+    }
+    b.glow(MK_CYAN, 40, 1)
+    for k in 0..24 {
+        if k % 3 == 0 { continue }
+        let u = heading(k.to_f32() / 24.0 * TAU - 0.05, 0.0)
+        let w = heading(k.to_f32() / 24.0 * TAU + 0.05, 0.0)
+        b.m.mk_flat(p.mad(u, r * 1.22).up(0.095), p.mad(u, r * 1.29).up(0.092), p.mad(w, r * 1.29).up(0.092), p.mad(w, r * 1.22).up(0.095), v3(0.0, 1.0, 0.0))
     }
     b.m.set(mat4b(M_PAD, 0, 0, 0), MK_CYAN)
     b.m.mk_disc(p.up(0.06), r * 0.97, 36)

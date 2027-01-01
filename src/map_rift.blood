@@ -162,7 +162,7 @@ fn rf_citadel(mut b: Forge) {
         b.of(L_MARBLE, 4, 0xffffffff)
         b.sector(o, 38.8, 43.6, -2.4, 0.3, u - 0.066, u - 0.05, 0.0, 1)
         b.sector(o, 38.8, 43.6, -2.4, 0.3, u + 0.05, u + 0.066, 0.0, 1)
-        b.rp_water(v3(0.0, 0.05, 0.0), 39.0, 43.6, u - 0.05, u + 0.05, 2)
+        b.brook([rp_at(a, 38.6, 0.05), rp_at(a, 43.6, 0.05)], 2.1)
         b.fall(rp_at(a, 43.6, 0.05), u, 4.2, 30.0)
     }
     // Four bodies of the ring, each with a climb from the pit along its inner face.
@@ -292,10 +292,13 @@ fn rf_citadel(mut b: Forge) {
     b.rp_band(o, 3.5, 0.2, 34.2, 36.6, 0.0, TAU, 24)
     if b.look {
         b.m.ball(v3(0.0, 54.0, 0.0), 1.9, 1.9, 1.9, 18)
-        b.glass.set(mat4b(M_STREAM, 2, 0, 0), 0xffffc850)
-        b.glass.tube(v3(0.0, 36.0, 0.0), v3(0.0, 230.0, 0.0), 1.5, 1.5, 14, false)
-        b.glass.set(mat4b(M_STREAM, 3, 0, 0), 0xffffffe0)
-        b.glass.tube(v3(0.0, 36.0, 0.0), v3(0.0, 230.0, 0.0), 0.5, 0.5, 10, false)
+        for e in 0..2 {
+            b.glass.set(mat4b(M_STREAM, 2 + e.to_u32(), 0, 0), if e == 0 { 0xffffc850 } else { 0xffffffe0 })
+            let from = b.glass.count()
+            b.glass.tube(v3(0.0, 36.0, 0.0), v3(0.0, 230.0, 0.0), if e == 0 { 1.5 } else { 0.5 }, if e == 0 { 1.5 } else { 0.5 }, if e == 0 { 14 } else { 10 }, false)
+            // It thins to nothing at the top of the sky.
+            for k in from..b.glass.count() { if f32.from_bits(b.glass.v[(k * 8 + 1).to_u64()]) > 200.0 { b.glass.v[(k * 8 + 6).to_u64()] &= 0xffffff } }
+        }
     }
     // Bridges to the isles, long fallen, and fires about the pit.
     for a in [72.0f32, 166.0, 288.0] { b.rp_stub(rp_at(a, 42.0, 0.0), a * RP_DEG, 10.0, 3.6, 40 + a.to_u32()) }
@@ -556,15 +559,10 @@ fn rf_gardens(mut b: Forge) {
     b.fall(v3(3.2, 4.0, 8.2), 0.25, 2.8, 4.0)
     b.pool(v3(5.6, 0.02, 10.6), 2.9)
     if b.look {
-        b.glass.set(mat4b(M_WATER, 0, 0, 0), 0xffffffff)
         let run: [V3; 5] = [v3(7.0, 0.07, 11.5), v3(11.0, 0.07, 15.0), v3(12.0, 0.07, 20.0), v3(14.5, 0.07, 25.0), v3(16.4, 0.05, 29.3)]
-        for k in 0..16 {
-            let p = curve_at(run, k.to_f32() / 16.0)
-            let q = curve_at(run, (k + 1).to_f32() / 16.0)
-            let d = q.sub(p).norm()
-            let x = v3(d.z, 0.0, -d.x).scale(1.15)
-            b.glass.quad(p.add(x), q.add(x), q.sub(x), p.sub(x))
-        }
+        let way: Vec<V3> = []
+        for k in 0..17 { way.push(curve_at(run, k.to_f32() / 16.0)) }
+        b.brook(way, 1.25)
         let g = Rng { s: 77 }
         b.rp_tri(L_ROCK, 4, 0xffe0e4ec)
         let was = b.rp_soft()
@@ -822,7 +820,6 @@ fn rf_conduit(mut b: Forge) {
     for k in 0u32..6 {
         let c = rp_at(RF_STONES[k.to_u64()], 23.6, 0.0)
         b.rp_islet(c, 7.6, 11.0, 72 + k, if k == 1 || k == 4 { RP_LAWN } else { RP_PAVED }, rock)
-        b.rp_water(c.up(0.05), 0.0, 0.1, 0.0, TAU, 3)
     }
     b.rp_dais(V3 {}, 4.6, 0.5, RF_CYAN)
     // A ring canal round the anchor, and spokes of walkway between kerbs.
