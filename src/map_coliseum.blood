@@ -1,27 +1,632 @@
-/// Placeholder Sunspire Coliseum.
+/// The Sunspire Coliseum: three rings of terrace round an open pit, facing a ruined sun-ring that holds the evening sun.
+/// Places are given as (degrees, radius, height). Zero degrees looks at the sun and they run on toward the left of someone
+/// facing it, so the whole design turns with one number. Everything angular keeps to a three-degree lattice: neighbouring
+/// pieces then share their chords and the floor has no slits.
 namespace shatterdrift
 
-/// How many isles the map has; each is one drawing job.
-pub const COLISEUM_ISLES: u32 = 1
-/// Builds isle `k`, in its own frame, into `b`.
-pub fn coliseum_isle(k: u32, mut b: Forge) {
-    b.of(L_TILE, 4, 0xffffffff)
-    b.sector(V3 {}, 6.0, 30.0, -3.0, 0.0, 0.0, TAU, 0.0, 48)
-    b.sector(V3 {}, 30.0, 40.0, -3.0, 2.5, 0.0, PI, 0.0, 24)
-    b.ramp(v3(-24.0, 0.0, -6.0), v3(-24.0, 5.0, 10.0), 5.0, 3.0)
-    for q in 0..4 {
-        let a = q.to_f32() * PI * 0.5 + 0.7
-        b.drum(v3(sinf(a) * 20.0, 0.0, cosf(a) * 20.0), 1.4, 1.2, 9.0, 16)
+/// How many isles the map has; each is one drawing job. 0 terraces and rock, 1 the ruins standing on them, 2 planting and water
+/// (those three share a frame), 3.. rocks adrift outside.
+pub const COLISEUM_ISLES: u32 = 7
+/// Yaw of the sun in `golden_hour`.
+const CS_SUN: f32 = -0.7393
+const CS_PIT: f32 = 5.5
+const CS_LOW: f32 = 17.0
+const CS_MID: f32 = 29.0
+const CS_TOP: f32 = 41.0
+const CS_Y1: f32 = 4.0
+const CS_Y2: f32 = 8.5
+/// The grassy shelf of natural rock outside and under the terraces.
+const CS_SHELF: f32 = 3.85
+
+fn cs_a(deg: f32) -> f32 { deg * PI / 180.0 + CS_SUN }
+fn cs_p(deg: f32, r: f32, y: f32) -> V3 { heading(cs_a(deg), 0.0).scale(r).up(y) }
+/// The yaw that looks at the middle from there.
+fn cs_in(deg: f32) -> f32 { wrap_pi(cs_a(deg) + PI) }
+
+/// Solid terrace between two angles: paved top, block sides, gold line along each edge.
+fn Forge.cs_deck(mut b: Forge, r0: f32, r1: f32, lo: f32, hi: f32, d0: f32, d1: f32) {
+    let seg = ((d1 - d0) / 3.0 + 0.5).to_u32()
+    if b.hard { b.s.sector(V3 {}, r0, r1, lo, hi, cs_a(d0), cs_a(d1), 0.0, seg) }
+    if !b.look { return }
+    let up = v3(0.0, 1.0, 0.0)
+    for k in 0..seg {
+        let u = heading(cs_a(d0 + 3.0 * k.to_f32()), 0.0)
+        let w = heading(cs_a(d0 + 3.0 * (k + 1).to_f32()), 0.0)
+        b.of(L_TILE, 4, 0xffffffff)
+        b.m.mk_flat(u.scale(r0).up(hi), u.scale(r1).up(hi), w.scale(r1).up(hi), w.scale(r0).up(hi), up)
+        b.of(L_BLOCK, 4, 0xffffffff)
+        if r0 > 0.1 { b.m.mk_flat(u.scale(r0).up(lo), w.scale(r0).up(lo), w.scale(r0).up(hi), u.scale(r0).up(hi), u.add(w).scale(-0.5)) }
+        b.m.mk_flat(u.scale(r1).up(lo), w.scale(r1).up(lo), w.scale(r1).up(hi), u.scale(r1).up(hi), u.add(w).scale(0.5))
+        for s in 0..2 {
+            if s == 0 && k > 0 || s == 1 && k + 1 < seg || d1 - d0 > 359.0 { continue }
+            let d = if s == 0 { u } else { w }
+            b.m.mk_flat(d.scale(r0).up(lo), d.scale(r1).up(lo), d.scale(r1).up(hi), d.scale(r0).up(hi), v3(d.z, 0.0, -d.x).scale(if s == 0 { -1.0 } else { 1.0 }))
+        }
+    }
+    b.cs_inlay(r0 + 0.95, 0.07, hi, d0, d1)
+    b.cs_inlay(r0 + 1.25, 0.03, hi, d0, d1)
+    b.cs_inlay(r1 - 0.95, 0.07, hi, d0, d1)
+    b.of(L_MARBLE, 4, MK_STONE)
+}
+/// A gold line let into the floor along an arc.
+fn Forge.cs_inlay(mut b: Forge, r: f32, half: f32, y: f32, d0: f32, d1: f32) {
+    if !b.look { return }
+    b.gold()
+    let seg = ((d1 - d0) / 3.0 + 0.5).to_u32()
+    for k in 0..seg {
+        // Worn away here and there.
+        if mk_at(cs_p(d0 + 3.0 * k.to_f32(), r, y), 21) < 0.14 { continue }
+        let u = heading(cs_a(d0 + 3.0 * k.to_f32()), 0.0)
+        let w = heading(cs_a(d0 + 3.0 * (k + 1).to_f32()), 0.0)
+        b.m.mk_flat(u.scale(r - half).up(y + 0.014), u.scale(r + half).up(y + 0.014), w.scale(r + half).up(y + 0.014), w.scale(r - half).up(y + 0.014), v3(0.0, 1.0, 0.0))
     }
 }
+/// Gold spokes across a deck.
+fn Forge.cs_spokes(mut b: Forge, r0: f32, r1: f32, y: f32, d0: f32, d1: f32, n: u32) {
+    if !b.look { return }
+    b.gold()
+    for k in 0..n {
+        let d = heading(cs_a(mix(d0, d1, (k.to_f32() + 0.5) / n.to_f32())), 0.0)
+        let x = v3(d.z, 0.0, -d.x).scale(0.045)
+        b.m.mk_flat(d.scale(r0).sub(x).up(y + 0.013), d.scale(r0).add(x).up(y + 0.013), d.scale(r1).add(x).up(y + 0.013), d.scale(r1).sub(x).up(y + 0.013), v3(0.0, 1.0, 0.0))
+        b.mk_gem_flat(d.scale((r0 + r1) * 0.5).up(y + 0.012), d, 0.20)
+    }
+}
+/// A flat gold lozenge in the floor.
+fn Forge.mk_gem_flat(mut b: Forge, p: V3, d: V3, s: f32) {
+    let x = v3(d.z, 0.0, -d.x)
+    b.m.mk_flat(p.mad(d, -s * 1.7), p.mad(x, s), p.mad(d, s * 1.7), p.mad(x, -s), v3(0.0, 1.0, 0.0))
+}
+
+// ── the rock everything stands on ───────────────────────────────────────────────────────────────
+
+/// How far out the shelf reaches at angle `a` (world yaw).
+fn cs_rim(a: f32) -> f32 {
+    let d = wrap_pi(a - CS_SUN) * 180.0 / PI
+    let gap = smooth(94.0, 104.0, absf(d)) * smooth(144.0, 134.0, absf(d))
+    mix(42.6, 38.2, gap) + 1.1 * sinf(a * 5.0 + 0.7) + 0.6 * sinf(a * 11.0) - (if absf(d) < 24.0 { 0.0f32 } else { 0.0f32 })
+}
+/// The cross-section of the ring of rock at angle `a`: down the outside, round the fangs, and up the throat of the pit. (radius, height)
+fn cs_cut(a: f32) -> [V3; 11] {
+    let r = cs_rim(a)
+    let u = fract(a / TAU + 2.0)
+    let h = 0.66 + 0.68 * fbm(u, 0.2, 7, 2, 91)
+    [
+        v3(r, CS_SHELF, 0.0), v3(r * 0.985, 0.0, 0.0), v3(r * 0.93, -5.5, 0.0), v3(r * 0.80, -11.5 * h, 0.0), v3(r * 0.60, -18.0 * h, 0.0), v3(r * 0.42, -25.0 * h, 0.0),
+        v3(r * 0.32, -25.5 * h, 0.0), v3(10.6, -15.0, 0.0), v3(7.9, -8.0, 0.0), v3(6.3, -3.0, 0.0), v3(5.9, -0.7, 0.0),
+    ]
+}
+fn Forge.cs_rock(mut b: Forge) {
+    if b.hard {
+        b.ground(G_ROCK)
+        let n: u32 = 60
+        for k in 0..n {
+            let a0 = k.to_f32() / n.to_f32() * TAU + CS_SUN
+            let a1 = (k + 1).to_f32() / n.to_f32() * TAU + CS_SUN
+            let d0 = heading(a0, 0.0)
+            let d1 = heading(a1, 0.0)
+            let c0 = cs_cut(a0)
+            let c1 = cs_cut(a1)
+            b.ground(G_GRASS)
+            b.s.mk_flat(d0.scale(27.0).up(CS_SHELF), d0.scale(c0[0].x).up(CS_SHELF), d1.scale(c1[0].x).up(CS_SHELF), d1.scale(27.0).up(CS_SHELF), v3(0.0, 1.0, 0.0))
+            b.ground(G_ROCK)
+            for j in 0..10 {
+                let p0 = d0.scale(c0[j].x).up(c0[j].y)
+                let p1 = d1.scale(c1[j].x).up(c1[j].y)
+                let p2 = d1.scale(c1[j + 1].x).up(c1[j + 1].y)
+                let p3 = d0.scale(c0[j + 1].x).up(c0[j + 1].y)
+                // Going down the outside, out is away from the middle; the way out always lies left of the walk.
+                let t = c0[j + 1].sub(c0[j])
+                b.s.mk_flat(p0, p1, p2, p3, d0.scale(-t.y).up(t.x))
+            }
+        }
+        b.ground(G_MARBLE)
+    }
+    if !b.look { return }
+    let w: u32 = 240
+    let h: u32 = 38
+    let g: Vec<V3> = Vec.filled<V3>((w * h).to_u64(), V3 {})
+    for i in 0..w {
+        let u = i.to_f32() / w.to_f32()
+        let a = u * TAU + CS_SUN
+        let cut = cs_cut(a)
+        let d = heading(a, 0.0)
+        for j in 0..h {
+            let s = j.to_f32() / (h - 1).to_f32()
+            let c = curve_at(cut, s)
+            let t = curve_at(cut, fmin(s + 0.02, 1.0)).sub(curve_at(cut, fmax(s - 0.02, 0.0))).norm()
+            let k = (mk_crag(u, s * 0.96, 30, 5) + 0.25) * 2.5 * smooth(0.0, 0.06, s) * smooth(1.0, 0.86, s)
+            g[(j * w + i).to_u64()] = d.scale(c.x - t.y * k).up(c.y + t.x * k)
+        }
+    }
+    b.m.set(mat4b(M_TRI, L_CLIFF, 2, 128), 0xffffffff)
+    b.m.mk_sheet(g, w, h, false, |i, j| {
+        let p = g[(j * w + i).to_u64()]
+        mk_blend(mk_blend(0xfffff6e6, 0xffe4d8c4, vnoise(p.y * 0.5 + 40.0, 0.5, 97, 3)), 0xffc8b0a0, (4.0 - p.y) / 34.0)
+    })
+    // The shelf's grass, in two rings so it can undulate a little where nobody treads.
+    b.m.set(mat4b(M_TRI, L_GRASS, 4, 128), 0xffffffff)
+    for i in 0..w {
+        let d0 = heading(i.to_f32() / w.to_f32() * TAU, 0.0)
+        let d1 = heading((i + 1).to_f32() / w.to_f32() * TAU, 0.0)
+        let r0 = cs_rim(i.to_f32() / w.to_f32() * TAU) - 0.3
+        let r1 = cs_rim((i + 1).to_f32() / w.to_f32() * TAU) - 0.3
+        b.m.mk_flat(d0.scale(28.0).up(CS_SHELF), d0.scale(r0).up(CS_SHELF), d1.scale(r1).up(CS_SHELF), d1.scale(28.0).up(CS_SHELF), v3(0.0, 1.0, 0.0))
+    }
+    b.turf(220, 17, |u| heading(u * TAU, 0.0).scale(cs_rim(u * TAU)).up(CS_SHELF), |u| heading(u * TAU, 0.0))
+    // Roots feeling down the rock.
+    b.m.set(mat4b(M_TRI, L_BARK, 8, 128), 0xffc0ccd8)
+    for _ in 0..22 {
+        let a = b.rng.range(0.0, TAU)
+        let d = heading(a, 0.0)
+        let r = cs_rim(a)
+        let l = b.rng.range(3.0, 8.0)
+        let x = v3(d.z, 0.0, -d.x).scale(b.rng.range(-1.6, 1.6))
+        b.m.limb([d.scale(r - 0.4).up(3.0), d.scale(r + 1.0).up(3.0 - l * 0.25).add(x.scale(0.3)), d.scale(r + 0.9).up(3.0 - l * 0.6), d.scale(r + 1.3).add(x).up(3.0 - l)], b.rng.range(0.10, 0.24), 0.02, 5, 8)
+    }
+    b.debris(v3(0.0, -9.0, 0.0), 47.0, 13.0, 46)
+}
+
+// ── isle 0: terraces ────────────────────────────────────────────────────────────────────────────
+
+/// Centre line of the long slides from the top tier to the low ring, `s` 1 on the left of the sun, -1 on the right.
+fn cs_flume(s: f32) -> [V3; 8] {
+    [cs_p(30.0 * s, 31.3, CS_Y2), cs_p(40.0 * s, 29.0, 7.85), cs_p(51.0 * s, 24.6, 6.75), cs_p(63.0 * s, 20.3, 5.55), cs_p(74.0 * s, 16.3, 4.30), cs_p(86.0 * s, 13.4, 2.30), cs_p(98.0 * s, 11.9, 0.55), cs_p(108.0 * s, 11.3, 0.03)]
+}
+/// The outer slides: from the gate's wings, out over the drop, and in again to the gap terraces.
+fn cs_sweep(s: f32) -> [V3; 6] {
+    [cs_p(141.0 * s, 35.2, CS_Y2), cs_p(131.0 * s, 39.2, 7.75), cs_p(119.5 * s, 40.2, 6.35), cs_p(110.0 * s, 37.4, 4.95), cs_p(105.5 * s, 32.8, 4.20), cs_p(104.0 * s, 28.6, CS_Y1 + 0.03)]
+}
+/// The short chutes that throw a slider clean across the pit.
+fn cs_leap(s: f32) -> [V3; 5] { [cs_p(135.0 * s, 17.05, CS_Y1), cs_p(135.0 * s, 14.6, 2.85), cs_p(135.0 * s, 11.8, 1.15), cs_p(135.0 * s, 9.3, 0.32), cs_p(135.0 * s, 7.3, 0.50)] }
+
+fn cs_terraces(mut b: Forge) {
+    b.cs_rock()
+    b.ground(G_MARBLE)
+    let o = V3 {}
+    // Low ring.
+    b.cs_deck(CS_PIT, 17.3, -0.9, 0.0, 0.0, 360.0)
+    b.cs_spokes(7.1, 15.4, 0.0, 0.0, 360.0, 24)
+    // Mid ring, cut back where seats climb through it; it runs under the slides' notches and out into the gaps.
+    let mid: [(f32, f32, f32, f32); 9] = [
+        (-30.0, 30.0, 23.0, 29.4), (30.0, 54.0, CS_LOW, 34.4), (54.0, 96.0, CS_LOW, 29.4), (96.0, 141.0, CS_LOW, 34.0), (141.0, 150.0, CS_LOW, 29.4),
+        (150.0, 210.0, 23.0, 29.4), (210.0, 219.0, CS_LOW, 29.4), (219.0, 264.0, CS_LOW, 34.0), (264.0, 306.0, CS_LOW, 29.4),
+    ]
+    for q in mid { b.cs_deck(q.2, q.3, -0.9, CS_Y1, q.0, q.1) }
+    b.cs_deck(CS_LOW, 34.4, -0.9, CS_Y1, 306.0, 330.0)
+    for q in [(30.0f32, 150.0f32), (210.0f32, 330.0f32)] { b.cs_spokes(18.4, 27.6, CS_Y1, q.0, q.1, 12) }
+    b.cs_spokes(24.4, 26.6, CS_Y1, -30.0, 30.0, 6)
+    b.cs_spokes(24.4, 26.6, CS_Y1, 150.0, 210.0, 6)
+    // Top ring: one long crescent round the sun side, and the gate opposite.
+    let top: [(f32, f32, f32); 9] = [
+        (-96.0, -54.0, CS_MID), (-54.0, -30.0, 34.0), (-30.0, -21.0, CS_MID), (-21.0, 21.0, 34.0), (21.0, 30.0, CS_MID), (30.0, 54.0, 34.0), (54.0, 96.0, CS_MID),
+        (141.0, 174.0, CS_MID), (186.0, 219.0, CS_MID),
+    ]
+    for q in top { b.cs_deck(q.2, CS_TOP, 3.0, CS_Y2, q.0, q.1) }
+    b.cs_deck(34.0, CS_TOP, 3.0, CS_Y2, 174.0, 186.0)
+    b.cs_spokes(30.6, 39.0, CS_Y2, 54.0, 96.0, 5)
+    b.cs_spokes(30.6, 39.0, CS_Y2, -96.0, -54.0, 5)
+    b.cs_spokes(30.6, 39.0, CS_Y2, 141.0, 174.0, 4)
+    b.cs_spokes(30.6, 39.0, CS_Y2, 186.0, 219.0, 4)
+    // Seats and the gate's steps.
+    b.of(L_MARBLE, 4, MK_STONE)
+    b.bank(o, CS_LOW, 23.0, 0.0, CS_Y1, cs_a(-30.0), cs_a(30.0), 0.40)
+    b.bank(o, 27.0, 34.0, CS_Y1, CS_Y2, cs_a(-21.0), cs_a(21.0), 0.45)
+    b.bank(o, CS_LOW, 23.0, 0.0, CS_Y1, cs_a(150.0), cs_a(210.0), 0.40)
+    b.bank(o, 27.0, 34.0, CS_Y1, CS_Y2, cs_a(174.0), cs_a(186.0), 0.28)
+    // Curved flights against the walls, each with a landing.
+    for s in 0..2 {
+        let m: f32 = if s == 0 { 1.0 } else { -1.0 }
+        b.of(L_MARBLE, 4, MK_STONE)
+        if s == 0 { b.stairs_arc(o, 14.0, 17.0, -0.1, 0.0, cs_a(96.0), cs_a(120.0), CS_Y1) } else { b.stairs_arc(o, 14.0, 17.0, -0.1, CS_Y1, cs_a(-120.0), cs_a(-96.0), -CS_Y1) }
+        b.cs_deck(14.0, 17.0, -0.1, CS_Y1, if s == 0 { 120.0 } else { -126.0 }, if s == 0 { 126.0 } else { -120.0 })
+        if s == 0 { b.stairs_arc(o, 26.0, 29.0, CS_Y1 - 0.1, CS_Y2, cs_a(75.0), cs_a(93.0), CS_Y1 - CS_Y2) } else { b.stairs_arc(o, 26.0, 29.0, CS_Y1 - 0.1, CS_Y1, cs_a(-93.0), cs_a(-75.0), CS_Y2 - CS_Y1) }
+        b.cs_deck(26.0, 29.0, CS_Y1 - 0.1, CS_Y2, if s == 0 { 69.0 } else { -75.0 }, if s == 0 { 75.0 } else { -69.0 })
+    }
+    // Dressed walls.
+    b.of(L_MARBLE, 4, MK_STONE)
+    for q in [(30.0f32, 96.0f32), (126.0f32, 150.0f32), (210.0f32, 234.0f32), (264.0f32, 330.0f32)] { b.face_arc(o, CS_LOW, 0.0, CS_Y1, cs_a(q.0), cs_a(q.1), -1.0, true) }
+    for q in [(-69.0f32, -54.0f32), (-30.0f32, -21.0f32), (21.0f32, 30.0f32), (54.0f32, 69.0f32), (141.0f32, 174.0f32), (186.0f32, 219.0f32)] { b.face_arc(o, CS_MID, CS_Y1, CS_Y2, cs_a(q.0), cs_a(q.1), -1.0, true) }
+    for q in [(-96.0f32, 96.0f32), (141.0f32, 219.0f32)] { b.face_arc(o, CS_TOP, CS_SHELF, CS_Y2, cs_a(q.0), cs_a(q.1), 1.0, true) }
+    for q in [(-54.0f32, -30.0f32), (30.0f32, 54.0f32)] { b.face_arc(o, 34.0, CS_Y1, CS_Y2, cs_a(q.0), cs_a(q.1), -1.0, false) }
+    // The pit's mouth: a gold lip, a ring of light, and the throat below.
+    if b.look {
+        let q = mk_arc(o, CS_PIT, 0.0, TAU, 0.0, 0.0, -1.0, 72)
+        b.of(L_MARBLE, 4, MK_STONE)
+        b.m.mould(q.p, q.o, q.u, [(-0.55, 0.0), (-0.50, 0.05), (0.04, 0.05), (0.09, 0.0), (0.09, -0.22), (0.0, -0.30), (-0.05, -0.62), (0.10, -0.72), (0.10, -1.0), (-0.3, -1.3)], false)
+        b.gold()
+        b.m.mould(q.p, q.o, q.u, [(-0.42, 0.045), (-0.38, 0.07), (-0.28, 0.07), (-0.24, 0.045)], false)
+        b.m.mould(q.p, q.o, q.u, [(0.09, -0.02), (0.13, -0.04), (0.13, -0.16), (0.09, -0.18)], false)
+        b.glow(MK_CYAN, 40, 1)
+        b.m.mould(q.p, q.o, q.u, [(-0.16, 0.052), (-0.13, 0.065), (-0.07, 0.065), (-0.04, 0.052)], false)
+    }
+    // Slides last: six of them.
+    for s in 0..2 {
+        let m: f32 = if s == 0 { 1.0 } else { -1.0 }
+        b.of(L_MARBLE, 4, MK_STONE)
+        b.slide(cs_flume(m), 3.4)
+        b.slide(cs_sweep(m), 3.4)
+        b.slide(cs_leap(m), 3.2)
+        // Piers under the long ones.
+        for q in [(40.0f32, 29.0f32, 7.1f32), (51.0f32, 24.6f32, 6.0f32)] {
+            let p = cs_p(q.0 * m, q.1, CS_Y1)
+            b.box(p, cs_a(q.0 * m), 1.5, q.2 - CS_Y1, 1.5)
+        }
+    }
+}
+
+// ── isle 1: what stands on them ─────────────────────────────────────────────────────────────────
+
+/// The Sunspire: a broken ring of marble and gold on a stepped foot, set so that from the low ring the sun sits inside it.
+fn cs_sunring(mut b: Forge) {
+    let r: f32 = 8.6
+    let f = M4.yaw(cs_p(0.0, 38.6, CS_Y2), cs_in(0.0))
+    let yc: f32 = 10.4
+    b.of(L_MARBLE, 4, MK_STONE)
+    for k in 0..2 {
+        let g = k.to_f32()
+        b.box(f.point(v3(0.0, g * 0.5, 0.0)), cs_in(0.0), 13.0 - g * 2.2, 0.5, 4.2 - g * 1.0)
+    }
+    for s in 0..2 {
+        // Buttresses that the ring leans in.
+        let sx: f32 = if s == 0 { 1.0 } else { -1.0 }
+        b.column(f.point(v3(sx * 9.6, 0.0, 0.3)), 0.85, if s == 0 { 11.5 } else { 7.0 }, s == 1)
+        b.box(f.point(v3(sx * 3.7, 0.9, 0.0)), cs_in(0.0), 2.2, 2.1, 2.5)
+    }
+    let n: u32 = 44
+    for k in 0..n {
+        // Angle from the foot, going round; the gap is up on the right, and two stones are working loose.
+        let t = (k.to_f32() + 0.5) / n.to_f32()
+        if t > 0.60 && t < 0.755 { continue }
+        let a0 = k.to_f32() / n.to_f32() * TAU
+        let a1 = (k + 1).to_f32() / n.to_f32() * TAU
+        let big = k % 4 == 0
+        let w = if big { 0.98f32 } else { 0.84f32 }
+        let out = if big { 1.05f32 } else { 0.90f32 }
+        let slip = if t > 0.57 && t < 0.61 || t > 0.75 && t < 0.79 { 0.35f32 } else { 0.0f32 }
+        let q: [V3; 8] = [V3 {}; 8]
+        for e in 0u32..8 {
+            let a = (if e & 1 != 0 { a1 } else { a0 })
+            let rr = r + (if e & 2 != 0 { out } else { -0.85f32 }) + slip
+            q[e.to_u64()] = f.point(v3(sinf(a) * rr, yc - cosf(a) * rr, (if e & 4 != 0 { w } else { -w }) + slip * 0.4))
+        }
+        if b.look { b.m.stone(q, 0.05) }
+        if b.hard {
+            let c = V3 {}
+            for p in q { c = c.add(p.scale(0.125)) }
+            for s in [[0u32, 1, 3, 2], [4u32, 5, 7, 6], [0u32, 1, 5, 4], [2u32, 3, 7, 6], [0u32, 2, 6, 4], [1u32, 3, 7, 5]] {
+                let p0 = q[s[0].to_u64()]
+                let p2 = q[s[2].to_u64()]
+                b.s.mk_flat(p0, q[s[1].to_u64()], p2, q[s[3].to_u64()], p0.lerp(p2, 0.5).sub(c))
+            }
+        }
+        if b.look && k % 2 == 0 && slip == 0.0 {
+            // Rays of gold, long and short by turns.
+            let a = (a0 + a1) * 0.5
+            let d = f.dir(v3(sinf(a), -cosf(a), 0.0))
+            let p = f.point(v3(sinf(a) * (r + 0.8), yc - cosf(a) * (r + 0.8), 0.0))
+            if p.y > CS_Y2 + 1.5 {
+                b.gold()
+                b.mk_spike(p, d, if big { 3.1 } else { 1.7 }, if big { 0.36 } else { 0.24 }, 4)
+                b.of(L_MARBLE, 4, MK_STONE)
+            }
+        }
+    }
+    if !b.look { return }
+    for s in 0..2 {
+        let z: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let q = MkPath { p: [], o: [], u: [] }
+        for k in 0..53 {
+            let a = (0.765 + 0.83 * k.to_f32() / 52.0) * TAU
+            q.p.push(f.point(v3(sinf(a) * r, yc - cosf(a) * r, z * 0.84)))
+            q.o.push(f.dir(v3(0.0, 0.0, z)))
+            q.u.push(f.dir(v3(sinf(a), -cosf(a), 0.0)))
+        }
+        b.gold()
+        b.m.mould(q.p, q.o, q.u, [(0.0, 0.66), (0.10, 0.62), (0.10, 0.48), (0.0, 0.44)], false)
+        b.m.mould(q.p, q.o, q.u, [(0.0, -0.36), (0.10, -0.40), (0.10, -0.60), (0.0, -0.64)], false)
+        b.glow(MK_CYAN, 44, 1)
+        b.m.mould(q.p, q.o, q.u, [(0.01, 0.16), (0.05, 0.12), (0.05, -0.02), (0.01, -0.06)], false)
+    }
+    // The missing stones hang where they came loose.
+    b.of(L_MARBLE, 4, MK_STONE)
+    for k in 0..7 {
+        let a = (0.60 + 0.155 * (k.to_f32() + 0.5) / 7.0) * TAU
+        let g = r + 1.2 + 1.6 * mk_at(v3(k.to_f32(), 0.0, 3.0), 3)
+        let p = f.point(v3(sinf(a) * g, yc - cosf(a) * g + 0.6, 0.8 * (mk_at(v3(k.to_f32(), 1.0, 3.0), 4) - 0.5)))
+        let m = M4.along(v3(0.5 - mk_at(p, 1), 1.0, 0.5 - mk_at(p, 2)).norm(), heading(k.to_f32() * 1.9, 0.0), p)
+        b.m.brick(m, V3 {}, v3(0.72, 0.52, 0.62).scale(0.6 + 0.7 * mk_at(p, 3)), 0.07, 0.30)
+    }
+    b.of(L_MARBLE, 4, MK_STONE)
+}
+/// The gate: a great arch between tall piers, under two broken sweeps of pediment.
+fn cs_gate(mut b: Forge) {
+    let yaw = cs_in(180.0)
+    let f = M4.yaw(cs_p(180.0, 38.4, CS_Y2), yaw)
+    b.of(L_MARBLE, 4, MK_STONE)
+    b.bay(f, Bay { w: 9.4, crown: 8.8, top: 11.4, deep: 2.6, pier: 2.3, ends: true })
+    for s in 0..2 {
+        let sx: f32 = if s == 0 { 1.0 } else { -1.0 }
+        b.of(L_MARBLE, 4, MK_STONE)
+        b.column(f.point(v3(sx * 6.9, 0.0, 1.0)), 0.62, 9.6, false)
+        b.box(f.point(v3(sx * 6.9, 9.6, 0.4)), yaw, 1.9, 0.8, 2.6)
+        if b.look {
+            b.mk_post(f.point(v3(sx * 6.9, 10.4, 0.4)), yaw, 0.55, 1.1)
+            b.of(L_MARBLE, 4, MK_STONE)
+            // A curling arm of pediment, snapped off short of its fellow.
+            let m: u32 = if s == 0 { 9 } else { 6 }
+            for k in 0..m {
+                let q: [V3; 8] = [V3 {}; 8]
+                for e in 0u32..8 {
+                    let t = (k + (e & 1)).to_f32() / 9.0
+                    let a = 1.45 - t * 1.02
+                    let rr = if e & 2 != 0 { 6.5f32 } else { 5.5f32 }
+                    q[e.to_u64()] = f.point(v3(sx * (sinf(a) * rr - 0.9), 11.5 + cosf(a) * rr * 0.72 - 0.4, if e & 4 != 0 { 1.05 } else { -1.05 }))
+                }
+                b.m.stone(q, 0.05)
+                b.gold()
+                for z in 0..2 {
+                    let a = 1.45 - (k.to_f32() + 0.5) / 9.0 * 1.02
+                    b.mk_gem_at(f.point(v3(sx * (sinf(a) * 6.0 - 0.9), 11.1 + cosf(a) * 6.0 * 0.72, if z == 0 { 1.05 } else { -1.05 })), yaw + (if z == 0 { 0.0f32 } else { PI }), 0.22, 0.30)
+                }
+                b.of(L_MARBLE, 4, MK_STONE)
+            }
+        }
+    }
+    if b.look {
+        b.gold()
+        b.mk_spike(f.point(v3(0.0, 11.5, 0.0)), v3(0.0, 1.0, 0.0), 2.2, 0.38, 6)
+        b.glow(MK_CYAN, 52, 1)
+        b.mk_spike(f.point(v3(0.0, 13.9, 0.0)), v3(0.0, 1.0, 0.0), 1.9, 0.42, 6)
+        b.of(L_MARBLE, 4, MK_STONE)
+    }
+}
+fn cs_ruins(mut b: Forge) {
+    let o = V3 {}
+    b.ground(G_MARBLE)
+    cs_sunring(mut b)
+    cs_gate(mut b)
+    // Arcades: whole on the left of the sun, broken at their ends; two wings beside the gate, the far one a storey taller.
+    let y = Bay { crown: 5.2, top: 7.6, deep: 1.5, pier: 1.15 }
+    b.of(L_MARBLE, 4, MK_STONE)
+    b.arcade(o.up(CS_Y2), 39.4, cs_a(54.0), cs_a(93.0), 5, y, 1)
+    b.arcade(o.up(CS_Y2), 39.4, cs_a(144.0), cs_a(168.0), 3, y, 2)
+    b.arcade(o.up(CS_Y2), 39.4, cs_a(192.0), cs_a(216.0), 3, y, 1)
+    b.arcade(o.up(CS_Y2), 39.4, cs_a(-45.0), cs_a(-30.0), 2, y, 2)
+    b.arcade(o.up(CS_Y2), 39.4, cs_a(31.0), cs_a(46.0), 2, y, 1)
+    // A colonnade on the other side: some whole under a lintel, some stumps.
+    for k in 0..8 {
+        let d = -93.0 + k.to_f32() * 5.6
+        let whole = k > 1 && k < 6
+        b.column(cs_p(d, 38.9, CS_Y2), 0.62, if whole { 6.6 } else { mix(2.0, 4.6, mk_at(cs_p(d, 38.9, 0.0), 2)) }, !whole)
+        if k > 2 && k < 6 {
+            let a = cs_p(d - 5.6, 38.9, CS_Y2 + 6.6)
+            let e = cs_p(d, 38.9, CS_Y2 + 6.6)
+            let t = e.sub(a).norm()
+            b.box(a.lerp(e, 0.5), yaw_of(t), 1.25, 0.95, e.sub(a).length() + 0.02)
+            if b.look {
+                let l = mk_loop(M4.yaw(a.lerp(e, 0.5), yaw_of(t)), 0.625, e.sub(a).length() * 0.5)
+                b.m.mould(l.p, l.o, l.u, [(-0.3, 1.10), (0.26, 1.08), (0.30, 1.0), (0.28, 0.88), (0.14, 0.82), (0.08, 0.70), (0.0, 0.66)], false)
+                b.gold()
+                b.m.mould(l.p, l.o, l.u, [(0.28, 1.02), (0.33, 1.0), (0.33, 0.92), (0.28, 0.90)], false)
+                b.m.mould(l.p, l.o, l.u, [(0.0, 0.16), (0.05, 0.14), (0.05, 0.06), (0.0, 0.04)], false)
+                b.of(L_MARBLE, 4, MK_STONE)
+            }
+        }
+    }
+    // Four great pillars to be thrown against.
+    for d in [36.0f32, 141.0f32, -141.0f32, -36.0f32] {
+        b.of(L_MARBLE, 4, MK_STONE)
+        b.column(cs_p(d, if absf(d) < 90.0 { 21.0 } else { 25.6 }, CS_Y1), 1.45, 13.5, false)
+    }
+    // Balustrades, with the gaps time and brawlers have knocked in them.
+    for q in [(31.5f32, 45.0f32), (50.0f32, 62.0f32), (84.0f32, 97.0f32), (103.0f32, 117.0f32), (142.5f32, 149.0f32)] {
+        b.rail_arc(o.up(CS_Y1), CS_LOW + 0.28, cs_a(q.0), cs_a(q.1))
+        b.rail_arc(o.up(CS_Y1), CS_LOW + 0.28, cs_a(-q.1), cs_a(-q.0))
+    }
+    for q in [(22.5f32, 29.0f32), (55.0f32, 68.0f32), (79.0f32, 93.0f32), (143.0f32, 154.0f32), (159.0f32, 173.0f32)] {
+        b.rail_arc(o.up(CS_Y2), CS_MID + 0.28, cs_a(q.0), cs_a(q.1))
+        b.rail_arc(o.up(CS_Y2), CS_MID + 0.28, cs_a(-q.1), cs_a(-q.0))
+    }
+    for q in [(13.0f32, 28.0f32), (-28.0f32, -13.0f32)] { b.rail_arc(o.up(CS_Y2), CS_TOP - 0.5, cs_a(q.0), cs_a(q.1)) }
+    // Round lookouts that hang out past the gap terraces.
+    for s in 0..2 {
+        let m: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let c = cs_p(123.0 * m, 33.0, CS_Y1)
+        b.of(L_TILE, 4, 0xffffffff)
+        b.sector(c, 0.0, 4.2, -1.4, 0.0, 0.0, TAU, 0.0, 24)
+        b.of(L_MARBLE, 4, MK_STONE)
+        b.face_arc(c, 4.2, -1.4, 0.0, 0.0, TAU, 1.0, false)
+        let a = cs_a(123.0 * m)
+        b.rail_arc(c, 3.95, a - 1.35, a - 0.25)
+        b.rail_arc(c, 3.95, a + 0.45, a + 1.35)
+        b.cs_medal(c, 2.6)
+    }
+    b.cs_medal(cs_p(57.0, 34.5, CS_Y2), 2.8)
+    b.cs_medal(cs_p(-57.0, 34.5, CS_Y2), 2.8)
+    b.cs_medal(cs_p(150.0, 34.0, CS_Y2), 2.8)
+    b.cs_medal(cs_p(210.0, 34.0, CS_Y2), 2.8)
+}
+/// A low stone kerb round a planted bed; feet step over it.
+fn Forge.cs_kerb(mut b: Forge, p: V3, r: f32) {
+    if b.hard { b.s.sector(p, r - 0.16, r + 0.16, 0.0, 0.24, 0.0, TAU, 0.0, 20) }
+    if !b.look { return }
+    b.of(L_MARBLE, 4, MK_STONE)
+    b.m.turned(p, [(r - 0.16, 0.0), (r - 0.16, 0.20), (r - 0.12, 0.25), (r + 0.12, 0.25), (r + 0.17, 0.20), (r + 0.17, 0.0)], 40)
+    b.gold()
+    b.m.turned(p, [(r + 0.165, 0.18), (r + 0.20, 0.165), (r + 0.20, 0.12), (r + 0.165, 0.105)], 40)
+}
+/// A gold sun let into the floor.
+fn Forge.cs_medal(mut b: Forge, p: V3, r: f32) {
+    if !b.look { return }
+    b.gold()
+    let up = v3(0.0, 1.0, 0.0)
+    for k in 0..40 {
+        let u = heading(k.to_f32() / 40.0 * TAU, 0.0)
+        let w = heading((k + 1).to_f32() / 40.0 * TAU, 0.0)
+        for g in [(0.94f32, 1.0f32), (0.60f32, 0.64f32)] { b.m.mk_flat(p.mad(u, r * g.0).up(0.02), p.mad(u, r * g.1).up(0.02), p.mad(w, r * g.1).up(0.02), p.mad(w, r * g.0).up(0.02), up) }
+    }
+    for k in 0..16 { b.mk_gem_flat(p.mad(heading(k.to_f32() / 16.0 * TAU, 0.0), r * 0.79).up(0.02), heading(k.to_f32() / 16.0 * TAU, 0.0), r * (if k % 2 == 0 { 0.075f32 } else { 0.045f32 })) }
+}
+
+// ── isle 2: planting, water, cloth and light ────────────────────────────────────────────────────
+
+fn cs_gardens(mut b: Forge) {
+    b.of(L_MARBLE, 4, MK_STONE)
+    b.tree(cs_p(-76.0, 34.8, CS_Y2), 9.0)
+    b.tree(cs_p(-134.5, 29.6, CS_Y1), 8.0)
+    b.tree(cs_p(134.5, 29.6, CS_Y1), 7.5)
+    b.tree(cs_p(77.0, 35.0, CS_Y2), 7.0)
+    b.tree(cs_p(-201.0, 36.0, CS_Y2), 6.5)
+    for q in [(-76.0f32, 34.8f32, 8.5f32, 3.2f32), (-134.5f32, 29.6f32, 4.0f32, 2.6f32), (134.5f32, 29.6f32, 4.0f32, 2.6f32), (77.0f32, 35.0f32, 8.5f32, 2.8f32), (-201.0f32, 36.0f32, 8.5f32, 2.4f32)] {
+        b.meadow(cs_p(q.0, q.1, q.2), q.3, 1.0)
+        b.cs_kerb(cs_p(q.0, q.1, q.2), q.3 * 1.12)
+    }
+    // Self-sown grass in corners, and all along the shelf.
+    for q in [(-85.0f32, 31.5f32, 8.5f32, 1.3f32), (62.0f32, 27.6f32, 4.0f32, 1.3f32), (-62.0f32, 27.6f32, 4.0f32, 1.3f32), (147.0f32, 27.4f32, 4.0f32, 1.5f32), (-147.0f32, 27.4f32, 4.0f32, 1.5f32), (48.0f32, 15.6f32, 0.0f32, 1.2f32), (-52.0f32, 15.4f32, 0.0f32, 1.4f32), (142.0f32, 15.5f32, 0.0f32, 1.2f32), (33.0f32, 38.5f32, 8.5f32, 1.4f32), (-142.0f32, 15.5f32, 0.0f32, 1.1f32)] { b.meadow(cs_p(q.0, q.1, q.2), q.3, 1.1) }
+    for k in 0..16 {
+        let d = (if k < 8 { 99.0f32 } else { 222.0f32 }) + (k % 8).to_f32() * 5.4
+        b.meadow(cs_p(d, 36.4 + b.rng.range(-0.4, 0.4), CS_SHELF), 1.9, 0.9)
+        if k % 3 == 0 { b.bush(cs_p(d + 1.5, 37.0, CS_SHELF), b.rng.range(0.6, 1.0)) }
+    }
+    for q in [(25.0f32, 30.5f32, 8.5f32, 0.8f32), (-25.0f32, 30.5f32, 8.5f32, 0.9f32), (94.5f32, 32.0f32, 8.5f32, 0.9f32), (-94.0f32, 33.0f32, 8.5f32, 1.0f32), (143.0f32, 32.0f32, 8.5f32, 0.8f32), (217.0f32, 32.0f32, 8.5f32, 0.9f32), (29.0f32, 24.8f32, 4.0f32, 0.7f32), (-29.0f32, 24.8f32, 4.0f32, 0.8f32), (-70.0f32, 31.0f32, 8.5f32, 0.7f32)] { b.bush(cs_p(q.0, q.1, q.2), q.3) }
+    // Ivy down the walls.
+    for q in [(58.0f32, 29.0f32, 8.5f32), (-58.0f32, 29.0f32, 8.5f32), (147.0f32, 29.0f32, 8.5f32), (200.0f32, 29.0f32, 8.5f32), (214.0f32, 29.0f32, 8.5f32), (38.0f32, 17.0f32, 4.0f32), (-45.0f32, 17.0f32, 4.0f32), (-90.0f32, 17.0f32, 4.0f32), (148.0f32, 17.0f32, 4.0f32), (213.0f32, 17.0f32, 4.0f32)] { b.ivy(cs_p(q.0, q.1 - 0.30, q.2 + 0.02), heading(cs_in(q.0), 0.0), b.rng.range(1.4, 3.2), b.rng.range(1.6, 3.4)) }
+    for q in [(60.0f32, 10.5f32), (86.0f32, 9.0f32), (150.0f32, 12.0f32), (206.0f32, 13.5f32), (34.0f32, 13.0f32), (-38.0f32, 12.0f32)] { b.ivy(cs_p(q.0, 38.6, CS_Y2 + 7.7 - (q.1 - 9.0) * 0.1), heading(cs_in(q.0), 0.0), 2.4, 3.2) }
+    for k in 0..26 {
+        let a = b.rng.range(0.0, TAU)
+        b.ivy(heading(a, 0.0).scale(cs_rim(a) + 0.35).up(CS_SHELF), heading(a, 0.0), b.rng.range(1.2, 3.0), b.rng.range(2.0, 5.0))
+    }
+    // Water: two pools spilling off the gap terraces, two springs pouring down the pit, two long falls from the sun side.
+    for s in 0..2 {
+        let m: f32 = if s == 0 { 1.0 } else { -1.0 }
+        b.of(L_MARBLE, 4, MK_STONE)
+        b.pool(cs_p(113.0 * m, 24.0, CS_Y1), 2.4)
+        b.fall(cs_p(98.5 * m, cs_rim(cs_a(98.5 * m)) + 0.1, CS_SHELF + 0.1), cs_a(98.5 * m), 2.6, 30.0)
+        b.fall(cs_p(84.0 * m - 12.0, 5.5, -0.9), cs_in(84.0 * m - 12.0), 1.5, 22.0)
+        b.fall(cs_p(38.0 * m, cs_rim(cs_a(38.0 * m)) + 0.1, CS_SHELF + 0.1), cs_a(38.0 * m), 3.4, 32.0)
+        b.lamp(cs_p(24.0 * m, 24.2, CS_Y1), MK_CYAN)
+        b.lamp(cs_p(165.0 * m, 27.9, CS_Y1), MK_CYAN)
+        b.lamp(cs_p(97.5 * m, 20.5, CS_Y1), MK_CYAN)
+        b.banner(cs_p(168.5 * m, 36.0, CS_Y2), cs_in(168.5 * m), 7.0, 0xffb4682c)
+        b.banner(cs_p(13.5 * m, 37.2, CS_Y2), cs_in(13.5 * m), 7.0, 0xffb4682c)
+        b.banner(cs_p(56.0 * m, 30.8, CS_Y2), cs_in(56.0 * m), 5.5, 0xffb4682c)
+    }
+    b.rune(v3(0.0, 0.0, 0.0).add(cs_p(0.0, 11.6, 0.0)), 2.7, MK_CYAN)
+    b.rune(cs_p(180.0, 11.6, 0.0), 2.7, MK_CYAN)
+    b.rune(cs_p(180.0, 36.0, CS_Y2), 1.9, MK_CYAN)
+    b.of(L_MARBLE, 4, MK_STONE)
+    for q in [(92.0f32, 37.5f32, 8.5f32, 2.2f32), (145.0f32, 37.4f32, 8.5f32, 2.0f32), (215.0f32, 37.4f32, 8.5f32, 2.0f32), (47.0f32, 37.6f32, 8.5f32, 1.8f32), (-90.0f32, 37.6f32, 8.5f32, 2.0f32), (9.0f32, 36.6f32, 8.5f32, 1.6f32), (57.0f32, 15.9f32, 0.0f32, 1.0f32), (-141.0f32, 28.0f32, 4.0f32, 1.1f32), (-100.0f32, 27.0f32, 4.0f32, 1.2f32)] { b.rubble(cs_p(q.0, q.1, q.2), q.3, 13) }
+}
+
+// ── isles 3..6: rocks adrift ────────────────────────────────────────────────────────────────────
+
+fn cs_blob(a: f32, s: f32) -> f32 { 1.0 + 0.13 * sinf(a * 2.0 + s) + 0.07 * sinf(a * 5.0 + s * 2.0) }
+fn cs_rocks(k: u32, mut b: Forge) {
+    b.ground(G_MARBLE)
+    if k == 3 {
+        b.cliff(V3 {}, 5.4, 9.0, 31, |a| cs_blob(a, 1.0))
+        b.crystals(v3(0.0, 0.0, 0.0), 10.0, 11, 0xfff0e078, 0xffff8cc8)
+        if b.look { for q in 0..7 { b.crystal(heading(q.to_f32() * 0.9, 0.0).scale(1.6).up(-5.6 - mk_at(v3(q.to_f32(), 0.0, 0.0), 1)), heading(q.to_f32() * 0.9, 0.0).scale(0.4).up(-1.0), 3.6 + 3.0 * mk_at(v3(q.to_f32(), 2.0, 0.0), 1), 0.55, if q % 2 == 0 { 0xffff8cc8 } else { 0xfff0e078 }) } }
+        b.meadow(v3(0.0, -0.05, 0.0), 4.6, 0.7)
+    } else if k == 4 {
+        // A stretch of the old causeway with its arch, still reaching for the temple.
+        b.cliff(V3 {}, 7.2, 12.0, 47, |a| cs_blob(a, 2.4))
+        b.of(L_TILE, 4, 0xffffffff)
+        b.sector(V3 {}, 0.0, 4.6, -0.6, 0.0, 0.0, TAU, 0.0, 24)
+        b.of(L_BLOCK, 4, 0xffffffff)
+        b.box(v3(0.0, -0.9, -7.6), 0.0, 3.4, 0.9, 8.0)
+        b.of(L_MARBLE, 4, MK_STONE)
+        b.rail_wall(v3(1.5, 0.0, -4.2), v3(1.5, 0.0, -11.2))
+        b.rail_wall(v3(-1.5, 0.0, -4.2), v3(-1.5, 0.0, -8.2))
+        b.arch(v3(0.0, 0.0, 2.6), 0.0, 5.0, 5.0, 1.5)
+        b.column(v3(-5.0, -0.05, 1.0), 0.55, 3.0, true)
+        b.cs_medal(v3(0.0, 0.0, -1.2), 2.0)
+        b.meadow(v3(4.9, -0.05, 2.6), 1.9, 1.0)
+        b.meadow(v3(-4.4, -0.05, -3.6), 1.6, 1.0)
+        b.bush(v3(4.8, -0.05, 3.6), 0.9)
+        b.rubble(v3(-2.8, 0.0, 4.6), 1.6, 12)
+        b.rubble(v3(0.0, -2.6, -14.0), 2.4, 9)
+    } else if k == 5 {
+        // A natural arch for the wind-rail to thread.
+        b.cliff(V3 {}, 7.0, 11.0, 63, |a| cs_blob(a, 4.0))
+        b.cs_span()
+        b.meadow(v3(0.0, -0.05, 0.0), 4.4, 0.9)
+        b.bush(v3(2.6, -0.05, 4.4), 1.1)
+        b.fall(v3(0.0, -0.05, -6.9), PI, 2.0, 26.0)
+    } else {
+        b.cliff(V3 {}, 6.2, 10.0, 83, |a| cs_blob(a, 5.2))
+        b.tree(v3(-1.0, -0.05, 1.4), 8.0)
+        b.meadow(v3(0.0, -0.05, 0.0), 5.6, 1.0)
+        b.of(L_MARBLE, 4, MK_STONE)
+        b.column(v3(3.4, -0.05, -1.6), 0.5, 2.6, true)
+        b.column(v3(3.8, -0.05, 1.4), 0.5, 4.4, true)
+        b.rubble(v3(3.2, 0.0, 0.0), 1.8, 10)
+    }
+}
+/// The stone bow of isle 5, spanning its x axis.
+fn Forge.cs_span(mut b: Forge) {
+    let n: u32 = 9
+    b.m.set(mat4b(M_TRI, L_CLIFF, 3, 128), 0xfffff2e0)
+    for k in 0..n {
+        let q: [V3; 8] = [V3 {}; 8]
+        for e in 0u32..8 {
+            let i = k + (e & 1)
+            let a = i.to_f32() / n.to_f32() * PI
+            let w = 1.15 + 0.75 * sq(cosf(a)) + 0.35 * mk_at(v3(i.to_f32(), 0.0, 9.0), 1)
+            let rr = (if e & 2 != 0 { 6.3 + w * 0.55 } else { 5.9 - w * 0.55 })
+            let p = v3(-cosf(a) * rr * 0.86, sinf(a) * rr * 1.12 - 0.5, (if e & 4 != 0 { w } else { -w }) * 0.95)
+            q[e.to_u64()] = p.add(v3(mk_at(p, 2) - 0.5, mk_at(p, 3) - 0.5, mk_at(p, 4) - 0.5).scale(0.5))
+        }
+        // The two neighbours of a joint hash different corners, so each block is its own split boulder.
+        if b.look { b.m.stone(q, 0.16) }
+        if b.hard {
+            let c = V3 {}
+            for p in q { c = c.add(p.scale(0.125)) }
+            b.ground(G_ROCK)
+            for s in [[0u32, 1, 3, 2], [4u32, 5, 7, 6], [0u32, 1, 5, 4], [2u32, 3, 7, 6], [0u32, 2, 6, 4], [1u32, 3, 7, 5]] {
+                let p0 = q[s[0].to_u64()]
+                let p2 = q[s[2].to_u64()]
+                b.s.mk_flat(p0, q[s[1].to_u64()], p2, q[s[3].to_u64()], p0.lerp(p2, 0.5).sub(c))
+            }
+        }
+    }
+    b.ivy(v3(0.6, 7.0, 1.3), v3(0.0, 0.0, 1.0), 2.6, 3.0)
+    b.ivy(v3(-0.8, 7.0, -1.3), v3(0.0, 0.0, -1.0), 2.6, 3.0)
+}
+
+/// Builds isle `k`, in its own frame, into `b`.
+pub fn coliseum_isle(k: u32, mut b: Forge) { if k == 0 { cs_terraces(mut b) } else if k == 1 { cs_ruins(mut b) } else if k == 2 { cs_gardens(mut b) } else { cs_rocks(k, mut b) } }
+
 /// Ground, rails, geysers, marks and blast zone.
 pub fn coliseum(mut a: Arena) {
-    let b = Forge.new(false, true, 1)
-    coliseum_isle(0, mut b)
-    let _ = a.add("SUNSPIRE", V3 {}, 0.0, move b.s)
-    for k in 0..6 {
-        let t = k.to_f32() / 6.0 * TAU
-        a.marks.push(Mark { kind: MK_SPAWN, p: v3(sinf(t) * 14.0, 0.1, cosf(t) * 14.0), yaw: t + PI, team: (k / 3).to_u32() })
+    let at: [(f32, f32, f32); 7] = [(0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (58.0, 60.0, 11.0), (118.0, 56.0, 2.5), (-118.0, 57.0, 3.0), (-52.0, 60.0, 6.5)]
+    let name: [str; 7] = ["SUNSPIRE", "SUNSPIRE", "SUNSPIRE", "PRISM ROCK", "OLD CAUSEWAY", "THE NEEDLE'S EYE", "HERMIT'S GARDEN"]
+    for k in 0..7 {
+        let b = Forge.new(false, true, 1)
+        coliseum_isle(k.to_u32(), mut b)
+        let q = at[k]
+        // Rocks turn their backs to the sky: +z away from the temple. The bow stands across the rail.
+        let _ = a.add(name[k], if k < 3 { V3 {} } else { cs_p(q.0, q.1, q.2) }, if k < 3 { 0.0 } else if k == 5 { cs_a(q.0) + PI * 0.5 } else { cs_a(q.0) }, move b.s)
     }
-    a.geysers.push(Geyser { p: v3(0.0, 0.0, 26.0) })
+    a.mid = V3 {}
+    a.blast_r = 86.0
+    a.floor = -38.0
+    a.ceil = 62.0
+    a.sea = -34.0
+    // One stream round the gate side, over the causeway and through the bow; one round the sun side past the crystals.
+    a.string([cs_p(90.0, 42.5, 10.2), cs_p(100.0, 49.0, 9.6), cs_p(118.0, 53.6, 11.6), cs_p(138.0, 53.0, 9.0), cs_p(160.0, 51.0, 11.0), cs_p(180.0, 50.0, 13.0), cs_p(202.0, 51.0, 10.6), cs_p(224.0, 54.0, 7.4), cs_p(242.0, 57.0, 6.2), cs_p(258.0, 52.0, 8.4), cs_p(271.0, 42.5, 10.2)], 0, 0)
+    a.string([cs_p(-50.0, 42.5, 10.2), cs_p(-54.0, 52.0, 9.0), cs_p(-44.0, 60.0, 11.0), cs_p(-24.0, 58.0, 12.5), cs_p(0.0, 55.0, 11.5), cs_p(22.0, 56.0, 13.0), cs_p(42.0, 58.0, 14.4), cs_p(54.0, 53.0, 13.4), cs_p(60.0, 42.5, 10.4)], 0, 0)
+    for k in 0..6 {
+        let d = k.to_f32() * 60.0 + 20.0
+        // Under the rim, where someone falling can still reach them; they circle the temple.
+        a.geysers.push(Geyser { p: cs_p(d, 47.0, -7.0), r: 2.6, up: 30.0, push: V3 {}, orbit: 0.05 })
+    }
+    for t in 0..3 {
+        for k in 0..3 {
+            let d = (if t == 0 { 62.0f32 } else if t == 1 { 180.0f32 } else { -62.0f32 }) + (k.to_f32() - 1.0) * 5.0
+            a.marks.push(Mark { kind: MK_SPAWN, p: cs_p(d, if t == 1 { 35.6 } else { 32.6 }, CS_Y2 + 0.05), yaw: cs_in(d), team: t.to_u32() })
+        }
+    }
+    for q in [(0.0f32, 11.6f32, 0.0f32, 0u32), (180.0f32, 11.6f32, 0.0f32, 0u32), (148.0f32, 13.6f32, 0.0f32, 0u32), (-148.0f32, 13.6f32, 0.0f32, 0u32), (123.0f32, 33.0f32, 4.0f32, 1u32), (-123.0f32, 33.0f32, 4.0f32, 1u32), (57.0f32, 34.5f32, 8.5f32, 0u32), (-57.0f32, 34.5f32, 8.5f32, 0u32), (150.0f32, 34.0f32, 8.5f32, 0u32), (210.0f32, 34.0f32, 8.5f32, 0u32), (180.0f32, 36.0f32, 8.5f32, 0u32), (0.0f32, 25.0f32, 4.0f32, 0u32)] { a.marks.push(Mark { kind: MK_SHARD, p: cs_p(q.0, q.1, q.2 + 0.05), isle: q.3 }) }
 }
