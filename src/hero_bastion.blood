@@ -1,17 +1,319 @@
-/// Placeholder body.
+/// BASTION-09, a relic golem-machine, and the modelling tools the three big sculpts share (`hb_`).
+/// In these bodies a vertex colour is not paint but four masks for the shader: u, v, a free one, and occlusion.
 namespace shatterdrift
+
+// ── tools ───────────────────────────────────────────────────────────────────────────────────────
+pub fn Mesh.hb_put(mut m: Mesh, p: V3, n: V3, u: f32, v: f32, b: f32, ao: f32) -> u32 {
+    m.tint = rgba(u, v, b, ao)
+    m.skin(p, n)
+}
+/// Fewer steps for farther models, never below `least`.
+pub fn hb_q(n: u32, lod: u32, least: u32) -> u32 {
+    let k = if lod == 0 { n } else if lod == 1 { n * 11 / 20 } else { n * 3 / 10 }
+    if k < least { least } else { k }
+}
+/// How open a sculpted point is, 0..1, felt along its normal at two distances.
+pub fn hb_open(p: V3, n: V3, h: f32, f: |V3| -> f32) -> f32 {
+    let a = f(p.mad(n, h)) / h
+    let b = f(p.mad(n, h * 2.6)) / (h * 2.6)
+    sat(0.12 + 0.44 * sat(a) + 0.44 * sat(b))
+}
+/// Masks for a sculpted point: how sharp an edge it lies on, a free value, and how open it is.
+pub fn hb_clay(p: V3, n: V3, h: f32, free: f32, f: |V3| -> f32) -> u32 {
+    let e = sat((f(p.mad(n, -h)) + h) / h * 1.6)
+    rgba(e, 0.0, free, hb_open(p, n, h, |q| f(q)))
+}
+
+/// A thin closed panel over the unit square: outer face, inner face `thick` behind it, and its edges.
+pub fn Mesh.hb_sheet(mut m: Mesh, nu: u32, nv: u32, thick: f32, b: f32, f: |f32, f32| -> V3) {
+    let w = nu + 1
+    let base = m.count()
+    for side in 0..2 {
+        for j in 0..nv + 1 {
+            for i in 0..w {
+                let u = i.to_f32() / nu.to_f32()
+                let v = j.to_f32() / nv.to_f32()
+                let n = hb_normal(u, v, |a, c| f(a, c))
+                let p = f(u, v)
+                if side == 0 { let _ = m.hb_put(p, n, u, v, b, 1.0) } else { let _ = m.hb_put(p.mad(n, -thick), n.scale(-1.0), u, v, b, 0.5) }
+            }
+        }
+    }
+    let back = w * (nv + 1)
+    for j in 0..nv {
+        for i in 0..nu {
+            let a = base + j * w + i
+            m.tri(a, a + 1, a + w + 1)
+            m.tri(a, a + w + 1, a + w)
+            let c = a + back
+            m.tri(c, c + w + 1, c + 1)
+            m.tri(c, c + w, c + w + 1)
+        }
+    }
+    for k in 0u32..4 {
+        let n = if k % 2 == 0 { nu } else { nv }
+        let first = m.count()
+        for i in 0..n + 1 {
+            let (u, v) = hb_rim(k, i.to_f32() / n.to_f32())
+            let (u2, v2) = (mix(u, 0.5, 0.01), mix(v, 0.5, 0.01))
+            let p = f(u, v)
+            let out = p.sub(f(u2, v2)).norm()
+            let g = hb_normal(u, v, |a, c| f(a, c))
+            let _ = m.hb_put(p, out, u, v, b, 0.9)
+            let _ = m.hb_put(p.mad(g, -thick), out, u, v, b, 0.7)
+        }
+        for i in 0..n {
+            let a = first + i * 2
+            m.tri(a, a + 1, a + 3)
+            m.tri(a, a + 3, a + 2)
+        }
+    }
+}
+fn hb_normal(u: f32, v: f32, f: |f32, f32| -> V3) -> V3 {
+    let e: f32 = 0.004
+    let du = f(fmin(u + e, 1.0), v).sub(f(fmax(u - e, 0.0), v))
+    let dv = f(u, fmin(v + e, 1.0)).sub(f(u, fmax(v - e, 0.0)))
+    if du.len2() < 1.0e-11 {
+        let w = if v < 0.5 { v + 0.02 } else { v - 0.02 }
+        du = f(fmin(u + e, 1.0), w).sub(f(fmax(u - e, 0.0), w))
+    }
+    if dv.len2() < 1.0e-11 {
+        let w = if u < 0.5 { u + 0.02 } else { u - 0.02 }
+        dv = f(w, fmin(v + e, 1.0)).sub(f(w, fmax(v - e, 0.0)))
+    }
+    du.cross(dv).norm()
+}
+/// A walk round the unit square: side 0 along v=0, then u=1, v=1, u=0.
+fn hb_rim(side: u32, t: f32) -> (f32, f32) {
+    if side == 0 { (t, 0.0) } else if side == 1 { (1.0, t) } else if side == 2 { (1.0 - t, 1.0) } else { (0.0, 1.0 - t) }
+}
+/// A raised moulding along the edges of the panel `f`. `sides` has a bit for each edge of `hb_rim`; `wide` lies along the
+/// panel, `high` stands off it.
+pub fn Mesh.hb_trim(mut m: Mesh, sides: u32, per: u32, seg: u32, wide: f32, high: f32, thick: f32, b: f32, f: |f32, f32| -> V3) {
+    let start: u32 = 0
+    for k in 0u32..4 { if (sides >> k) & 1 == 1 && (sides >> ((k + 3) % 4)) & 1 == 0 { start = k } }
+    let uv: Vec<(f32, f32)> = []
+    for q in 0u32..4 {
+        let k = (start + q) % 4
+        if (sides >> k) & 1 == 0 { break }
+        for i in 0..per { uv.push(hb_rim(k, i.to_f32() / per.to_f32())) }
+        if q == 3 || (sides >> ((k + 1) % 4)) & 1 == 0 { uv.push(hb_rim(k, 1.0)) }
+    }
+    let loop_ = sides == 15
+    let n = uv.len()
+    let p: Vec<V3> = []
+    for q in uv { p.push(f(q.0, q.1)) }
+    let base = m.count()
+    let w = seg + 1
+    for k in 0..n {
+        let was = if k > 0 { p[k - 1] } else if loop_ { p[n - 2] } else { p[0].scale(2.0).sub(p[1]) }
+        let next = if k + 1 < n { p[k + 1] } else if loop_ { p[1] } else { p[k].scale(2.0).sub(p[k - 1]) }
+        let a = p[k].sub(was).norm()
+        let t = a.add(next.sub(p[k]).norm()).norm()
+        let nn = hb_normal(uv[k].0, uv[k].1, |x, y| f(x, y))
+        let inn = nn.cross(t).norm()
+        let miter = 1.0 / fmax(t.dot(a), 0.6)
+        let end = !loop_ && (k == 0 || k + 1 == n)
+        for q in 0..w {
+            let th = q.to_f32() / seg.to_f32() * TAU
+            let c = cosf(th)
+            let s = sinf(th)
+            let z: f32 = if end { 0.3 } else { 1.0 }
+            let at = p[k].mad(inn, wide * (c * z * miter + 0.55)).mad(nn, high * s * z - thick * 0.5)
+            let _ = m.hb_put(at, inn.scale(c / wide).add(nn.scale(s / high)).norm(), q.to_f32() / seg.to_f32(), k.to_f32() / (n - 1).to_f32(), b, if s < -0.3 { 0.5 } else { 1.0 })
+        }
+    }
+    for k in 0..(n - 1).to_u32() {
+        for q in 0..seg {
+            let a = base + k * w + q
+            m.tri(a, a + 1, a + w + 1)
+            m.tri(a, a + w + 1, a + w)
+        }
+    }
+}
+/// A tapering strand through `pts`. `size` gives half width and half thickness along it; `out` which way its flat side faces.
+pub fn Mesh.hb_rope(mut m: Mesh, pts: [V3], seg: u32, steps: u32, b: f32, size: |f32| -> (f32, f32), out: |V3| -> V3) {
+    let base = m.count()
+    let w = seg + 1
+    for j in 0..steps + 1 {
+        let v = j.to_f32() / steps.to_f32()
+        let c = curve_at(pts, v)
+        let t = curve_at(pts, fmin(v + 0.01, 1.0)).sub(curve_at(pts, fmax(v - 0.01, 0.0))).norm()
+        let s = out(c).cross(t).norm()
+        let q = t.cross(s)
+        let r = size(v)
+        let ahead = size(fmin(v + 0.02, 1.0))
+        let len = curve_at(pts, fmin(v + 0.02, 1.0)).sub(c).length()
+        let slope = if len > 0.0001 { clampf((r.0 - ahead.0) / len, -2.0, 2.0) } else { 0.0 }
+        for i in 0..w {
+            let th = i.to_f32() / seg.to_f32() * TAU
+            let x = cosf(th)
+            let y = sinf(th)
+            let n = s.scale(x / fmax(r.0, 0.0005)).add(q.scale(y / fmax(r.1, 0.0005))).norm().mad(t, slope * absf(x)).norm()
+            let _ = m.hb_put(c.add(s.scale(x * r.0)).add(q.scale(y * r.1)), n, i.to_f32() / seg.to_f32(), v, b, 0.72 + 0.28 * y)
+        }
+    }
+    for j in 0..steps {
+        for i in 0..seg {
+            let a = base + j * w + i
+            m.tri(a, a + 1, a + w + 1)
+            m.tri(a, a + w + 1, a + w)
+        }
+    }
+}
+/// A turned part: `prof` lists (radius, height along `ax`) from base to tip, each step with its own flat facet ring.
+pub fn Mesh.hb_turn(mut m: Mesh, o: V3, ax: V3, prof: [(f32, f32)], seg: u32, b: f32) {
+    let t = ax.norm()
+    let s = (if absf(t.y) > 0.9 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }).cross(t).norm()
+    let q = t.cross(s)
+    let n = prof.len()
+    for k in 1..n {
+        let (r0, h0) = prof[k - 1]
+        let (r1, h1) = prof[k]
+        let l = fmax(((r1 - r0) * (r1 - r0) + (h1 - h0) * (h1 - h0)).sqrt(), 0.00001)
+        let base = m.count()
+        for i in 0..seg + 1 {
+            let u = i.to_f32() / seg.to_f32()
+            let d = s.scale(cosf(u * TAU)).add(q.scale(sinf(u * TAU)))
+            let nn = d.scale((h1 - h0) / l).add(t.scale((r0 - r1) / l))
+            let _ = m.hb_put(o.mad(t, h0).mad(d, r0), nn, u, (k - 1).to_f32() / (n - 1).to_f32(), b, 1.0)
+            let _ = m.hb_put(o.mad(t, h1).mad(d, r1), nn, u, k.to_f32() / (n - 1).to_f32(), b, 1.0)
+        }
+        for i in 0..seg {
+            let a = base + i * 2
+            m.tri(a, a + 2, a + 3)
+            m.tri(a, a + 3, a + 1)
+        }
+    }
+}
+/// A flat plate cut to the outline `pts` (counter-clockwise, star-shaped about its middle) in the xy plane of `at`, rising
+/// along z from 0 to `deep` with a bevelled front.
+pub fn Mesh.hb_prism(mut m: Mesh, at: M4, pts: [(f32, f32)], deep: f32, bevel: f32, b: f32) {
+    let n = pts.len()
+    let cx: f32 = 0.0
+    let cy: f32 = 0.0
+    for p in pts {
+        cx += p.0 / n.to_f32()
+        cy += p.1 / n.to_f32()
+    }
+    let inn: Vec<(f32, f32)> = []
+    for p in pts {
+        let l = fmax(((p.0 - cx) * (p.0 - cx) + (p.1 - cy) * (p.1 - cy)).sqrt(), 0.0001)
+        let k = fmax(1.0 - bevel * 1.25 / l, 0.1)
+        inn.push((mix(cx, p.0, k), mix(cy, p.1, k)))
+    }
+    let c = m.hb_put(at.point(v3(cx, cy, deep)), at.dir(v3(0.0, 0.0, 1.0)), 0.0, 0.0, b, 1.0)
+    for k in 0..n { let _ = m.hb_put(at.point(v3(inn[k].0, inn[k].1, deep)), at.dir(v3(0.0, 0.0, 1.0)), 0.3, 0.0, b, 1.0) }
+    for k in 0..n.to_u32() { m.tri(c, c + 1 + k, c + 1 + (k + 1) % n.to_u32()) }
+    for k in 0..n {
+        let j = (k + 1) % n
+        let (a, e, a2, e2) = (pts[k], pts[j], inn[k], inn[j])
+        let side = v3(e.1 - a.1, a.0 - e.0, 0.0).norm()
+        let q: [V3; 6] = [v3(a.0, a.1, 0.0), v3(e.0, e.1, 0.0), v3(e.0, e.1, deep - bevel), v3(a.0, a.1, deep - bevel), v3(e2.0, e2.1, deep), v3(a2.0, a2.1, deep)]
+        let i = m.count()
+        for z in 0..4 { let _ = m.hb_put(at.point(q[z]), at.dir(side), 0.2, 0.0, b, if z < 2 { 0.6 } else { 0.9 }) }
+        m.tri(i, i + 1, i + 2)
+        m.tri(i, i + 2, i + 3)
+        let s2 = side.add(v3(0.0, 0.0, 1.0)).norm()
+        for z in [3u64, 2, 4, 5] { let _ = m.hb_put(at.point(q[z]), at.dir(s2), 1.0, 0.0, b, 1.0) }
+        m.tri(i + 4, i + 5, i + 6)
+        m.tri(i + 4, i + 6, i + 7)
+    }
+}
+/// A domed rivet.
+pub fn Mesh.hb_rivet(mut m: Mesh, p: V3, n: V3, r: f32, lod: u32, b: f32) {
+    if lod > 1 { return }
+    m.hb_turn(p, n, [(r, -r * 0.3), (r, r * 0.25), (r * 0.7, r * 0.62), (0.0, r * 0.75)], if lod == 0 { 8 } else { 5 }, b)
+}
+/// A slotted bolt the size of a fist.
+pub fn Mesh.hb_bolt(mut m: Mesh, p: V3, n: V3, r: f32, lod: u32, b: f32) {
+    m.hb_turn(p, n, [(r, -r * 0.5), (r, r * 0.22), (r * 0.88, r * 0.36), (r * 0.66, r * 0.36), (r * 0.62, r * 0.2), (r * 0.52, r * 0.2), (r * 0.48, r * 0.42), (0.0, r * 0.5)], hb_q(20, lod, 7), b)
+}
+/// Moves everything since word `from` by a rigid frame, or one that also scales evenly.
+pub fn Mesh.hb_move(mut m: Mesh, from: u64, at: M4) {
+    let k = from
+    while k < m.v.len() {
+        let p = at.point(v3(f32.from_bits(m.v[k]), f32.from_bits(m.v[k + 1]), f32.from_bits(m.v[k + 2])))
+        let n = at.dir(un_oct(f32.from_bits(m.v[k + 4]), f32.from_bits(m.v[k + 5]))).norm()
+        let uv = oct_u(n)
+        m.v[k] = p.x.to_bits()
+        m.v[k + 1] = p.y.to_bits()
+        m.v[k + 2] = p.z.to_bits()
+        m.v[k + 3] = (pack_n(n, 0.0) & 0xffffff) | (m.v[k + 3] & 0xff000000)
+        m.v[k + 4] = uv.0.to_bits()
+        m.v[k + 5] = uv.1.to_bits()
+        k += 8
+    }
+}
+/// After `mirror`: gives points of the copy that hang from extra bone `a` to bone `b` instead.
+pub fn Mesh.hb_rebone(mut m: Mesh, from: u64, a: u32, b: u32) {
+    let k = from
+    while k < m.v.len() {
+        let q = m.v[k + 7]
+        let x = (q >> 8) & 255
+        let y = q >> 24
+        m.v[k + 7] = mat4b(M_BODY, if x == a { b } else { x }, (q >> 16) & 255, if y == a { b } else { y })
+        k += 8
+    }
+}
+/// Height table: (y, half width, half depth, middle z), smoothly joined; gives the last three at `y`.
+pub fn hb_shape(y: f32, t: [(f32, f32, f32, f32)]) -> V3 {
+    let n = t.len()
+    if y <= t[0].0 { return v3(t[0].1, t[0].2, t[0].3) }
+    for k in 1..n {
+        if y < t[k].0 {
+            let a = t[k - 1]
+            let b = t[k]
+            let p = if k > 1 { t[k - 2] } else { a }
+            let q = if k + 1 < n { t[k + 1] } else { b }
+            let h = b.0 - a.0
+            let x = (y - a.0) / h
+            let x2 = x * x
+            let x3 = x2 * x
+            let (h0, h1, h2, h3) = (2.0 * x3 - 3.0 * x2 + 1.0, x3 - 2.0 * x2 + x, 3.0 * x2 - 2.0 * x3, x3 - x2)
+            let ta = h / fmax(b.0 - p.0, 0.0001)
+            let tb = h / fmax(q.0 - a.0, 0.0001)
+            return v3(a.1 * h0 + (b.1 - p.1) * ta * h1 + b.1 * h2 + (q.1 - a.1) * tb * h3,
+                a.2 * h0 + (b.2 - p.2) * ta * h1 + b.2 * h2 + (q.2 - a.2) * tb * h3,
+                a.3 * h0 + (b.3 - p.3) * ta * h1 + b.3 * h2 + (q.3 - a.3) * tb * h3)
+        }
+    }
+    v3(t[n - 1].1, t[n - 1].2, t[n - 1].3)
+}
+/// Signed distance to an oval tube standing at `s` = (half width, half depth, middle z).
+@inline pub fn hb_oval(p: V3, s: V3) -> f32 {
+    let x = p.x / s.x
+    let z = (p.z - s.z) / s.y
+    ((x * x + z * z).sqrt() - 1.0) * fmin(s.x, s.y)
+}
+/// Rounded box about `c` with half sizes `h` and corner radius `r`.
+pub fn hb_box(p: V3, c: V3, h: V3, r: f32) -> f32 {
+    let x = absf(p.x - c.x) - h.x + r
+    let y = absf(p.y - c.y) - h.y + r
+    let z = absf(p.z - c.z) - h.z + r
+    v3(fmax(x, 0.0), fmax(y, 0.0), fmax(z, 0.0)).length() + fmin(fmax(x, fmax(y, z)), 0.0) - r
+}
+/// Share of a second bone along the way from `a` to `b`, switching within `soft` of `b`'s end.
+@inline pub fn hb_bend(p: V3, j: V3, dir: V3, soft: f32) -> f32 { smooth(-soft, soft, p.sub(j).dot(dir)) }
+
+/// Shading helpers for the three sculpts; GLSL_BASTION comes first among them in the program.
 pub const GLSL_BASTION: str = r#"
+float hb3(vec3 p,vec3 n){vec3 w=n*n;w*=w;w/=w.x+w.y+w.z+1e-4;return vn(p.zy)*w.x+vn(p.xz+31.7)*w.y+vn(p.xy+67.1)*w.z;}
+float hbf(vec3 p,vec3 n){return hb3(p,n)*.55+hb3(p*2.1+5.,n)*.3+hb3(p*4.4+11.,n)*.15;}
+// Tilts the normal by a height in metres; fades once the pattern is finer than the screen.
+void hbBump(inout Mat m,float h){vec3 a=dFdx(vP),b=dFdy(vP);vec3 r=cross(b,m.n),q=cross(m.n,a);float d=dot(a,r);vec3 g=sign(d)*(dFdx(h)*r+dFdy(h)*q);m.n=normalize(abs(d)*m.n-clamp(g,-abs(d)*1.2,abs(d)*1.2));}
+float hbLine(float d,float w){float a=max(fwidth(d),1e-5);return 1.-smoothstep(w-a*.5,w+a,abs(d));}
+float hbStep(float d){float a=max(fwidth(d),1e-5);return smoothstep(-a*.6,a*.6,d);}
+// Yellow metal with a worn polish on its edges and dirt where it is closed.
+void hbGold(inout Mat m,vec3 o,vec3 on,float edge){float n=hbf(o*26.,on);m.alb=mix(vec3(.62,.34,.09),vec3(1.,.70,.28),clamp(n*.8+.25+edge*.5,0.,1.));m.alb*=mix(.45,1.,m.ao);m.metal=1.;m.rough=mix(.42,.24,clamp(n+edge*.6,0.,1.));m.emi+=vec3(.16,.085,.02)*m.ao;}
 void skin_bastion(inout Mat m,vec3 o,vec3 on,int part,vec3 v){}
 "#
 pub fn build_bastion(mut m: Mesh, lod: u32) {
     let r = rig_of(H_BASTION)
-    let from = m.v.len()
-    m.tint = 0xffb0a090
     for b in 0u64..19 {
         let q = m.v.len()
-        let p = r.joint(b)
         let s = r.head.y * 0.05
-        m.ball(p, s, s, s, if lod == 0 { 12 } else { 6 })
+        m.ball(r.joint(b), s, s, s, 8)
         m.bind(q, 0, |_| (b.to_u32(), b.to_u32(), 0.0f32))
     }
 }
