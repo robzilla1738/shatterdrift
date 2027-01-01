@@ -5,13 +5,13 @@
 namespace shatterdrift
 
 // ── what can be fought over ─────────────────────────────────────────────────────────────────────
-pub const GL_CAMP: u32 = 0
-pub const GL_ANCHOR: u32 = 1
-pub const GL_ANVIL: u32 = 2
-pub const GL_TITAN: u32 = 3
+pub const TK_CAMP: u32 = 0
+pub const TK_ANCHOR: u32 = 1
+pub const TK_ANVIL: u32 = 2
+pub const TK_TITAN: u32 = 3
 /// The Breach Heart. `who` is its carrier, or NOBODY while it lies about.
-pub const GL_HEART: u32 = 4
-pub const GL_VAULT: u32 = 5
+pub const TK_HEART: u32 = 4
+pub const TK_VAULT: u32 = 5
 /// Not yet: an anchor asleep, a camp cleared and growing back, a heart inside its titan.
 pub const GS_ASLEEP: u32 = 0
 pub const GS_OPEN: u32 = 1
@@ -21,7 +21,7 @@ pub const GS_DONE: u32 = 2
 pub const GS_LOST: u32 = 3
 
 @derive(Copy)
-pub struct Goal {
+pub struct Task {
     pub kind: u32 = 0, pub p: V3 = V3 {}, pub isle: u32 = 0, pub state: u32 = 0,
     /// The squad that owns it, the squad whose progress this is, and how far along that is, 0..1 (health left for the titan, damage for the vault).
     pub owner: u32 = 0xffff, pub by: u32 = 0xffff, pub progress: f32 = 0.0,
@@ -80,7 +80,7 @@ pub struct Rules {
     /// Where each fighter will come back; worth showing once `back_t` is short.
     pub back: [V3; 18],
     // Breach.
-    pub goals: Vec<Goal>,
+    pub goals: Vec<Task>,
     /// 1 drop and skirmish, 2 anchors, 3 titan and vault; seconds in it.
     pub act: u32, pub act_t: f32,
     /// Gliding down from the sky: no blows yet, steering only. Bots are flown to `back`.

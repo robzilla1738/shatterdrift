@@ -31,7 +31,7 @@ fn Match.br_open(mut m: Match) {
         order[j] = t
     }
     for s in 0u64..6 {
-        m.rules.squad[s] = Squad { charges: SQUAD_CHARGES, home: order[s], style: (s.to_u32() + m.rng.pick(3)) % 3 }
+        m.rules.squad[s] = Squad { charges: SQUAD_CHARGES, home: order[s], style: s.to_u32() % 3 }
     }
     for i in 0..m.f.len() {
         let f = m.f[i]
@@ -49,23 +49,23 @@ fn Match.br_open(mut m: Match) {
     }
     for k in 0..m.a.marks.len() {
         let c = m.a.marks[k]
-        let kind: u32 = match c.kind { 1 => GL_CAMP, 2 => GL_ANCHOR, 3 => GL_ANVIL, _ => NOBODY }
+        let kind: u32 = match c.kind { 1 => TK_CAMP, 2 => TK_ANCHOR, 3 => TK_ANVIL, _ => NOBODY }
         if kind == NOBODY { continue }
-        m.rules.goals.push(Goal { kind, p: c.p, isle: c.isle, mark: k.to_u32(), state: if kind == GL_ANCHOR { GS_ASLEEP } else { GS_OPEN } })
+        m.rules.goals.push(Task { kind, p: c.p, isle: c.isle, mark: k.to_u32(), state: if kind == TK_ANCHOR { GS_ASLEEP } else { GS_OPEN } })
     }
     let pit = m.br_mark(MK_TITAN)
     let vault = m.br_mark(MK_VAULT)
-    m.rules.goals.push(Goal { kind: GL_TITAN, p: pit })
+    m.rules.goals.push(Task { kind: TK_TITAN, p: pit })
     m.rules.heart = m.rules.goals.len().to_u32()
-    m.rules.goals.push(Goal { kind: GL_HEART, p: pit.up(1.0) })
+    m.rules.goals.push(Task { kind: TK_HEART, p: pit.up(1.0) })
     m.rules.vault = m.rules.goals.len().to_u32()
-    m.rules.goals.push(Goal { kind: GL_VAULT, p: vault })
+    m.rules.goals.push(Task { kind: TK_VAULT, p: vault })
     m.rules.vault_hp = VAULT_HP
     // A golem to a camp, and a second where an isle's first camp lies.
     let isles: u32 = 0
     for g in 0..m.rules.goals.len() {
         let c = m.rules.goals[g]
-        if c.kind != GL_CAMP { continue }
+        if c.kind != TK_CAMP { continue }
         m.rules.goals[g].who = m.f.len().to_u32()
         m.br_golem(c, g.to_u32(), V3 {})
         if (isles >> c.isle) & 1 == 0 && c.isle > 0 {
@@ -82,7 +82,7 @@ fn Match.br_open(mut m: Match) {
     m.rules.beasts.push(Beast { goal: g, home: pit })
     for _ in 0..60 { m.br_shard_grow() }
 }
-fn Match.br_golem(mut m: Match, c: Goal, g: u32, off: V3) {
+fn Match.br_golem(mut m: Match, c: Task, g: u32, off: V3) {
     let hp = cr_golem_hp(0.0)
     let yaw = m.a.marks[c.mark.to_u64()].yaw
     m.f.push(Fighter { kind: H_GOLEM, team: WILD, bot: false, p: c.p.add(off).up(0.1), yaw, hp, hp_max: hp, level: 1, slot: m.rules.beasts.len().to_u32() })
@@ -122,9 +122,9 @@ fn Match.br_rule(mut m: Match) {
     }
     for g in 0..m.rules.goals.len() {
         let c = m.rules.goals[g]
-        if c.kind > GL_ANVIL { continue }
+        if c.kind > TK_ANVIL { continue }
         m.rules.goals[g].p = m.a.place(m.a.marks[c.mark.to_u64()])
-        if c.state != GS_LOST && m.a.isles[c.isle.to_u64()].state > 0 { m.rules.goals[g].state = GS_LOST } else if c.kind == GL_CAMP && c.state != GS_LOST {
+        if c.state != GS_LOST && m.a.isles[c.isle.to_u64()].state > 0 { m.rules.goals[g].state = GS_LOST } else if c.kind == TK_CAMP && c.state != GS_LOST {
             m.rules.goals[g].state = if m.f[c.who.to_u64()].alive() { GS_OPEN } else { GS_ASLEEP }
         }
     }
@@ -279,7 +279,7 @@ fn Match.br_landing(mut m: Match, i: u64) -> (V3, f32) {
             if o.team == f.team { s += fmax(50.0 - d, 0.0) * 0.5 } else { foe = fmin(foe, d) }
         }
         let goal: f32 = 200.0
-        for g in m.rules.goals { if g.kind != GL_CAMP && g.kind != GL_ANVIL && g.state == GS_OPEN { goal = fmin(goal, g.p.sub(p).length()) } }
+        for g in m.rules.goals { if g.kind != TK_CAMP && g.kind != TK_ANVIL && g.state == GS_OPEN { goal = fmin(goal, g.p.sub(p).length()) } }
         s += foe * 0.7 - goal * 0.35
         if s > top {
             top = s
@@ -349,7 +349,7 @@ fn Match.br_shards(mut m: Match) {
 /// The anvil within reach of a fighter, as an index into `goals`.
 pub fn Match.anvil_near(m: Match, i: u32) -> u32 {
     let p = m.f[i.to_u64()].p
-    for g in 0..m.rules.goals.len() { if m.rules.goals[g].kind == GL_ANVIL && m.rules.goals[g].state == GS_OPEN && m.rules.goals[g].p.sub(p).len2() < ANVIL_R * ANVIL_R { return g.to_u32() } }
+    for g in 0..m.rules.goals.len() { if m.rules.goals[g].kind == TK_ANVIL && m.rules.goals[g].state == GS_OPEN && m.rules.goals[g].p.sub(p).len2() < ANVIL_R * ANVIL_R { return g.to_u32() } }
     NOBODY
 }
 fn Match.br_forge(mut m: Match) {
@@ -412,7 +412,7 @@ fn Match.br_second(mut m: Match) {
     let awake = 0u32
     let left = 0u32
     for g in m.rules.goals {
-        if g.kind != GL_ANCHOR { continue }
+        if g.kind != TK_ANCHOR { continue }
         if g.state == GS_OPEN { awake += 1 }
         if g.state == GS_ASLEEP && m.rules.doom != g.isle { left += 1 }
     }
@@ -434,10 +434,10 @@ fn Match.br_wake_anchor(mut m: Match) {
     let top: f32 = -1.0
     for g in 0..m.rules.goals.len() {
         let c = m.rules.goals[g]
-        if c.kind != GL_ANCHOR || c.state != GS_ASLEEP || c.isle == m.rules.doom { continue }
+        if c.kind != TK_ANCHOR || c.state != GS_ASLEEP || c.isle == m.rules.doom { continue }
         let s = m.rng.f()
         // Apart from one that is awake already.
-        for o in m.rules.goals { if o.kind == GL_ANCHOR && o.state == GS_OPEN { s += 0.006 * fmin(o.p.sub(c.p).length(), 250.0) } }
+        for o in m.rules.goals { if o.kind == TK_ANCHOR && o.state == GS_OPEN { s += 0.006 * fmin(o.p.sub(c.p).length(), 250.0) } }
         if s > top {
             top = s
             best = g.to_u32()
@@ -452,7 +452,7 @@ fn Match.br_wake_anchor(mut m: Match) {
 fn Match.br_anchors(mut m: Match) {
     for g in 0..m.rules.goals.len() {
         let c = m.rules.goals[g]
-        if c.kind != GL_ANCHOR || c.state != GS_OPEN { continue }
+        if c.kind != TK_ANCHOR || c.state != GS_OPEN { continue }
         c.t += TICK
         let n: [u32; 6] = [0; 6]
         for f in m.f {
@@ -521,7 +521,7 @@ fn Match.br_claim(mut m: Match, g: u64, team: u32) {
     }
     m.tell(Ev { kind: E_MATCH, p: c.p, who: m.md_voice(team), other: c.isle, x: 4.0 })
     let open = false
-    for o in m.rules.goals { if o.kind == GL_ANCHOR && o.state == GS_OPEN { open = true } }
+    for o in m.rules.goals { if o.kind == TK_ANCHOR && o.state == GS_OPEN { open = true } }
     if !open { m.rules.wave_t = 32.0 }
     m.br_choose_doom()
 }
@@ -531,7 +531,7 @@ fn Match.br_choose_doom(mut m: Match) {
     let best = NOBODY
     let low: f32 = 1.0e9
     for c in m.rules.goals {
-        if c.kind != GL_ANCHOR || c.state != GS_ASLEEP || m.a.isles[c.isle.to_u64()].state > 0 { continue }
+        if c.kind != TK_ANCHOR || c.state != GS_ASLEEP || m.a.isles[c.isle.to_u64()].state > 0 { continue }
         let s = m.rng.f() * 2.5
         for f in m.f { if f.hero() && f.alive() && f.p.sub(m.a.isles[c.isle.to_u64()].at).flat().len2() < 1600.0 { s += 1.0 } }
         if s < low {
@@ -768,7 +768,7 @@ fn Match.br_text(m: Match) -> str {
         let isle: u32 = 99
         let hold = false
         for g in m.rules.goals {
-            if g.kind != GL_ANCHOR || g.state != GS_OPEN { continue }
+            if g.kind != TK_ANCHOR || g.state != GS_OPEN { continue }
             let d = g.p.sub(f.p).len2()
             if d < near {
                 near = d
