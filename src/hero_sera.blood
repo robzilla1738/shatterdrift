@@ -248,13 +248,13 @@ fn sr_cone(a: f32, y: f32, out: f32) -> V3 {
     v3(sinf(a) * rx, y, cosf(a) * rz - 0.008 - 0.020 * t - 0.050 * t * t)
 }
 
-fn sr_tol(lod: u32) -> f32 { [0.00048f32, 0.0022, 0.0080][lod.to_u64()] }
+fn sr_tol(lod: u32) -> f32 { [0.00062f32, 0.0026, 0.0120][lod.to_u64()] }
 fn sr_long(lod: u32) -> f32 { [0.045f32, 0.085, 0.16][lod.to_u64()] }
 pub fn build_sera(mut m: Mesh, lod: u32) {
     let r = rig_of(H_SERA)
     sr_build_head(mut m, lod)
     // Dress.
-    let cell: f32 = [0.0155f32, 0.025, 0.044][lod.to_u64()]
+    let cell: f32 = [0.0165f32, 0.025, 0.048][lod.to_u64()]
     let q = m.v.len()
     surface(mut m, v3(0.0, 0.86, -0.16), v3(0.215, 1.46, 0.135), cell, 0.0, |p| sr_torso(p), |p, n| hb_clay(p, n, 0.022, 0.0, |x| sr_torso(x)))
     m.hb_thin(q, sr_tol(lod), sr_long(lod), hb_alike(lod))
@@ -276,7 +276,7 @@ pub fn build_sera(mut m: Mesh, lod: u32) {
     m.hb_move(h0, arm)
     m.bind(h0, SP_SKIN, |p| { let y = p.sub(SR_SH).dot(SR_D); if y < 0.4 { (6u32, 7u32, smooth(0.222, 0.302, y)) } else { (7u32, 8u32, smooth(0.480, 0.520, y)) } })
     let h1 = m.v.len()
-    let fine: f32 = [0.0090f32, 0.0135, 0.023][lod.to_u64()]
+    let fine: f32 = [0.0100f32, 0.0145, 0.027][lod.to_u64()]
     m.clay(v3(-0.028, -0.016, -0.048), v3(0.055, 0.175, 0.082), fine, 0.0, |p| sr_hand(p), |p, n| hb_clay(p, n, 0.010, smooth(0.10, 0.15, p.y), |x| sr_hand(x)))
     m.hb_thin(h1, sr_tol(lod), sr_long(lod), hb_alike(lod))
     m.hb_move(h1, M4.basis(v3(-HALF, -HALF, 0.0), SR_D, v3(0.0, 0.0, 1.0), r.wrist()))
@@ -358,9 +358,9 @@ fn sr_cap(p: V3) -> f32 {
 }
 fn sr_build_hair(mut m: Mesh, lod: u32) {
     let a = m.v.len()
-    surface(mut m, v3(0.0, 1.545, -0.125), v3(0.088, 1.740, 0.095), [0.0085f32, 0.013, 0.022][lod.to_u64()], 0.0, |p| sr_cap(p), |p, n| rgba(atan2f(p.z + 0.02, p.x) * 0.3 + 0.5, 0.3, 0.1, 0.45))
+    surface(mut m, v3(0.0, 1.545, -0.125), v3(0.088, 1.740, 0.095), [0.0095f32, 0.014, 0.028][lod.to_u64()], 0.0, |p| sr_cap(p), |p, n| rgba(atan2f(p.z + 0.02, p.x) * 0.3 + 0.5, 0.3, 0.1, 0.45))
     m.hb_thin(a, sr_tol(lod), sr_long(lod), hb_alike(lod))
-    let steps = hb_q(8, lod, 4)
+    let steps = hb_q(8, lod, 3)
     let seg = hb_q(5, lod, 4)
     let bun = v3(0.0, 1.712, -0.098)
     // Locks gathered from all round the hairline into the knot.
@@ -405,7 +405,7 @@ fn sr_build_hair(mut m: Mesh, lod: u32) {
     sr_lock(mut m, lod, [v3(-0.070, 1.640, 0.040), v3(-0.082, 1.596, 0.024), v3(-0.076, 1.540, 0.022), v3(-0.086, 1.486, 0.034), v3(-0.080, 1.450, 0.046)], 0.0075, 0.3)
     m.bind(b, SP_HAIR, |p| (4u32, 4u32, 0.0f32))
     let c = m.v.len()
-    let many: u32 = if lod == 0 { 13 } else if lod == 1 { 8 } else { 4 }
+    let many: u32 = if lod == 0 { 12 } else if lod == 1 { 8 } else { 4 }
     for k in 0..many {
         let j = h01(hash32(k + 400))
         let i = h01(hash32(k + 440))
@@ -418,7 +418,7 @@ fn sr_build_hair(mut m: Mesh, lod: u32) {
     m.bind(c, SP_HAIR, |p| (4u32, 31u32, smooth(0.015, 0.060, p.sub(v3(0.0, 1.706, -0.122)).length()) * 0.95))
 }
 fn sr_lock(mut m: Mesh, lod: u32, pts: [V3], wide: f32, tone: f32) {
-    m.hb_rope(pts, hb_q(5, lod, 4), hb_q(10, lod, 5), tone, |v| (wide * smooth(-0.35, 0.25, v) * (1.0 - smooth(0.45, 1.0, v) * 0.97), 0.0012 + 0.006 * (1.0 - v)), |p| p.sub(v3(0.0, 1.630, -0.010)).norm())
+    m.hb_rope(pts, hb_q(5, lod, 4), hb_q(10, lod, 3), tone, |v| (wide * smooth(-0.35, 0.25, v) * (1.0 - smooth(0.45, 1.0, v) * 0.97), 0.0012 + 0.006 * (1.0 - v)), |p| p.sub(v3(0.0, 1.630, -0.010)).norm())
 }
 
 fn sr_build_arm_gear(mut m: Mesh, lod: u32) {
@@ -599,7 +599,7 @@ fn sr_pauldron(u: f32, v: f32, k: f32) -> V3 {
 }
 fn sr_build_regalia(mut m: Mesh, lod: u32) {
     let seg: u32 = 4
-    let ring = hb_q(34, lod, 12)
+    let ring = hb_q(30, lod, 9)
     // Belt and its jewel.
     for k in 0..2 {
         let a = m.v.len()
@@ -643,7 +643,7 @@ fn sr_build_regalia(mut m: Mesh, lod: u32) {
         let t = 0.62 + k.to_f32() * 0.46
         let d = v3(sinf(t), cosf(t), -0.25).norm()
         let o = v3(0.010, 1.728, -0.108)
-        m.hb_rope([o, o.mad(d, 0.036), o.mad(d, 0.066).add(v3(0.0, 0.003, 0.0)), o.mad(d, 0.096).add(v3(-0.004, 0.014, 0.0))], 6, hb_q(10, lod, 4), 0.9, |v| (mix(0.0022, 0.0068, smooth(0.40, 0.58, v)) * (1.0 - smooth(0.55, 1.0, v)) + 0.0003, 0.0022), |p| v3(0.0, 0.2, 1.0).norm())
+        m.hb_rope([o, o.mad(d, 0.036), o.mad(d, 0.066).add(v3(0.0, 0.003, 0.0)), o.mad(d, 0.096).add(v3(-0.004, 0.014, 0.0))], hb_q(6, lod, 3), hb_q(8, lod, 3), 0.9, |v| (mix(0.0022, 0.0068, smooth(0.40, 0.58, v)) * (1.0 - smooth(0.55, 1.0, v)) + 0.0003, 0.0022), |p| v3(0.0, 0.2, 1.0).norm())
     }
     m.bind(h, SP_GOLD, |_| (4u32, 4u32, 0.0f32))
     m.mirror(v0, i0)
@@ -653,7 +653,7 @@ fn sr_build_regalia(mut m: Mesh, lod: u32) {
         let t = (k.to_f32() - (if lod < 2 { 2.0f32 } else { 1.0 })) * 0.42
         let d = v3(sinf(t), cosf(t), 0.25).norm()
         let o = v3(sinf(t) * 0.030, 1.722 + cosf(t) * 0.010, -0.050)
-        m.hb_rope([o, o.mad(d, 0.018).add(v3(0.0, 0.0, 0.004)), o.mad(d, 0.036), o.mad(d, 0.054 - 0.008 * absf(t)).add(v3(0.0, 0.0, -0.006))], 6, hb_q(10, lod, 4), 0.9, |v| (0.0078 * smooth(-0.3, 0.35, v) * (1.0 - smooth(0.35, 1.0, v)) + 0.0003, 0.0026), |p| v3(0.0, 0.0, 1.0))
+        m.hb_rope([o, o.mad(d, 0.018).add(v3(0.0, 0.0, 0.004)), o.mad(d, 0.036), o.mad(d, 0.054 - 0.008 * absf(t)).add(v3(0.0, 0.0, -0.006))], hb_q(6, lod, 3), hb_q(8, lod, 3), 0.9, |v| (0.0078 * smooth(-0.3, 0.35, v) * (1.0 - smooth(0.35, 1.0, v)) + 0.0003, 0.0026), |p| v3(0.0, 0.0, 1.0))
     }
     m.bind(n, SP_GOLD, |_| (4u32, 4u32, 0.0f32))
     sr_jewel(mut m, v3(0.0, 1.732, -0.042), v3(0.0, 0.4, 0.9), 0.010, 0.013, lod, (4, 4, 0.0))

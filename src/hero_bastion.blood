@@ -144,7 +144,7 @@ pub fn Mesh.hb_trim(mut m: Mesh, sides: u32, per: u32, round: u32, wide: f32, hi
             m.tri(a, a + w + 1, a + w)
         }
     }
-    m.hb_thin(base.to_u64() * 8, high * (if per < 9 { 0.25f32 } else { 0.07 }), 0.12, 0.10)
+    m.hb_thin(base.to_u64() * 8, high * (if per < 9 { 0.25f32 } else { 0.03 }), 0.12, 0.10)
 }
 /// A tapering strand through `pts`. `size` gives half width and half thickness along it; `out` which way its flat side faces.
 pub fn Mesh.hb_rope(mut m: Mesh, pts: [V3], seg: u32, steps: u32, b: f32, size: |f32| -> (f32, f32), out: |V3| -> V3) {
@@ -249,6 +249,7 @@ pub fn Mesh.hb_rivet(mut m: Mesh, p: V3, n: V3, r: f32, lod: u32, b: f32) {
 }
 /// A slotted bolt the size of a fist.
 pub fn Mesh.hb_bolt(mut m: Mesh, p: V3, n: V3, r: f32, lod: u32, b: f32) {
+    if lod > 1 && r < 0.068 { return }
     m.hb_turn(p, n, [(r, -r * 0.2), (r, r * 0.22), (r * 0.88, r * 0.36), (r * 0.66, r * 0.36), (r * 0.62, r * 0.2), (r * 0.52, r * 0.2), (r * 0.48, r * 0.42), (0.0, r * 0.5)], hb_q(13, lod, 6), b)
 }
 /// Moves everything since word `from` by a rigid frame, or one that also scales evenly.
@@ -493,11 +494,11 @@ void bsPlate(inout Mat m,vec3 o,vec3 on,vec3 deep,vec3 pale,float edge,float lin
  m.alb=mix(deep,pale,clamp(smoothstep(.30,.70,a*.8+b*.2)*.62+.30*on.y+.12,0.,1.));m.alb*=.94+.12*c;
  m.alb=mix(m.alb,pale*vec3(1.05,1.16,1.10),smoothstep(.40,.85,1.-m.ao)*.28);
  // Rust runs from under seams and lips, a few long tongues and no more.
- float x=abs(on.x)>.7?o.z:o.x,run=vn(vec2(x*17.,o.y*1.5))*.7+vn(vec2(x*41.,o.y*2.6))*.3,rust=smoothstep(.58,.80,run+(1.-m.ao)*.40)*smoothstep(.75,.25,abs(on.y))*mix(.30,.62,nr);
+ float x=abs(on.x)>.7?o.z:o.x,run=vn(vec2(x*24.,o.y*1.5))*.65+vn(vec2(x*57.,o.y*2.6))*.35,rust=smoothstep(.58,.80,run+(1.-m.ao)*.40)*smoothstep(.75,.25,abs(on.y))*mix(.22,.48,nr);
  m.alb=mix(m.alb,vec3(.20,.085,.035),rust);m.rough=mix(.36+.14*b,.72,rust);m.metal=.15;
- float e=edge+(b-.5)*.42+(c-.5)*.22*nr,chip=smoothstep(.60,.60+mix(.22,.07,nr),e),pit=smoothstep(.83,.86,hbf(o*5.3+7.,on)*.8+c*.25)*nr;chip=max(chip,pit*.9);
+ float e=edge+(b-.5)*.42+(c-.5)*.22*nr,chip=smoothstep(.66,.66+mix(.22,.09,nr),e),pit=smoothstep(.90,.93,hbf(o*5.3+7.,on)*.8+c*.25)*nr;chip=max(chip,pit*.9);
  m.alb*=1.-.35*smoothstep(.44,.60,e)*(1.-chip)*nr;
- m.alb=mix(m.alb,vec3(.74,.45,.21)*(.84+.3*c),chip);m.metal=mix(m.metal,.9,chip);m.rough=mix(m.rough,.34,chip);m.emi+=vec3(.055,.030,.012)*chip*m.ao;
+ m.alb=mix(m.alb,vec3(.74,.45,.21)*(.84+.3*c),chip);m.metal=mix(m.metal,.8,chip);m.rough=mix(m.rough,.48,chip);m.emi+=vec3(.055,.030,.012)*chip*m.ao;
  m.alb*=(1.-.82*line)*mix(.42,1.,m.ao);hbBump(m,(-chip*.0018+c*.0005)*nr-line*.006+b*.0010);
 }
 void bsBronze(inout Mat m,vec3 o,vec3 on,float edge){
@@ -699,10 +700,12 @@ fn bs_skirt(u: f32, v: f32) -> V3 {
     let r = mix(0.235, 0.330, v) + 0.015 * sinf(v * PI)
     v3(0.055 + sinf(a) * r, mix(1.165, 0.945 + 0.055 * absf(u * 2.0 - 1.0), v), cosf(a) * (r - 0.030))
 }
+/// Room round a sculpture's box: the surface needs a whole free cell outside it or it tears open.
+pub fn hb_rim_of(cell: f32) -> V3 { v3(cell, cell, cell).scale(1.3) }
 /// What a thinned piece may lose in shading, by distance.
 fn hb_alike(lod: u32) -> f32 { [0.15f32, 0.30, 0.80][lod.to_u64()] }
 /// How far a thinned piece may stray from its sculpture, and its longest side.
-fn bs_tol(lod: u32) -> f32 { [0.0017f32, 0.0062, 0.020][lod.to_u64()] }
+fn bs_tol(lod: u32) -> f32 { [0.0021f32, 0.0070, 0.026][lod.to_u64()] }
 fn bs_long(lod: u32) -> f32 { [0.10f32, 0.17, 0.30][lod.to_u64()] }
 /// Everything added since `from` belongs to one bone.
 fn Mesh.bs_on(mut m: Mesh, from: u64, part: u32, bone: u32) { m.bind(from, part, |_| (bone, bone, 0.0f32)) }
@@ -713,19 +716,19 @@ pub fn build_bastion(mut m: Mesh, lod: u32) {
     let round = hb_q(28, lod, 8)
     // Trunk.
     let a = m.v.len()
-    surface(mut m, v3(0.0, 1.36, -0.36), v3(0.470, 2.02, 0.380), cell, 0.0, |p| bs_chest(p), |p, n| hb_clay(p, n, 0.03, 0.0, |x| bs_chest(x)))
+    surface(mut m, v3(0.0, 1.36, -0.36).sub(hb_rim_of(cell)), v3(0.470, 2.02, 0.380).add(hb_rim_of(cell)), cell, 0.0, |p| bs_chest(p), |p, n| hb_clay(p, n, 0.03, 0.0, |x| bs_chest(x)))
     m.hb_thin(a, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.bs_on(a, BP_TEAL, 2)
     let b = m.v.len()
-    surface(mut m, v3(0.0, 0.88, -0.22), v3(0.270, 1.21, 0.240), cell * 0.9, 0.0, |p| bs_pelvis(p), |p, n| hb_clay(p, n, 0.03, 0.0, |x| bs_pelvis(x)))
+    surface(mut m, v3(0.0, 0.88, -0.22).sub(hb_rim_of(cell * 0.9)), v3(0.270, 1.21, 0.240).add(hb_rim_of(cell * 0.9)), cell * 0.9, 0.0, |p| bs_pelvis(p), |p, n| hb_clay(p, n, 0.03, 0.0, |x| bs_pelvis(x)))
     m.hb_thin(b, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.bs_on(b, BP_TEAL, 0)
     let c = m.v.len()
-    surface(mut m, v3(0.0, 1.12, -0.21), v3(0.240, 1.43, 0.215), cell * 0.85, 0.0, |p| bs_waist(p), |p, n| hb_clay(p, n, 0.02, 0.0, |x| bs_waist(x)))
+    surface(mut m, v3(0.0, 1.12, -0.21).sub(hb_rim_of(cell * 0.85)), v3(0.240, 1.43, 0.215).add(hb_rim_of(cell * 0.85)), cell * 0.85, 0.0, |p| bs_waist(p), |p, n| hb_clay(p, n, 0.02, 0.0, |x| bs_waist(x)))
     m.hb_thin(c, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.bind(c, BP_IRON, |p| if p.y < 1.26 { (0u32, 1u32, smooth(1.14, 1.24, p.y)) } else { (1u32, 2u32, smooth(1.28, 1.40, p.y)) })
     let d = m.v.len()
-    surface(mut m, v3(0.0, 1.42, -0.49), v3(0.275, 1.95, -0.22), cell, 0.0, |p| bs_pack(p), |p, n| hb_clay(p, n, 0.03, 0.0, |x| bs_pack(x)))
+    surface(mut m, v3(0.0, 1.42, -0.49).sub(hb_rim_of(cell)), v3(0.275, 1.95, -0.22).add(hb_rim_of(cell)), cell, 0.0, |p| bs_pack(p), |p, n| hb_clay(p, n, 0.03, 0.0, |x| bs_pack(x)))
     m.hb_thin(d, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.bs_on(d, BP_BRONZE, 2)
     bs_build_core(mut m, lod)
@@ -772,11 +775,11 @@ fn bs_build_core(mut m: Mesh, lod: u32) {
 }
 fn bs_build_head(mut m: Mesh, lod: u32, fine: f32) {
     let a = m.v.len()
-    surface(mut m, v3(0.0, 2.035, -0.110), v3(0.130, 2.370, 0.210), fine * 0.62, 0.0, |p| bs_helm(p), |p, n| hb_clay(p, n, 0.016, 0.0, |x| bs_helm(x)))
+    surface(mut m, v3(0.0, 2.035, -0.110).sub(hb_rim_of(fine * 0.62)), v3(0.130, 2.370, 0.210).add(hb_rim_of(fine * 0.62)), fine * 0.62, 0.0, |p| bs_helm(p), |p, n| hb_clay(p, n, 0.016, 0.0, |x| bs_helm(x)))
     m.hb_thin(a, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.bs_on(a, BP_TEAL, 4)
     let b = m.v.len()
-    surface(mut m, v3(0.0, 2.015, -0.025), v3(0.095, 2.155, 0.215), fine * 0.62, 0.0, |p| bs_jaw(p), |p, n| hb_clay(p, n, 0.014, 0.0, |x| bs_jaw(x)))
+    surface(mut m, v3(0.0, 2.015, -0.025).sub(hb_rim_of(fine * 0.62)), v3(0.095, 2.155, 0.215).add(hb_rim_of(fine * 0.62)), fine * 0.62, 0.0, |p| bs_jaw(p), |p, n| hb_clay(p, n, 0.014, 0.0, |x| bs_jaw(x)))
     m.hb_thin(b, bs_tol(lod), bs_long(lod), hb_alike(lod))
     // Crest from brow to crown, and a riveted brow band.
     m.hb_rope([v3(0.0, 2.222, 0.198), v3(0.0, 2.285, 0.184), v3(0.0, 2.345, 0.120), v3(0.0, 2.366, 0.030), v3(0.0, 2.330, -0.070), v3(0.0, 2.240, -0.112)], hb_q(8, lod, 4), hb_q(18, lod, 6), 0.25, |v| (0.030 - 0.008 * v, 0.022), |p| p.sub(v3(0.0, 2.200, 0.050)).norm())
@@ -875,7 +878,7 @@ fn bs_build_arm(mut m: Mesh, lod: u32, cell: f32, fine: f32) {
     let b = m.v.len()
     m.hb_trim(1, hb_q(26, lod, 8), seg, 0.030, 0.034, 0.030, 0.3, |u, v| bs_dome(u, v))
     m.hb_trim(4, hb_q(26, lod, 8), seg, 0.030, 0.026, 0.030, 0.3, |u, v| bs_dome(u, v))
-    m.hb_trim(10, hb_q(14, lod, 5), seg, 0.024, 0.026, 0.030, 0.3, |u, v| bs_dome(u, v))
+    m.hb_trim(10, hb_q(18, lod, 6), seg, 0.024, 0.030, 0.030, 0.3, |u, v| bs_dome(u, v))
     let up = bs_dome(0.44, 0.50)
     let un = up.sub(v3(0.505, 1.885, -0.020)).norm()
     m.hb_turn(up, un, [(0.088, -0.020), (0.088, 0.018), (0.074, 0.036), (0.070, 0.066), (0.060, 0.074), (0.050, 0.070), (0.048, 0.056)], n, 0.35)
@@ -897,12 +900,12 @@ fn bs_build_arm(mut m: Mesh, lod: u32, cell: f32, fine: f32) {
     m.hb_turn(s, d, [(0.086, 0.480), (0.086, 0.560), (0.070, 0.580), (0.070, 0.960)], n, 0.0)
     m.bs_on(f, BP_IRON, 7)
     let g = m.v.len()
-    m.clay(v3(-0.150, 0.155, -0.155), v3(0.150, 0.385, 0.155), cell * 0.85, 0.0, |p| bs_cuff(p), |p, k| hb_clay(p, k, 0.022, 0.0, |x| bs_cuff(x)))
+    m.clay(v3(-0.150, 0.155, -0.155).sub(hb_rim_of(cell * 0.85)), v3(0.150, 0.385, 0.155).add(hb_rim_of(cell * 0.85)), cell * 0.85, 0.0, |p| bs_cuff(p), |p, k| hb_clay(p, k, 0.022, 0.0, |x| bs_cuff(x)))
     m.hb_thin(g, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.hb_move(g, arm)
     m.bs_on(g, BP_BRONZE, 6)
     let h = m.v.len()
-    m.clay(v3(-0.185, 0.450, -0.190), v3(0.185, 0.875, 0.190), cell, 0.0, |p| bs_fore(p), |p, k| hb_clay(p, k, 0.028, 0.0, |x| bs_fore(x)))
+    m.clay(v3(-0.185, 0.450, -0.190).sub(hb_rim_of(cell)), v3(0.185, 0.875, 0.190).add(hb_rim_of(cell)), cell, 0.0, |p| bs_fore(p), |p, k| hb_clay(p, k, 0.028, 0.0, |x| bs_fore(x)))
     m.hb_thin(h, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.hb_move(h, arm)
     m.bs_on(h, BP_TEAL, 7)
@@ -926,12 +929,12 @@ fn bs_build_hand(mut m: Mesh, lod: u32, fine: f32, left: bool) {
     let hand = M4.basis(v3(-HALF, -HALF * s, 0.0), v3(HALF * s, -HALF, 0.0), v3(0.0, 0.0, 1.0), v3(w.x * s, w.y, w.z))
     let bone: u32 = if left { 8 } else { 12 }
     let k = m.v.len()
-    m.clay(v3(-0.120, -0.090, -0.135), v3(0.120, 0.215, 0.130), fine * 1.15, 0.0, |p| bs_palm(v3(p.x * s, p.y, p.z), left), |p, q| hb_clay(p, q, 0.018, 0.0, |x| bs_palm(v3(x.x * s, x.y, x.z), left)))
+    m.clay(v3(-0.120, -0.090, -0.135).sub(hb_rim_of(fine * 1.15)), v3(0.120, 0.215, 0.130).add(hb_rim_of(fine * 1.15)), fine * 1.15, 0.0, |p| bs_palm(v3(p.x * s, p.y, p.z), left), |p, q| hb_clay(p, q, 0.018, 0.0, |x| bs_palm(v3(x.x * s, x.y, x.z), left)))
     m.hb_thin(k, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.hb_move(k, hand)
     m.bs_on(k, BP_IRON, bone)
     let l = m.v.len()
-    m.clay(v3(-0.135, -0.070, -0.125), v3(0.135, 0.250, 0.195), fine, 0.0, |p| bs_digits(v3(p.x * s, p.y, p.z), left), |p, q| hb_clay(p, q, 0.014, 0.0, |x| bs_digits(v3(x.x * s, x.y, x.z), left)))
+    m.clay(v3(-0.135, -0.070, -0.125).sub(hb_rim_of(fine)), v3(0.135, 0.250, 0.195).add(hb_rim_of(fine)), fine, 0.0, |p| bs_digits(v3(p.x * s, p.y, p.z), left), |p, q| hb_clay(p, q, 0.014, 0.0, |x| bs_digits(v3(x.x * s, x.y, x.z), left)))
     m.hb_thin(l, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.hb_move(l, hand)
     m.bs_on(l, BP_BRONZE, bone)
@@ -946,15 +949,15 @@ fn bs_build_leg(mut m: Mesh, lod: u32, cell: f32) {
     let z = v3(0.0, 0.0, 1.0)
     let n = hb_q(22, lod, 8)
     let a = m.v.len()
-    m.clay(v3(0.095, 0.620, -0.195), v3(0.440, 1.040, 0.200), cell, 0.0, |p| bs_thigh(p), |p, k| hb_clay(p, k, 0.03, 0.0, |q| bs_thigh(q)))
+    m.clay(v3(0.095, 0.620, -0.195).sub(hb_rim_of(cell)), v3(0.440, 1.040, 0.200).add(hb_rim_of(cell)), cell, 0.0, |p| bs_thigh(p), |p, k| hb_clay(p, k, 0.03, 0.0, |q| bs_thigh(q)))
     m.hb_thin(a, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.bs_on(a, BP_TEAL, 13)
     let b = m.v.len()
-    m.clay(v3(0.118, 0.160, -0.205), v3(0.462, 0.555, 0.200), cell, 0.0, |p| bs_shin(p), |p, k| hb_clay(p, k, 0.03, 0.0, |q| bs_shin(q)))
+    m.clay(v3(0.118, 0.160, -0.205).sub(hb_rim_of(cell)), v3(0.462, 0.555, 0.200).add(hb_rim_of(cell)), cell, 0.0, |p| bs_shin(p), |p, k| hb_clay(p, k, 0.03, 0.0, |q| bs_shin(q)))
     m.hb_thin(b, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.bs_on(b, BP_TEAL, 14)
     let c = m.v.len()
-    m.clay(v3(0.118, -0.012, -0.205), v3(0.490, 0.190, 0.335), cell * 0.9, 0.0, |p| bs_foot(p), |p, k| hb_clay(p, k, 0.026, 0.0, |q| bs_foot(q)))
+    m.clay(v3(0.118, -0.012, -0.205).sub(hb_rim_of(cell * 0.9)), v3(0.490, 0.190, 0.335).add(hb_rim_of(cell * 0.9)), cell * 0.9, 0.0, |p| bs_foot(p), |p, k| hb_clay(p, k, 0.026, 0.0, |q| bs_foot(q)))
     m.hb_thin(c, bs_tol(lod), bs_long(lod), hb_alike(lod))
     m.bs_on(c, BP_BRONZE, 15)
     // Joints.
@@ -1029,7 +1032,7 @@ fn bs_build_harpoon(mut m: Mesh, lod: u32) {
     let first = m.v.len()
     let o = v3(0.0, 0.0, 0.0)
     let z = v3(0.0, 0.0, 1.0)
-    let n = hb_q(16, lod, 8)
+    let n = hb_q(16, lod, 6)
     let a = m.v.len()
     m.hb_turn(o, z, [(0.030, -0.110), (0.036, -0.100), (0.036, 0.260)], hb_q(14, lod, 6), 0.0)
     for k in 0u32..(if lod == 0 { 6 } else { 0 }) { m.hb_turn(o.mad(z, -0.060 + k.to_f32() * 0.036), z, [(0.036, 0.0), (0.041, 0.006), (0.041, 0.018), (0.036, 0.024)], 12, 0.0) }

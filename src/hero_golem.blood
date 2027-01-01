@@ -275,7 +275,7 @@ fn Mesh.gl_block(mut m: Mesh, c: V3, h: V3, seed: u32, lod: u32) {
 fn gl_paint(p: V3, n: V3, free: f32, f: |V3| -> f32) -> u32 { hb_clay(p, n, 0.045, free, |x| f(x)) }
 
 /// As `bs_tol` and `bs_long`, for broken stone.
-fn gl_tol(lod: u32) -> f32 { [0.0034f32, 0.0125, 0.036][lod.to_u64()] }
+fn gl_tol(lod: u32) -> f32 { [0.0042f32, 0.0160, 0.050][lod.to_u64()] }
 fn gl_long(lod: u32) -> f32 { [0.14f32, 0.24, 0.45][lod.to_u64()] }
 pub fn build_golem(mut m: Mesh, lod: u32) {
     let r = rig_of(H_GOLEM)
@@ -283,11 +283,11 @@ pub fn build_golem(mut m: Mesh, lod: u32) {
     let seg = hb_q(18, lod, 7)
     // Trunk.
     let a = m.v.len()
-    m.clay(v3(-0.76, 1.33, -0.52), v3(0.76, 2.78, 0.58), cell, 0.0, |p| gl_torso(p), |p, n| gl_paint(p, n, 0.0, |x| gl_torso(x)))
+    m.clay(v3(-0.76, 1.33, -0.52).sub(hb_rim_of(cell)), v3(0.76, 2.78, 0.58).add(hb_rim_of(cell)), cell, 0.0, |p| gl_torso(p), |p, n| gl_paint(p, n, 0.0, |x| gl_torso(x)))
     m.hb_thin(a, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.bs_on(a, GP_MARBLE, 2)
     let b = m.v.len()
-    m.clay(v3(-0.40, 0.78, -0.30), v3(0.40, 1.25, 0.32), cell, 0.0, |p| gl_hips(p), |p, n| gl_paint(p, n, 0.0, |x| gl_hips(x)))
+    m.clay(v3(-0.40, 0.78, -0.30).sub(hb_rim_of(cell)), v3(0.40, 1.25, 0.32).add(hb_rim_of(cell)), cell, 0.0, |p| gl_hips(p), |p, n| gl_paint(p, n, 0.0, |x| gl_hips(x)))
     m.hb_thin(b, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.bs_on(b, GP_MARBLE, 0)
     // What fills the gaps: a body of light a little smaller than the stone.
@@ -356,8 +356,8 @@ fn gl_build_heart(mut m: Mesh, lod: u32) {
 fn gl_build_head(mut m: Mesh, lod: u32, cell: f32) {
     let fine: f32 = [0.0125f32, 0.024, 0.046][lod.to_u64()]
     let a = m.v.len()
-    m.clay(v3(-0.205, 2.22, 0.36), v3(0.205, 2.77, 0.68), fine, 0.0, |p| gl_mask(p), |p, n| hb_clay(p, n, 0.022, 0.0, |x| gl_mask(x)))
-    m.hb_thin(a, gl_tol(lod) * 0.30, 0.10, hb_alike(lod))
+    m.clay(v3(-0.205, 2.22, 0.36).sub(hb_rim_of(fine)), v3(0.205, 2.77, 0.68).add(hb_rim_of(fine)), fine, 0.0, |p| gl_mask(p), |p, n| hb_clay(p, n, 0.022, 0.0, |x| gl_mask(x)))
+    m.hb_thin(a, gl_tol(lod) * 0.42, 0.10, hb_alike(lod))
     m.bs_on(a, GP_MASK, 4)
     // Behind the mask, a skull of crystal that shows through the break and stands up as a crown.
     let b = m.v.len()
@@ -393,22 +393,22 @@ fn gl_build_arm(mut m: Mesh, lod: u32, cell: f32) {
     let arm = M4.basis(v3(-HALF, -HALF, 0.0), d, z, s)
     let n = hb_q(28, lod, 9)
     let a = m.v.len()
-    m.clay(v3(-0.46, -0.36, -0.42), v3(0.36, 0.29, 0.42), cell, 0.0, |p| gl_boulder(p), |p, k| gl_paint(p, k, 0.0, |x| gl_boulder(x)))
+    m.clay(v3(-0.46, -0.36, -0.42).sub(hb_rim_of(cell)), v3(0.36, 0.29, 0.42).add(hb_rim_of(cell)), cell, 0.0, |p| gl_boulder(p), |p, k| gl_paint(p, k, 0.0, |x| gl_boulder(x)))
     m.hb_thin(a, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.hb_move(a, arm)
     m.bind(a, GP_MARBLE, |_| (5u32, 6u32, 0.65f32))
     let b = m.v.len()
-    m.clay(v3(-0.24, 0.28, -0.25), v3(0.24, 0.70, 0.25), cell, 0.0, |p| gl_upper(p), |p, k| gl_paint(p, k, 0.0, |x| gl_upper(x)))
+    m.clay(v3(-0.24, 0.28, -0.25).sub(hb_rim_of(cell)), v3(0.24, 0.70, 0.25).add(hb_rim_of(cell)), cell, 0.0, |p| gl_upper(p), |p, k| gl_paint(p, k, 0.0, |x| gl_upper(x)))
     m.hb_thin(b, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.hb_move(b, arm)
     m.bs_on(b, GP_MARBLE, 6)
     let c = m.v.len()
-    m.clay(v3(-0.33, 0.86, -0.33), v3(0.33, 1.43, 0.33), cell, 0.0, |p| gl_fore(p), |p, k| gl_paint(p, k, 1.0, |x| gl_fore(x)))
+    m.clay(v3(-0.33, 0.86, -0.33).sub(hb_rim_of(cell)), v3(0.33, 1.43, 0.33).add(hb_rim_of(cell)), cell, 0.0, |p| gl_fore(p), |p, k| gl_paint(p, k, 1.0, |x| gl_fore(x)))
     m.hb_thin(c, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.hb_move(c, arm)
     m.bs_on(c, GP_MARBLE, 7)
     let e = m.v.len()
-    m.clay(v3(-0.21, -0.06, -0.30), v3(0.26, 0.35, 0.30), cell * 0.85, 0.0, |p| gl_fist(p), |p, k| gl_paint(p, k, 0.0, |x| gl_fist(x)))
+    m.clay(v3(-0.21, -0.06, -0.30).sub(hb_rim_of(cell * 0.85)), v3(0.26, 0.35, 0.30).add(hb_rim_of(cell * 0.85)), cell * 0.85, 0.0, |p| gl_fist(p), |p, k| gl_paint(p, k, 0.0, |x| gl_fist(x)))
     m.hb_thin(e, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.hb_move(e, M4.basis(v3(-HALF, -HALF, 0.0), d, z, r.wrist()))
     m.bs_on(e, GP_MARBLE, 8)
@@ -443,15 +443,15 @@ fn seg_of(lod: u32) -> u32 { hb_q(14, lod, 6) }
 fn gl_build_leg(mut m: Mesh, lod: u32, cell: f32) {
     let n = hb_q(26, lod, 9)
     let a = m.v.len()
-    m.clay(v3(0.13, 0.59, -0.24), v3(0.62, 1.12, 0.28), cell, 0.0, |p| gl_thigh(p), |p, k| gl_paint(p, k, 0.0, |x| gl_thigh(x)))
+    m.clay(v3(0.13, 0.59, -0.24).sub(hb_rim_of(cell)), v3(0.62, 1.12, 0.28).add(hb_rim_of(cell)), cell, 0.0, |p| gl_thigh(p), |p, k| gl_paint(p, k, 0.0, |x| gl_thigh(x)))
     m.hb_thin(a, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.bs_on(a, GP_MARBLE, 13)
     let b = m.v.len()
-    m.clay(v3(0.17, 0.12, -0.25), v3(0.67, 0.67, 0.28), cell, 0.0, |p| gl_shin(p), |p, k| gl_paint(p, k, 0.0, |x| gl_shin(x)))
+    m.clay(v3(0.17, 0.12, -0.25).sub(hb_rim_of(cell)), v3(0.67, 0.67, 0.28).add(hb_rim_of(cell)), cell, 0.0, |p| gl_shin(p), |p, k| gl_paint(p, k, 0.0, |x| gl_shin(x)))
     m.hb_thin(b, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.bs_on(b, GP_MARBLE, 14)
     let c = m.v.len()
-    m.clay(v3(0.19, -0.03, -0.27), v3(0.70, 0.21, 0.44), cell * 0.9, 0.0, |p| gl_foot(p), |p, k| gl_paint(p, k, 0.0, |x| gl_foot(x)))
+    m.clay(v3(0.19, -0.03, -0.27).sub(hb_rim_of(cell * 0.9)), v3(0.70, 0.21, 0.44).add(hb_rim_of(cell * 0.9)), cell * 0.9, 0.0, |p| gl_foot(p), |p, k| gl_paint(p, k, 0.0, |x| gl_foot(x)))
     m.hb_thin(c, gl_tol(lod), gl_long(lod), hb_alike(lod))
     m.bs_on(c, GP_MARBLE, 15)
     let d = m.v.len()
