@@ -307,7 +307,10 @@ fn Match.kit_dodge(mut m: Match, i: u64) {
         d = d.up(y)
         f.dir = if d.len2() > 0.04 { d.norm() } else { f.aim }
     }
-    f.power = fmax(f.v.flat().length(), 8.0)
+    // Speed along the dash is kept. What a blow was still carrying is only half shaken off.
+    let along = fmax(f.v.dot(f.dir), 0.0)
+    f.from = if f.flying { f.v.mad(f.dir, -f.v.dot(f.dir)).add(f.dir.scale(fmin(f.v.dot(f.dir), 0.0))).scale(0.5) } else { V3 {} }
+    f.power = clampf(along, 8.0, 24.0)
     f.act = A_DODGE
     f.act_t = 0
     f.done = 0
@@ -339,7 +342,7 @@ fn Match.kit_act(mut m: Match, i: u64) {
         // Quick off the mark, then handing its speed back to the legs.
         if t <= 11 {
             let top: f32 = if f.seq == 0 { 18.0 } else { 19.0 }
-            f.v = f.dir.scale(mix(fmax(top, f.power), fmax(10.0, f.power), smooth(5.0, 11.0, t.to_f32())))
+            f.v = f.dir.scale(mix(fmax(top, f.power), fmax(10.0, f.power), smooth(5.0, 11.0, t.to_f32()))).add(f.from)
             f.drive = true
             m.f[i] = f
         }
@@ -422,7 +425,8 @@ fn Match.kit_phase(mut m: Match, i: u64) {
     let t = f.act_t
     if t == 2 {
         f.dir = kit_way(f, m.pad[i])
-        f.power = f.v.length()
+        // All the speed he brought leaves with him, unless it was someone else's blow that gave it.
+        f.power = if f.flying { 11.0 } else { f.v.length() }
         f.safe = fmax(f.safe.to_f32(), 7.0).to_u32()
         m.f[i] = f
         m.kit_fire(i, f.mid(), f.dir, 11.0)
@@ -492,7 +496,7 @@ fn Match.kit_maul(mut m: Match, i: u64) {
     if t == 10 && f.power > 0.5 { m.f[i].v = m.f[i].v.scale(0.35) }
     if t != 9 { return }
     let side = v3(-f.dir.z, 0.0, f.dir.x)
-    let h = if f.seq == 0 { Hit { dmg: 9.0, base: 6.0, scale: 1.5, dir: lifted(f.dir.mad(side, 0.35), 22.0) } } else if f.seq == 1 { Hit { dmg: 11.0, base: 6.5, scale: 1.8, dir: lifted(f.dir.mad(side, -0.35), 24.0) } } else { Hit { dmg: 16.0, base: 10.0, scale: 11.0, dir: lifted(f.dir, 34.0), freeze: 2 } }
+    let h = if f.seq == 0 { Hit { dmg: 9.0, base: 5.5, scale: 0.8, stun: 0.24, dir: lifted(f.dir.mad(side, 0.35), 22.0) } } else if f.seq == 1 { Hit { dmg: 11.0, base: 5.5, scale: 0.9, stun: 0.24, dir: lifted(f.dir.mad(side, -0.35), 24.0) } } else { Hit { dmg: 16.0, base: 10.0, scale: 11.0, dir: lifted(f.dir, 34.0), freeze: 2 } }
     h.what = A_BASIC
     let p = f.p.up(1.15)
     m.kit_fire(i, p.mad(f.dir, 1.6), f.dir, h.dmg)
@@ -669,7 +673,7 @@ fn Match.kit_fists(mut m: Match, i: u64) {
     if t == 5 && f.power > 0.5 { m.f[i].v = m.f[i].v.scale(0.4) }
     if t != 4 { return }
     let air = !f.grounded
-    let h = if f.act == A_RIPOSTE { Hit { dmg: 18.0, base: 13.0, scale: 9.5, dir: lifted(f.dir, 18.0), freeze: 5 } } else if f.act == A_KNEE { Hit { dmg: 12.0, base: 9.0, scale: 8.0, dir: lifted(f.dir, 52.0), freeze: 1 } } else if f.seq == 0 { Hit { dmg: 6.0, base: 4.0, scale: 0.8, dir: lifted(f.dir, 20.0) } } else if f.seq == 1 { Hit { dmg: 6.0, base: 4.5, scale: 0.9, dir: lifted(f.dir, 24.0) } } else { Hit { dmg: 12.0, base: 8.5, scale: 8.0, dir: lifted(f.dir, 36.0), freeze: 1 } }
+    let h = if f.act == A_RIPOSTE { Hit { dmg: 18.0, base: 13.0, scale: 9.5, dir: lifted(f.dir, 18.0), freeze: 5 } } else if f.act == A_KNEE { Hit { dmg: 12.0, base: 9.0, scale: 8.0, dir: lifted(f.dir, 52.0), freeze: 1 } } else if f.seq == 0 { Hit { dmg: 6.0, base: 4.0, scale: 0.6, stun: 0.1, dir: lifted(f.dir, 20.0) } } else if f.seq == 1 { Hit { dmg: 6.0, base: 4.2, scale: 0.7, stun: 0.1, dir: lifted(f.dir, 24.0) } } else { Hit { dmg: 12.0, base: 8.5, scale: 9.2, dir: lifted(f.dir, 36.0), freeze: 1 } }
     h.what = f.act
     let p = f.p.up(1.1)
     m.kit_fire(i, p.mad(f.dir, 1.0), f.dir, h.dmg)
@@ -825,7 +829,7 @@ fn Match.kit_comet(mut m: Match, i: u64) {
         f.struck = [0; 2]
         m.f[i] = f
         m.tell(Ev { kind: E_FIRE, p: f.p, d: v3(0.0, 1.0, 0.0), who: i.to_u32(), mag: 4.0, x: 1.0, what: A_R })
-        let h = Hit { dmg: 20.0, base: 11.0, scale: 7.5 * (if hot { 1.2 } else { 1.0 }), dir: v3(0.0, 0.8, 1.0), what: A_R, fire: hot, freeze: 2 }
+        let h = Hit { dmg: 20.0, base: 11.0, scale: 8.6 * (if hot { 1.2 } else { 1.0 }), dir: v3(0.0, 0.8, 1.0), what: A_R, fire: hot, freeze: 2 }
         let _ = m.kit_cleave(i, f.p.up(0.6), f.dir, 5.0, -1.1, h, true)
         return
     }
@@ -1071,7 +1075,7 @@ fn Match.kit_meets(mut m: Match, k: u64, a: V3, b: V3) -> bool {
             return true
         }
         if q.kind == P_CHAKRAM {
-            let _ = m.strike(q.who, who, if q.power > 1.5 { Hit { dmg: 7.0, base: 7.5, scale: 6.6, dir: lifted(d, 32.0), what: A_BASIC, far: true } } else { Hit { dmg: 7.0, base: 3.6, scale: 0.8, dir: lifted(d, 24.0), what: A_BASIC, far: true } })
+            let _ = m.strike(q.who, who, if q.power > 1.5 { Hit { dmg: 7.0, base: 8.0, scale: 7.8, dir: lifted(d, 32.0), what: A_BASIC, far: true } } else { Hit { dmg: 7.0, base: 3.6, scale: 0.8, dir: lifted(d, 24.0), what: A_BASIC, far: true } })
             continue
         }
         if q.kind == P_ORB {

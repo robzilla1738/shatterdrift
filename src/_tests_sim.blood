@@ -1,0 +1,169 @@
+/// What must always hold of movement and blows, whatever is pressed.
+namespace shatterdrift
+
+fn tst_f(mut t: std.Tape, lo: f32, hi: f32) -> f32 { lo + (hi - lo) * t.pick(10001).to_f32() / 10000.0 }
+fn tst_sound(f: Fighter) -> bool {
+    // NaN fails every comparison.
+    let v = f.p.add(f.v)
+    absf(f.p.x) < 1000.0 && absf(f.p.y) < 1000.0 && absf(f.p.z) < 1000.0 && absf(f.v.x) < 200.0 && absf(f.v.y) < 200.0 && absf(f.v.z) < 200.0 && f.pct >= 0.0 && f.pct <= 999.0 && v.x == v.x && f.yaw > -4.0 && f.yaw < 4.0
+}
+
+test "launch grows with percent and shrinks with mass" (seed: u64, mut t: std.Tape) {
+    let base = tst_f(mut t, 0.0, 20.0)
+    let scale = tst_f(mut t, 0.1, 16.0)
+    let p = tst_f(mut t, 0.0, 300.0)
+    let q = p + tst_f(mut t, 1.0, 80.0)
+    let m = tst_f(mut t, 0.7, 1.8)
+    let a = launch_of(base, scale, p, m, 1.0)
+    let b = launch_of(base, scale, q, m, 1.0)
+    assert b > a || a == MAG_MAX
+    assert launch_of(base, scale, p, m + 0.2, 1.0) < a || a == MAG_MAX
+    assert launch_of(base, scale, p, m, 1.25) >= a
+    assert a > 0.0 && a <= MAG_MAX
+}
+test "freeze and hitstun stay inside their clamps" (seed: u64, mut t: std.Tape) {
+    let mag = tst_f(mut t, 0.0, 400.0)
+    let n = t.pick(40).to_u32()
+    let s = stop_of(mag)
+    assert s >= 2 && s <= 14
+    assert stun_of(mag, 1) >= 6 && stun_of(mag, 1) <= 72
+    assert stun_of(mag, n + 1) <= stun_of(mag, n) && stun_of(mag, n) >= 4
+}
+test "steering a launch turns it at most eighteen degrees and keeps its speed" (seed: u64, mut t: std.Tape) {
+    let v = v3(tst_f(mut t, -60.0, 60.0), tst_f(mut t, -60.0, 60.0), tst_f(mut t, -60.0, 60.0))
+    if v.length() < 1.0 { return }
+    let u = v3(tst_f(mut t, -1.0, 1.0), tst_f(mut t, -1.0, 1.0), tst_f(mut t, -1.0, 1.0))
+    let w = bend(v, u)
+    assert absf(w.length() - v.length()) < 0.02 * v.length()
+    assert w.norm().dot(v.norm()) > 0.95105 - 0.0005
+}
+
+test "a wall stops a body at ninety metres a second" (seed: u64) {
+    let m = lab_match(1, 0, 3)
+    let r = Rng { s: seed.to_u32() + 11 }
+    for _ in 0..40 {
+        for kind in 0u32..4 {
+            let a = r.range(-0.7, 0.7)
+            m.f[0] = Fighter { kind, p: v3(14.0 + r.range(-3.0, 3.0), r.range(0.2, 6.0), 15.0 + r.f()), v: v3(sinf(a) * 90.0, r.range(-20.0, 20.0), cosf(a) * 90.0), flying: true, stun: 40, state: S_TUMBLE }
+            for _ in 0..12 {
+                m.ev.clear()
+                m.tick()
+                assert m.f[0].p.z < 18.2 || m.f[0].p.x < 6.5 || m.f[0].p.x > 21.5 || m.f[0].p.y > 11.5
+                assert tst_sound(m.f[0])
+            }
+        }
+    }
+}
+test "the floor holds at any fall" (seed: u64) {
+    let m = lab_match(1, 0, 3)
+    let r = Rng { s: seed.to_u32() + 5 }
+    for _ in 0..60 {
+        m.f[0] = Fighter { kind: r.pick(4), p: v3(r.range(-20.0, 20.0), 14.0, r.range(-25.0, 15.0)), v: v3(r.range(-30.0, 30.0), -90.0, r.range(-30.0, 30.0)) }
+        for _ in 0..40 {
+            m.ev.clear()
+            m.tick()
+            assert m.f[0].p.y > -0.1 || m.f[0].p.flat().length() > 39.0
+        }
+    }
+}
+
+/// Six of every kind of trouble, buttons mashed at random, with relics.
+fn tst_riot(m: Match, seed: u32) -> Match {
+    let w = lab_match(8, 0, seed)
+    for i in 0u32..8 {
+        w.f[i.to_u64()] = Fighter { kind: if i == 7 { H_TITAN } else if i == 6 { H_GOLEM } else { i % 4 }, team: if i > 5 { WILD } else { i % 3 }, p: v3(i.to_f32() * 2.0 - 7.0, 0.1, -4.0), relic: [1 + i % 4, 5 + i % 4, 9 + i % 4], level: 1 + i, hp: 400.0, hp_max: 400.0 }
+        w.refit(i)
+    }
+    w
+}
+fn tst_mash(mut m: Match, mut r: Rng) {
+    for i in 0..m.f.len() {
+        let hit: u32 = if r.chance(0.12) { 1u32 << r.pick(10) } else { 0 }
+        let a = r.range(0.0, TAU)
+        let p = m.pad[i]
+        if r.chance(0.05) { p.go = v3(sinf(a), 0.0, cosf(a)).scale(r.f()) }
+        // Look at the next body along, roughly.
+        let o = m.f[(i + 1) % m.f.len()]
+        p.aim = o.p.sub(m.f[i].p).add(v3(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0))).norm()
+        p.at = m.f[i].p.mad(p.aim, 9.0)
+        p.hit = hit
+        p.held = if r.chance(0.1) { r.next() & 1023 } else { p.held } | hit
+        m.pad[i] = p
+    }
+}
+test "nothing mashed can break a body, and the same seed gives the same fight" (seed: u64) {
+    let seed32 = seed.to_u32() + 1
+    let none = lab_match(1, 0, 1)
+    let a = tst_riot(none, seed32)
+    let b = tst_riot(none, seed32)
+    let ra = Rng { s: seed32 }
+    let rb = Rng { s: seed32 }
+    for n in 0..1500 {
+        tst_mash(mut a, mut ra)
+        tst_mash(mut b, mut rb)
+        a.ev.clear()
+        b.ev.clear()
+        a.tick()
+        b.tick()
+        for i in 0..a.f.len() {
+            assert tst_sound(a.f[i])
+            assert a.f[i].p.x == b.f[i].p.x && a.f[i].p.y == b.f[i].p.y && a.f[i].pct == b.f[i].pct
+            if a.f[i].state == S_DEAD && n % 60 == 0 {
+                a.revive(i.to_u32(), v3(0.0, 1.0, 0.0), 0.0)
+                b.revive(i.to_u32(), v3(0.0, 1.0, 0.0), 0.0)
+            }
+        }
+        assert a.proj.len() <= 150 && a.zone.len() <= 90
+    }
+}
+
+test "every hero comes home from twelve metres out" {
+    let m = lab_match(1, 0, 3)
+    for kind in 0u32..4 {
+        for deep in 1..6 {
+            let home = false
+            // A player who jumps, then uses the movement ability, and pushes toward land throughout.
+            m.f[0] = Fighter { kind, p: v3(0.0, -deep.to_f32() * 1.2, -52.0), v: v3(0.0, -3.0, 0.0) }
+            m.refit(0)
+            for n in 0..600 {
+                let f = m.f[0]
+                let jump = n == 8
+                let e = n > 30 && f.cd[2] <= 0.0 && n % 12 == 0
+                let aim = if kind == H_KAEL { v3(0.0, -1.5, -39.6).sub(f.p.up(1.4)).norm() } else { v3(0.0, 0.8, 0.6).norm() }
+                m.pad[0] = Pad { go: v3(0.0, 0.0, 1.0), aim, at: f.p.up(1.4).mad(aim, 30.0), held: B_JUMP | (if kind == H_KAEL && n > 30 { B_E } else { 0 }), hit: (if jump { B_JUMP } else { 0 }) | (if e { B_E } else { 0 }) }
+                m.ev.clear()
+                m.tick()
+                if m.f[0].grounded {
+                    home = true
+                    break
+                }
+                if !m.f[0].alive() { break }
+            }
+            assert home
+        }
+    }
+}
+test "a string of blows lets go in the end" {
+    let m = lab_match(2, H_KAEL, 3)
+    let most: u32 = 0
+    for _ in 0..30 {
+        m.f[1].stop = 0
+        m.f[1].combo_t = 0.0
+        let _ = m.strike(0, 1, Hit { dmg: 1.0, base: 8.0, scale: 0.1, dir: v3(0.0, 0.3, 1.0) })
+        most = m.f[1].stun
+    }
+    assert most <= 5
+}
+test "a parry takes nothing and answers" {
+    let m = lab_match(2, H_KAEL, 3)
+    m.f[1].p = v3(0.0, 0.0, 1.6)
+    m.pad[1] = Pad { aim: v3(0.0, 0.0, -1.0), at: v3(0.0, 1.0, -9.0), hit: B_W, held: B_W }
+    for n in 0..60 {
+        m.ev.clear()
+        if n == 4 { assert m.strike(0, 1, Hit { dmg: 20.0, base: 20.0, scale: 9.0, dir: v3(0.0, 0.3, 1.0) }) == 0.0 }
+        m.tick()
+        m.pad[1].hit = 0
+    }
+    assert m.f[1].pct == 0.0
+    assert m.f[0].pct > 17.0 && m.f[0].p.z < -5.0
+}

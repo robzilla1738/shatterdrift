@@ -520,7 +520,7 @@ fn Match.sim_air(mut m: Match, i: u64, mut f: Fighter, go: V3, up: bool, low: bo
     if !free || f.flying && f.stun > 0 {
         // In flight from a blow. Air drag bites hardest on the fast, so it leaps off and then hangs.
         let s = f.v.length()
-        let drag = expf(-(0.22 + 0.0085 * s) * TICK)
+        let drag = expf(-(0.16 + 0.0062 * s) * TICK)
         f.v = f.v.scale(drag)
         f.v.y = fmax(f.v.y - g * (if heavy { 3.0 } else if f.spiked { 0.9 } else if f.flying { 0.62 } else { 1.0 }) * TICK, -60.0)
         return
@@ -542,7 +542,7 @@ fn Match.sim_air(mut m: Match, i: u64, mut f: Fighter, go: V3, up: bool, low: bo
     let most = if glide { run * 1.3 } else { run }
     if w > 0.05 {
         let wish = go.scale(1.0 / w)
-        let push = SIM_AIR[k] * f.mods.air * (if f.haste_t > 0.0 { 1.3 } else { 1.0 }) * w * (if f.jumped < 12 && f.hops > 0 { 0.35 } else { 1.0 })
+        let push = SIM_AIR[k] * f.mods.air * (if f.haste_t > 0.0 { 1.3 } else { 1.0 }) * w * (if f.jumped < 12 && f.hops > 0 { 0.35 } else if f.flying { 0.5 } else { 1.0 })
         let n = h.mad(wish, push * TICK)
         let l = n.length()
         let cap = fmax(s, most)
@@ -624,7 +624,7 @@ fn Match.sim_leap(mut m: Match, i: u64, mut f: Fighter, go: V3) {
         // The second jump also swings your speed toward where you push.
         if go.len2() > 0.04 {
             let to = fmax(s, f.pace() * 0.9)
-            h = h.toward(go.norm().scale(to), fmax(s * 0.75, 7.0))
+            h = h.toward(go.norm().scale(to), if f.flying { 7.0 } else { fmax(s * 0.75, 7.0) })
         }
         f.v = h.up(lift * 1.02 * f.mods.jump.sqrt())
         f.flying = false
