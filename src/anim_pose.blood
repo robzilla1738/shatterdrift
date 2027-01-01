@@ -229,8 +229,8 @@ pub fn Pz.solve(z: Pz, kind: u32, r: Rig, w: Place, mut out: [M4; 32]) {
         let s1 = out[b].point(s0)
         let at = s1.add(out[2].dir(v3(z.arm[k].x * sx, z.arm[k].y, z.arm[k].z)).scale(arm))
         if aimed > 0.001 {
-            // Arms at aim close in on each other a little, as sights would ask for.
-            let q = s1.mad(w.aim, arm * (0.95 - 0.20 * kick)).add(v3(-sx * arm * 0.10, arm * 0.07 * kick, 0.0))
+            // A gunslinger holds them apart, so that both show past his shoulders; other arms at aim close in on each other a little.
+            let q = s1.mad(w.aim, arm * (0.95 - 0.20 * kick)).add(v3(sx * arm * (if kind == H_VANE { 0.20f32 } else { -0.10f32 }), arm * (0.07 * kick + if kind == H_VANE { 0.07 * sx } else { 0.0 }), 0.0))
             at = at.lerp(q, sat(aimed))
         }
         if grab > 0.001 {
