@@ -100,7 +100,7 @@ pub struct Ring { pub p: V3, pub r: f32, pub wide: f32, pub power: f32 }
 @derive(Copy)
 pub struct Sky { pub sun: V3, pub key: V3, pub zen: V3, pub hor: V3, pub amb: f32 = 1.0, pub exp: f32 = 1.0, pub fog: f32 = 0.0011, pub sea: f32 = -34.0 }
 pub fn golden_hour() -> Sky {
-    Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.74, 0.44).scale(3.5), zen: v3(0.070, 0.155, 0.345), hor: v3(0.47, 0.325, 0.205) }
+    Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.77, 0.50).scale(3.5), zen: v3(0.070, 0.180, 0.430), hor: v3(0.46, 0.325, 0.215) }
 }
 
 /// What the lens does this frame.
@@ -583,7 +583,7 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
     r.g.fullscreen()
     r.g.bind_target(FB_CLOUD, hw, hh)
     r.g.use_program(PR_SEA)
-    r.g.d(0, if r.mobile { 30.0 } else { 46.0 }, 0.0, 0.0, 0.0)
+    r.g.d(0, if r.mobile { 34.0 } else { 56.0 }, 0.0, 0.0, 0.0)
     r.g.fullscreen()
     r.g.bind_target(FB_FX, r.sw, r.sh)
     r.g.bind_tex(12, TX_AIR)
