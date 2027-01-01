@@ -662,7 +662,7 @@ fn Hud.tags(mut h: Hud, m: Match, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32, u:
         for _ in 0..4 {
             clash = false
             for o in taken { if absf(o.x - x) < o.d + half && y > o.y - o.a && y - tall < o.y {
-                y = o.y - o.a - 3.0 * u
+                y = o.y - o.a - 7.0 * u
                 clash = true
             } }
             if !clash { break }
@@ -765,14 +765,16 @@ fn Hud.ledge(h: Hud, m: Match, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32, u: f3
         let a = atan2f(dy, dx)
         let r = hh * 0.235
         let (x, y) = (cx + cosf(a) * r, cy + sinf(a) * r)
-        glow(mut q, x, y, 70.0 * u, c, 0.35)
+        // Bright cloud swallows thin light, so the darts sit on a dark slip of their own.
+        arc(mut q, x + cosf(a) * 14.0 * u, y + sinf(a) * 14.0 * u, 48.0 * u, 0.0, 0.0, 0.9999, v3(0.01, 0.04, 0.07), 0.62)
+        arc(mut q, x + cosf(a) * 14.0 * u, y + sinf(a) * 14.0 * u, 48.0 * u, 0.94, 0.0, 0.9999, c, 0.8 * pulse)
         for k in 0..3 {
             let g = r + (k.to_f32() * 17.0 + sinf(h.t * 9.0) * 4.0) * u
-            dart(mut q, cx + cosf(a) * g, cy + sinf(a) * g, 17.0 * u, a, c, pulse * (0.45 + k.to_f32() * 0.27), true)
+            dart(mut q, cx + cosf(a) * g, cy + sinf(a) * g, 20.0 * u, a, c, pulse * (0.45 + k.to_f32() * 0.27), true)
         }
         let t = number(far.to_u32())
         t.push("M")
-        print(mut q, t, cx + cosf(a) * (r - 32.0 * u), cy + sinf(a) * (r - 32.0 * u) - 7.0 * u, 18.0 * u, WHITE, 1.0, 0.5, 1.0, 0.0, T_EDGE)
+        print(mut q, t, cx + cosf(a) * (r - 58.0 * u), cy + sinf(a) * (r - 58.0 * u) - 10.0 * u, 21.0 * u, WHITE, 1.0, 0.5, 1.0, 0.0, T_EDGE)
     }
     // What is left: jumps, dodges, the hero's own way home.
     let have: [(u32, bool); 3] = [(IC_JUMP, f.jumps > 0), (IC_DODGE, f.dodges > 0), (f.kind * 4 + 2, f.cd[2] <= 0.0)]

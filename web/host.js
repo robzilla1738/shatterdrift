@@ -10,7 +10,7 @@
     if (past.length < 2) location.reload(); else ask('Something went wrong, and starting over did not help.');
   };
   const ask = (m, word) => { if (!cover.isConnected) document.body.append(cover); cover.style.opacity = 1; cover.style.pointerEvents = ''; cover.classList.add('ask'); say.textContent = m; again_.textContent = word || 'TRY AGAIN'; again_.onclick = () => location.reload(); again_.focus(); };
-  const unask = () => { cover.classList.remove('ask'); say.textContent = ''; };
+  const unask = () => { if (cover.classList.contains('ask')) say.textContent = ''; cover.classList.remove('ask'); };
   // Any download gets three tries, and a stalled one is dropped rather than waited for.
   const get = async (f, ms, heard) => {
     for (let k = 0; ; k++) {
