@@ -545,8 +545,8 @@ fn Menu.keys_page(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32, screen: 
     let y = top + (if u.touch { 96.0 } else { 146.0 }) * k
     let list: [(str, str, str, str, u32); 11] = [
         ("MOVE", "W A S D", "LEFT STICK", "Left thumb", 99), ("LOOK", "MOUSE", "RIGHT STICK", "Slide on the right", 99), ("STRIKE", "LMB", "RT", "", IC_BASIC), ("ABILITIES", "Q  RMB  E  R", "LB  X  RB  Y", "", 2),
-        ("JUMP, AGAIN IN THE AIR", "SPACE", "A", "", IC_JUMP), ("DODGE", "SHIFT", "B", "", IC_DODGE), ("SLIDE, CROUCH", "CTRL  C", "LT", "", IC_SLIDE), ("RELIC", "1  X", "D-PAD UP", "", IC_RELIC + 9),
-        ("USE: RAIL, ANVIL, ANCHOR", "F  G", "D-PAD DOWN", "", IC_USE), ("SCORES", "TAB", "VIEW", "", IC_LIST), ("PAUSE", "ESC  P", "MENU", "", IC_PAUSE),
+        ("JUMP, AGAIN IN THE AIR", "SPACE", "A", "", IC_JUMP), ("DODGE", "SHIFT", "B", "", IC_DODGE), ("SLIDE, CROUCH", "CTRL  C", "LT", "", IC_SLIDE), ("RELIC: CHOOSE, WAKE", "1  2  3", "D-PAD", "", IC_RELIC + 9),
+        ("USE: RAIL, ANVIL, HEART", "G  V", "D-PAD DOWN", "", IC_USE), ("SCORES", "TAB", "VIEW", "", IC_LIST), ("PAUSE", "ESC  P", "MENU", "", IC_PAUSE),
     ]
     let two = true
     let row = (if u.touch { 66.0 } else { 78.0 }) * k
@@ -632,18 +632,18 @@ fn Menu.result(mut u: Menu, m: Match, mut q: Vec<f32>, w: f32, h: f32, k: f32) -
     glow(mut q, e + size * 2.4, y + size * 0.5, size * 3.6, c, 0.22 * a)
     print(mut q, if won { "VICTORY" } else { "DEFEAT" }, e, y, size, c, a, 0.0, 1.0, 0.24, T_SHEEN | T_GLOW)
     let b = m.brief()
-    write(mut q, b.head, e + 6.0 * k, y + size + 22.0 * k, 16.0 * k, WHITE, a, 0.0, 1.0, 0.0)
-    // The best of everyone: the most knock-outs, then the most percent dealt.
-    let top: u64 = 0
-    let best: f32 = -1.0
-    for i in 0..m.f.len() {
-        let f = m.f[i]
-        let s = f.kos.to_f32() * 120.0 + f.assists.to_f32() * 40.0 + f.dealt * 0.25 - f.falls.to_f32() * 30.0 + 500.0
-        if f.hero() && s > best {
-            best = s
-            top = i
-        }
+    let line_: str = if m.mode == MODE_BREACH { "SKYFALL BREACH // PLACED " } else { b.head }
+    if m.mode == MODE_BREACH {
+        line_.push(number(if m.rules.squad[mine.to_u64()].place == 0 { 2 } else { m.rules.squad[mine.to_u64()].place }))
+        line_.push(" OF 6")
+    } else {
+        line_.push("  ")
+        line_.push(number(b.score[mine.to_u64() % 6]))
+        line_.push(" - ")
+        line_.push(number(b.score[(1 - mine % 2).to_u64()]))
     }
+    write(mut q, line_, e + 6.0 * k, y + size + 22.0 * k, 16.0 * k, WHITE, a, 0.0, 1.0, 0.0)
+    let top = m.rules.mvp.to_u64()
     let heads: u32 = 0
     let teams: u32 = 0
     for f in m.f { if f.hero() {

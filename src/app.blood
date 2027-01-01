@@ -75,6 +75,9 @@ fn Game.hands(mut g: Game) {
     let fast = 2.3 + 0.22 * g.menu.pick.sens.to_f32()
     g.eye.turn((g.i.mdx * k + sx * absf(sx) * dt * fast) * ease, (g.i.mdy * k + sy * absf(sy) * dt * fast * 0.68) * flip * ease)
     g.i.play(mut g.m.pad[y], g.eye.yaw)
+    g.pick_relic()
+    // In practice the dummies can be set ever nearer to flying.
+    if g.m.mode == MODE_RANGE && g.i.just(18) { g.m.set_dummies(if g.m.rules.dummy_pct >= 150.0 { 0.0 } else { g.m.rules.dummy_pct + 50.0 }) }
     let aim = g.eye.aim()
     // What the crosshair rests on, seen from the eye but never behind the hero.
     let from = g.eye.cam.p.mad(aim, g.eye.dist * 0.95)
@@ -95,6 +98,25 @@ fn Game.hands(mut g: Game) {
     if g.i.just(K_ESC) || g.i.just(25) || (g.i.btn_hit >> 9) & 1 == 1 || (g.i.tb_hit >> TB_PAUSE.to_u32()) & 1 == 1 {
         g.menu.open(PG_TITLE)
         g.screen = SC_PAUSE
+    }
+}
+/// While relics are on offer 1, 2 and 3, the pad's cross, or a tap on a card takes one; those presses mean nothing else then.
+fn Game.pick_relic(mut g: Game) {
+    if !g.m.offered() { return }
+    let y = g.m.you.to_u64()
+    let b = g.i.btn_hit
+    let n: u64 = if g.i.just(26) || (b >> 14) & 1 == 1 { 0 } else if g.i.just(27) || (b >> 12) & 1 == 1 { 1 } else if g.i.just(28) || (b >> 15) & 1 == 1 { 2 } else { 9 }
+    if g.i.touch && g.i.tap { for k in 0u64..3 {
+        let r = offer_card(k, g.i.w, g.i.h, true)
+        if g.i.mx >= r[0] && g.i.mx < r[0] + r[2] && g.i.my >= r[1] && g.i.my < r[1] + r[3] { n = k }
+    } }
+    g.m.pad[y].hit = g.m.pad[y].hit & (B_RELIC ^ 0xffffffff)
+    if n < 3 {
+        let id = g.m.rules.offer[n]
+        if g.m.choose(g.m.you, id) {
+            g.press = MS_TAKE
+            g.hud.call(relic_info(id).0, "", GOLD, IC_RELIC + id - 1, 1.5, 0.55)
+        }
     }
 }
 /// How freely the view turns: less when a foe is close to the crosshair.
@@ -128,7 +150,7 @@ pub fn Game.frame(mut g: Game) {
     let pace = g.m.pace
     if live && g.m.over() {
         g.end_t += dt
-        pace *= if g.end_t < 1.5 { 0.22 } else { 0.55 }
+        pace = if g.end_t < 1.5 { 0.22 } else { 0.55 }
         if g.end_t > 5.2 {
             g.menu.open(PG_TITLE)
             g.screen = SC_RESULT
@@ -148,7 +170,7 @@ pub fn Game.frame(mut g: Game) {
         g.fx.step(g.m, g.an, dt * pace)
     }
     let f = g.m.f[y]
-    g.eye.off = f.alive() && !f.grounded && off_stage(g.m.a, f.p)
+    g.eye.off = f.alive() && !f.grounded && !(y < MD_MAX && g.m.rules.drop[y]) && off_stage(g.m.a, f.p)
     if g.eye.off { g.eye.home = g.chart.home(g.m.a, f.p).0 }
     let look = Look { dt }
     if !g.free {

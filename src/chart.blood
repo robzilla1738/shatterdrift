@@ -65,7 +65,7 @@ fn Chart.row(mut c: Chart, a: Arena) {
         c.px[(c.at * CH_SIDE + i).to_u64()] = v | 0xff000000
     }
     c.at += 1
-    if j + 1 < CH_SIDE { return }
+    if j + 1 < CH_SIDE || !on_chart(a.isles[k]) { return }
     let w = CH_SIDE.to_u64()
     let base = k * w * w
     for y in 1..w - 1 {

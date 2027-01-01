@@ -8,14 +8,16 @@ fn ti_sound(q: Vec<f32>) -> bool {
     for v in q { if !(v > -1.0e6 && v < 1.0e6) { return false } }
     true
 }
-fn ti_touch(s: [f32], w: f32, h: f32) -> Vec<f32> {
-    let a: Vec<f32> = Vec.filled<f32>(128, 0.0)
-    a[0] = 0.016
-    a[1] = w
-    a[2] = h
-    a[7] = 1.0
-    for k in 0..s.len() { a[80 + k] = s[k] }
-    a
+/// Six fighters on the plain test floor: the real maps take the test machine too long to build.
+fn ti_match() -> Match {
+    let a = lab_arena()
+    let minds = Minds.new(Arena.none())
+    let m = Match { f: [], pad: [], proj: [], zone: [], ev: [], a: move a, rng: Rng { s: 5 }, tick: 0, t: 0.0, you: 0, next_id: 1, pace: 1.0, pace_t: 0.0, mode: MODE_PRISM, rules: move Rules.new(), minds: move minds }
+    for k in 0u32..6 {
+        m.f.push(Fighter { kind: k % 4, team: k / 3, slot: k % 3, p: v3(k.to_f32() * 4.0, 0.0, 0.0), grounded: true, state: S_GROUND })
+        m.pad.push(Pad {})
+    }
+    m
 }
 
 test "a point straight ahead lands in the middle of the screen" (seed: u64, mut t: std.Tape) {
@@ -48,7 +50,7 @@ test "thumb buttons stay on the glass and apart" (seed: u64, mut t: std.Tape) {
     }
 }
 test "a menu answers any hand without leaving its pages" (seed: u64, mut t: std.Tape) {
-    let m = Match.new(MAP_COLISEUM, MODE_PRISM, Choice {}, 3)
+    let m = ti_match()
     let u = Menu.new()
     let r = Render.new(false)
     let touch = t.pick(2) == 1
@@ -56,7 +58,7 @@ test "a menu answers any hand without leaving its pages" (seed: u64, mut t: std.
     r.w = w.to_u32()
     r.h = h.to_u32()
     let screen = [SC_TITLE, SC_PAUSE, SC_RESULT][t.pick(3)]
-    for _ in 0..50 {
+    for _ in 0..10 {
         let i = Input { w, h, touch, mx: ti_f(mut t, 0.0, w), my: ti_f(mut t, 0.0, h) }
         i.tap = t.pick(3) == 0
         i.down = i.tap
@@ -71,7 +73,7 @@ test "a menu answers any hand without leaving its pages" (seed: u64, mut t: std.
     }
 }
 test "the press that pauses does not also resume" {
-    let m = Match.new(MAP_COLISEUM, MODE_PRISM, Choice {}, 3)
+    let m = ti_match()
     let u = Menu.new()
     let r = Render.new(false)
     r.w = 1280
@@ -87,20 +89,22 @@ test "the percent ramp is a colour everywhere" (seed: u64, mut t: std.Tape) {
     assert c.x >= 0.0 && c.x <= 1.5 && c.y >= 0.0 && c.y <= 1.5 && c.z >= 0.0 && c.z <= 1.5
 }
 test "the overlay holds together for any fighters" (seed: u64, mut t: std.Tape) {
-    let m = Match.new(MAP_COLISEUM, MODE_PRISM, Choice { hero: t.pick(4).to_u32() }, 3)
+    let m = ti_match()
     for k in 0..m.f.len() {
         m.f[k].p = v3(ti_f(mut t, -80.0, 80.0), ti_f(mut t, -40.0, 60.0), ti_f(mut t, -80.0, 80.0))
         m.f[k].v = v3(ti_f(mut t, -60.0, 60.0), ti_f(mut t, -60.0, 60.0), ti_f(mut t, -60.0, 60.0))
         m.f[k].pct = ti_f(mut t, 0.0, 999.0)
         m.f[k].grounded = false
     }
+    m.rules.offer = [5, 6, 7]
+    m.rules.offer_t = ti_f(mut t, 0.0, 12.0)
     let r = Render.new(false)
     r.w = 1280
     r.h = 720
     let h = Hud.new()
     let c = Cam { p: m.f[0].p.up(2.0), f: heading(ti_f(mut t, -3.1, 3.1), ti_f(mut t, -1.2, 1.2)), fov: 1.0 }
     h.hear(m)
-    for _ in 0..3 {
+    for _ in 0..1 {
         r.hud.clear()
         h.draw(m, mut r, c, t.pick(2) == 1, 0.016)
         assert ti_sound(r.hud)

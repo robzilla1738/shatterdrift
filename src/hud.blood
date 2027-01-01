@@ -183,9 +183,12 @@ pub fn Hud.draw(mut h: Hud, m: Match, mut r: Render, cam: Cam, touch: bool, dt: 
     h.squad(m, mut r.hud, hh, u, touch)
     h.board(m, mut r.hud, w, u, touch)
     h.falls(m, mut r.hud, w, hh, u, touch)
+    if m.mode == MODE_BREACH { h.breach(m, mut r.hud, cam, w, hh, u, touch) }
+    if f.alive() { h.advice(m, mut r.hud, w, hh, u, touch) }
     if touch { h.glass(m, mut r.hud, w, hh, u) }
     h.core(m, mut r.hud, w, hh, u, touch)
-    h.shout(mut r.hud, w, hh, u, dt)
+    h.offers(m, mut r.hud, w, hh, u, touch)
+    h.shout(touch && m.offered(), mut r.hud, w, hh, u, dt)
     if !f.alive() { h.waiting(m, mut r.hud, w, hh, u, touch) }
     if h.table { h.sheet(m, mut r.hud, w, hh, u) }
 }
@@ -206,10 +209,10 @@ fn slot_key(k: u32, pad: bool) -> (str, u32) {
     if pad { match k { 0 => ("LB", 99), 1 => ("X", 99), 2 => ("RB", 99), 3 => ("Y", 99), _ => ("UP", 99) } } else { match k { 0 => ("Q", 99), 1 => ("", IC_RMB), 2 => ("E", 99), 3 => ("R", 99), _ => ("1", 99) } }
 }
 /// One ability: its picture, how long until it is back, and a flash when it is.
-fn Hud.tile(h: Hud, f: Fighter, k: u32, mut q: Vec<f32>, x: f32, y: f32, w: f32, hh: f32, u: f32, keys: bool) {
+fn Hud.tile(h: Hud, f: Fighter, k: u32, shut: bool, mut q: Vec<f32>, x: f32, y: f32, w: f32, hh: f32, u: f32, keys: bool) {
     let i = k.to_u64()
     let cd = f.cd[i]
-    let ready = cd <= 0.0
+    let ready = cd <= 0.0 && !shut
     let ult = k == 3
     let c = if ult { GOLD } else { CYAN }
     let busy = f.act == A_Q + k
@@ -223,7 +226,12 @@ fn Hud.tile(h: Hud, f: Fighter, k: u32, mut q: Vec<f32>, x: f32, y: f32, w: f32,
     } else { slab_edge(mut q, x, y, w, hh, DIM, 0.42, cut, TL | BR, lean, 1.6 * u) }
     let pulse = if busy { 1.10 } else { 1.0 + 0.22 * fl }
     icon(mut q, f.kind * 4 + k, x + w * 0.5, y + hh * 0.47, hh * 0.60 * pulse, if ready { WHITE } else { DIM }, if ready { 1.0 } else { 0.50 }, 0.0)
-    if !ready {
+    if shut {
+        icon_edged(mut q, IC_LOCK, x + w * 0.5, y + hh * 0.40, hh * 0.34, GOLD, 1.0, 0.0)
+        let s: str = "LV "
+        num(mut s, UNLOCK[i], 1)
+        print(mut q, s, x + w * 0.5, y + hh * 0.62, hh * 0.16, GOLD, 1.0, 0.5, 1.0, 0.0, T_EDGE)
+    } else if !ready {
         sweep(mut q, x, y, w, hh, sat(cd / fmax(f.cd_max[i], 0.1)), cut, TL | BR, lean, 1.0)
         let s: str = ""
         if cd < 1.0 {
@@ -319,7 +327,7 @@ fn Hud.core(h: Hud, m: Match, mut q: Vec<f32>, w: f32, hh: f32, u: f32, touch: b
     let ty = y + 68.0 * u
     let tw = 79.0 * u
     let th = 80.0 * u
-    for k in 0u32..4 { h.tile(f, k, mut q, x + (20.0 + k.to_f32() * 87.0) * u, ty, tw, th, u, true) }
+    for k in 0u32..4 { h.tile(f, k, m.locked(m.you, k), mut q, x + (20.0 + k.to_f32() * 87.0) * u, ty, tw, th, u, true) }
     // Relics.
     let rx = x + 384.0 * u
     for k in 0..3 {
@@ -445,7 +453,7 @@ fn Hud.falls(h: Hud, m: Match, mut q: Vec<f32>, w: f32, hh: f32, u: f32, touch: 
     let mine = m.f[m.you.to_u64()].team
     let k = if touch { 0.85 } else { 1.0 }
     let x1 = w - edge_of(touch) * u
-    let top = (if touch { 246.0 } else { 408.0 }) * u
+    let top = (if touch { 218.0 } else { 436.0 }) * u
     for i in 0..(if touch { 3u64 } else { FEED }) {
         let e = h.feed[i]
         if e.t > 6.0 || e.who.to_u64() >= m.f.len() { continue }
@@ -459,6 +467,8 @@ fn Hud.falls(h: Hud, m: Match, mut q: Vec<f32>, w: f32, hh: f32, u: f32, touch: 
         let ww = if has { wide_of(hero_name(win), size, 1.0) } else { 0.0 }
         let full = lw + ww + 66.0 * u * k + (if has { 0.0 } else { -12.0 * u })
         let yours = e.by == m.you || e.who == m.you
+        // On glass the right side belongs to thumbs, so it hangs under the squad instead.
+        let x1 = if touch { edge_of(true) * u + full } else { x1 }
         slab(mut q, x1 - full, y, full, 30.0 * u * k, v3(0.025, 0.055, 0.09), a * 0.74, 9.0 * u, TL | BR, 0.0)
         if yours { slab_edge(mut q, x1 - full, y, full, 30.0 * u * k, if e.by == m.you { GOLD } else { FOE }, a * 0.9, 9.0 * u, TL | BR, 0.0, 1.6 * u) }
         let ty = y + 7.5 * u * k
@@ -471,7 +481,7 @@ fn Hud.falls(h: Hud, m: Match, mut q: Vec<f32>, w: f32, hh: f32, u: f32, touch: 
 // ── the chart ───────────────────────────────────────────────────────────────────────────────────
 fn Hud.chart(h: Hud, m: Match, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32, u: f32, touch: bool) {
     let you = m.f[m.you.to_u64()]
-    let R = (if touch { 84.0 } else { 138.0 }) * u
+    let R = (if touch { 74.0 } else { 138.0 }) * u
     let e = edge_of(touch) * u
     let cx = w - e - R + (1.0 - h.slide) * 400.0 * u
     let cy = e + R
@@ -480,7 +490,7 @@ fn Hud.chart(h: Hud, m: Match, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32, u: f3
     let k = R * 0.90 / h.span(m.a)
     let mid = m.a.mid
     for i in 0..m.a.isles.len() {
-        if i > 7 || m.a.isles[i].state > 1 { continue }
+        if i > 7 || m.a.isles[i].state > 1 || !on_chart(m.a.isles[i]) { continue }
         let s = m.a.isles[i]
         let hi = s.hi
         let side = fmax(hi.x - s.lo.x, hi.z - s.lo.z) * 1.06
@@ -504,11 +514,16 @@ fn Hud.chart(h: Hud, m: Match, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32, u: f3
         }
     }
     for g in m.a.geysers { glow(mut q, cx - (g.p.x - mid.x) * k, cy - (g.p.z - mid.z) * k, 9.0 * u, CYAN, 0.55) }
-    for g in m.a.marks { if g.kind == MK_ANCHOR || g.kind == MK_ANVIL || g.kind == MK_VAULT || g.kind == MK_TITAN {
+    if m.mode == MODE_BREACH { for g in m.rules.goals {
+        if g.state != GS_OPEN { continue }
+        let (x, y) = (cx - (g.p.x - mid.x) * k, cy - (g.p.z - mid.z) * k)
+        let c = match g.kind { TK_ANCHOR => if g.owner < 6 { team_tint(g.owner, you.team) } else { CYAN }, TK_CAMP => v3(0.95, 0.75, 0.45), TK_TITAN => VIOLET, _ => GOLD }
+        if g.kind == TK_CAMP { dart(mut q, x, y, 5.0 * u, -PI * 0.5, c, 0.9, false) } else { icon_edged(mut q, match g.kind { TK_ANCHOR => IC_ANCHOR, TK_ANVIL => IC_SHARD, TK_TITAN => IC_TITAN, TK_HEART => IC_HEART, _ => IC_VAULT }, x, y, (if g.kind == TK_ANVIL { 11.0 } else { 15.0 }) * u, c, 1.0, 0.0) }
+    } } else { for g in m.a.marks { if g.kind == MK_ANCHOR || g.kind == MK_ANVIL || g.kind == MK_VAULT || g.kind == MK_TITAN {
         let p = m.a.place(g)
         let c = if g.kind == MK_ANCHOR { CYAN } else if g.kind == MK_ANVIL { GOLD } else { VIOLET }
         icon_edged(mut q, if g.kind == MK_ANCHOR { IC_ANCHOR } else if g.kind == MK_ANVIL { IC_SHARD } else if g.kind == MK_VAULT { IC_VAULT } else { IC_TITAN }, cx - (p.x - mid.x) * k, cy - (p.z - mid.z) * k, 13.0 * u, c, 0.9, 0.0)
-    } }
+    } } }
     // Which way you look, then everyone.
     let (px, py) = (cx - (you.p.x - mid.x) * k, cy - (you.p.z - mid.z) * k)
     let look = atan2f(-cam.f.z, -cam.f.x)
@@ -537,13 +552,20 @@ fn Hud.chart(h: Hud, m: Match, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32, u: f3
     let tw = wide_of(b.state, size, 1.0)
     print(mut q, b.state, cx + R, y + size * 1.75, size, b.tint, 1.0, 1.0, 1.0, 0.0, T_EDGE)
     print(mut q, b.goal_text, cx + R - tw - (if tw > 1.0 { size * 0.55 } else { 0.0 }), y + size * 1.75, size, v3(0.84, 0.92, 0.96), 1.0, 1.0, 1.0, 0.0, T_EDGE)
+    let say = m.goal_text()
+    let small = size * (if touch { 0.94 } else { 0.90 })
+    let wide = wide_of(say, small, 0.0)
+    let room = (if touch { 330.0 } else { 420.0 }) * u
+    print(mut q, say, cx + R, y + size * 3.4, small * (if wide > room { room / wide } else { 1.0 }), v3(0.84, 0.92, 0.96), 0.95, 1.0, 0.0, 0.0, T_EDGE)
 }
 /// Half the width of the country the chart must show.
 fn Hud.span(h: Hud, a: Arena) -> f32 {
     let most: f32 = 20.0
-    for s in a.isles { if s.state == 0 { most = fmax(most, v3(s.m.m[12] - a.mid.x, 0.0, s.m.m[14] - a.mid.z).length() + fmax(s.hi.x - s.lo.x, s.hi.z - s.lo.z) * 0.5) } }
+    for s in a.isles { if s.state == 0 && on_chart(s) { most = fmax(most, v3(s.m.m[12] - a.mid.x, 0.0, s.m.m[14] - a.mid.z).length() + fmax(s.hi.x - s.lo.x, s.hi.z - s.lo.z) * 0.5) } }
     most
 }
+/// The plate of cloud below everything is stored as an isle too, but it is no place to go.
+fn on_chart(s: Isle) -> bool { s.hi.y - s.lo.y > 0.5 }
 fn lens_disc(mut q: Vec<f32>, cx: f32, cy: f32, r: f32) {
     arc(mut q, cx, cy, r, 0.0, 0.0, 0.9999, v3(0.025, 0.06, 0.095), 0.80)
     arc(mut q, cx, cy, r, 0.982, 0.0, 0.9999, CYAN, 0.95)
@@ -569,7 +591,10 @@ fn Hud.tags(mut h: Hud, m: Match, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32, u:
         let edge = 52.0 * u
         let inside = s.z > 0.5 && s.x > edge && s.x < w - edge && s.y > edge && s.y < hh - edge
         let c = if f.team == WILD { VIOLET } else { team_tint(f.team, you.team) }
-        if h.away[i] && !inside {
+        // A lens is for someone sent off the edge, not for those gliding in from the sky or hopping between rocks.
+        let drop = i < MD_MAX && m.rules.drop[i]
+        let sent = h.away[i] && !drop && f.hero() && (f.flying || f.state == S_TUMBLE || f.by_t < 3.0)
+        if sent && !inside && s.z < 90.0 && s.z > -60.0 {
             h.bubble(f, i, mut q, cam, w, hh, u, c)
             continue
         }
@@ -582,6 +607,8 @@ fn Hud.tags(mut h: Hud, m: Match, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32, u:
         let far = d > 46.0
         let x = s.x
         let y = fmax(s.y, 40.0 * u)
+        // The corner under the chart belongs to words.
+        if x > w - 440.0 * u && y < 425.0 * u { continue }
         if !f.hero() {
             let bw = (if f.kind == H_TITAN { 190.0 } else { 74.0 }) * k
             panel(mut q, x - bw * 0.5 - 2.0 * k, y - 10.0 * k, bw + 4.0 * k, 9.0 * k, v3(0.0, 0.01, 0.02), a * 0.75, 0.0, 0.0)
@@ -610,7 +637,7 @@ fn Hud.tags(mut h: Hud, m: Match, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32, u:
             let near = (x - w * 0.5) * (x - w * 0.5) + (y - hh * 0.5) * (y - hh * 0.5) < sq(hh * 0.22)
             if near && !far { print(mut q, hero_name(f.kind), x, y - 24.0 * k - size - 12.0 * k, 12.0 * k, v3(1.0, 0.80, 0.76), a, 0.5, 1.0, 0.0, T_EDGE) }
         }
-        if h.away[i] { h.height(f.p.y - h.rim_y[i], mut q, x + 52.0 * k, y - 8.0 * k, 13.0 * k, a) }
+        if sent { h.height(f.p.y - h.rim_y[i], mut q, x + 52.0 * k, y - 8.0 * k, 13.0 * k, a) }
     }
 }
 /// How far above or below the ledge, in metres.
@@ -754,7 +781,7 @@ fn Hud.hurts(h: Hud, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32) {
     }
 }
 /// The loud words. Each slams in large, holds, then slides off along its own slant.
-fn Hud.shout(mut h: Hud, mut q: Vec<f32>, w: f32, hh: f32, u: f32, dt: f32) {
+fn Hud.shout(mut h: Hud, low: bool, mut q: Vec<f32>, w: f32, hh: f32, u: f32, dt: f32) {
     if h.calls.len() == 0 { return }
     // The queue hurries when more is waiting.
     let rush = if h.calls.len() > 1 { 1.8 } else { 1.0 }
@@ -766,14 +793,14 @@ fn Hud.shout(mut h: Hud, mut q: Vec<f32>, w: f32, hh: f32, u: f32, dt: f32) {
     let ic = h.calls[0].icon
     let hit = expf(-t * 15.0)
     let out = sat((life - t) * 5.0)
-    let size = fmin(92.0 * u * (0.45 + 0.55 * big), w * 0.16) * (1.0 + 1.1 * hit)
+    let size = fmin(92.0 * u * (0.45 + 0.55 * big) * (if low { 0.5 } else { 1.0 }), w * 0.16) * (1.0 + 1.1 * hit)
     let a = sat(t * 14.0) * out
     let wide = wide_of(h.calls[0].head, size, 1.0)
     let fit = if wide > w * 0.86 { w * 0.86 / wide } else { 1.0f32 }
     size *= fit
     wide *= fit
     let cx = w * 0.5 + (1.0 - out) * (1.0 - out) * 260.0 * u + hit * 10.0 * u * sinf(t * 90.0)
-    let y = hh * (if big > 1.3 { 0.235 } else { 0.165 })
+    let y = hh * (if low { 0.345 } else if big > 1.3 { 0.235 } else { 0.165 })
     // A blade of light behind.
     let bw = wide * (1.35 - 0.3 * hit) + 120.0 * u
     fade(mut q, cx - bw * 0.5, y - size * 0.20, bw * 0.5, size * 1.4, v3(0.01, 0.03, 0.05), 0.0, 0.62 * a, true)
@@ -833,18 +860,19 @@ fn Hud.glass(h: Hud, m: Match, mut q: Vec<f32>, w: f32, hh: f32, u: f32) {
         let s = thumb_spot(k, w, hh)
         let held = (h.tb >> k.to_u32()) & 1 == 1
         if k == TB_RELIC && f.relic[0] != 10 && f.relic[1] != 10 && f.relic[2] != 10 { continue }
-        if k == TB_USE && !m.brief().near { continue }
+        if k == TB_USE && m.brief().use_.len() == 0 { continue }
         let r = s.z * (if held { 0.93 } else { 1.0 })
         let slot: u64 = if k >= TB_Q && k <= TB_R { k - 1 } else if k == TB_RELIC { 4 } else { 9 }
         let cd = if slot < 5 { f.cd[slot] } else { 0.0 }
-        let ready = cd <= 0.0
+        let shut = slot < 4 && m.locked(m.you, slot.to_u32())
+        let ready = cd <= 0.0 && !shut
         let c = if k == TB_R || k == TB_RELIC { GOLD } else { CYAN }
         arc(mut q, s.x, s.y, r, 0.0, 0.0, 0.9999, v3(0.02, 0.055, 0.085).lerp(c, if held { 0.45 } else { 0.06 }), 0.58)
         arc(mut q, s.x, s.y, r, 0.94, 0.0, 0.9999, if ready { c } else { DIM }, if ready { 0.9 } else { 0.35 })
         let ic = if k == TB_ATTACK { IC_BASIC + f.kind } else if slot < 4 { f.kind * 4 + slot.to_u32() } else if k == TB_JUMP { IC_JUMP } else if k == TB_DODGE { IC_DODGE } else if k == TB_SLIDE { IC_SLIDE } else if k == TB_RELIC { IC_RELIC + 9 } else if k == TB_USE { IC_USE } else if k == TB_PAUSE { IC_PAUSE } else { IC_LIST }
         let fl = if slot < 5 { h.flash[slot] } else { 0.0 }
         icon(mut q, ic, s.x, s.y, r * 1.06 * (1.0 + 0.2 * fl), if ready { WHITE } else { DIM }, if ready { 0.95 } else { 0.4 }, 0.0)
-        if !ready {
+        if shut { icon_edged(mut q, IC_LOCK, s.x, s.y, r * 0.7, GOLD, 1.0, 0.0) } else if !ready {
             arc(mut q, s.x, s.y, r, 0.86, 1.0 - sat(cd / fmax(f.cd_max[slot], 0.1)) * 0.999, 1.0, c, 0.85)
             print(mut q, number(std.f32.ceil(cd).to_u32()), s.x, s.y - r * 0.30, r * 0.60, WHITE, 1.0, 0.5, 1.0, 0.0, T_EDGE)
         }
@@ -903,33 +931,184 @@ pub fn table_rows(m: Match, mut q: Vec<f32>, x: f32, y: f32, pw: f32, row: f32, 
     }
 }
 
-// ── what the match is about, in words ───────────────────────────────────────────────────────────
-/// The mode as the interface needs it. Everything that reads `Rules` is here.
+// ── what the match is about ─────────────────────────────────────────────────────────────────────
+/// The mode as the interface needs it, read from `Rules` in one place.
 pub struct Brief {
     pub score: [u32; 6], pub goal: u32, pub head: str, pub goal_text: str, pub state: str, pub tint: V3,
-    /// Something to use is within reach.
-    pub near: bool,
+    /// What the use button would do here; empty where there is nothing to use.
+    pub use_: str,
 }
 pub fn Match.brief(m: Match) -> Brief {
-    let b = Brief { score: [0; 6], goal: 25, head: "PRISM // SUNSPIRE COLISEUM", goal_text: "FIRST TO", state: "25 KO", tint: CYAN, near: false }
-    for f in m.f { if f.hero() && f.team < 6 { b.score[f.team.to_u64()] += f.kos } }
+    let b = Brief { score: m.rules.score, goal: m.rules.goal, head: "PRISM // SUNSPIRE COLISEUM", goal_text: "FIRST TO", state: "25 KO", tint: CYAN, use_: "" }
+    let y = m.you.to_u64()
+    let f = m.f[y]
     if m.mode == MODE_BREACH {
-        b.head = "SKYFALL BREACH"
-        b.goal_text = "AETHER ANCHOR:"
-        b.state = "DORMANT"
+        b.head = match m.rules.act { 2 => "ACT II // THE ANCHORS", 3 => "ACT III // THE CROWN", _ => "ACT I // SKYFALL" }
+        b.goal_text = "SQUADS LEFT"
+        let n: u32 = 0
+        for k in 0..6 { if k < m.rules.squads.to_u64() && !m.rules.squad[k].out { n += 1 } }
+        b.state = number(n)
+        if m.rules.collapse {
+            b.state = "RIFT CLOSING"
+            b.goal_text = ""
+            b.tint = FOE
+        }
     } else if m.mode == MODE_RANGE {
         b.head = "PROVING GROUND"
-        b.goal_text = ""
-        b.state = "FREE PRACTICE"
+        b.goal_text = "DUMMIES AT"
+        b.state = number(m.rules.dummy_pct.to_u32())
+        b.state.push("%")
+    }
+    if !f.alive() { return b }
+    if m.a.rail_near(f.p.up(0.4), 3.3).2 < 3.3 && f.state != S_RAIL { b.use_ = "RIDE" }
+    if m.rules.heart != NOBODY && m.rules.heart.to_u64() < m.rules.goals.len() && m.rules.goals[m.rules.heart.to_u64()].who == m.you { b.use_ = "PUT DOWN HEART" }
+    if m.mode == MODE_BREACH && m.anvil_near(m.you) != NOBODY && !m.offered() {
+        let t = f.worn() + 1
+        if t > 3 { if f.pct > 1.0 { b.use_ = if f.shards >= QUENCH_COST { "QUENCH" } else { "QUENCH NEEDS 5 SHARDS" } } } else if f.shards >= FORGE_COST[t.to_u64()] { b.use_ = "FORGE A RELIC" } else {
+            b.use_ = "FORGE NEEDS "
+            b.use_.push(number(FORGE_COST[t.to_u64()]))
+            b.use_.push(" SHARDS")
+        }
     }
     b
 }
 /// Whether the match has been decided.
-pub fn Match.over(m: Match) -> bool { m.rules.over }
+pub fn Match.over(m: Match) -> bool { m.rules.over || m.rules.phase == PH_END }
 /// Whether your side won it.
-pub fn Match.won(m: Match) -> bool {
+pub fn Match.won(m: Match) -> bool { m.rules.won }
+
+/// Where the `k`th relic on offer lies: x, y, width, height.
+pub fn offer_card(k: u64, w: f32, h: f32, touch: bool) -> [f32; 4] {
+    let u = ui_unit(w, h, touch)
+    let n = k.to_f32() - 1.0
+    if touch {
+        let cw = fmin(262.0 * u, w * 0.30)
+        return [w * 0.5 + n * (cw + 10.0 * u) - cw * 0.5, 84.0 * u, cw, 104.0 * u]
+    }
+    let cw = 330.0 * u
+    // Clear of the panel on the left however narrow the picture.
+    let mid = fmax(w * 0.5 + 60.0 * u, 560.0 * u + cw * 1.5 + 14.0 * u)
+    [fmin(mid, w - cw * 1.5 - 54.0 * u) + n * (cw + 14.0 * u) - cw * 0.5, h - 226.0 * u, cw, 138.0 * u]
+}
+/// Three relics to choose from, and the time left to do it.
+fn Hud.offers(h: Hud, m: Match, mut q: Vec<f32>, w: f32, hh: f32, u: f32, touch: bool) {
+    if !m.offered() { return }
+    let c = match m.rules.offer_tier { 1 => CYAN, 2 => GOLD, _ => VIOLET }
+    let left = sat(m.rules.offer_t / OFFER_TIME)
+    for k in 0u64..3 {
+        let r = offer_card(k, w, hh, touch)
+        let id = m.rules.offer[k]
+        if id == 0 { continue }
+        let (name, text, _) = relic_info(id)
+        let (x, y, cw, ch) = (r[0], r[1], r[2], r[3])
+        glass(mut q, x, y, cw, ch, c, 1.0, 20.0 * u, TR | BL, 0.0)
+        let s = ch * (if touch { 0.40 } else { 0.46 })
+        slab(mut q, x + 14.0 * u, y + 15.0 * u, s, s, c, 0.20, s * 0.24, 15, 0.0)
+        slab_edge(mut q, x + 14.0 * u, y + 15.0 * u, s, s, c, 0.95, s * 0.24, 15, 0.0, 1.8 * u)
+        icon(mut q, IC_RELIC + id - 1, x + 14.0 * u + s * 0.5, y + 15.0 * u + s * 0.5, s * 0.66, WHITE, 1.0, 0.0)
+        let tx = x + s + 26.0 * u
+        write_in(mut q, name, tx, y + 18.0 * u, (if touch { 13.5 } else { 16.0 }) * u, cw - s - 40.0 * u, WHITE, 1.0, 0.0, 1.0, 0.0)
+        let _ = paragraph(mut q, text, tx, y + (if touch { 38.0 } else { 45.0 }) * u, (if touch { 11.8 } else { 14.0 }) * u, cw - s - 38.0 * u, (if touch { 17.0 } else { 21.0 }) * u, v3(0.80, 0.90, 0.95), 1.0)
+        if !touch {
+            let keys: [str; 3] = if h.pad { ["LEFT", "UP", "RIGHT"] } else { ["1", "2", "3"] }
+            keycap(mut q, keys[k], 99, x + 14.0 * u + s * 0.5, y + ch - 22.0 * u, 23.0 * u, 1.0)
+        }
+    }
+    let a = offer_card(0, w, hh, touch)
+    let b = offer_card(2, w, hh, touch)
+    let y = if touch { a[1] + a[3] + 6.0 * u } else { a[1] - 12.0 * u }
+    let full = b[0] + b[2] - a[0]
+    panel(mut q, a[0], y, full, 4.0 * u, WHITE, 0.16, 0.0, 0.0)
+    panel(mut q, a[0], y, full * left, 4.0 * u, c, 1.0, 0.0, 0.0)
+    if !touch { print(mut q, match m.rules.offer_tier { 1 => "CHOOSE A RELIC", 2 => "CHOOSE A SECOND RELIC", _ => "CHOOSE A THIRD RELIC" }, a[0], y - 26.0 * u, 17.0 * u, c, 1.0, 0.0, 1.0, 0.10, T_EDGE) }
+}
+/// A sign over a place that matters, with how far it is; kept inside the picture when it lies outside.
+fn Hud.sign(h: Hud, mut q: Vec<f32>, cam: Cam, p: V3, ic: u32, c: V3, v: f32, w: f32, hh: f32, u: f32, loud: bool) {
+    let s = cam.spot(p, w, hh)
+    let d = p.sub(cam.p).length()
+    let (x, y) = (s.x, s.y)
+    let out = s.z <= 0.0 || x < w * 0.06 || x > w * 0.94 || y < hh * 0.10 || y > hh * 0.80
+    if out {
+        if !loud { return }
+        let f = cam.f.flat().norm()
+        let to = p.sub(cam.p).flat().norm()
+        let a = atan2f(-to.dot(f), to.dot(right_of(f)))
+        x = w * 0.5 + cosf(a) * w * 0.40
+        y = hh * 0.45 + sinf(a) * hh * 0.30
+        dart(mut q, x + cosf(a) * 25.0 * u, y + sinf(a) * 25.0 * u, 7.0 * u, a, c, 0.9, false)
+    }
+    // It steps back from the crosshair.
+    let near = smooth(50.0, 130.0, v3(x - w * 0.5, y - hh * 0.5, 0.0).length() / u)
+    let a = (0.35 + 0.65 * near) * (if loud { 1.0 } else { 0.75 })
+    let r = (if loud { 19.0 } else { 14.0 }) * u
+    slab(mut q, x - r, y - r, r * 2.0, r * 2.0, v3(0.02, 0.055, 0.09), 0.70 * a, r * 0.6, 15, 0.0)
+    slab_edge(mut q, x - r, y - r, r * 2.0, r * 2.0, c, 0.85 * a, r * 0.6, 15, 0.0, 1.6 * u)
+    icon(mut q, ic, x, y, r * 1.2, WHITE, a, 0.0)
+    if v > 0.005 { arc(mut q, x, y, r * 1.5, 0.84, 0.0, v * 0.999, c, a) }
+    let t = number(d.to_u32())
+    t.push("M")
+    print(mut q, t, x, y + r + 5.0 * u, 12.5 * u, WHITE, 0.9 * a, 0.5, 1.0, 0.0, T_EDGE)
+}
+/// What only the long mode has: squads along the top, signs over its goals, shards and charges, the titan's health.
+fn Hud.breach(h: Hud, m: Match, mut q: Vec<f32>, cam: Cam, w: f32, hh: f32, u: f32, touch: bool) {
+    let f = m.f[m.you.to_u64()]
+    let mine = f.team
+    let top = (if touch { 20.0 } else { 34.0 }) * u - (1.0 - h.slide) * 200.0 * u
+    // Every squad: its colour, how many stand, how many returns it has left.
+    let sw = (if touch { 52.0 } else { 74.0 }) * u
+    let n = m.rules.squads
+    for k in 0..n {
+        let s = m.rules.squad[k.to_u64()]
+        let x = w * 0.5 + (k.to_f32() - n.to_f32() * 0.5) * sw
+        let c = team_tint(k, mine)
+        let bw = sw - 8.0 * u
+        slab(mut q, x, top, bw, 34.0 * u, v3(0.025, 0.06, 0.10).lerp(c, if k == mine { 0.22 } else { 0.05 }), 0.78, 9.0 * u, TL | BR, 0.0)
+        slab_edge(mut q, x, top, bw, 34.0 * u, if s.out { DIM } else { c }, if s.out { 0.25 } else if k == mine { 1.0 } else { 0.6 }, 9.0 * u, TL | BR, 0.0, (if k == mine { 2.2 } else { 1.4 }) * u)
+        if s.out {
+            icon(mut q, IC_SKULL, x + bw * 0.5, top + 17.0 * u, 20.0 * u, DIM, 0.6, 0.0)
+            continue
+        }
+        for j in 0u32..3 { panel(mut q, x + bw * 0.5 + (j.to_f32() - 1.5) * 12.0 * u + 1.5 * u, top + 8.0 * u, 9.0 * u, 6.0 * u, c, if j < s.up { 1.0 } else { 0.18 }, 0.0, -0.2) }
+        write(mut q, number(s.charges), x + bw * 0.5, top + 18.5 * u, 11.5 * u, WHITE, 0.9, 0.5, 1.0, 0.0)
+    }
+    // Signs in the world.
+    let here = f.p
+    for i in 0..m.rules.goals.len() {
+        let g = m.rules.goals[i]
+        if g.state != GS_OPEN { continue }
+        let d = g.p.sub(here).length()
+        let c = if g.owner < 6 { team_tint(g.owner, mine) } else if g.by < 6 && g.progress > 0.0 { team_tint(g.by, mine) } else { CYAN }
+        if g.kind == TK_ANCHOR { h.sign(mut q, cam, g.p.up(5.0), IC_ANCHOR, if g.contested { FOE } else { c }, g.progress, w, hh, u, true) } else if g.kind == TK_CAMP && d < 90.0 { h.sign(mut q, cam, g.p.up(4.2), IC_KO + 4, v3(0.95, 0.75, 0.45), 0.0, w, hh, u, false) } else if g.kind == TK_ANVIL && d < 130.0 && (f.worn() < 3 && f.shards >= FORGE_COST[(f.worn() + 1).to_u64()] || d < 40.0) { h.sign(mut q, cam, g.p.up(3.0), IC_SHARD, GOLD, 0.0, w, hh, u, f.worn() < 3 && f.shards >= FORGE_COST[(f.worn() + 1).to_u64()]) } else if g.kind == TK_TITAN { h.sign(mut q, cam, g.p.up(9.0), IC_TITAN, VIOLET, 0.0, w, hh, u, true) } else if g.kind == TK_HEART && g.who != m.you { h.sign(mut q, cam, g.p.up(2.6), IC_HEART, if g.who.to_u64() < m.f.len() { team_tint(m.f[g.who.to_u64()].team, mine) } else { GOLD }, 0.0, w, hh, u, true) } else if g.kind == TK_VAULT { h.sign(mut q, cam, g.p.up(5.0), IC_VAULT, GOLD, g.progress, w, hh, u, true) }
+        // Standing on an anchor: how far along it is, large enough to read in a fight.
+        if g.kind == TK_ANCHOR && d < ANCHOR_R + 1.0 || g.kind == TK_TITAN && d < 90.0 || g.kind == TK_VAULT && d < 40.0 && g.progress > 0.0 {
+            let bw = (if touch { 330.0 } else { 520.0 }) * u
+            let y = top + 52.0 * u
+            let hue = if g.kind == TK_TITAN { VIOLET } else if g.contested { FOE } else if g.kind == TK_VAULT { GOLD } else { c }
+            slab(mut q, w * 0.5 - bw * 0.5, y, bw, 15.0 * u, v3(0.02, 0.05, 0.08), 0.80, 7.0 * u, BL | BR, 0.0)
+            bar(mut q, w * 0.5 - bw * 0.5 + 3.0 * u, y + 3.0 * u, (bw - 6.0 * u) * sat(g.progress), 9.0 * u, hue, 1.0, 0.0)
+            slab_edge(mut q, w * 0.5 - bw * 0.5, y, bw, 15.0 * u, hue, 0.8, 7.0 * u, BL | BR, 0.0, 1.5 * u)
+            print(mut q, if g.kind == TK_TITAN { "CORE TITAN" } else if g.kind == TK_VAULT { "VAULT" } else if g.contested { "CONTESTED" } else if g.owner == mine { "ANCHOR HELD" } else { "CLAIMING ANCHOR" }, w * 0.5, y + 22.0 * u, 15.0 * u, WHITE, 1.0, 0.5, 1.0, 0.1, T_EDGE)
+        }
+    }
+    // Shards in hand, on a tab above the panel.
+    let e = edge_of(touch) * u
+    let (x, y) = if touch { (w * 0.5 - 260.0 * u, hh - 54.0 * u) } else { (e + 388.0 * u, hh - 272.0 * u) }
+    slab(mut q, x, y, 84.0 * u, 32.0 * u, v3(0.02, 0.055, 0.09), 0.80, 9.0 * u, TL | BR, 0.0)
+    slab_edge(mut q, x, y, 84.0 * u, 32.0 * u, GOLD, 0.7, 9.0 * u, TL | BR, 0.0, 1.5 * u)
+    icon(mut q, IC_SHARD, x + 20.0 * u, y + 16.0 * u, 20.0 * u, GOLD, 1.0, 0.0)
+    write(mut q, number(f.shards), x + 42.0 * u, y + 8.0 * u, 17.0 * u, WHITE, 1.0, 0.0, 1.0, 0.0)
+}
+/// The line that says what to do now, and what the use button would do.
+fn Hud.advice(h: Hud, m: Match, mut q: Vec<f32>, w: f32, hh: f32, u: f32, touch: bool) {
     let b = m.brief()
-    let mine = m.f[m.you.to_u64()].team.to_u64()
-    for k in 0..6 { if k != mine && mine < 6 && b.score[k] > b.score[mine] { return false } }
-    true
+    if b.use_.len() > 0 && !m.offered() {
+        let y = hh * 0.60
+        let can = !b.use_.contains("NEEDS")
+        let size = 16.0 * u
+        let wide = wide_of(b.use_, size, 1.0)
+        let pad = if touch { 16.0 * u } else { 48.0 * u }
+        slab(mut q, w * 0.5 - wide * 0.5 - pad, y - 17.0 * u, wide + pad + 16.0 * u, 34.0 * u, v3(0.02, 0.055, 0.09), 0.74, 9.0 * u, TL | BR, 0.0)
+        if !touch { keycap(mut q, if h.pad { "DOWN" } else { "G" }, 99, w * 0.5 - wide * 0.5 - 24.0 * u, y, 22.0 * u, if can { 1.0 } else { 0.0 }) }
+        write(mut q, b.use_, w * 0.5, y - size * 0.5, size, if can { WHITE } else { DIM }, 1.0, 0.5, 1.0, 0.0)
+    }
 }
