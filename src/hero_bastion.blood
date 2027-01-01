@@ -334,7 +334,7 @@ void skin_bastion(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
   else if(ax>.20&&o.y<1.02&&ax<.62&&o.y>.18){ln=max(ln,hbLine(o.y-.72,.004)*step(.66,o.y));ln=max(ln,hbLine(o.y-.315-.10*max(o.z,0.),.004)*step(o.y,.5));ln=max(ln,hbLine(ax-.285,.0035)*step(.315,o.y)*step(o.y,.5)*step(0.,o.z)*0.);}
   // A row of rivet heads beside every seam.
   float rv=0.;if(ax<.50&&o.z>0.&&o.y>1.7){vec2 q=vec2(fract(ax*11.)-.5,(o.y-1.818-.30*max(ax-.16,0.))*11.);rv=smoothstep(.15,.09,length(q))*step(.06,ax)*step(ax,.38);}
-  if(part==0)bsPlate(m,o,on,vec3(.016,.135,.150),vec3(.085,.315,.310),k.r,ln);else bsPlate(m,o,on,vec3(.50,.42,.30),vec3(.68,.61,.47),k.r,ln);
+  if(part==0)bsPlate(m,o,on,vec3(.022,.150,.122),vec3(.120,.350,.270),k.r,ln);else bsPlate(m,o,on,vec3(.50,.42,.30),vec3(.68,.61,.47),k.r,ln);
   if(rv>0.){m.alb=mix(m.alb,vec3(.55,.32,.15),rv);m.metal=mix(m.metal,.9,rv);hbBump(m,rv*.006);}
  }else if(part==1){bsBronze(m,o,on,k.r);
   if(o.z>.15&&o.y>2.03&&o.y<2.14&&ax<.09){float g=max(abs(fract(o.x*62.5+.5)-.5)*.016-.0042,max(abs(o.y-2.083)-.027,ax-.043));g=1.-hbStep(g);m.alb*=1.-.94*g;m.metal*=1.-g;hbBump(m,-g*.004);m.emi+=vec3(.9,.16,.02)*g*.35*beat;}}
