@@ -350,18 +350,18 @@ fn sk_slabs(mut g: Gfx, n: u32) {
         c = c.lerp(v3(0.80, 0.71, 0.58), f * 0.45)
         rough = mix(rough, 0.86, f)
         // Hairlines come and go; the great cracks run on, chipped along their lips.
-        let q = smooth(0.50, 0.66, gate[i])
+        let q = smooth(0.58, 0.72, gate[i])
         let k = smooth(0.022, 0.005, hair.e[i]) * q
         h -= k * 1.8
         c = sk_mul(c, 1.0 - k * 0.24)
         let wide = 0.008 + 0.028 * smooth(0.55, 0.85, fine[i])
         let e = crack.e[i]
-        let run = smooth(0.44, 0.54, m.wy[i])
+        let run = smooth(0.50, 0.60, m.wy[i])
         let deep = smooth(wide + 0.006, wide * 0.5, e) * run
         let gold = smooth(0.565, 0.60, sk_noise_of(gate[i], m.big[i])) * smooth(0.022, 0.014, e)
         h -= smooth(0.075, 0.0, e) * 1.6 * run
-        h = mix(h - deep * 5.0, h + 1.2, gold)
-        c = c.lerp(v3(0.27, 0.22, 0.18), deep * 0.70 * (1.0 - gold))
+        h = mix(h - deep * 3.8, h + 1.2, gold)
+        c = c.lerp(v3(0.27, 0.22, 0.18), deep * 0.62 * (1.0 - gold))
         c = c.lerp(SK_GOLD, gold)
         s.c[i] = c
         s.h[i] = h
@@ -483,8 +483,8 @@ fn sk_cliff(mut g: Gfx, n: u32) {
         let small = 1.0 - smooth(0.030, 0.0, part.e[i]) * smooth(0.50, 0.62, wx[i])
         let h = tall.facet(i, 46.0, 18.0) + part.facet(i, 30.0, 9.0) + ledge * (1.5 + 5.0 * hard) + joint * 6.0 + small * 2.0 + fine[i] * 2.4
         let a = sk_r(part.id[i], 4)
-        let warm = v3(0.60, 0.465, 0.345).lerp(v3(0.50, 0.455, 0.415), smooth(0.35, 0.65, big[i]))
-        let c = warm.lerp(v3(0.69, 0.55, 0.405), hard * hard * 0.55)
+        let warm = v3(0.575, 0.475, 0.385).lerp(v3(0.50, 0.465, 0.445), smooth(0.35, 0.65, big[i]))
+        let c = warm.lerp(v3(0.68, 0.565, 0.445), hard * hard * 0.55)
         c = c.lerp(v3(0.43, 0.385, 0.375), sk_r(id, 8) * 0.45)
         c = sk_mul(c, (0.86 + 0.26 * a) * (0.94 + 0.12 * fine[i]))
         c = sk_mul(c, 0.70 + 0.30 * joint * (0.45 + 0.55 * small))
@@ -905,7 +905,7 @@ fn sk_leaves(mut g: Gfx, n: u32) {
         s.stem(mid, mid.add(v3(cosf(a), sinf(a), 0.0).scale((120.0 + 60.0 * r.f()) * px)), (r.f() - 0.5) * 40.0 * px, 2.8 * px, 1.0 * px, v3(0.34, 0.25, 0.14))
     }
     // Dark leaves first and low, bright ones last and toward the sun, each pointing outward and a little down.
-    let count = 330u32
+    let count = 380u32
     for k in 0..count {
         let t = k.to_f32() / count.to_f32()
         let a = r.f() * TAU
@@ -913,13 +913,13 @@ fn sk_leaves(mut g: Gfx, n: u32) {
         let x = mid.x + cosf(a) * rad
         let y = mid.y + sinf(a) * rad * 0.94 + t * 14.0 * px
         let len = (40.0 + 26.0 * r.f()) * px * (1.0 - 0.10 * t)
-        let ang = a + (r.f() - 0.5) * 1.5
+        let ang = a + (r.f() - 0.5) * mix(3.4, 1.5, smooth(90.0 * px, 190.0 * px, rad))
         len = fmin(len, 250.0 * px - rad)
         if len < 16.0 * px { continue }
         let up = sat(0.5 + (y - mid.y) / (400.0 * px))
         let b = sat(t * 0.62 + up * 0.5 - 0.12 + (r.f() - 0.5) * 0.25)
-        let dark = v3(0.13, 0.245, 0.085).lerp(v3(0.285, 0.44, 0.13), b)
-        let light = v3(0.235, 0.385, 0.125).lerp(v3(0.64, 0.72, 0.27), b)
+        let dark = v3(0.19, 0.325, 0.11).lerp(v3(0.36, 0.53, 0.17), b)
+        let light = v3(0.33, 0.50, 0.17).lerp(v3(0.71, 0.79, 0.33), b)
         if r.chance(0.10) { light = light.lerp(v3(0.80, 0.74, 0.30), 0.45) }
         s.leaf(x, y, ang, len, len * 0.42, 0, dark, light, t * 9.0)
     }
@@ -951,8 +951,8 @@ fn sk_ivy(mut g: Gfx, n: u32) {
                 let len = (20.0 + 22.0 * sat(t * 1.6 + 0.15)) * (0.75 + 0.5 * r.f()) * px
                 let x = q.x + q.z * 0.4 * f + sway + side * (3.0 + 15.0 * t * r.f()) * px
                 let b = sat(pass.to_f32() * 0.30 + 0.35 * r.f() + 0.15 * (1.0 - t))
-                let dark = v3(0.11, 0.205, 0.085).lerp(v3(0.265, 0.42, 0.14), b)
-                let light = v3(0.21, 0.345, 0.135).lerp(v3(0.56, 0.68, 0.28), b)
+                let dark = v3(0.16, 0.275, 0.11).lerp(v3(0.33, 0.49, 0.17), b)
+                let light = v3(0.29, 0.44, 0.17).lerp(v3(0.64, 0.75, 0.34), b)
                 s.leaf(fmin(fmax(x, 20.0 * px), (n.to_f32() - 20.0 * px)), y + len * 0.4, ang, len, len * 0.56, 1, dark, light, pass.to_f32() * 3.0)
                 y += (17.0 + 12.0 * r.f()) * px * (1.25 - 0.45 * t)
             }
