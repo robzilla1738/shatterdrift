@@ -4,8 +4,6 @@
 /// Pads hold the crosshair in `aim` and `at`; thrown things leave the hand for `at`.
 namespace shatterdrift
 
-const HEROES: u32 = 4
-
 // ── timing ──────────────────────────────────────────────────────────────────────────────────────
 
 /// The tick an action does its work.

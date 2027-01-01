@@ -10,7 +10,7 @@ for (const [n, s] of marks.entries()) {
     g.pad(0, { go: [Math.sin(go), Math.cos(go)], aim: [Math.sin(go), 0, Math.cos(go)], held, hit: rnd() < 0.03 ? B.JUMP : rnd() < 0.01 ? B.DODGE : 0 }); g.steps(1); const q = g.see(0); ticks++;
     for (const e of q.ev) count[e.kind] = (count[e.kind] || 0) + 1;
     if (q.state === 9) { falls++; break; } if (!(Math.abs(q.p[0]) < 2000)) { odd.push('NaN at ' + last); break; }
-    top = Math.max(top, q.h); const moved = Math.hypot(q.p[0] - last[0], q.p[1] - last[1], q.p[2] - last[2]); if (moved > 2.9) odd.push('leap ' + moved.toFixed(1) + ' at ' + last.map((x) => x.toFixed(1)));
+    top = Math.max(top, q.h); const moved = Math.hypot(q.p[0] - last[0], q.p[1] - last[1], q.p[2] - last[2]); if (moved > 1.1 + Math.hypot(...q.v) / 60) odd.push('leap ' + moved.toFixed(1) + ' at ' + last.map((x) => x.toFixed(1)) + ' to ' + q.p.map((x) => x.toFixed(1)) + ' state ' + q.state + ' act ' + q.act + ' ' + q.ev.map((e) => e.kind) + ' v ' + q.v.map((x) => x.toFixed(1)));
     jam = moved < 0.02 && q.state !== 3 ? jam + 1 : 0; if (jam === 50) { stuck++; go += 2.5; } if (jam > 240) { odd.push('wedged at ' + q.p.map((x) => x.toFixed(1)) + ' state ' + q.state); break; } last = q.p;
   }
 }

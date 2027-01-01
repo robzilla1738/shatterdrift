@@ -218,3 +218,21 @@ test "a friend off the edge is reeled home" {
     assert saved
     assert m.f[1].grounded && m.f[1].alive()
 }
+test "nobody is pulled up through a thin slab" {
+    let m = lab_match(1, 0, 3)
+    let s = Solid.new()
+    for thin in 1..5 {
+        s.box(v3(thin.to_f32() * 12.0, 5.0, 0.0), 0.0, 8.0, thin.to_f32() * 0.1, 8.0)
+    }
+    let _ = m.a.add("SLABS", V3 {}, 0.0, move s)
+    for thin in 1..5 {
+        for speed in 1..10 {
+            m.f[0] = Fighter { kind: H_VANE, p: v3(thin.to_f32() * 12.0, 0.6, 0.0), v: v3(0.0, speed.to_f32() * 9.0, 0.0), flying: true, stun: 60, state: S_TUMBLE }
+            for _ in 0..40 {
+                m.ev.clear()
+                m.tick()
+                assert m.f[0].p.y < 4.9
+            }
+        }
+    }
+}

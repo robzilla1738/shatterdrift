@@ -107,7 +107,9 @@ fn Match.sim_shift(m: Match, mut f: Fighter, d: V3) -> Bump {
     let out = Bump {}
     let n = clampf(d.length() / (r * 0.45), 0.0, 23.0).to_u32() + 1
     let one = d.scale(1.0 / n.to_f32())
+    let room = d.length() * 2.0 + 0.3
     for _ in 0..n {
+        let safe = f.p
         f.p = f.p.add(one)
         for _ in 0..4 {
             let best = Touch { t: 0.0005 }
@@ -116,7 +118,22 @@ fn Match.sim_shift(m: Match, mut f: Fighter, d: V3) -> Bump {
                 if q.hit && q.t > best.t { best = q }
             }
             if !best.hit { break }
-            f.p = f.p.mad(best.n, best.t)
+            let along = one.dot(best.n)
+            if best.t > r && along > 0.0001 && best.n.y > 0.5 && f.v.y > 0.5 {
+                // The top of something thin, met from below: it must not pull the body through. Back off and lose that speed.
+                f.p = safe
+                let out_of = f.v.dot(best.n)
+                if out_of > 0.0 { f.v = f.v.mad(best.n, -out_of) }
+                one = one.mad(best.n, -along)
+                out.wall = true
+                out.n = best.n.scale(-1.0)
+                out.hard = fmax(out.hard, out_of)
+                break
+            }
+            // Never out faster than it could have come in, give or take: a body caught deep inside surfaces over a few ticks.
+            let push = fmin(best.t, room)
+            room -= push
+            f.p = f.p.mad(best.n, push)
             let into = -f.v.dot(best.n)
             if best.n.y > SIM_FLAT {
                 out.floor = true
@@ -343,7 +360,6 @@ pub fn Fighter.refresh(mut f: Fighter) {
 fn Match.sim_body(mut m: Match, i: u64) {
     let f = m.f[i]
     let p = m.pad[i]
-    let k = f.kind.to_u64()
     // The ground carries whoever stands on it.
     if f.grounded || f.act == A_MANTLE {
         let c = m.a.carried(f.isle, f.p)
@@ -386,7 +402,6 @@ fn Match.sim_body(mut m: Match, i: u64) {
         return
     }
 
-    let was = f.v
     if f.drive {
         // The kit moves the body; the ground only shapes it.
         if f.grounded && f.v.y > 2.0 { f.grounded = false }
@@ -774,7 +789,6 @@ fn Match.sim_reach(mut m: Match, i: u64, mut f: Fighter, go: V3) -> bool {
         f.v = d.scale(f.power)
         f.flying = false
         f.grounded = false
-        f.want_t = f.want_t
         f.pose(S_AIR)
         f.yaw = yaw_of(d)
         m.tell(Ev { kind: E_MANTLE, p: q.p, d, who: i.to_u32() })
@@ -863,6 +877,9 @@ fn Match.sim_winds(mut m: Match, i: u64) {
             f.rail = k
             f.rail_s = s
             f.rail_dir = signf(along)
+            // From either end there is only one way to go.
+            let len = m.a.rails[k.to_u64()].len
+            if !m.a.rails[k.to_u64()].loops() { if s < 2.0 { f.rail_dir = 1.0 } else if s > len - 2.0 { f.rail_dir = -1.0 } }
             f.power = fmax(absf(along), 12.0)
             f.grounded = false
             f.flying = false
@@ -875,6 +892,8 @@ fn Match.sim_winds(mut m: Match, i: u64) {
         }
     }
 }
+/// A rail whose ends meet goes round for ever.
+pub fn Rail.loops(r: Rail) -> bool { r.p.len() > 2 && r.p[0].sub(r.p[r.p.len() - 1]).len2() < 1.0 }
 fn Match.sim_riding(mut m: Match, i: u64, g: Fighter) {
     let f = g
     let k = f.rail.to_u64()
@@ -887,12 +906,13 @@ fn Match.sim_riding(mut m: Match, i: u64, g: Fighter) {
     let d = f.v.norm()
     if !gone && !f.drive {
         f.rail_s += f.rail_dir * f.power * TICK
+        if m.a.rails[k].loops() { f.rail_s -= m.a.rails[k].len * floorf(f.rail_s / m.a.rails[k].len) }
         let (at, t) = m.a.rails[k].at(f.rail_s)
         d = t.scale(f.rail_dir)
         f.v = d.scale(f.power)
         f.p = f.p.add(f.v.scale(TICK)).lerp(at, 0.28)
         f.yaw = wrap_pi(f.yaw + wrap_pi(yaw_of(d) - f.yaw) * 0.3)
-        if f.rail_s <= 0.0 || f.rail_s >= m.a.rails[k].len { off = true }
+        if !m.a.rails[k].loops() && (f.rail_s <= 0.0 || f.rail_s >= m.a.rails[k].len) { off = true }
     }
     if hop || off || p.held & B_CROUCH != 0 && f.state_t > 10 || f.drive {
         sim_off(mut f)
