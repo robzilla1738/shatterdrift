@@ -135,6 +135,8 @@ pub fn Anim.cloth(mut a: Anim, kind: u32, r: Rig, turn: M4, floor: f32, fresh: b
                 m = an_swing(j, AN_UP, AN_FWD, m.point(j), m.dir(y), m.dir(AN_FWD))
             } else if e == 4 {
                 m = m.mul(Qt.axis(AN_FWD, a.spin).at(V3 {}).about_at(j))
+            } else if e == 5 {
+                m = a.bone[24]
             } else if e == 6 || e == 7 {
                 // Hip plates are pushed by the thighs.
                 let b = 13 + (e - 6) * 3
@@ -165,10 +167,13 @@ pub fn Anim.cloth(mut a: Anim, kind: u32, r: Rig, turn: M4, floor: f32, fresh: b
                 m.m[13] += d.y
                 m.m[14] += d.z
             }
-        } else if kind == H_VANE && e >= 11 && absf(a.twirl) > 0.001 && e == 11 {
-            // The cocky spin about the trigger finger.
-            let ax = v3(0.0, 0.0, 1.0)
-            m = m.mul(Qt.axis(ax, a.twirl).at(V3 {}).about_at(j))
+        } else if kind == H_VANE && e >= 11 {
+            // Already pointed by the hand. The cocky spin is about the trigger finger.
+            m = a.bone[J_MORE + e]
+            if e == 11 && absf(a.twirl) > 0.001 {
+                let d = an_grip(kind, 1)
+                m = m.mul(Qt.axis(d.0.cross(d.1), a.twirl).at(V3 {}).about_at(j))
+            }
         }
         a.bone[J_MORE + e] = m
     }

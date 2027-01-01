@@ -9,7 +9,7 @@ pub struct Pz {
     /// Pelvis, chest and head against the body's facing: x nods forward, y turns toward the left, z tips toward the left.
     pub pel: V3 = V3 {}, pub tor: V3 = V3 {}, pub hed: V3 = V3 {},
     /// Wrists from their shoulders in arms, in the chest's frame; where elbows point; and how hands sit on the
-    /// forearms: x curls toward the palm, y turns the palm (0 ahead, 1.4 inward), z bends sideways.
+    /// forearms: x curls toward the palm, y turns the palm (0 to the inside of the elbow, 1.57 inward), z bends sideways.
     pub arm: [V3; 2] = [V3 { x: 0.16, y: -0.93, z: 0.08 }; 2], pub elb: [V3; 2] = [V3 { x: 0.35, y: -0.40, z: -0.85 }; 2], pub hnd: [V3; 2] = [V3 { x: 0.15, y: 1.35, z: 0.0 }; 2],
     /// Collarbones: x shrug, y reach ahead.
     pub col: [V3; 2] = [V3 {}; 2],
@@ -139,9 +139,21 @@ pub struct Place {
     pub reach: V3 = V3 {}, pub reach_w: f32 = 0.0,
 }
 /// How a hand holds its weapon in the modelled stance: along the barrel or shaft, and the side that faces up.
+/// Pistols lie along the forearm; the harpoon runs through the fist.
 pub fn an_grip(kind: u32, k: u64) -> (V3, V3) {
-    let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
-    (v3(sx * HALF, -HALF, 0.0), v3(sx * HALF, HALF, 0.0))
+    if kind == H_BASTION { return (AN_FWD, AN_UP) }
+    (v3(if k == 0 { HALF } else { -HALF }, -HALF, 0.0), AN_FWD)
+}
+/// The bone of its own that whatever hand `k` holds hangs from, or 0.
+pub fn an_held_bone(kind: u32, k: u64) -> u64 { if kind == H_VANE { 31 - k } else if kind == H_BASTION && k == 1 { 24 } else { 0 } }
+/// `v` brought within `most` radians of `near`; both unit.
+fn an_within(v: V3, near: V3, most: f32) -> V3 {
+    let c = v.dot(near)
+    let lim = cosf(most)
+    if c >= lim { return v }
+    let side = v.sub(near.scale(c))
+    if side.len2() < 0.0001 { return near }
+    near.scale(lim).add(side.norm().scale(sinf(most)))
 }
 
 const AN_UP: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }
@@ -195,27 +207,43 @@ pub fn Pz.solve(z: Pz, kind: u32, r: Rig, w: Place, mut out: [M4; 32]) {
         let h0 = e0.mad(d0, r.fore)
         out[b + 1] = an_swing(s0, d0, AN_FWD, s1, e.0.sub(s1).norm(), front)
         let df = e.1.sub(e.0).norm()
-        // The forearm takes a share of the wrist's turn so sleeves do not wring.
+        // Modelled palms face the thighs with thumbs ahead; `y` turns them from there. The forearm takes a share so sleeves do not wring.
         let pf = front.sub(df.scale(front.dot(df))).norm()
         let round = df.cross(pf).scale(sx)
         let tw = z.hnd[k].y
-        out[b + 2] = an_swing(e0, d0, AN_FWD, e.0, df, pf.scale(cosf(tw * 0.45)).add(round.scale(sinf(tw * 0.45))))
+        let ft = (tw - PI * 0.5) * 0.45
+        out[b + 2] = an_swing(e0, d0, AN_FWD, e.0, df, pf.scale(cosf(ft)).add(round.scale(sinf(ft))))
         let palm = pf.scale(cosf(tw)).add(round.scale(sinf(tw)))
-        let edge = df.cross(palm)
+        let thumb = pf.scale(sinf(tw)).sub(round.scale(cosf(tw)))
         let cu = z.hnd[k].x
-        let fy = df.scale(cosf(cu)).add(palm.scale(sinf(cu))).add(edge.scale(z.hnd[k].z)).norm()
-        let fz = palm.sub(fy.scale(palm.dot(fy))).norm()
-        let hand = an_swing(h0, d0, AN_FWD, e.1, fy, fz)
-        // A held thing says where it points and the wrist obeys.
-        let wep = z.wep[k].lerp(w.aim.add(v3(0.0, 0.45 * kick, 0.0)), sat(aimed))
-        let firm = sat(wep.length())
-        if firm > 0.02 {
+        let fy = df.scale(cosf(cu)).add(palm.scale(sinf(cu))).add(thumb.scale(z.hnd[k].z)).norm()
+        let fz = thumb.sub(fy.scale(thumb.dot(fy))).norm()
+        // A held thing says where it points; the wrist follows as far as wrists go and the grip gives the rest.
+        let held = an_held_bone(kind, k)
+        if held > 0 {
             let g = an_grip(kind, k)
-            let y = wep.norm()
-            let y2 = hand.dir(g.0).lerp(y, firm).norm()
-            let top = if absf(y2.y) > 0.9 { out[2].dir(v3(0.0, 0.0, if y2.y > 0.0 { -1.0f32 } else { 1.0f32 })) } else { AN_UP }
-            hand = an_swing(h0, g.0, g.1, e.1, y2, hand.dir(g.1).lerp(top, firm))
+            let own = an_swing(h0, d0, AN_FWD, e.1, fy, fz)
+            let wep = z.wep[k].lerp(w.aim.add(v3(0.0, 0.45 * kick, 0.0)), sat(aimed))
+            let firm = sat(wep.length())
+            let y = own.dir(g.0).lerp(if firm > 0.001 { wep.norm() } else { AN_FWD }, firm).norm()
+            let top = if absf(y.y) > 0.9 { out[2].dir(v3(0.0, 0.0, if y.y > 0.0 { -1.0f32 } else { 1.0f32 })) } else { AN_UP }
+            if kind == H_BASTION {
+                // Fist square to the shaft.
+                let q = df.sub(y.scale(df.dot(y)))
+                fy = if q.len2() > 0.02 { an_within(q.norm(), df, 0.70) } else { df }
+                let t = y.sub(fy.scale(y.dot(fy)))
+                if t.len2() > 0.01 { fz = t.norm() } else { fz = fz.sub(fy.scale(fz.dot(fy))).norm() }
+            } else {
+                fy = an_within(y, df, 0.85)
+                let t = own.dir(g.1).lerp(top, firm)
+                fz = t.sub(fy.scale(t.dot(fy))).norm()
+            }
+            let hand = an_swing(h0, d0, AN_FWD, e.1, fy, fz)
+            let j = r.ex[held - J_MORE]
+            let t = own.dir(g.1).lerp(top, firm)
+            out[held] = an_swing(j, g.0, g.1, hand.point(j), y, t.sub(y.scale(t.dot(y))).norm())
         }
+        let hand = an_swing(h0, d0, AN_FWD, e.1, fy, fz)
         out[b + 3] = hand
         // Leg.
         let t0 = v3(sx * r.hip.x, r.hip.y, r.hip.z)

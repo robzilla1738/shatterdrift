@@ -451,6 +451,25 @@ fn ac_sera(c: Cx, b: Pz, low: f32) -> (Pz, f32, f32) {
     let t = c.at
     let w = b
     if c.act == A_BASIC {
+        if c.seq % 3 == 2 {
+            // Both at once, crossed and thrown apart.
+            w.tor = v3(0.20, 0.0, 0.0)
+            w.arm = [v3(-0.50, 0.16, 0.46), v3(-0.50, 0.06, 0.52)]
+            w.elb = [v3(0.9, -0.4, 0.3), v3(0.9, -0.4, 0.3)]
+            w.tilt.x = b.tilt.x - 0.12
+            let h = w
+            h.tilt.x = b.tilt.x + 0.20
+            h.tor = v3(-0.06, 0.0, 0.0)
+            h.aim = v3(0.45, 0.45, 0.6)
+            h.arm = [v3(0.46, 0.02, 0.84), v3(0.46, 0.02, 0.84)]
+            h.elb = [v3(0.3, -0.9, -0.2), v3(0.3, -0.9, -0.2)]
+            h.hnd = [v3(-0.6, 0.2, 0.0), v3(-0.6, 0.2, 0.0)]
+            let f = h
+            f.aim = v3(0.0, 0.0, 0.4)
+            f.tor.x = -0.18
+            f.arm = [v3(0.94, 0.16, 0.06), v3(0.94, 0.16, 0.06)]
+            return (ac_play(c, b, w, h, f, 2.0, 5.0, 12.0, 28.0), 1.0, 0.5)
+        }
         // A back-handed sweep that ends in a long open line; hands take turns.
         let k: u64 = if c.seq % 2 == 0 { 1 } else { 0 }
         let sx: f32 = if k == 0 { 1.0 } else { -1.0 }
@@ -562,7 +581,7 @@ fn ac_sera(c: Cx, b: Pz, low: f32) -> (Pz, f32, f32) {
     f.arm = [v3(0.92, 0.20, 0.10), v3(0.92, 0.20, 0.10)]
     f.hnd = [v3(-1.0, 0.0, 0.0), v3(-1.0, 0.0, 0.0)]
     f.kick.z = 0.0
-    let p = if t < 14.0 { ac_play(c, b, w, h, h, 9.0, 14.0, 15.0, 9999.0) } else if t < 62.0 { h } else { h.lerp(f, an_in(t, 62.0, 66.0)).lerp(b, an_in(t, 78.0, 96.0)) }
+    let p = if t < 14.0 { ac_play(c, b, w, h, h, 9.0, 14.0, 15.0, 9999.0) } else { h.lerp(f, an_in(t, 24.0, 28.0)) }
     (p, 1.0, 1.0)
 }
 
@@ -706,7 +725,7 @@ fn ac_bastion(c: Cx, b: Pz, low: f32) -> (Pz, f32, f32) {
         h.foot = [v3(0.10, 0.22, 0.06), v3(0.10, 0.06, -0.42)]
         h.toe = [v3(0.5, 0.1, 0.2), v3(0.9, 0.2, 0.1)]
         h.kick.z = 0.5
-        return (ac_play(c, b, b, h, h, 0.1, 3.0, 22.0, 34.0), 1.0, 1.0)
+        return (ac_play(c, b, b, h, h, 0.1, 3.0, 19.0, 28.0), 1.0, 1.0)
     }
     // Singularity: folds over the core, then opens, and everything above comes down.
     w.hip = v3(0.0, -0.36, -0.04)
@@ -728,7 +747,7 @@ fn ac_bastion(c: Cx, b: Pz, low: f32) -> (Pz, f32, f32) {
     h.hnd[0] = v3(-0.5, 0.2, 0.0)
     h.foot = [v3(0.26, 0.0, 0.16), v3(0.26, 0.0, -0.16)]
     h.kick.z = 0.4
-    (ac_play(c, b, w, h, h, 11.0, 16.0, 34.0, 54.0), 1.0, 1.0)
+    (ac_play(c, b, w, h, h, 11.0, 16.0, 30.0, 46.0), 1.0, 1.0)
 }
 
 // ── golem and Titan ─────────────────────────────────────────────────────────────────────────────
@@ -737,7 +756,7 @@ fn ac_beast(c: Cx, b: Pz) -> (Pz, f32, f32) {
     let t = c.at
     let w = b
     if c.act == A_SWEEP {
-        let s: f32 = if big { 42.0 } else { 26.0 }
+        let s: f32 = 26.0
         // A whole arm of rock, dragged round from behind.
         w.hip = v3(-0.14, -0.20, -0.10)
         w.pel = v3(0.15, -0.60, 0.0)
@@ -772,7 +791,7 @@ fn ac_beast(c: Cx, b: Pz) -> (Pz, f32, f32) {
         w.hip = v3(0.0, -0.26, -0.04)
         w.tor = v3(0.80, 0.0, 0.0)
         w.hed = v3(0.50, 0.0, 0.0)
-        return (b.lerp(w, an_bump(t, 0.0, 16.0)).lerp(p, on).lerp(b, an_in(t, 66.0, 90.0)), 1.0, 1.0)
+        return (b.lerp(w, an_bump(t, 0.0, 16.0)).lerp(p, on).lerp(b, an_in(t, 46.0, 62.0)), 1.0, 1.0)
     }
     if c.act == A_BEAM {
         // Braced on all fours behind an open heart.
@@ -787,7 +806,7 @@ fn ac_beast(c: Cx, b: Pz) -> (Pz, f32, f32) {
         p.hnd = [v3(-0.8, 0.5, 0.0), v3(-0.8, 0.5, 0.0)]
         p.foot = [v3(0.30, 0.0, 0.26), v3(0.30, 0.0, -0.20)]
         p.kick.z = 0.5 * on
-        return (b.lerp(p, on), 1.0, 1.0)
+        return (b.lerp(p, on * (1.0 - an_in(t, 104.0, 120.0))), 1.0, 1.0)
     }
     // Slam, and anything else it may be told to do.
     let s: f32 = if big { 54.0 } else if c.act == A_SLAM { 34.0 } else { 20.0 }
@@ -810,5 +829,5 @@ fn ac_beast(c: Cx, b: Pz) -> (Pz, f32, f32) {
     h.toe = [v3(0.0, 0.4, 0.45), v3(0.0, 0.4, 0.45)]
     let f = h
     f.kick.z = ac_jolt(t, s, 0.12)
-    (ac_play(c, b, w, h, f, s * 0.80, s, s * 1.45, s * 2.2), 1.0, 1.0)
+    (ac_play(c, b, w, h, f, s * 0.80, s, s * 1.40, s * 1.95), 1.0, 1.0)
 }

@@ -385,10 +385,10 @@ fn Anim.run(mut a: Anim, f: Fighter, land: Arena, near: bool, seed: f32, how: u3
         let tip = wrist.mad(v3(sx * HALF, -HALF, 0.0), arm * 0.16)
         if kind == H_VANE {
             on = a.bone[31 - k]
-            tip = wrist.mad(g.0, 0.34).mad(g.1, 0.06)
+            tip = v3(sx * 0.600, 1.000, 0.030).mad(g.0, 0.25).mad(g.1, 0.064)
         } else if kind == H_BASTION && k == 1 {
             on = a.bone[24]
-            tip = wrist.mad(g.0, 1.15)
+            tip = r.ex[5].mad(g.0, 1.20)
         }
         a.hand[k] = a.root.point(on.point(tip))
         a.point[k] = a.root.dir(on.dir(g.0))
