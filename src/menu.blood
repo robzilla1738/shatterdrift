@@ -33,15 +33,15 @@ struct Spot { pub id: u32, pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
 pub struct Menu {
     pub t: f32, pub page: u32, pub pick: Choice, pub sound: u32,
     /// Seconds on this page, which spot is lit and how brightly, and last frame's spots for the arrows to move among.
-    in_t: f32, hot: u32, glow_: f32, spots: Vec<Spot>, was: Vec<Spot>, mx: f32, my: f32, held: f32, take: bool, back: bool, side: i32, lean: bool, from: u32, touch: bool, pad: bool, turn_t: f32,
+    in_t: f32, hot: u32, glow_: f32, spots: Vec<Spot>, was: Vec<Spot>, mx: f32, my: f32, held: f32, take: bool, back: bool, side: i32, lean: bool, along: bool, from: u32, touch: bool, pad: bool, turn_t: f32,
 }
-pub fn Menu.new() -> Menu { Menu { t: 0.0, page: PG_TITLE, pick: Choice {}, sound: 0, in_t: 0.0, hot: 0, glow_: 0.0, spots: [], was: [], mx: 0.0, my: 0.0, held: 0.0, take: false, back: false, side: 0, lean: false, from: PG_TITLE, touch: false, pad: false, turn_t: 9.0 } }
+pub fn Menu.new() -> Menu { Menu { t: 0.0, page: PG_TITLE, pick: Choice {}, sound: 0, in_t: 0.0, hot: 0, glow_: 0.0, spots: [], was: [], mx: 0.0, my: 0.0, held: 0.0, take: false, back: false, side: 0, lean: false, along: false, from: PG_TITLE, touch: false, pad: false, turn_t: 9.0 } }
 /// Turns to a page.
 pub fn Menu.open(mut u: Menu, page: u32) {
     u.from = u.page
     u.page = page
     u.in_t = 0.0
-    u.hot = 0
+    u.hot = if page == PG_HERO { 50 } else if page == PG_MODE && u.pick.mode == MODE_BREACH { 11 } else { 0 }
     u.was.clear()
     u.spots.clear()
 }
@@ -56,6 +56,7 @@ fn Menu.hands(mut u: Menu, i: Input, dt: f32) {
     u.take = i.just(K_ENTER) || i.just(8) || i.btn_hit & 1 == 1
     u.back = i.just(K_ESC) || (i.btn_hit >> 1) & 1 == 1
     u.side = 0
+    u.along = false
     // Arrows, W A S D, the cross and the stick all move the light; a held stick repeats.
     let (x, y) = (i.stick[0], i.stick[1])
     let far = absf(x) > 0.55 || absf(y) > 0.55
@@ -85,7 +86,12 @@ fn Menu.hands(mut u: Menu, i: Input, dt: f32) {
     }
     if dx != 0 || dy != 0 {
         u.side = dx
+        let from = u.hot
         u.step(dx.to_f32(), dy.to_f32())
+        // Coming upon the row of heroes finds the one already chosen; only a step along it chooses another.
+        let (a, b) = (from >= 30 && from < 34, u.hot >= 30 && u.hot < 34)
+        if b && !a { u.hot = 30 + u.pick.hero }
+        u.along = a && b
     }
     if u.hot != old {
         u.glow_ = 0.0
@@ -278,8 +284,8 @@ pub fn Menu.run(mut u: Menu, screen: u32, i: Input, m: Match, mut r: Render, dt:
     for s in 0..n { u.was.push(u.spots[s]) }
     // Held upright a phone has too little width to fight in.
     if i.touch && h > w {
-        panel(mut r.hud, 0.0, h * 0.86, w, h * 0.14, INK, 0.92, 0.0, 0.0)
-        write(mut r.hud, "TURN YOUR PHONE SIDEWAYS", w * 0.5, h * 0.92, w * 0.030, WHITE, 1.0, 0.5, 1.0, 0.0)
+        panel(mut r.hud, 0.0, h * 0.74, w, h * 0.08, INK, 0.92, 0.0, 0.0)
+        write(mut r.hud, "TURN YOUR PHONE SIDEWAYS", w * 0.5, h * 0.78 - w * 0.015, w * 0.030, WHITE, 1.0, 0.5, 1.0, 0.0)
     }
     go
 }
@@ -495,8 +501,8 @@ fn Menu.heroes(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
         portrait(mut q, n, x + 4.0 * k, gy - lift + 4.0 * k, tw - 8.0 * k, 1.0, if on || g > 0.0 { 0.0 } else { 0.45 })
         slab_edge(mut q, x, gy - lift, tw, tw, if g > 0.0 { WHITE } else { cc }, if on || g > 0.0 { 1.0 } else { 0.4 }, 20.0 * k * s, TL | BR, 0.0, (if on { 3.0 } else { 1.8 }) * k)
         if !u.touch { write(mut q, hero_name(n), x + tw * 0.5, gy + tw + 10.0 * k - lift * 0.6, 13.0 * k, if on { WHITE } else { DIM }, 1.0, 0.5, 1.0, 0.0) }
-        // The light moving onto a hero is enough to meet them, except by finger.
-        if hit || g > 0.0 && !on && u.sound == MS_MOVE { u.pick.hero = n }
+        // Stepping along the row is enough to meet them; a pointer has to press, or crossing it would change your hero.
+        if hit || u.hot == 30 + n && u.along { u.pick.hero = n }
     }
     if was != u.pick.hero { u.turn_t = 0.0 }
     let bw = (if u.touch { 250.0 } else { 408.0 }) * k

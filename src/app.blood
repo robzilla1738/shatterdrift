@@ -256,10 +256,21 @@ fn Game.place_people(mut g: Game) {
         })
     }
 }
+/// The colour of each hero's disc.
+const HERO_LIGHT: [V3; 4] = [V3 { x: 0.7, y: 4.2, z: 7.5 }, V3 { x: 6.5, y: 4.0, z: 1.3 }, V3 { x: 0.8, y: 6.5, z: 3.6 }, V3 { x: 8.0, y: 2.2, z: 0.6 }]
 /// The chosen hero alone on the stand, or after a fight your squad side by side.
 fn Game.pose_hero(mut g: Game, dt: f32) {
     let (p, yaw) = g.stand()
     while g.cast.len() < 3 { g.cast.push(Anim {}) }
+    // They stand on a lit rune disc, which also lights them from below.
+    let c = if g.screen == SC_RESULT { if g.m.won() { v3(7.0, 4.4, 1.2) } else { v3(6.0, 1.2, 0.8) } } else { HERO_LIGHT[g.menu.pick.hero.to_u64()] }
+    let wide: f32 = if g.screen == SC_RESULT { 2.6 } else { 1.05 + GIRTH[g.menu.pick.hero.to_u64()] }
+    let up = v3(0.0, 1.0, 0.0)
+    g.fx.dec.clear()
+    g.fx.decal(DC_SEAL, p, up, heading(g.t * 0.12, 0.0), wide, 0.0, c, 0.9, 1.0, 0.0, 0.8)
+    g.fx.decal(DC_POOL, p, up, heading(0.0, 0.0), wide * 1.5, 0.0, c.scale(0.14), 0.7, 0.0, 0.0, 0.5)
+    send(mut g.r, g.fx.dec, PR_FX_DECAL, 5, 36, 0)
+    g.r.lamps.push(Lamp { p: p.up(0.25), r: 3.2, c: c.scale(0.22) })
     if g.screen != SC_RESULT {
         let kind = g.menu.pick.hero
         g.put_on(0, kind, p, yaw, g.menu.fresh_hero(), 0, dt)

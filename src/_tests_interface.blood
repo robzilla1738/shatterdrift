@@ -110,3 +110,21 @@ test "the overlay holds together for any fighters" (seed: u64, mut t: std.Tape) 
         assert ti_sound(r.hud)
     }
 }
+test "passing the heroes with the arrows keeps the one you chose" {
+    let m = ti_match()
+    let u = Menu.new()
+    u.pick.hero = 1
+    let r = Render.new(false)
+    r.w = 1280
+    r.h = 720
+    u.open(PG_HERO)
+    let none = Input { w: 1280.0, h: 720.0 }
+    for _ in 0..2 { let _ = u.run(SC_TITLE, none, m, mut r, 0.016) }
+    for key in [K_LEFT, K_UP, K_DOWN, K_RIGHT] {
+        let i = Input { w: 1280.0, h: 720.0 }
+        if key != K_RIGHT || u.hot < 30 || u.hot > 33 { i.key[key] = 2.0 }
+        r.hud.clear()
+        let _ = u.run(SC_TITLE, i, m, mut r, 0.016)
+        assert u.pick.hero == 1
+    }
+}
