@@ -10,7 +10,7 @@ exports.open = (mode, hero, tier, seed) => {
   const h = e.vm_rules_open(mode, hero, tier, seed), N = 4096, q = e.blood_alloc(N * 4, 16) >>> 0, mem = () => new Float32Array(e.memory.buffer, q, N);
   const g = {
     e, run: (n) => { const t = e.vm_rules_run(h, n, q, N), m = mem(), a = []; for (let k = 0; k < m[0]; k++) a.push([...m.slice(1 + k * 5, 6 + k * 5)]); return [t, a]; },
-    peek: (i) => { const n = e.vm_rules_peek(h, i, q, 64); return [n, [...mem().slice(0, 24)]]; },
+    peek: (i) => { const n = e.vm_rules_peek(h, i, q, 64); return [n, [...mem().slice(0, 26)]]; },
     text: () => { const n = e.vm_rules_text(h, q, 200); return Buffer.from(new Uint8Array(e.memory.buffer, q, n)).toString(); },
     pad: (...a) => { mem().fill(0, 0, 8); mem().set(a); e.vm_rules_pad(h, q, 8); },
     bytes: () => e.memory.buffer.byteLength,
@@ -31,7 +31,7 @@ for (let s = +first; s < +first + +seeds; s++) {
     for (let i = 0; i < Math.min(n, 18); i++) {
       const f = g.peek(i)[1]; if (f.slice(0, 12).some((v) => !Number.isFinite(v))) nan++;
       // Standing dead still for a whole minute, or dead for longer than any respawn.
-      const w = still[i] || (still[i] = { p: f, t: 0, d: 0 }); if (Math.hypot(f[0] - w.p[0], f[2] - w.p[2]) > 1.5 || f[4] === 9) { w.p = f; w.t = 0; } else if (++w.t === 60) { stuck++; log.push(`${min(ticks / 60)} STILL fighter ${i} ${HERO[f[5]]} at ${f.slice(0, 3).map((v) => v.toFixed(1))}`); }
+      const w = still[i] || (still[i] = { p: f, t: 0, d: 0 }); if (Math.hypot(f[0] - w.p[0], f[2] - w.p[2]) > 1.5 || f[4] === 9 || f[24]) { w.p = f; w.t = 0; } else if (++w.t === 60) { stuck++; log.push(`${min(ticks / 60)} STILL fighter ${i} ${HERO[f[5]]} at ${f.slice(0, 3).map((v) => v.toFixed(1))} isle ${f[19]} state ${f[4]} ground ${f[18]}`); }
       w.d = f[4] === 9 && !f[15] ? w.d + 1 : 0; if (w.d === 20) { stuck++; log.push(`${min(ticks / 60)} DEAD TOO LONG ${i}`); }
     }
     const m = g.peek(1000)[1], line = g.text(); if (line !== say) { say = line; if (process.env.SAY) log.push(`${min(m[0])} "${say}"`); }

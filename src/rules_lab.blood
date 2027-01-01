@@ -43,7 +43,7 @@ pub fn vm_rules_run(h: u64, n: u32, mut o: [f32]) -> u32 {
 pub fn vm_rules_peek(h: u64, i: u32, mut o: [f32]) -> u32 {
     let .Some(m) = std.hot.try_box_take<Match>(h) else { return 0 }
     defer { std.hot.box_put<Match>(h, move m) }
-    let q: [f32; 24] = [0.0; 24]
+    let q: [f32; 26] = [0.0; 26]
     let n: u64 = 0
     if i < 1000 {
         n = m.f.len()
@@ -51,14 +51,14 @@ pub fn vm_rules_peek(h: u64, i: u32, mut o: [f32]) -> u32 {
         let f = m.f[i.to_u64()]
         q = [
             f.p.x, f.p.y, f.p.z, f.pct, f.state.to_f32(), f.kind.to_f32(), f.team.to_f32(), f.level.to_f32(), f.kos.to_f32(), f.falls.to_f32(), f.assists.to_f32(), f.dealt,
-            f.shards.to_f32(), f.worn().to_f32(), f.back_t, if f.out { 1.0 } else { 0.0 }, f.hp, f.hp_max, if f.grounded { 1.0 } else { 0.0 }, f.isle.to_f32(), f.v.length(), f.relic[0].to_f32(), f.relic[1].to_f32(), f.relic[2].to_f32(),
+            f.shards.to_f32(), f.worn().to_f32(), f.back_t, if f.out { 1.0 } else { 0.0 }, f.hp, f.hp_max, if f.grounded { 1.0 } else { 0.0 }, f.isle.to_f32(), f.v.length(), f.relic[0].to_f32(), f.relic[1].to_f32(), f.relic[2].to_f32(), f.act.to_f32(), f.stun.to_f32(),
         ]
     } else if i < 1100 {
         let r = m.rules.goals.len()
         q = [
             m.t, m.rules.act.to_f32(), m.rules.act_t, m.rules.phase.to_f32(), if m.rules.over { 1.0 } else { 0.0 }, m.rules.winner.to_f32(), m.rules.mvp.to_f32(), m.rules.claimed.to_f32(),
             m.rules.vault_hp, m.rules.doom.to_f32(), if m.rules.collapse { 1.0 } else { 0.0 }, r.to_f32(), m.proj.len().to_f32(), m.zone.len().to_f32(), m.a.blast_r, m.rules.titan.to_f32(),
-            m.rules.offer[0].to_f32(), m.rules.offer[1].to_f32(), m.rules.offer[2].to_f32(), m.pace, 0.0, 0.0, 0.0, 0.0,
+            m.rules.offer[0].to_f32(), m.rules.offer[1].to_f32(), m.rules.offer[2].to_f32(), m.pace, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
         ]
     } else if i < 1200 {
         let k = (i - 1100).to_u64()
@@ -90,7 +90,7 @@ pub fn vm_rules_peek(h: u64, i: u32, mut o: [f32]) -> u32 {
         q[10] = g.who.to_f32()
         q[11] = g.t
     }
-    for k in 0..24 { o[k] = q[k] }
+    for k in 0..26 { o[k] = q[k] }
     n.to_u32()
 }
 /// The line the interface would show, as bytes.

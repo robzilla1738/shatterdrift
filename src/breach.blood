@@ -2,19 +2,21 @@
 /// then the Core Titan, its heart, and the vault. There is no clock on the wall, but every stage has a way of ending itself.
 namespace shatterdrift
 
-pub const SQUAD_CHARGES: u32 = 10
+/// Lives a squad may spend after its first three; each anchor wins back a few.
+pub const SQUAD_CHARGES: u32 = 20
+pub const ANCHOR_CHARGES: u32 = 3
 /// Abilities open at these levels: Q, W, E, R.
 pub const UNLOCK: [u32; 4] = [1, 2, 1, 5]
 const BR_CAPTURE: f32 = 12.0
 const BR_ALTITUDE: f32 = 84.0
-pub const TITAN_HP: f32 = 2600.0
-pub const VAULT_HP: f32 = 900.0
+pub const TITAN_HP: f32 = 4800.0
+pub const VAULT_HP: f32 = 1200.0
 /// How near the vault the heart must be before its squad can hurt it, and where it begins to eat at it by itself.
 pub const SIEGE_R: f32 = 30.0
 const BR_BLEED_R: f32 = 13.0
 
 /// Experience from this level to the next.
-pub fn xp_need(level: u32) -> f32 { 40.0 + 20.0 * level.to_f32() }
+pub fn xp_need(level: u32) -> f32 { 66.0 + 34.0 * level.to_f32() }
 /// Whether ability `k` (0 Q, 1 W, 2 E, 3 R) is still to be earned.
 pub fn Match.locked(m: Match, i: u32, k: u32) -> bool { m.mode == MODE_BREACH && k < 4 && m.f[i.to_u64()].level < UNLOCK[k.to_u64()] }
 
@@ -259,7 +261,7 @@ fn Match.br_hero_fell(mut m: Match, i: u64, who: u32) {
         m.f[who.to_u64()].shards += 2
     }
     m.rules.drop[i] = false
-    m.f[i].back_t = clampf(5.0 + 0.5 * f.level.to_f32() + (if m.rules.act == 3 { 3.0 } else { 0.0 }), 5.0, 14.0)
+    m.f[i].back_t = clampf(7.0 + 0.5 * f.level.to_f32() + (if m.rules.act == 3 { 3.0 } else { 0.0 }), 7.0, 16.0)
     if m.rules.squad[s].charges == 0 || m.rules.collapse { m.f[i].out = true } else { m.rules.squad[s].charges -= 1 }
 }
 
@@ -398,7 +400,7 @@ fn Match.br_first(mut m: Match) {
         }
     }
     // The anchors wake once the squads have grown, or when they have had long enough to.
-    if m.rules.act_t > 150.0 && sum / fmax(n, 1.0) >= 5.0 || m.rules.act_t > 240.0 {
+    if m.rules.act_t > 240.0 && sum / fmax(n, 1.0) >= 6.0 || m.rules.act_t > 320.0 {
         m.rules.act = 2
         m.rules.act_t = 0.0
         m.rules.wave_t = 0.0
@@ -511,6 +513,7 @@ fn Match.br_claim(mut m: Match, g: u64, team: u32) {
     m.rules.goals[g].contested = false
     m.rules.claimed += 1
     m.rules.squad[team.to_u64()].anchors += 1
+    m.rules.squad[team.to_u64()].charges += ANCHOR_CHARGES
     let c = m.rules.goals[g]
     for i in 0..m.f.len() {
         if m.f[i].hero() && m.f[i].team == team && !m.f[i].out {
@@ -522,12 +525,11 @@ fn Match.br_claim(mut m: Match, g: u64, team: u32) {
     m.tell(Ev { kind: E_MATCH, p: c.p, who: m.md_voice(team), other: c.isle, x: 4.0 })
     let open = false
     for o in m.rules.goals { if o.kind == TK_ANCHOR && o.state == GS_OPEN { open = true } }
-    if !open { m.rules.wave_t = 32.0 }
-    m.br_choose_doom()
+    if !open { m.rules.wave_t = 50.0 }
+    m.rules.owed += 1
 }
 /// An isle nobody holds and no anchor is awake on: the emptiest, more or less.
 fn Match.br_choose_doom(mut m: Match) {
-    if m.rules.doom != NOBODY { m.br_sever() }
     let best = NOBODY
     let low: f32 = 1.0e9
     for c in m.rules.goals {
@@ -545,7 +547,17 @@ fn Match.br_choose_doom(mut m: Match) {
 fn Match.br_doom(mut m: Match) {
     if m.rules.doom != NOBODY {
         m.rules.doom_t -= TICK
-        if m.rules.doom_t <= 0.0 { m.br_sever() }
+        if m.rules.doom_t <= 0.0 {
+            m.br_sever()
+            m.rules.doom_t = 16.0
+        }
+    } else if m.rules.owed > 0 {
+        // One isle for every anchor, but never two in the same breath.
+        m.rules.doom_t -= TICK
+        if m.rules.doom_t <= 0.0 {
+            m.rules.owed -= 1
+            m.br_choose_doom()
+        }
     }
     // The wind holds a few seconds longer than the stone, for those who run.
     for r in 0..m.a.rails.len() {
@@ -734,10 +746,10 @@ fn Match.br_leader(m: Match) -> u32 {
     }
     best
 }
-/// Seven minutes into the last act nobody comes back any more and the edge of the world draws in.
+/// Nine minutes into the last act nobody comes back any more and the edge of the world draws in.
 fn Match.br_collapse(mut m: Match) {
     if !m.rules.collapse {
-        if m.rules.act == 3 && m.rules.act_t > 420.0 || m.t > 1560.0 {
+        if m.rules.act == 3 && m.rules.act_t > 540.0 || m.t > 1560.0 {
             m.rules.collapse = true
             m.tell(Ev { kind: E_MATCH, x: 14.0 })
         }

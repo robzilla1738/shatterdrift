@@ -1,0 +1,172 @@
+/// What each squad sets out to do in Breach, settled once a second and handed to the minds as orders. How they then walk, fight and
+/// come home is the minds' own affair (bots.blood).
+namespace shatterdrift
+
+fn Match.dr_rule(mut m: Match) {
+    if m.tick % 30 != 7 || m.rules.phase != PH_PLAY { return }
+    let s = (m.tick / 30) % 2
+    // Half the squads each half second.
+    for k in 0u32..6 { if k % 2 == s && !m.rules.squad[k.to_u64()].out { m.dr_squad(k) } }
+}
+/// The middle of a squad's living, and how many there are. One who strayed far does not pull the others.
+fn Match.dr_middle(m: Match, s: u32) -> (V3, u32) {
+    let best = (V3 {}, 0u32)
+    for i in 0..m.f.len() {
+        let f = m.f[i]
+        if f.team != s || !f.hero() || !f.alive() { continue }
+        let sum = V3 {}
+        let n: u32 = 0
+        for o in m.f {
+            if o.team == s && o.hero() && o.alive() && o.p.sub(f.p).len2() < 2500.0 {
+                sum = sum.add(o.p)
+                n += 1
+            }
+        }
+        if n > best.1 { best = (sum.scale(1.0 / n.to_f32()), n) }
+    }
+    best
+}
+/// The isle a point is over, or 99.
+fn Match.dr_isle(m: Match, p: V3) -> u32 {
+    let best: u32 = 99
+    let near: f32 = 2116.0
+    for k in 0..m.a.isles.len() {
+        if k > 6 || m.a.isles[k].state > 1 { continue }
+        let d = m.a.isles[k].m.point(V3 {}).sub(p).flat().len2()
+        if d < near {
+            near = d
+            best = k.to_u32()
+        }
+    }
+    best
+}
+fn Match.dr_bad(m: Match, isle: u32) -> bool { isle < 7 && isle.to_u64() < m.a.isles.len() && (m.a.isles[isle.to_u64()].state > 0 || m.rules.doom == isle) }
+
+fn Match.dr_squad(mut m: Match, s: u32) {
+    let (c, n) = m.dr_middle(s)
+    let q = m.rules.squad[s.to_u64()]
+    if n == 0 { return }
+    let at = m.dr_isle(c)
+    let you = m.you.to_u64()
+    let human = m.f[you].team == s && !m.f[you].bot
+    let heart = m.rules.goals[m.rules.heart.to_u64()]
+    let vault = m.rules.goals[m.rules.vault.to_u64()]
+    m.dr_errands(s, at)
+
+    // An isle that is going, or about to: everyone off it.
+    if m.dr_bad(at) && !human {
+        let to = m.a.mid.up(1.0)
+        let near: f32 = 1.0e9
+        for k in 0u32..7 {
+            if m.dr_bad(k) || k.to_u64() >= m.a.isles.len() { continue }
+            let d = m.a.isles[k.to_u64()].at.sub(c).length() * (if k == 0 { 0.75 } else { 1.0 })
+            if d < near {
+                near = d
+                to = if k == 0 { m.a.mid.add(c.sub(m.a.mid).flat().norm().scale(33.0)) } else { m.br_spot(k, 0).0 }
+            }
+        }
+        m.order(s, Goal { kind: GL_GROUP, p: to, r: 8.0 })
+        return
+    }
+    // The heart in our own hands: to the vault, and then everyone else at the crystal.
+    if heart.state == GS_OPEN && heart.who != NOBODY && heart.owner == s {
+        m.order(s, Goal { kind: GL_CARRY, p: vault.p.add(v3(0.0, 0.3, 4.2)), r: 5.0, who: heart.who })
+        let close = m.f[heart.who.to_u64()].p.sub(vault.p).length() < SIEGE_R * 0.8
+        for i in 0..MD_MAX {
+            if m.f[i].team != s || !m.f[i].bot { continue }
+            m.order_one(i.to_u32(), if close && i.to_u32() != heart.who && m.f[i].alive() { Goal { kind: GL_SMASH, p: vault.p.up(2.0), r: 5.0 } } else { Goal {} })
+        }
+        return
+    }
+    if human && m.f[you].alive() {
+        // Companions stay with the player, and take up whatever he walks up to.
+        let y = m.f[you]
+        let g = Goal { kind: GL_HOLD, p: y.p, r: 9.0 }
+        for t in m.rules.goals { if (t.kind == TK_CAMP || t.kind == TK_TITAN) && t.state == GS_OPEN && t.p.sub(y.p).len2() < (if t.kind == TK_TITAN { 784.0 } else { 324.0 }) { g = Goal { kind: GL_CAMP, p: t.p, r: 9.0, who: t.who } } }
+        m.order(s, g)
+        return
+    }
+
+    let best = NOBODY
+    let top: f32 = -1.0e9
+    for k in 0..m.rules.goals.len() {
+        let t = m.rules.goals[k]
+        if t.state != GS_OPEN || m.dr_bad(t.isle) { continue }
+        let d = t.p.sub(c).length()
+        let w: f32 = match t.kind {
+            0 => if m.rules.act == 1 { 62.0 } else if m.rules.act == 2 { 34.0 } else { 6.0 },
+            1 => 135.0 + (if q.style == SQ_MACRO { 20.0 } else { 0.0 }) + (if t.by == s { 20.0 * t.progress } else { 0.0 }),
+            2 => m.dr_forge_wish(s),
+            3 => 105.0 + (if q.style == SQ_MACRO { 15.0 } else { 0.0 }),
+            4 => 170.0,
+            _ => -1.0e6,
+        }
+        if t.kind == TK_CAMP {
+            if q.style == SQ_MACRO { w += 10.0 }
+            // Another squad is on its way there already; some would rather meet them than others.
+            for o in 0u64..6 { if o != s.to_u64() && m.rules.squad[o].wish == k.to_u32() && !m.rules.squad[o].out { w -= if q.style == SQ_FLANK { 6.0 } else { 24.0 } } }
+        }
+        w -= if t.isle == at { d * 0.45 } else { 16.0 + d * 0.26 }
+        if q.wish == k.to_u32() { w += 14.0 }
+        if w > top {
+            top = w
+            best = k.to_u32()
+        }
+    }
+    // Or someone to hunt: the weak, the lonely, the near.
+    let prey = NOBODY
+    for j in 0..MD_MAX {
+        let o = m.f[j]
+        if o.team == s || !o.alive() || m.rules.drop[j] || m.dr_bad(m.dr_isle(o.p)) { continue }
+        let d = o.p.sub(c).length()
+        let w = (if q.style == SQ_EDGE { 46.0 } else if q.style == SQ_FLANK { 40.0 } else { 26.0 }) + fmin(o.pct, 160.0) * 0.16 - d * 0.5 + (if o.carry { 110.0 } else { 0.0 }) + (if m.rules.act == 3 { 12.0 } else if m.rules.act == 1 { -10.0 } else { 0.0 })
+        if m.rules.squad[o.team.to_u64()].up == 1 { w += 8.0 }
+        if w > top {
+            top = w
+            prey = j.to_u32()
+        }
+    }
+    if prey != NOBODY {
+        m.rules.squad[s.to_u64()].wish = NOBODY
+        m.order(s, Goal { kind: GL_HUNT, p: m.f[prey.to_u64()].p, who: prey })
+        return
+    }
+    m.rules.squad[s.to_u64()].wish = best
+    if best == NOBODY {
+        m.order(s, Goal {})
+        return
+    }
+    let t = m.rules.goals[best.to_u64()]
+    m.order(s, match t.kind {
+        0 => Goal { kind: GL_CAMP, p: t.p, r: 9.0, who: t.who },
+        1 => Goal { kind: GL_HOLD, p: t.p, r: ANCHOR_R * 0.7 },
+        2 => Goal { kind: GL_GROUP, p: t.p, r: ANVIL_R * 0.7 },
+        3 => Goal { kind: GL_CAMP, p: t.p, r: 16.0, who: t.who },
+        4 => Goal { kind: GL_GROUP, p: t.p, r: 1.0 },
+        _ => Goal {},
+    })
+}
+/// How much a squad wants an anvil: more for each who can pay.
+fn Match.dr_forge_wish(m: Match, s: u32) -> f32 {
+    let w: f32 = 0.0
+    for f in m.f {
+        if f.team != s || !f.hero() || !f.alive() { continue }
+        let n = f.worn() + 1
+        if n <= 3 && f.shards >= FORGE_COST[n.to_u64()] { w += 34.0 }
+    }
+    if w > 0.0 { w + 30.0 } else { -1.0e6 }
+}
+/// One who can pay and has an anvil on the same isle goes alone.
+fn Match.dr_errands(mut m: Match, s: u32, at: u32) {
+    for i in 0..MD_MAX {
+        let f = m.f[i]
+        if f.team != s || !f.bot { continue }
+        let go = Goal {}
+        let n = f.worn() + 1
+        if f.alive() && !f.carry && (n <= 3 && f.shards >= FORGE_COST[n.to_u64()] || n > 3 && f.pct > 90.0 && f.shards >= QUENCH_COST) && f.by_t > 3.0 {
+            let isle = m.dr_isle(f.p)
+            for t in m.rules.goals { if t.kind == TK_ANVIL && t.state == GS_OPEN && t.isle == isle && !m.dr_bad(isle) { go = Goal { kind: GL_GROUP, p: t.p, r: ANVIL_R * 0.6 } } }
+        }
+        m.order_one(i.to_u32(), go)
+    }
+}
