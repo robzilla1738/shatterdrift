@@ -100,7 +100,7 @@ pub struct Ring { pub p: V3, pub r: f32, pub wide: f32, pub power: f32 }
 @derive(Copy)
 pub struct Sky { pub sun: V3, pub key: V3, pub zen: V3, pub hor: V3, pub amb: f32 = 1.0, pub exp: f32 = 1.0, pub fog: f32 = 0.0011, pub sea: f32 = -34.0 }
 pub fn golden_hour() -> Sky {
-    Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.77, 0.50).scale(3.5), zen: v3(0.075, 0.205, 0.430), hor: v3(0.46, 0.325, 0.215), amb: 1.35 }
+    Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.845, 0.615).scale(3.7), zen: v3(0.060, 0.185, 0.500), hor: v3(0.470, 0.385, 0.330), amb: 1.30 }
 }
 
 /// What the lens does this frame.
@@ -136,7 +136,7 @@ pub struct Render {
     /// Where each model begins, filled in as the page's workers finish them.
     pub props: [Range; 48], pub body: [[Range; 3]; 6], pub isle: [IsleLook; 16],
     /// Last frame's view and where each body stood: the raw material for temporal smoothing and motion blur.
-    was_vp: M4, was_p: V3, was_f: V3, was: Vec<(f32, M4)>,
+    was_vp: M4, was_p: V3, was_f: V3, was: Vec<(f32, M4)>, was_draw: Vec<(u32, u32, M4)>, moves: Vec<M4>,
     /// The wide shadow view is redrawn every other frame and keeps its matrix between.
     far_vp: M4, far_age: u32,
     sky_left: u32, sky_sun: V3,
@@ -145,7 +145,7 @@ pub fn Render.new(mobile: bool) -> Render {
     Render {
         g: Gfx { c: [] }, mobile, w: 0, h: 0, sw: 0, sh: 0, scale: if mobile { 0.7 } else { 1.0 }, frame: 0, warm: 0, slow: 0.016, cut: true,
         inst: [], draws: [], people: [], fx: [], lamps: [], rings: [], hud: [], props: [Range {}; 48], body: [[Range {}; 3]; 6], isle: [IsleLook {}; 16],
-        was_vp: M4.ident(), was_p: v3(0.0, -999.0, 0.0), was_f: v3(0.0, 0.0, 1.0), was: [], far_vp: M4.ident(), far_age: 99, sky_left: SKY_PARTS, sky_sun: V3 {},
+        was_vp: M4.ident(), was_p: v3(0.0, -999.0, 0.0), was_f: v3(0.0, 0.0, 1.0), was: [], was_draw: [], moves: [], far_vp: M4.ident(), far_age: 99, sky_left: SKY_PARTS, sky_sun: V3 {},
     }
 }
 pub fn Render.texels(r: Render) -> u32 { (r.inst.len() / 4).to_u32() }
@@ -168,7 +168,7 @@ fn cat(parts: [str]) -> str {
 pub fn Render.programs(mut r: Render) {
     let vs = cat([G_COMMON, V_WORLD])
     let vb = cat([G_COMMON, V_BODY])
-    let fs = cat([G_COMMON, G_LIGHT, F_WORLD])
+    let fs = cat([G_COMMON, G_LIGHT, "#define main paint\n", F_WORLD, F_TAGGED])
     let fb = cat([G_COMMON, G_LIGHT, G_GHOST, GLSL_VANE, GLSL_BASTION, GLSL_SERA, GLSL_KAEL, GLSL_GOLEM, F_BODY])
     let fz = cat([G_COMMON, FS_DEPTH])
     r.g.program(PR_WORLD, "", vs, fs)
@@ -224,7 +224,8 @@ fn vol_lumps(per: u32, seed: u32, w: f32, mut out: Vec<f32>) {
                 if d < best { best = d }
             }
         } }
-        out[at] += fmax(1.0 - best.sqrt(), 0.0) * w
+        // Round crowns with creases between them.
+        out[at] += fmax(1.0 - best, 0.0) * w
         at += 1
     } } }
 }
@@ -437,6 +438,8 @@ fn Render.frame_block(mut r: Render, s: Sky, t: f32, hero: V3, sh0: M4, sh1: M4,
     }
     r.was.clear()
     for q in r.people { r.was.push((q.seed, q.root)) }
+    while v.len() < 256 + 31 * 12 { v.push(0.0) }
+    for d in r.moves { for e in 0..3 { for x in [d.m[e], d.m[4 + e], d.m[8 + e], d.m[12 + e]] { v.push(x) } } }
     while v.len() < 1024 { v.push(0.0) }
     r.g.buffer_f32(UB_FRAME, 2, v)
 }
@@ -447,12 +450,17 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
     let f = frustum_of(cam, aspect)
     // Every transform goes to the card in one texture.
     let at: Vec<u32> = []
+    let tag: Vec<f32> = []
+    r.moves.clear()
     for k in 0..r.draws.len() {
         let d = r.draws[k]
         at.push(r.texels())
         r.rows(d.m)
+        tag.push(r.moved(k, d))
         r.put(d.p[0], d.p[1], d.p[2], d.p[3])
     }
+    r.was_draw.clear()
+    for d in r.draws { r.was_draw.push((d.vao, d.r.first, d.m)) }
     let who: Vec<u32> = []
     for k in 0..r.people.len() {
         let q = r.people[k]
@@ -487,7 +495,7 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
     let proj = M4.perspective(cam.fov, aspect, 0.1, 6000.0)
     let still = proj.mul(view)
     if r.cut { r.was_vp = still }
-    r.frame_block(s, t, hero, sh0, sh1, look.dt, jx, jy, if r.cut || r.mobile { 0.0 } else { look.blur * clampf(0.0085 / fmax(look.dt, 0.004), 0.2, 1.2) })
+    r.frame_block(s, t, hero, sh0, sh1, look.dt, jx, jy, if r.cut || r.mobile { 0.0 } else { look.blur * clampf(0.0050 / fmax(look.dt, 0.004), 0.1, 0.5) })
     // Nudge the whole picture by a fraction of a pixel; clip w is -z.
     proj.m[8] -= jx * 2.0 / r.sw.to_f32()
     proj.m[9] -= jy * 2.0 / r.sh.to_f32()
@@ -588,7 +596,10 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
         r.g.use_program(PR_WORLD)
         for e in near {
             let d = r.draws[e.1]
-            if d.layer == layer { r.one(d, at[e.1]) }
+            if d.layer == layer {
+                r.g.d(1, tag[e.1], 0.0, 0.0, 0.0)
+                r.one(d, at[e.1])
+            }
         }
     }
     r.g.state(ST_DEPTH | ST_LEQUAL)
@@ -717,7 +728,8 @@ fn Render.paint_sky(mut r: Render, many: u32) {
             r.g.fullscreen()
         }
     }
-    r.g.bind_tex(9, TX_SKY)
+    // A half painted horizon would show its tiles.
+    if r.sky_left == 0 { r.g.bind_tex(9, TX_SKY) }
 }
 fn Render.one(mut r: Render, d: Draw, at: u32) {
     r.g.d(0, at.to_f32(), 0.0, 0.0, 0.0)
@@ -727,10 +739,22 @@ fn Person.where_at(q: Person) -> V3 { v3(q.root.m[12], q.root.m[13] + 1.2, q.roo
 fn Render.someone(mut r: Render, k: u64, at: u32, eye: V3, least: u64) {
     let q = r.people[k]
     let d = q.where_at().sub(eye).length() / (if q.kind == H_TITAN { 4.0f32 } else { 1.0f32 })
-    let lod: u64 = if d < 14.0 { 0 } else if d < 40.0 { 1 } else { 2 }
+    let lod: u64 = if d < 7.0 && !r.mobile { 0 } else if d < 20.0 { 1 } else { 2 }
     let g = r.body[q.kind.to_u64()][if lod < least { least } else { lod }]
     r.g.d(0, at.to_f32(), 0.0, 0.0, 0.0)
     r.g.draw(VA_BODY + q.kind, g.first, g.count, 1)
+}
+
+/// The tag of a drifting isle or rock, so last frame's picture can follow it: 0 for what stands still, or when all tags are out.
+fn Render.moved(mut r: Render, k: u64, d: Draw) -> f32 {
+    if k >= r.was_draw.len() || r.moves.len() > 30 || d.layer > 1 { return 0.0 }
+    let w = r.was_draw[k]
+    if w.0 != d.vao || w.1 != d.r.first { return 0.0 }
+    let gap = w.2.point(V3 {}).sub(d.m.point(V3 {})).len2()
+    let turn = absf(w.2.m[0] - d.m.m[0]) + absf(w.2.m[5] - d.m.m[5]) + absf(w.2.m[8] - d.m.m[8])
+    if gap > 9.0 || gap < 0.000001 && turn < 0.00001 { return 0.0 }
+    r.moves.push(w.2.mul(d.m.inverse()))
+    (31 + r.moves.len()).to_f32()
 }
 
 /// Trades pixels for smoothness when a device falls behind.
