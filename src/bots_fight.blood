@@ -241,13 +241,14 @@ fn Match.bt_moves(mut m: Match, i: u64, mut b: Brain, s: Snap, tier: u64, mine: 
     let level = absf(up) < 2.4
     let pause = BT_PAUSE[tier] + m.minds.rng.pick(BT_PAUSE[tier])
     // Vane lives by her hands being quick.
-    if f.kind == H_VANE { pause = pause * 2 / 3 }
+    if f.kind == H_VANE { pause = pause / 2 }
     let awake = m.minds.rng.f() < BT_COMBO[tier] * 0.5
     // How close this one is to being finished, edges counted as percent.
     let ripe = if hero { o.pct + fmax(15.0 - b.brink, 0.0) * 4.0 } else { 90.0 }
-    let down = s.stun > 8
+    // Whoever threw the bolas is waiting for them to land.
+    let down = s.stun > 8 || f.kind == H_VANE && o.stun > 8 && o.by == i.to_u32() && o.by_t > 0.06
     let arm = GIRTH[o.kind.to_u64()] - 0.4
-    b.fire = b.see && s.up && !(f.kind == H_BASTION && d > 4.6 + arm || f.kind == H_KAEL && d > 4.2 + arm) && d < 34.0 && absf(up) < (if f.kind == H_VANE || f.kind == H_SERA { 20.0 } else { 3.0 })
+    b.fire = b.see && s.up && !(f.kind == H_BASTION && d > 4.6 + arm || f.kind == H_KAEL && d > 4.2 + arm) && d < 34.0 && (if f.kind == H_VANE || f.kind == H_SERA { absf(up) < 20.0 } else { up < 3.0 && up > -2.0 })
     // Zero-point discharge: crowded and ripe.
     if f.mods.vent && f.cd[4] <= 0.0 && f.pct > 70.0 && (d < 5.0 || f.pct > 120.0) && awake { let _ = b.tap(B_RELIC, 3) }
     if f.kind == H_BASTION && q && m.bt_rescue(i, mut b, tier) { return }
@@ -257,7 +258,7 @@ fn Match.bt_moves(mut m: Match, i: u64, mut b: Brain, s: Snap, tier: u64, mine: 
     match f.kind {
         0 => {
             if r && hero && b.see && d > 3.0 && d < 17.0 && absf(up) < 5.0 && ripe > 95.0 && (down || ripe > 120.0) && (e && f.pct < 130.0 || m.bt_firm(f.p, s.p.sub(f.p), d, d + 9.0)) {
-                b.bt_mean(B_R, who, V3 {}, 45.0, 0.16, pause)
+                b.bt_mean(B_R, who, V3 {}, 45.0, 0.18, pause)
                 b.cast_t = 20
             } else if q && b.see && d > 3.0 && d < 20.0 { b.bt_mean(B_Q, who, V3 {}, 40.0, 0.07, pause) } else if w && hero && s.ground && b.brink < 7.0 && d > 5.0 && d < 13.0 && level { b.bt_mean(B_W, NOBODY, s.p.add(s.v.scale(0.5)).up(d * 0.16 - 0.4), 0.0, 0.10, pause) } else if e && hero && d < 3.6 && !down && mine > 7.0 && m.minds.rng.f() < 0.35 {
                 // Out of arm's reach.
