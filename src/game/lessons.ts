@@ -38,7 +38,7 @@ export class Lessons {
   }
   private held = ''
   /** The keys of the device in hand. */
-  private keys() { const d = this.dev(), s = this.list[this.i], n = this.card.querySelector('.ks'); if (!s || !n || d === this.held) return; this.held = d; const K = KEYS[d]; n.replaceChildren(...s.keys.flatMap((k) => (K[k] ?? '').split(' ').filter(Boolean)).map((w) => { const e = document.createElement('span'); e.className = 'kc'; e.textContent = w; return e })) }
+  private keys() { const d = this.dev(), s = this.list[this.i], n = this.card.querySelector('.ks'); if (!s || !n || d === this.held) return; this.held = d; const K = KEYS[d]; n.replaceChildren(...s.keys.flatMap((k) => k === 'move' && d === 'keys' ? K[k].split(' ') : [K[k] ?? '']).filter(Boolean).map((w) => { const e = document.createElement('span'); e.className = 'kc'; e.textContent = w; return e })) }
   show(on: boolean) { this.card.style.visibility = on ? '' : 'hidden' }
   dispose() { this.card.remove() }
 }

@@ -27,7 +27,7 @@ export class Game {
   readonly cam = new THREE.PerspectiveCamera(50, 1, 0.1, 2600); readonly arm = new ActionCamera(this.cam); readonly input: Input; readonly ui: UI; readonly sound: Sound; readonly cast = new Cast(); readonly feel: Feel; readonly live: Live; readonly watch: Watch
   private level: Quality = 'high'; private bloom = 0.5; private dim = 0; private redraw = 0; private asked = 0; private stale = false
   constructor(readonly engine: Engine, canvas: HTMLCanvasElement, private host: HTMLElement) {
-    this.input = new Input(canvas); this.ui = new UI(host); this.sound = new Sound(); this.feel = new Feel(engine, this.arm, this.input); this.live = new Live(engine, this.cast, this.cam); this.watch = new Watch(engine, (q) => this.setLevel(q)); this.input.on_ = false; this.cam.layers.enable(7)
+    this.input = new Input(canvas); this.ui = new UI(host); this.ui.owned = (c) => Object.entries(this.input.binds).some(([a, l]) => a !== 'pause' && l.includes(c)); this.sound = new Sound(); this.feel = new Feel(engine, this.arm, this.input); this.live = new Live(engine, this.cast, this.cam); this.watch = new Watch(engine, (q) => this.setLevel(q)); this.input.on_ = false; this.cam.layers.enable(7)
     this.input.thumbs = this.ui.thumbs; this.level = engine.quality; this.size(); addEventListener('resize', () => this.size()); this.wire(canvas); this.settle()
   }
   static async open(canvas: HTMLCanvasElement, host: HTMLElement) {
@@ -65,7 +65,7 @@ export class Game {
   private podium: Podium | null = null
   private async results() {
     const f = this.fight!, m = f.m, U = this.ui; this.state = 'busy'; this.input.on_ = false; this.input.unlock(); this.cast.leave(); this.fx!.kit.root.visible = false; const squad = await this.live.open(this.world!, 'results', f.hero, m); this.feel.reset(); this.dim = 1; U.show('none'); this.state = 'results'; if (m.winner === 0) this.sound.voice(f.hero, 'win')
-    this.podium = new Podium(this.host, m, squad, TEAMS[U.prefs.teams], () => { this.podium = null; U.show('results', { match: m }) })
+    this.podium = new Podium(this.host, m, squad, TEAMS[U.prefs.teams], U.prefs.calm, () => { this.podium = null; U.show('results', { match: m }) })
   }
   private wire(canvas: HTMLCanvasElement) {
     const U = this.ui, S = this.sound, wake = () => S.unlock(); for (const k of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(k, wake, { capture: true })
@@ -83,7 +83,7 @@ export class Game {
   /** Carries settings to where they work. */
   private settle(key?: keyof Prefs) {
     const P = this.ui.prefs, e = this.engine, all = key === undefined, is = (...k: (keyof Prefs)[]) => all || k.includes(key!)
-    if (is('master', 'music', 'sfx', 'voice', 'ambient', 'ui', 'mute')) this.sound.setVolumes(P); if (is('fov')) this.arm.style.fov = lens(P.fov); if (is('shake', 'calm')) this.arm.motion = P.shake * (P.calm ? 0.25 : 1)
+    if (is('master', 'music', 'sfx', 'voice', 'ambient', 'ui', 'mute')) this.sound.setVolumes(P); if (is('fov')) this.arm.style.fov = lens(P.fov); if (is('shake', 'calm')) this.arm.motion = P.shake * (P.calm ? 0.25 : 1); if (is('calm')) this.live.calm = P.calm
     if (is('sens')) this.input.sens = P.sens; if (is('padSens')) this.input.padSens = P.padSens; if (is('invertY')) this.input.invertY = P.invertY; if (is('rumble')) this.feel.rumble = P.rumble; if (is('flash', 'calm')) this.feel.flash = this.cast.flash = P.flash && !P.calm
     if (is('teams')) { this.cast.team = TEAMS[P.teams]; this.cast.retint(this.fight?.m ?? null); this.fx?.teams(...TEAMS[P.teams]) } if (is('glow')) this.glow(); if (is('scale') && e.sharp !== P.scale) { e.sharp = P.scale; this.size() }
     if (this.fight) { this.fight.help = P.aimHelp; this.fight.holdSlide = P.holdSlide }
