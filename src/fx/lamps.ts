@@ -6,7 +6,7 @@ type Lamp = { l: THREE.PointLight; t0: number; life: number; power: number; rise
 /** A few real lights, lent to whatever shines most. They are in the scene from the start, so no shader is ever rebuilt. */
 export class Lamps {
   private all: Lamp[]; private want: { p: THREE.Vector3; hue: number; power: number; r: number; on: boolean }[] = Array.from({ length: 24 }, () => ({ p: new THREE.Vector3(), hue: 0, power: 0, r: 8, on: false })); private n = 0; private flashes: { p: THREE.Vector3; hue: number; power: number; r: number; t: number; life: number }[] = Array.from({ length: 16 }, () => ({ p: new THREE.Vector3(), hue: 0, power: 0, r: 8, t: -9, life: 0.1 })); private f = 0
-  constructor(scene: THREE.Object3D, count: number, private eye: THREE.Vector3) { this.all = Array.from({ length: count }, () => { const l = new THREE.PointLight(0xffffff, 0, 9, 1.7); l.castShadow = false; l.position.set(0, -500, 0); scene.add(l); return { l, t0: 0, life: 0, power: 0, rise: 0, score: 0 } }) }
+  constructor(scene: THREE.Object3D, count: number, private eye: THREE.Vector3) { this.all = Array.from({ length: count }, () => { const l = new THREE.PointLight(0xffffff, 0, 9, 1.7); l.castShadow = false; l.userData.spell = true; l.position.set(0, -500, 0); scene.add(l); return { l, t0: 0, life: 0, power: 0, rise: 0, score: 0 } }) }
   /** A light for this frame only. Power about 1 (a spark) to 10 (a great blow). */
   hold(p: V3, hue: Hue, power: number, r = 7) { const w = this.want[this.n]; if (!w) return; this.n++; w.p.set(p.x, p.y, p.z); w.hue = HUE[hue]; w.power = power; w.r = r }
   /** A flash that dies away by itself. */

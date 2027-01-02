@@ -31,14 +31,14 @@ export class ActionCamera {
   /** A post, a cable, a lone trunk: with the view free on both sides of it the eye passes by instead of jumping forward. */
   private thin(at: THREE.Vector3, far: number, ray: Ray) { const free = (v: THREE.Vector3, k: number) => { E.copy(at).addScaledVector(v, k); return ray(E, D, far + 0.3) > far + 0.2 }; E.copy(at).addScaledVector(D, far); const back = B_.copy(D).negate(); return ray(E, back, 0.5) > 0.45 && ((free(R, 0.95) && free(R, -0.95)) || (free(U, 0.95) && free(U, -0.95))) }
   update(dt: number, s: Subject, yaw: number, pitch: number, ray: Ray | null) {
-    dt = Math.min(dt, 0.1); this.t += dt; this.pitch = pitch += (this.loftPitch - pitch) * this.loft; const c = this.cam, k = this.style, cp = Math.cos(pitch), m = this.motion
+    dt = Math.min(dt, 0.1); this.t += dt; this.pitch = pitch += (this.loftPitch - pitch) * this.loft; const c = this.cam, k = this.style, cp = Math.cos(pitch), m = this.motion * (1 - this.grand * 0.75) // blows do not shove the eye about while a great art fills the picture
     F.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp); R.set(-Math.cos(yaw), 0, Math.sin(yaw)); U.crossVectors(R, F)
     const sp = Math.hypot(s.v.x, s.v.z), all = Math.hypot(sp, s.v.y)
     if (!this.set_) { this.foot.set(s.p.x, s.p.y, s.p.z); this.arm = k.dist; this.side = k.side; this.set_ = true }
     // sideways nearly rigid, and a little ahead of a fall, so the ground to come is seen; height softer so steps and small hops do not jolt the view; never more than a metre behind, two when a blow tears it away
     const kx = damp(26, dt), fell = s.v.y < -6, ky = damp(fell ? 30 : s.v.y > 9 ? 22 : 11, dt), lead = fell ? Math.max(s.v.y + 6, -24) * 0.05 : 0; this.foot.x += (s.p.x - this.foot.x) * kx; this.foot.z += (s.p.z - this.foot.z) * kx; this.foot.y += (s.p.y + lead - this.foot.y) * ky
     O.set(s.p.x - this.foot.x, s.p.y - this.foot.y, s.p.z - this.foot.z); const give = 1 - lead + this.loft; if (O.length() > give) this.foot.add(O.setLength(O.length() - give))
-    const fast = THREE.MathUtils.smoothstep(all, 7, 26), want = (k.dist * (s.h / 1.8) ** 0.8 + fast * 1.0 + this.loft * 2.2 + this.slide * 0.3 + this.grand * 2.6) * (1 - this.aim * 0.42), side = k.side * Math.max(1, s.h / 1.9) ** 1.7 * (1 + this.aim * 0.15)
+    const fast = THREE.MathUtils.smoothstep(all, 7, 26), want = (k.dist * (s.h / 1.8) ** 0.8 + fast * 1.0 + this.loft * 2.2 + this.slide * 0.3 + this.grand * 1.7) * (1 - this.aim * 0.42), side = k.side * Math.max(1, s.h / 1.9) ** 1.7 * (1 + this.aim * 0.15)
     P.copy(this.foot); P.y += s.h * (k.up - this.slide * 0.3); let sd = side
     if (ray) { D.copy(R); sd = Math.max(0.05, Math.min(side, ray(P, D, side + 0.3) - 0.3)) } this.side += (sd - this.side) * damp(sd < this.side ? 40 : 7, dt)
     Q.copy(P).addScaledVector(R, this.side).addScaledVector(U, 0.12); let len = want
@@ -58,6 +58,6 @@ export class ActionCamera {
     this.dir.copy(F)
     if (this.ko) { const o = this.ko; o.t += dt; const a = THREE.MathUtils.smoothstep(o.t, 0, 0.3); D.subVectors(o.at, c.position).normalize(); this.dir.lerp(D, a).normalize(); this.zoom -= a * 1.6 * dt * 60 * 0.2; if (o.t >= o.len) this.ko = null }
     E.copy(c.position).add(this.dir); c.up.set(0, 1, 0); c.lookAt(E); c.rotateZ((this.roll * 0.5 + this.lean + noise(t, 3) * sh * 0.05) * m); if (sh > 0) { c.rotateX(noise(t, 4) * sh * 0.022); c.rotateY(noise(t, 5) * sh * 0.022) }
-    const f = k.fov + fast * 12 + this.slide * 6 + this.tall * 13 + this.grand * 5 - this.aim * 14; this.fov += (f - this.fov) * damp(f > this.fov ? 9 : 4, dt); const fv = THREE.MathUtils.clamp(this.fov + this.zoom * (0.4 + m * 0.6), 18, 105); if (Math.abs(fv - c.fov) > 0.01) { c.fov = fv; c.updateProjectionMatrix() } c.updateMatrixWorld()
+    const f = k.fov + fast * 12 + this.slide * 6 + this.tall * 13 + this.grand * 4 - this.aim * 14; this.fov += (f - this.fov) * damp(f > this.fov ? 9 : 4, dt); const fv = THREE.MathUtils.clamp(this.fov + this.zoom * (0.4 + m * 0.6), 18, 105); if (Math.abs(fv - c.fov) > 0.01) { c.fov = fv; c.updateProjectionMatrix() } c.updateMatrixWorld()
   }
 }

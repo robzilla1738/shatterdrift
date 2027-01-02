@@ -15,11 +15,11 @@ fx.sky = 'rain' | 'gust' | 'ash' | 'moon' | '' | null       // null: follows m.w
 | --- | --- |
 | `pool.ts` | the clock, the palette (`HUE`: heart, body, drawn edge, glow), `Batch`: many copies in one buffer, written at birth |
 | `bits.ts` `atlas.ts` | flat marks: stars, sparks, flames, drops, dust |
-| `ribbons.ts` `looks.ts` | strips and trails of lightning, water, fire, wind, dust, chain, ice; forked lightning |
+| `ribbons.ts` `looks.ts` | strips and trails of lightning, water, fire, wind, dust, chain, ice; forked lightning; `arc` is one bold bolt held between two moving places (Wren's Aether Arc, drawn each frame by `Fx.aether`) |
 | `forms.ts` | `Blades` (sickles and rings), `Shells` (whirlwinds, domes, columns), `Floors` (marks that follow the ground, or a wall with `face`) |
 | `chips.ts` | solid stone and ice that fly, bounce once and lie; petals, leaves, grass |
-| `made.ts` | boulder, pillar, crystal wall, Titan's Hand, harpoon, pylon; `Ghosts` |
-| `lamps.ts` | a fixed number of real lights lent to whatever shines most |
+| `made.ts` | boulder, pillar, crystal wall, Titan's Hand (`public/nature/titan_hand.glb`, carved and boned by tools/world/titan_hand.py, which prints the joints kept in `JOINTS`), harpoon, pylon; `Ghosts` |
+| `lamps.ts` | a fixed number of real lights lent to whatever shines most. They carry `userData.spell`: on people they lie only on what they almost touch and draw the nearest edges, never dye a body (`CelLighting.direct` in render/cel.ts; `broad` widens it for great stones) |
 | `kit.ts` | the blows all of these make together: `impact`, `quake`, `turf`, `splash`, `whirl` |
 | `hear.ts` `index.ts` | what each event, and each thing still going on, looks like |
 

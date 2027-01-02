@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { T, type N } from '../render/tsl'
 import { air } from '../render/air'
 import { CelMaterial, addInk } from '../render/cel'
+import { loadGLB } from '../render/load'
 import { loadKit, maps, pal, stones } from '../world/nature/kit'
 import type { V3, Zone } from '../core/types'
 const { Fn, attribute, cameraPosition, clamp, float, fract, max, mix, normalize, normalWorld, positionWorld, sin, smoothstep, texture, uniform, varying, vec2, vec3, abs } = T
@@ -9,11 +10,13 @@ const { Fn, attribute, cameraPosition, clamp, float, fract, max, mix, normalize,
 const heat = uniform(0).onObjectUpdate(({ object }: any) => object.userData.heat ?? 0) as N, hueOf = uniform(new THREE.Color()).onObjectUpdate(({ object }: any) => object.userData.hue ?? AETHER) as N, AETHER = new THREE.Color(0.1, 1.9, 0.5)
 const V = new THREE.Vector3(), W = new THREE.Vector3(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), sat = (x: number) => Math.min(1, Math.max(0, x)), out = (t: number) => 1 - (1 - sat(t)) ** 3
 /** Stone cut from this land: bands of light over its grain, turf where it faces the sky, and power in its cracks. */
-function livingStone(moss: number, grain = 0.34) {
+function livingStone(moss: number, grain = 0.34, carved = false) {
   const r = varying(attribute('rest', 'vec3')) as N, n = normalize(varying(attribute('restN', 'vec3'))) as N, c = varying(attribute('color', 'vec3')) as N, w0 = abs(n).pow(4), w = w0.div(w0.x.add(w0.y).add(w0.z)), q = r.mul(grain), tri = (m: THREE.Texture, k: number): N => (texture(m, q.zy.mul(k)) as N).mul(w.x).add((texture(m, q.xz.mul(k)) as N).mul(w.y)).add((texture(m, q.xy.mul(k)) as N).mul(w.z))
   const s = tri(maps.rock, 1).toVar(), b = tri(air.noise, 0.5).toVar(), tone = s.z.sub(0.5).mul(0.95).add(0.5).add(c.y.mul(0.3)).sub(c.z.mul(0.42)).add(b.g.sub(0.5).mul(0.35)), step3 = smoothstep(0.24, 0.3, tone).mul(0.34).add(smoothstep(0.5, 0.57, tone).mul(0.36)).add(smoothstep(0.76, 0.82, tone).mul(0.3))
-  const rock = mix(vec3(0.115, 0.1, 0.09), vec3(0.47, 0.42, 0.345), step3).mul(c.x.mul(0.45).add(0.55)), up = normalWorld.y.mul(0.72).add(b.b.mul(0.5)).add(moss - 0.62), g = smoothstep(0.58, 0.64, up), turf = mix(pal.leaf.mul(1.1), pal.tip, smoothstep(0.5, 0.58, b.a)), m = new CelMaterial({ kind: 'stone', colorNode: mix(rock, turf, g) })
-  const vein = smoothstep(0.026, 0.009, abs(b.r.sub(0.5))).max(smoothstep(0.72, 0.92, c.z).mul(0.5)), near = smoothstep(0.1, 0.0, abs(b.r.sub(0.5))); (m as any).emissiveNode = hueOf.mul(vein.mul(1.5).add(near.mul(0.22))).mul(heat).mul(g.oneMinus().mul(0.8).add(0.2)); m.name = 'fx made stone'; return m
+  const rock = mix(vec3(0.115, 0.1, 0.09), vec3(0.47, 0.42, 0.345), step3).mul(c.x.mul(0.45).add(carved ? 0.4 : 0.55)), up = normalWorld.y.mul(0.72).add(b.b.mul(0.5)).add(moss - 0.62), g = smoothstep(0.58, 0.64, up), turf = mix(pal.leaf.mul(1.1), pal.tip, smoothstep(0.5, 0.58, b.a)), m = new CelMaterial({ kind: 'stone', colorNode: mix(rock, turf, g) })
+  const vein = smoothstep(0.026, 0.009, abs(b.r.sub(0.5))).max(smoothstep(0.72, 0.92, c.z).mul(0.5)), near = smoothstep(0.1, 0.0, abs(b.r.sub(0.5))); m.broad = 2.6; m.name = 'fx made stone'
+  // What was carved by hand shines from its own grooves alone, in two clean steps.
+  ;(m as any).emissiveNode = carved ? hueOf.mul(smoothstep(0.46, 0.54, c.z).mul(0.2).add(smoothstep(0.68, 0.76, c.z).mul(0.62))).mul(heat) : hueOf.mul(vein.mul(1.5).add(near.mul(0.22))).mul(heat).mul(g.oneMinus().mul(0.8).add(0.2)); return m
 }
 type Part = { from: string; at: [number, number, number]; size: [number, number, number]; turn?: [number, number, number]; bone?: number }
 /** Joins stones of the kit, each squeezed into its box, into one shape. */
@@ -38,12 +41,14 @@ function crystalStuff() {
   const n = normalWorld as N, v = normalize(cameraPosition.sub(positionWorld)), f = float(1).sub(n.dot(v).clamp(0, 1)), b = (texture(air.noise, positionWorld.xy.mul(0.16).add(positionWorld.z.mul(0.13)).sub(v.xy.mul(0.1))) as N).toVar(), face = varying(fract(sin(attribute('normal', 'vec3').dot(vec3(12.3, 45.1, 31.7)).mul(9)).mul(437.5))) as N, m = new CelMaterial({ kind: 'crystal', colorNode: hueOf.mul(mix(0.05, 0.4, face.mul(face))).add(vec3(0.015, 0.035, 0.05)) })
   ;(m as any).emissiveNode = hueOf.mul(smoothstep(0.55, 0.6, b.b).mul(0.13).add(smoothstep(0.016, 0, abs(b.r.sub(0.5))).mul(0.6)).add(f.pow(3).mul(0.5)).add(0.015)).add(vec3(1, 1, 1).mul(smoothstep(0.9, 0.96, f)).mul(0.35)).mul(heat.mul(1.6).add(0.55)); m.name = 'fx made crystal'; return m
 }
+/** Where its joints lie, as titan_hand.py prints them. */
+const JOINTS = [[0, -2.9, 0], [0, 0, 0], [1.06, 4.05, -0.03], [1.36, 5.06, 0.08], [1.57, 5.94, 0.35], [0, 4.03, 0], [-0.14, 5.36, 0.05], [-0.19, 6.37, 0.3], [-0.81, 3.77, -0.08], [-1.25, 4.86, -0.05], [-1.54, 5.78, 0.18], [-1.59, 3.39, -0.03], [-2.08, 4.13, 0.15], [-2.39, 4.6, 0.34], [0.91, 1.39, 0.58], [1.65, 2.14, 0.94], [2.36, 3.32, 1.53]]
 type Pool = { all: THREE.Object3D[]; n: number }
 export class Made {
   root = new THREE.Group(); ready = false; private pools: Record<string, Pool> = {}; private make: Record<string, () => THREE.Object3D> = {}; private hands = new Map<THREE.Object3D, THREE.Bone[]>()
   constructor() { this.root.name = 'made' }
   async load(base?: string) {
-    await loadKit(base); const rock = livingStone(0.42), turfy = livingStone(0.66, 0.5), glass = crystalStuff(), steel = new CelMaterial({ kind: 'metal', color: 0xb8bcc4, roughness: 0.3 }), brass = new CelMaterial({ kind: 'metal', color: 0xb07a38, roughness: 0.4 }), lit = new THREE.MeshBasicNodeMaterial(); lit.colorNode = hueOf.mul(heat.add(0.6))
+    const [, hand] = await Promise.all([loadKit(base), loadGLB((base ?? './nature/') + 'titan_hand.glb')]); hand.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) this.fist = (o as THREE.Mesh).geometry }); const rock = livingStone(0.42), turfy = livingStone(0.66, 0.5), glass = crystalStuff(), steel = new CelMaterial({ kind: 'metal', color: 0xb8bcc4, roughness: 0.3 }), brass = new CelMaterial({ kind: 'metal', color: 0xb07a38, roughness: 0.4 }), lit = new THREE.MeshBasicNodeMaterial(); lit.colorNode = hueOf.mul(heat.add(0.6))
     const solid = (g: THREE.BufferGeometry, m: THREE.Material, ink = 2.4, tint = 0x17130f) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (ink) { o.userData.ink = { width: ink, color: tint }; addInk(o) } return o }
     const ball = join([{ from: 'boulder1', at: [0, 0, 0], size: [1.85, 1.65, 1.75] }], 1)
     const c = ['col0', 'col1', 'col2', 'col3', 'col4'], post = join([{ from: c[0], at: [0, 1.35, 0], size: [1.35, 3.75, 1.3], turn: [0.03, 0.4, -0.02] }, { from: c[1], at: [0.72, 0.65, 0.2], size: [0.8, 2.6, 0.9], turn: [0, 0.9, -0.1] }, { from: c[2], at: [-0.7, 0.4, 0.3], size: [0.85, 2.2, 0.8], turn: [0.06, 2, 0.12] }, { from: c[3], at: [0.15, 0.25, -0.75], size: [0.95, 1.9, 0.75], turn: [-0.12, 0.3, 0.02] }, { from: c[4], at: [-0.35, 0.05, 0.82], size: [0.7, 1.3, 0.6], turn: [0.16, 1.2, 0] }, { from: c[0], at: [-0.1, 3.05, 0.05], size: [0.9, 0.5, 0.95], turn: [0.08, 1.1, 0.05] }], 1)
@@ -53,28 +58,33 @@ export class Made {
       boulder: () => solid(ball, turfy), pillar: () => solid(post, rock), wall: () => { const o = solid(facets(wall), glass, 2.2, 0x07222b); o.userData.hue = new THREE.Color(0.08, 0.95, 1.05); return o },
       harpoon: () => { const g = new THREE.Group(); g.add(solid(barb, steel), solid(pron, steel)); const s = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.34, 8), lit); s.position.y = -0.3; s.userData.hue = new THREE.Color(0.25, 1.1, 2.4); s.userData.heat = 1; g.add(s); return g },
       pylon: () => { const g = new THREE.Group(), leg = (a: number) => { const b = solid(new THREE.BoxGeometry(0.1, 0.55, 0.16), brass, 1.8); b.position.set(Math.cos(a) * 0.24, 0.16, Math.sin(a) * 0.24); b.rotation.set(0, -a, 0.5); g.add(b) }; for (let i = 0; i < 3; i++) leg(i * 2.094); const b = solid(new THREE.CylinderGeometry(0.14, 0.2, 0.5, 8), steel, 2); b.position.y = 0.42; const o = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), lit); o.scale.y = 1.5; o.position.y = 0.95; o.userData.hue = new THREE.Color(0.2, 1.3, 2.6); o.userData.heat = 1; g.add(b, o); g.userData.orb = o; return g },
-      hand: () => this.hand(livingStone(0.5, 0.2)),
+      hand: () => this.hand(livingStone(0.34, 0.17, true)),
     }; this.ready = true; for (const k in this.make) { const o = this.get(k)!; o.position.y = -900 } // all in sight once, so that nothing is built in the middle of a fight
   }
+  private fist: THREE.BufferGeometry | null = null
+  /** The carved hand of titan_hand.py on its bones: arm, hand, three for each finger from the first to the last, three for the thumb. */
   private hand(m: THREE.Material) {
-    const parts: Part[] = [], bones: THREE.Bone[] = [], bone = (x: number, y: number, z: number, up: number) => { const b = new THREE.Bone(); b.position.set(x, y, z); bones.push(b); if (up >= 0) bones[up].add(b); return bones.length - 1 }, arm = bone(0, 0, 0, -1), palm = bone(0, 3.2, -0.9, arm), c = ['col0', 'col1', 'col2', 'col3', 'col4']
-    parts.push({ from: 'col1', at: [0, 0.7, -0.95], size: [1.9, 3.4, 1.5], turn: [0, 0.2, 0], bone: arm }, { from: 'col3', at: [0.25, 2.5, -0.95], size: [1.75, 1.5, 1.45], turn: [0, 1.7, 0.05], bone: arm }, { from: 'col0', at: [-0.15, 3.1, -0.9], size: [1.8, 0.8, 1.5], turn: [0.05, 0.5, -0.05], bone: palm }, { from: 'col2', at: [-0.62, 4.5, -0.95], size: [1.75, 2.5, 1.15], turn: [0, 0.1, 0.03], bone: palm }, { from: 'col4', at: [0.68, 4.4, -0.95], size: [1.6, 2.3, 1.2], turn: [0, 3.2, -0.04], bone: palm }, { from: 'boulder0', at: [1.15, 3.95, -0.6], size: [1.1, 1.7, 1.2], turn: [0, 0, -0.35], bone: palm })
-    for (let f = 0; f < 4; f++) { const x = -1.15 + f * 0.77, y0 = 5.62 + [0, 0.16, 0.2, 0.02][f], L = [[0.95, 0.72, 0.68], [1.25, 0.9, 0.78], [1.3, 0.98, 0.8], [1.1, 0.88, 0.74]][f]; let y = y0, up = palm, py = 3.2, pz = -0.9, px = 0; for (let j = 0; j < 3; j++) { const b = bone(x - px, y - py, -0.95 - pz, up), w = 0.72 - j * 0.09; parts.push({ from: c[(f * 2 + j) % 5], at: [x, y + L[j] / 2, -0.95], size: [w, L[j] * 1.1, w * 1.02], turn: [0, (f + j) * 1.57, (j % 2 ? 0.04 : -0.04)], bone: b }); if (j < 2) parts.push({ from: 'stone0', at: [x, y + L[j], -1.02], size: [w * 0.82, 0.42, w * 0.8], bone: b }); up = b; px = x; py = y; pz = -0.95; y += L[j] } }
-    { let up = palm, px = 0, py = 3.2, pz = -0.9, x = 1.5, y = 3.9; const d = [0.66, 0.75], L = [1.25, 0.95, 0.8]; for (let j = 0; j < 3; j++) { const b = bone(x - px, y - py, -0.6 - pz, up), w = 0.8 - j * 0.1; parts.push({ from: c[(j + 3) % 5], at: [x + d[0] * L[j] / 2, y + d[1] * L[j] / 2, -0.6], size: [w, L[j] * 1.15, w], turn: [0, 0, -0.72], bone: b }); up = b; px = x; py = y; pz = -0.6; x += d[0] * L[j]; y += d[1] * L[j] } }
-    const g = join(parts, 1, true), k = new THREE.SkinnedMesh(g, m); k.add(bones[0]); k.updateMatrixWorld(true); k.bind(new THREE.Skeleton(bones)); k.castShadow = k.receiveShadow = true; k.frustumCulled = false; k.userData.ink = { width: 2.8, color: 0x17130f }; addInk(k); this.hands.set(k, bones); return k
+    const g = this.fist!.clone(), bones = JOINTS.map(() => new THREE.Bone()); JOINTS.forEach((p, i) => { const up = i === 0 ? -1 : i === 1 ? 0 : (i - 2) % 3 ? i - 1 : 1, q = JOINTS[up] ?? [0, 0, 0]; bones[i].position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); if (up >= 0) bones[up].add(bones[i]) })
+    g.setAttribute('rest', g.attributes.position); g.setAttribute('restN', g.attributes.normal); const k = new THREE.SkinnedMesh(g, m); k.add(bones[0]); k.updateMatrixWorld(true); k.bind(new THREE.Skeleton(bones)); k.castShadow = k.receiveShadow = true; k.frustumCulled = false; k.userData.ink = { width: 2.8, color: 0x17130f }; addInk(k); this.hands.set(k, bones); return k
   }
   /** Curl of the fingers 0 open .. 1 shut, and how far the whole hand bows forward. */
-  pose(o: THREE.Object3D, curl: number, bow: number, spread: number) { const b = this.hands.get(o); if (!b) return; b[0].rotation.x = bow * 0.35; b[1].rotation.x = bow * 0.65; for (let f = 0; f < 4; f++) for (let j = 0; j < 3; j++) { const q = b[2 + f * 3 + j]; q.rotation.x = [0.62, 1.0, 0.78][j] * curl - 0.32 * spread * (j ? 0.4 : 1) + Math.sin(f * 1.7) * 0.05; if (!j) q.rotation.z = (1.5 - f) * 0.13 * spread - (1.5 - f) * 0.05 * curl } for (let j = 0; j < 3; j++) { const q = b[14 + j]; q.rotation.set([0.5, 0.35, 0.3][j] * curl, [-0.75, -0.2, 0][j] * curl, [0.42, 0.55, 0.4][j] * curl - (j ? 0 : 0.25 * spread)) } }
+  pose(o: THREE.Object3D, curl: number, bow: number, spread: number) {
+    const b = this.hands.get(o); if (!b) return; b[0].rotation.x = bow * 0.35; b[1].rotation.x = bow * 0.65
+    for (let f = 0; f < 4; f++) for (let j = 0; j < 3; j++) { const q = b[2 + f * 3 + j], late = Math.min(1, Math.max(0, curl * 1.25 - f * 0.08)); q.rotation.set([0.95, 1.25, 0.85][j] * late - 0.2 * spread * (j ? 0.4 : 1) + Math.sin(f * 1.7) * 0.05, 0, j ? 0 : (1.5 - f) * (0.05 * curl - 0.09 * spread)) }
+    for (let j = 0; j < 3; j++) b[14 + j].rotation.set([0.35, 0.3, 0.3][j] * curl, [-0.75, -0.1, 0][j] * curl, [0.15, 0.35, 0.5][j] * curl - (j ? 0 : 0.15 * spread))
+  }
   /** One thing of a kind for this frame; give its place. Null until loaded or when too many stand. */
   get(kind: string, most = 6): THREE.Object3D | null { if (!this.ready) return null; const p = (this.pools[kind] ??= { all: [], n: 0 }); if (p.n >= most) return null; let o = p.all[p.n]; if (!o) { o = this.make[kind](); p.all.push(o); this.root.add(o) } p.n++; o.visible = true; return o }
   begin() { for (const k in this.pools) this.pools[k].n = 0 }
   end() { for (const k in this.pools) { const p = this.pools[k]; for (let i = p.n; i < p.all.length; i++) p.all[i].visible = false } }
   /** Points a thing's Y along a direction. */
   point(o: THREE.Object3D, d: V3, roll = 0) { o.quaternion.setFromUnitVectors(UP, V.set(d.x, d.y, d.z).normalize()); if (roll) o.quaternion.multiply(Q.setFromAxisAngle(UP, roll)) }
-  /** Titan's Hand at its moment: bursts up, closes, lifts, then bows and lets fly. */
-  titanHand(z: Zone, size = 1) {
-    const o = this.get('hand', 2); if (!o) return; const thrown = z.power === 1 && z.life - z.t < 0.72, k = thrown ? 0.7 - (z.life - z.t) : 0, rise = out(z.t / 0.24), sink = thrown ? sat((k - 0.34) / 0.36) ** 2 : 0, over = Math.sin(sat(z.t / 0.42) * 3.14159) * 0.5, curl = thrown ? 1 - out(k / 0.13) : out((z.t - 0.1) / 0.2), bow = thrown ? -0.35 + out(k / 0.16) * 1.25 - sat((k - 0.2) / 0.4) * 0.3 : -0.35 * sat((z.t - 0.35) / 0.4)
-    o.position.set(z.p.x - z.dir.x * 0.25, z.p.y - 9 + 9.1 * rise + over - sink * 9, z.p.z - z.dir.z * 0.25); o.rotation.set(0, Math.atan2(z.dir.x, z.dir.z), 0); o.scale.setScalar(size); o.userData.heat = thrown ? 1.5 - k * 2 : 0.7 + 0.5 * Math.sin(z.t * 9); this.pose(o, curl, bow, 1 - curl)
+  /** Titan's Hand at its moment: bursts up, closes, lifts, turns what it holds to its maker, then bows and lets fly. Whoever it caught hangs at `at` above its place; the farther off it is called, the greater it stands. */
+  titanHand(z: Zone, at: number, eye: V3) {
+    const o = this.get('hand', 2); if (!o) return; const u = o.userData as { z?: Zone; size: number }; if (u.z !== z) { u.z = z; u.size = Math.min(1.75, Math.max(1.1, Math.hypot(z.p.x - eye.x, z.p.z - eye.z) / 8.5)) } const s = u.size
+    const thrown = z.power === 1 && z.life - z.t < 0.72, k = thrown ? 0.7 - (z.life - z.t) : 0, rise = out(z.t / 0.24), sink = thrown ? sat((k - 0.34) / 0.36) ** 2 : 0, over = Math.sin(sat(z.t / 0.42) * 3.14159) * 0.5, grip = (z as { mask?: number }).mask ? 0.66 : 0.95, curl = thrown ? grip * (1 - out(k / 0.13)) : grip * out((z.t - 0.1) / 0.2), bow = thrown ? -0.35 + out(k / 0.16) * 1.2 - sat((k - 0.2) / 0.4) * 0.3 : -0.35 * sat((z.t - 0.35) / 0.4)
+    const show = out(z.t / 0.3) * (thrown ? 1 - out(k / 0.14) : 1), yaw = Math.atan2(z.dir.x, z.dir.z) + 1.0 * show, back = 1.35 * s, foot = at - 3 * s, deep = foot + 7.6 * s
+    o.position.set(z.p.x - Math.sin(yaw) * back, z.p.y + foot - deep * (1 - rise + sink) + over, z.p.z - Math.cos(yaw) * back); o.rotation.set(0, yaw, 0); o.scale.setScalar(s); o.userData.heat = thrown ? 1.5 - k * 2 : 0.85 + 0.35 * Math.sin(z.t * 9); this.pose(o, curl, bow, 1 - curl)
   }
   dispose() { this.root.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); if (m.isSkinnedMesh) m.skeleton.dispose() } }); this.root.removeFromParent() }
 }
