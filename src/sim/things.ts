@@ -113,7 +113,7 @@ function meets(m: Sim, q: Shot, f: Body | null, a: V3, b: V3): boolean {
       case 'orb': strike(m, f, o, BLOW(11, 7, 1.6, lifted(A, D, 45), 'q', 'water')); break
       case 'rock': strike(m, f, o, BLOW(10, 9, 3, lifted(A, D, 35), 'slam', 'stone')); return true
       case 'boulder': {
-        const k = clamp(q.power, 1, 3); strike(m, f, o, BLOW(4.4 + 2.2 * k, 6 + 2.8 * k, [0, 1.4, 3.8, 6.4][k], lifted(A, D, k > 1 ? clamp(Math.asin(clamp(D.y, -1, 1)) * 57.3 + 24, 10, 60) : 48), 'q', q.el, { freeze: k - 1, stun: k === 1 ? 0.3 : 0 }))
+        const k = clamp(q.power, 1, 3); strike(m, f, o, BLOW(4.4 + 2.2 * k, 6 + 2.8 * k, [0, 1.4, 3.5, 5.9][k], lifted(A, D, k > 1 ? clamp(Math.asin(clamp(D.y, -1, 1)) * 57.3 + 24, 10, 60) : 48), 'q', q.el, { freeze: k - 1, stun: k === 1 ? 0.3 : 0 }))
         if (k >= 3) return true
         // It hops off them, hanging there to be struck again.
         set(q.v, q.v.x * 0.12, 9.5, q.v.z * 0.12); q.t = Math.max(q.t, 0.25); if (++q.hits >= 3) return true; break
@@ -214,7 +214,7 @@ function hand(m: Sim, z: Field, f: Body | null) {
     const now = go && z.t > 0.35 && (m.pads[f.idx].hit & (1 | 8)) !== 0
     if (z.t >= HAND.hold || now || (!go && z.t > 0.3)) {
       z.step = 1; z.life = z.t + 0.7; z.power = 1; if (f && go) { f.wantT = 99; put(f.dir, level(D, z.dir)) }
-      for (const o of m.f) if (z.mask & ids(o) && o.stance === 'held') { pose(o, 'air'); o.stun = 0; o.hook = null; put(D, z.dir); D.y += 0.3; strike(m, f, o, BLOW(6, 16, 6.2, D, 'r', 'stone', { freeze: 4 })) }
+      for (const o of m.f) if (z.mask & ids(o) && o.stance === 'held') { pose(o, 'air'); o.stun = 0; o.hook = null; put(D, z.dir); D.y += 0.3; strike(m, f, o, BLOW(6, 15.5, 5.6, D, 'r', 'stone', { freeze: 4 })) }
       tell(m, { k: 'fire', who: z.who, what: 'r', seq: 1, p: set(v3(), z.p.x, y, z.p.z), d: own(z.dir), power: 3 })
     }
   }

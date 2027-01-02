@@ -60,3 +60,7 @@ Scenes: `scene=actor&kind=&clip=|act=&actT=&v=x,y,z|stance=&view=front|back|thre
 - Parts are lifted to the floor just before painting: a painter that compares places with the body must add `h.floor` back.
 - `part.soft = (normals, weight)` gives shading a simpler shape than the surface. Faces and hoods need it, or the hard light edge shows every triangle.
 - Judge cloth while the body really travels: the turntable moves the figure by `v`.
+
+## Sera
+
+`sera.py` and `clips_sera.py`. Bones `orbit_0..2` carry her astrolabe orbs; any figure with `orbit_<n>` bones at the root gets them sent round the chest, drawn in to the hands by an act (`orbit` in `actor.ts`). Her sleeve ribbons and waist streamers are the spring group `ribbon`, her skirt `gown`. Orbs light with `glow.right`, jade with `glow.left`.
