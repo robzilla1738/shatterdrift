@@ -3,7 +3,7 @@ import { B, HEROES, TICK, type Hero, type MapData, type Match, type ModeId, type
 import { apart, bounds, frozen, move } from './body'
 import { beastMind } from './beasts'
 import { fall } from './blows'
-import { botMind, mind } from './bots'
+import { botMind, council, mind } from './bots'
 import { type Body, type Sim, hero, idle, living, makeBody, pick, pose, refresh, revive } from './core'
 import { Ground } from './ground'
 import { KEEP, kit } from './kit'
@@ -31,6 +31,7 @@ export function createMatch(o: Setup): Match {
 export function tickMatch(match: Match) {
   const m = match as Sim; m.events.length = 0; m.tick++; m.t += TICK
   if (m.slowT > 0) { m.slowT -= TICK / Math.max(m.pace, 0.1); if (m.slowT <= 0) m.pace = 1 } else m.pace = 1
+  council(m)
   for (const f of m.f) if (!hero(f)) beastMind(m, f, m.minds[f.idx]); else if (f.bot) botMind(m, f, m.minds[f.idx])
   rulesBefore(m)
   for (const f of m.f) {

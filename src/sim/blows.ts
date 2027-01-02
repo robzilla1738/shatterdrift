@@ -13,8 +13,8 @@ export const SHATTER_V = 28
 export const BITE = 0.92
 /** Blows in a row after which a body is thrown clear and out of reach. */
 export const STRING_MAX = 9
-/** A launch this strong ends a broken body. */
-export const LAST_BLOW = 30
+/** A launch this strong ends a broken body, wherever it comes down. Anything less has to send it somewhere. */
+export const LAST_BLOW = 50
 
 export type Hit = {
   dmg: number; base: number; scale: number; dir: V3; what: Act; el: Element
@@ -99,7 +99,7 @@ export function strike(m: Sim, att: Body | null, o: Body, h: Hit): number {
   if (o.combo >= STRING_MAX) { level(W, W); W.y = 0.55; norm(W, W); mul(o.launch, W, Math.max(mag, 19)); o.safe = stop + o.stun + 20; o.comboT = 9 }
   o.mag = mag; o.flying = true; o.spiked = spike; o.drive = false; endAct(o); o.hook = null; o.hookWho = -1; o.latched = false; o.wantT = 99; o.tech = 99
   o.stance = mag > 16 ? 'tumble' : 'air'; o.stanceT = 0
-  if (doomed) { o.doom = 40; o.stun = 100 }
+  if (doomed) { o.doom = 66; o.stun = 130 }
   if (att && !h.far) att.stop = stop
   const at = own(mid(P, o)), who = att?.id ?? -1
   tell(m, { k: 'hit', who, other: o.id, p: at, d: way, mag, dmg, what: h.what, el: h.el })
