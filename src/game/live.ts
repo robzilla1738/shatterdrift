@@ -27,7 +27,8 @@ const HOLLOW: Partial<Record<Shot, Frame>> = {
 }
 export const SHOTS: Partial<Record<MapId, Partial<Record<Shot, Frame>>>> = { crest: CREST, range: CREST, hollow: HOLLOW }
 const V = new THREE.Vector3(), L = new THREE.Vector3(), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt)
-/** How strong the cool light from behind may be before pale things burn out. */
+/** How strong the lamp in front and the cool one behind may be before faces and pale cloth burn out. */
+const KEY: Partial<Record<Kind, number>> = { vane: 2.6, wren: 2.6, sera: 1.7, kael: 3.6, bastion: 4.5 }
 const RIM: Partial<Record<Kind, number>> = { vane: 6.5, wren: 9, sera: 10, kael: 13, bastion: 13 }
 export class Live {
   shot: Shot | '' = ''; private men: { a: Actor; f: Fighter; kind: Kind; t: number }[] = []; private going: { a: Actor; kind: Kind; t: number }[] = []; private t = 0; private turn = 0; private spin = 0; private frame_: Frame = PLAIN.title; private floor = 0; private want: Hero | '' = ''; private run = 0
@@ -60,7 +61,7 @@ export class Live {
     c.position.copy(V); c.up.set(0, 1, 0); c.lookAt(L); if (Math.abs(c.fov - F.fov) > 0.01) { c.fov = F.fov; c.updateProjectionMatrix() } c.updateMatrixWorld()
     l.blur += (F.blur - l.blur) * damp(6, dt); l.focus = V.distanceTo(L) - 0.1 * big
     // one warm light before the figure and a cool one behind its shoulder
-    const at = (o: THREE.PointLight, x: number, y: number, z: number, p: number) => { put(o.position, [x, y, z], big); o.intensity = p }; if (this.shot === 'title') { at(this.key, -2, 2.6, 2.5, 0); at(this.rim, 1.8, 2.4, -2, 0) } else { at(this.key, 1.9, 2.5, 2.8, 5); at(this.rim, -1.5, 2.5, -1.7, this.shot === 'select' ? RIM[this.men[0]?.kind] ?? 11 : 11) }
+    const at = (o: THREE.PointLight, x: number, y: number, z: number, p: number) => { put(o.position, [x, y, z], big); o.intensity = p }; if (this.shot === 'title') { at(this.key, -2, 2.6, 2.5, 0); at(this.rim, 1.8, 2.4, -2, 0) } else { at(this.key, 1.9, 2.5, 2.8, this.shot === 'select' ? KEY[this.men[0]?.kind] ?? 3.5 : 3); at(this.rim, -1.5, 2.5, -1.7, this.shot === 'select' ? RIM[this.men[0]?.kind] ?? 11 : 11) }
     this.turn += this.spin; this.spin = 0; if (!this.held) this.turn *= Math.exp(-dt * 0.35)
     for (const m of this.men) { m.t += dt; if (this.shot === 'select') { m.f.yaw = F.yaw + this.turn; m.a.look.dissolve = Math.max(0, 1 - m.t / 0.55) } if (m.a.face) m.a.face.at = Math.sin(m.t * 0.9 + 1) > -0.72 ? c.position : null; m.a.watch(c.position, c.fov); m.a.update(m.f, dt) }
     for (let i = this.going.length - 1; i >= 0; i--) { const g = this.going[i]; g.t += dt; g.a.look.dissolve = Math.min(1, g.t / 0.22); if (g.t > 0.23) { this.cast.give(g.kind, g.a); this.going.splice(i, 1) } }
