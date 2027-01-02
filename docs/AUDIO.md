@@ -83,13 +83,15 @@ Targets: effects by class (steps -27, blows -14, heroes -16, interface -22, air 
 
 ## Measured
 
-Nobody has listened to the result: it was made and judged by measurement only. Bot fights rendered through the real engine gave:
+Nobody has listened to the result: it was made and judged by measurement only. Bot matches rendered through the real engine, with the true head-up view, gave:
 
-| | loudness | true peak | speech over all else (1 to 4.5 kHz) |
-|---|---|---|---|
-| Crest, act I brawl | -15.6 LUFS | -1.6 dBTP | +6.8 dB |
-| Crest, act III into the last three minutes | -15.9 LUFS | -2.2 dBTP | +3.8 dB |
-| Hollow, act I, MP3 fallback | -16.5 LUFS | -2.5 dBTP | +7.4 dB |
-| Hollow, the last ten seconds and defeat | -18.8 LUFS | -2.9 dBTP | +10.4 dB |
+| | loudness | true peak | range | announcer over all else (1 to 4.5 kHz) | own heavy blows over what was there |
+|---|---|---|---|---|---|
+| Crest, a whole match and its results | -16.5 LUFS | -1.3 dBTP | 4.3 LU | +7.9 dB | +7.6 dB |
+| Hollow, a whole match and its results | -16.6 LUFS | -1.3 dBTP | 3.9 LU | +8.4 dB | +9.7 dB |
+| Hollow, the last seconds and defeat | -17.2 LUFS | -3.2 dBTP | 9.0 LU | +13.6 dB | |
+| Hollow, 40 quiet seconds of act I, MP3 fallback | -17.8 LUFS | -3.6 dBTP | 5.0 LU | +7.8 dB | +7.2 dB |
 
-No sample reaches full scale and no join in the score jumps more steeply than its own drums.
+Own blows begin 5 ms after the tick of contact (nine in ten within 10 ms). In mono a whole match loses 0.8 LU, on a telephone (above 400 Hz) 3.4 LU. From 50 Hz to 10 kHz the balance stays within 6 dB of the reference curve in `measure.py`, full in the treble and a little lean at 100 Hz. At most 53 voices sound at once, half the time under 21. In whole matches calm takes about 30 % of the time, battle 40 %, peaks 20 % and the last three minutes 10 %; no section is heard more than four times in an act, nor again within two minutes.
+
+Still weak: Titan fights are dense, and there own heavy blows rise only about 3 dB above the fight. Overtime was followed only in the diary of a dry run; a draw and a triple knock-out have not come up at all.

@@ -5,7 +5,7 @@ for t, w, n, a, b in L: D[w].append((t, n, a, b))
 mins = r['secs'] / 60; out = lambda *x: print(*x)
 out(f"{r['ask']} {mins:.1f} min, most voices {r['most']}, voices: middle {sorted(v[2] for v in D['voices'])[len(D['voices']) // 2]}, 95 % under {sorted(v[2] for v in D['voices'])[int(len(D['voices']) * .95)]}")
 out('events without a sound:', ', '.join(f'{k} {n}' for k, (n, z) in sorted(r['mute'].items()) if n == z))
-c = C.Counter(n for _, n, _, _ in D['play'] + D['hold']); all_ = [(p[4:] + '.' if p.startswith('say_') else '') + n for p, q in man['packs'].items() for n in q['clips']]; kinds = {k.split('.')[1] for k in r['mute'] if k.startswith('cast.')}; out('sounds never heard:', ', '.join(n for n in all_ if not c[n]))
+c = C.Counter(n.rstrip('*') for _, n, _, _ in D['play'] + D['hold']); all_ = [(p[4:] + '.' if p.startswith('say_') else '') + n for p, q in man['packs'].items() for n in q['clips']]; kinds = {k.split('.')[1] for k in r['mute'] if k.startswith('cast.')}; out('sounds never heard:', ', '.join(n for n in all_ if not c[n]))
 for w in ('none', 'full', 'gap', 'quiet'): out(f'{w}:', ', '.join(f'{n} {k}' for n, k in C.Counter(x[1] for x in D[w]).most_common(14)))
 # The same sound twice within 40 ms.
 last = {}; near = C.Counter()
