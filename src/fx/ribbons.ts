@@ -34,6 +34,28 @@ export class Ribbons {
     const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z); if (len < 0.05) return; const strikes = o.strikes ?? 2, life = (o.life ?? 0.22) / strikes, w = o.width ?? 0.42, wild = (o.wild ?? 0.16)
     for (let s = 0; s < strikes; s++) this.jag(a, b, hue, w * (1 - s * 0.4), life * 1.35, (o.delay ?? 0) + s * life, wild, Math.round((o.branches ?? 4) * Math.min(1, len / 5)), 0)
   }
+  /** One bold bolt held between two places that may move: a few hard kinks, limbs that leave it and wander off. Draw it every frame; a new `seed` is a new stroke. `power` 0..1 thins it as it dies. */
+  arc(a: V3, b: V3, hue: Hue, seed: number, o: { width?: number; limbs?: number; power?: number; wild?: number; end?: number; twin?: boolean } = {}) {
+    const P = this.pts, x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, len = Math.hypot(x, y, z); if (len < 0.05) return; const flat = Math.hypot(x, z), up = flat < len * 0.02, h = up ? 1 : flat, ux = up ? 1 : -z / h, uz = up ? 0 : x / h, vx = -y * x / (len * h), vy = up ? 0 : h / len, vz = up ? 1 : -y * z / (len * h)
+    const n = Math.max(3, Math.min(14, Math.round(len / 0.75))), amp = Math.min(len * (o.wild ?? 0.07), 0.75), w = (o.width ?? 1) * (0.55 + 0.45 * (o.power ?? 1)), dim = 1 - (o.power ?? 1), end = o.end ?? 0.7
+    // Every other kink goes the other way, by uneven amounts: that is what makes it read as lightning and not as string. A slow bow carries the whole.
+    const bow = die(seed + 0.7) * amp * 0.9, lift = die(seed + 1.9) * amp * 0.5; for (let i = 0; i <= n; i++) { const t = i / n, q = i && i < n ? t + die(seed + i * 3.1) * 0.3 / n : t, hold = Math.min(1, Math.min(t, 1 - t) * 5), c = (Math.sin(t * 3.14159) * bow + (i % 2 ? 1 : -1) * (0.35 + 0.65 * Math.abs(die(seed + i * 7.7))) * amp * 0.62) * hold, e = (Math.sin(t * 3.14159) * lift + die(seed + i * 5.3) * amp * 0.5) * hold; P[i * 3] = a.x + x * q + ux * c + vx * e; P[i * 3 + 1] = a.y + y * q + vy * e; P[i * 3 + 2] = a.z + z * q + uz * c + vz * e }
+    this.run(P, n, w, w * end, hue, seed, dim); const S = this.sub
+    for (let k = 0; k < (o.limbs ?? 0); k++) { // limbs: leave at a kink, outward, and thin to nothing
+      const i = Math.max(1, Math.min(n - 1, Math.round(n * (0.16 + 0.68 * (k + 0.5 + die(seed + k * 11.3) * 0.35) / (o.limbs ?? 1))))), m = 4, l = Math.min(len * 0.34, 2.9) * (0.62 + 0.38 * Math.abs(die(seed + k * 4.9))), s = i % 2 ? 1 : -1, r = die(seed + k * 9.1) * 0.55, q = l / len * 0.72
+      for (let j = 0; j <= m; j++) { const t = j / m, c = t * l * 0.5 * s + (j && j < m ? (j % 2 ? 1 : -1) * l * 0.1 * s : 0), e = t * l * r + (j ? die(seed + k * 13 + j * 2.3) * l * 0.07 : 0), g = i * 3; S[j * 3] = P[g] + x * q * t + ux * c + vx * e; S[j * 3 + 1] = P[g + 1] + y * q * t + vy * e; S[j * 3 + 2] = P[g + 2] + z * q * t + uz * c + vz * e }
+      this.run(S, m, w * 0.52, w * 0.1, hue, seed, dim)
+      const g = 6, d = l * 0.34; A2.x = S[g]; A2.y = S[g + 1]; A2.z = S[g + 2]; S[0] = A2.x; S[1] = A2.y; S[2] = A2.z; for (let j = 1; j <= 2; j++) { const t = j / 2, c = -s * d * t * 0.35 + (j === 1 ? s * d * 0.16 : 0), e = (r > 0 ? -1 : 1) * d * t * 0.8; S[j * 3] = A2.x + x / len * d * t * 0.8 + ux * c + vx * e; S[j * 3 + 1] = A2.y + y / len * d * t * 0.8 + vy * e; S[j * 3 + 2] = A2.z + z / len * d * t * 0.8 + uz * c + vz * e } this.run(S, 2, w * 0.28, w * 0.06, hue, seed, dim)
+    }
+    if (o.twin && n > 5) { // a second strand leaves the first and finds it again
+      const i0 = 1 + Math.round(Math.abs(die(seed + 21)) * 1.5), i1 = Math.min(n - 1, i0 + Math.max(3, Math.round(n * 0.45))), m = Math.min(i1 - i0, 7), s = i0 % 2 ? -1 : 1, f = i0 * 3, g = i1 * 3; for (let j = 0; j <= m; j++) { const t = j / m, c = Math.sin(t * 3.14159) * amp * 1.5 * s + (j && j < m ? (j % 2 ? 1 : -1) * amp * 0.3 : 0), e = Math.sin(t * 3.14159) * amp * die(seed + 31) * 0.8; S[j * 3] = P[f] + (P[g] - P[f]) * t + ux * c + vx * e; S[j * 3 + 1] = P[f + 1] + (P[g + 1] - P[f + 1]) * t + vy * e; S[j * 3 + 2] = P[f + 2] + (P[g + 2] - P[f + 2]) * t + uz * c + vz * e } this.run(S, m, w * 0.4, w * 0.34, hue, seed, dim)
+    }
+  }
+  /** Lays a chain of `n` straight live pieces through points, mitred at the joins. */
+  private run(P: Float32Array, n: number, wa: number, wb: number, hue: Hue, seed: number, spent: number) {
+    const t = now() - spent * 0.9, g = (i: number, c: number) => { const l = Math.max(i - 1, 0) * 3, m = i * 3, r = Math.min(i + 1, n) * 3, p = Math.hypot(P[m] - P[l], P[m + 1] - P[l + 1], P[m + 2] - P[l + 2]) || 1, q = Math.hypot(P[r] - P[m], P[r + 1] - P[m + 1], P[r + 2] - P[m + 2]) || 1; return (P[m + c] - P[l + c]) / p + (P[r + c] - P[m + c]) / q }
+    for (let i = 0; i < n; i++) { const k = i * 3; A.x = P[k]; A.y = P[k + 1]; A.z = P[k + 2]; B.x = P[k + 3]; B.y = P[k + 4]; B.z = P[k + 5]; this.piece(true, A, B, wa + (wb - wa) * i / n, wa + (wb - wa) * (i + 1) / n, g(i, 0), g(i, 1), g(i, 2), g(i + 1, 0), g(i + 1, 1), g(i + 1, 2), i, i + 1, t, t, 1, hue, 'bolt', seed) }
+  }
   private pts = new Float32Array(33 * 3); private sub = new Float32Array(33 * 3)
   private jag(a: V3, b: V3, hue: Hue, width: number, life: number, delay: number, wild: number, branches: number, deep: number) {
     const P = deep ? this.sub : this.pts, x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, len = Math.hypot(x, y, z), lv = Math.max(2, Math.min(deep ? 3 : 5, Math.round(Math.log2(len / 0.3)))), n = 1 << lv, flat = Math.hypot(x, z), up = flat < len * 0.02, h = up ? 1 : flat, ux = up ? 1 : -z / h, uz = up ? 0 : x / h, vx = -y * x / (len * h), vy = up ? 0 : h / len, vz = up ? 1 : -y * z / (len * h)
@@ -45,7 +67,8 @@ export class Ribbons {
       if (k % 2 === 0) { const S = this.sub, j = l > 1.2 ? 2 : 1, m = l * (0.35 + rnd() * 0.3); C.x = S[j * 3]; C.y = S[j * 3 + 1]; C.z = S[j * 3 + 2]; D.x = C.x + x / len * m * 0.5 - ux * q * m + vx * r * m; D.y = C.y + y / len * m * 0.5 + (vy * r - 0.3) * m; D.z = C.z + z / len * m * 0.5 - uz * q * m + vz * r * m; this.jag(C, D, hue, width * 0.24, life * 0.7, delay + 0.02, 0.15, 0, 1) } }
   }
 }
-const A = { x: 0, y: 0, z: 0 }, B = { x: 0, y: 0, z: 0 }, C = { x: 0, y: 0, z: 0 }, D = { x: 0, y: 0, z: 0 }
+const die = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return (x - Math.floor(x)) * 2 - 1 }
+const A = { x: 0, y: 0, z: 0 }, B = { x: 0, y: 0, z: 0 }, C = { x: 0, y: 0, z: 0 }, D = { x: 0, y: 0, z: 0 }, A2 = { x: 0, y: 0, z: 0 }
 
 /** A strip that follows something: call `to` with its place every frame or tick. */
 export class Trail {

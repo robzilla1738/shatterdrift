@@ -8,6 +8,7 @@
 | Surface maps rock, face, dirt, turf, pebble, bark (repainted, hue removed) | Poly Haven: dark_rock_02, rock_face_03, forest_ground_04, sparse_grass, river_small_rocks, pine_bark | CC0 |
 | Stones crag0-1, scan0-3, tooth0-2 in rocks.glb (reduced, re-shaded) | Poly Haven: namaqualand_cliff_01/02, namaqualand_boulder_02/03/04, rock_07, rock_moss_set_01 | CC0 |
 | The stone hands of Moonhollow (`public/world/hand.glb`), posed, thickened and weathered in tools/world/hands.py | MakeHuman community, base body hm08 | CC0 |
+| Titan's Hand, Wren's great art (`public/nature/titan_hand.glb`), opened, hewn and carved in tools/world/titan_hand.py | MakeHuman community, base body hm08 | CC0 |
 | The green crystal of Moonhollow (`public/world/crystal.glb`) | made here (tools/world/crystal.py) | ours |
 | The carvings of Moonhollow (`public/world/reliefs.webp`) | made here (tools/world/reliefs.py) | ours |
 | All other stones, grass, flowers, ferns, shrubs, firs, leaf sheet | made here (tools/nature, src/world/nature) | ours |
