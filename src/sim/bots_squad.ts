@@ -57,14 +57,13 @@ function share(m: Sim, team: number) {
   if (you) { for (let k = 0; k < W; k++) if (fdist2(you.p, works[k].p) < (works[k].r + 8) ** 2) { works[k].v += 14; if (works[k].room === 1) works[k].v -= 16 } offer('wing', -1, you.idx, you.p, 38, 1, 5) }
   let left = 0
   for (const f of m.f) { if (!hero(f) || !f.bot || f.team !== team || !living(f)) continue; const w = m.minds[f.idx] as Mind, part = f.hp / f.hpMax // The badly hurt slip away to a quiet well of their own, and come back whole.
-    if (w.job === 'mend' ? part < 0.72 && w.jobT < 900 : part < 0.42 - 0.3 * w.nerve && f.hurtT < 8) { let b = -1, t = 55; m.goals.forEach((g, k) => { if (g.kind !== 'well' || g.team !== team) return; let d = Math.sqrt(fdist2(g.p, f.p)); for (const o of m.f) if (hero(o) && living(o) && o.team !== team && fdist2(o.p, g.p) < 200) d += 30; if (d < t) { t = d; b = k } }); if (b >= 0) { if (w.job !== 'mend') w.jobT = 0; w.job = 'mend'; w.goal = b; w.who = -1; w.jobT += 30; continue } }
+    if (w.job === 'mend' ? part < 0.72 && w.jobT < 900 : part < 0.38 - 0.28 * w.nerve && f.hurtT < 8) { let b = -1, t = 55; m.goals.forEach((g, k) => { if (g.kind !== 'well' || g.team !== team) return; let d = Math.sqrt(fdist2(g.p, f.p)); for (const o of m.f) if (hero(o) && living(o) && o.team !== team && fdist2(o.p, g.p) < 200) d += 30; if (d < t) { t = d; b = k } }); if (b >= 0) { if (w.job !== 'mend') w.jobT = 0; w.job = 'mend'; w.goal = b; w.who = -1; w.jobT += 30; continue } }
     left |= 1 << f.idx }
-  
   for (let n = 0; left && n < 6; n++) {
     let who = -1, what = -1, t = -1e9
     for (let i = 0; i < m.f.length; i++) { if (!(left >> i & 1)) continue; const f = m.f[i], w = m.minds[i] as Mind, hurt = 1 - f.hp / f.hpMax
       for (let k = 0; k < W; k++) { const q = works[k]; if (q.room <= 0) continue
-        let v = q.v - Math.sqrt(fdist2(q.p, f.p)) * 0.42; if (q.job === 'hold') v += (w.greed - 0.5) * 24; else if (q.job === 'hunt') v += (w.nerve - 0.5) * 26 - hurt * 12; else if (q.job === 'wing') v += (w.loyal - 0.5) * 26; else v -= hurt * 14
+        let v = q.v - Math.sqrt(fdist2(q.p, f.p)) * 0.42; if (q.job === 'hold') v += (w.greed - 0.5) * 12; else if (q.job === 'hunt') v += (w.nerve - 0.5) * 12 - hurt * 12; else if (q.job === 'wing') v += (w.loyal - 0.5) * 26; else v -= hurt * 14
         if (q.job === w.job && q.goal === w.goal && q.who === w.who) v += w.jobT < 240 ? 11 : 5; if (v > t) { t = v; who = i; what = k } } }
     if (who < 0) break; const q = works[what], w = m.minds[who] as Mind; left &= ~(1 << who); q.room--; q.v -= 9; if (q.job === 'wing') q.v = -99
     if (w.job === q.job && w.goal === q.goal && w.who === q.who) w.jobT += 30; else { w.job = q.job; w.goal = q.goal; w.who = q.who; w.jobT = 0; w.stepT = 0 }

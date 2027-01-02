@@ -81,7 +81,7 @@ function crown(m: Sim, g: Goal, k: number) {
 }
 function shrine(m: Sim, g: Goal, k: number) {
   const a: Acts = m.rules.acts; stand(m, g); const [x, y] = N, was = g.t; g.t = x && y ? 1 : 0; if (g.t && !was && m.t - (a.until['c' + k] ?? -99) > 10) { a.until['c' + k] = m.t; say(m, 'goalContested', -1, 0, g.p) }
-  if (!g.t) { if (x || y) g.hold = clamp(g.hold + (x ? 1 : -1) * TICK / (5.6 - 0.8 * Math.max(x, y)), -1, 1); else g.hold -= clamp(g.hold, -TICK / 8, TICK / 8)
+  if (!g.t) { if (x || y) g.hold = clamp(g.hold + (x ? 1 : -1) * TICK / (5 - 0.8 * Math.max(x, y)), -1, 1); else g.hold -= clamp(g.hold, -TICK / 14, TICK / 14)
     const now = g.hold >= 1 ? 0 : g.hold <= -1 ? 1 : -1; if (now >= 0) { g.team = now; say(m, 'goalTaken', now, 0, g.p); bless(m, now, g.value); award(m, now, 6, 'shrines'); gainAll(m, now, 14); g.open = false; return } }
   if ((a.until['g' + k] -= TICK) <= 0) { g.open = false; say(m, 'goalClosed', -1, 0, g.p); g.hold = 0; g.t = 0 }
 }
