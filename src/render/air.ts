@@ -28,6 +28,9 @@ export const air = {
   time: f(0),
   /** Where the wind goes, over the ground, unit length, and how hard (0 still, 1 breeze, 2.5 gale). */
   windDir: uniform(new THREE.Vector2(0.86, 0.5)).setGroup(renderGroup) as N, wind: f(1),
+  /** How far the wind has carried things so far, over the ground. Whatever drifts reads this, never `time * wind`, so a rising gale speeds it up without a leap. */
+  blown: uniform(new THREE.Vector2()).setGroup(renderGroup) as N,
+  /** Rain on everything, 0..1. */ wet: f(0),
   /** Unit vector toward the sun or moon; its light (already times intensity); the blue light from above and the bounce from below. */
   sunDir: v3(0.4, 0.7, 0.3), sunColor: c(0xfff0d0), skyColor: c(0x9cc4ee), groundColor: c(0x5c6b3c),
   /** Extra light on drawn figures. */ lift: f(1),
@@ -50,7 +53,7 @@ export const setActor = (i: number, x: number, y: number, z: number, r: number) 
 
 /** Gust strength 0..1 at a world place: long waves running with the wind. */
 export const gust = Fn(([p]: N) => {
-  const u = p.xz.mul(0.011).sub(air.windDir.mul(air.time.mul(air.wind.mul(0.07).add(0.02)))).toVar()
+  const u = p.xz.mul(0.011).sub(air.blown.mul(0.07)).toVar()
   const n = texture(air.noise, u).level(0) as N
   return smoothstep(0.3, 0.75, n.r.mul(0.7).add(n.g.mul(0.3)))
 }) as N
@@ -63,7 +66,7 @@ export const sway = Fn(([p, bend]: N) => {
 }) as N
 /** How bright the sun is under the drifting clouds, 1 = open sky. */
 export const cloudLight = Fn(([p]: N) => {
-  const u = p.xz.mul(0.0032).sub(air.windDir.mul(air.time.mul(0.0045)))
+  const u = p.xz.mul(0.0032).sub(air.blown.mul(0.0033))
   return smoothstep(0.34, 0.62, (texture(air.noise, u).level(1) as N).r).oneMinus().mul(air.cloudShade).oneMinus()
 }) as N
 
@@ -76,7 +79,7 @@ const layer = (dens: N, y0: N, h: N, eyeY: N, dy: N, d: N) => { // light lost al
 export const fogAt = Fn(([p]: N) => {
   const to = p.sub(cameraPosition).toVar(), d = to.length().max(0.01).toVar(), dir = to.div(d)
   const hz = float(1).sub(exp(layer(air.haze, air.hazeY, air.hazeH, cameraPosition.y, to.y, d).negate())).mul(air.hazeMax).toVar()
-  const n = (texture(air.noise, p.xz.mul(0.016).add(vec2(p.y.mul(0.03))).sub(air.windDir.mul(air.time.mul(0.012)))).level(0) as N).toVar()
+  const n = (texture(air.noise, p.xz.mul(0.016).add(vec2(p.y.mul(0.03))).sub(air.blown.mul(0.0087))).level(0) as N).toVar()
   const puff = n.r.mul(0.65).add(n.g.mul(0.35)).sub(0.22).mul(2.1).clamp(0.12, 1.5)
   const ms = float(1).sub(exp(layer(air.mist, air.mistY, air.mistH, cameraPosition.y, to.y, d).mul(puff).negate())).mul(0.96).toVar()
   const s = dir.dot(air.sunDir).max(0).toVar(), warm = mix(air.fogColor, air.fogSun, s.pow(5).mul(0.55).add(s.pow(40).mul(0.35))).add(air.starColor.mul(dir.dot(normalize(air.starPos.sub(cameraPosition))).max(0).pow(14).mul(0.028)))
@@ -88,4 +91,4 @@ export const applyFog = (col: N, p: N = positionWorld) => { const g = fogAt(p).t
 export const fogNode = Fn(() => { const g = fogAt(positionWorld).toVar(); return vec4(mix(output.rgb, g.rgb, g.a), output.a) })() as N
 export const sunFacing = (n: N) => normalize(n).dot(air.sunDir) as N
 /** Once a frame. */
-export const tickAir = (dt: number) => { air.time.value += dt }
+export const tickAir = (dt: number) => { air.time.value += dt; (air.blown.value as THREE.Vector2).addScaledVector(air.windDir.value, (air.wind.value + 0.29) * dt) }

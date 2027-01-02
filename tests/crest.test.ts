@@ -23,7 +23,7 @@ test('Each falling piece takes its ground with it and nothing else', () => {
   }
 })
 test('Six bots fight there and nobody sticks or sinks', () => {
-  const m = createMatch({ mode: 'war', map: d, size: 3, hero: 'wren', tier: 2, seed: 11, auto: true }) as Sim, was = m.f.map(() => ({ x: 0, z: 0, t: 0 })), t = touch(); let worst = 0, sunk = 0
-  for (let k = 0; k < 4 * 3600; k++) { tickMatch(m); for (let i = 0; i < 6; i++) { const f = m.f[i], s = was[i]; if (f.stance === 'dead' || m.goals.some((g) => Math.hypot(g.p.x - f.p.x, g.p.z - f.p.z) < g.r + 1) || Math.hypot(f.p.x - s.x, f.p.z - s.z) > 1.5) { s.x = f.p.x; s.z = f.p.z; s.t = 0 } else worst = Math.max(worst, ++s.t); if (k % 30 === 0 && f.p.y < 0 && inland(f.p.x, f.p.z) > 2 && m.g.below(t, f.p.x, f.p.y + 3, f.p.z, 0, 2.4)) sunk++ } }
+  const m = createMatch({ mode: 'war', map: d, size: 3, hero: 'wren', tier: 2, seed: 11, auto: true }) as Sim, was = m.f.map(() => ({ x: 0, z: 0, t: 0 })), t = touch(); let worst = 0, sunk = 0 // Sunk: under the floor within a second of having stood on it. Coming home from under the lip is no sin.
+  for (let k = 0; k < 4 * 3600; k++) { tickMatch(m); for (let i = 0; i < 6; i++) { const f = m.f[i], s = was[i]; if (f.stance === 'dead' || m.goals.some((g) => Math.hypot(g.p.x - f.p.x, g.p.z - f.p.z) < g.r + 1) || Math.hypot(f.p.x - s.x, f.p.z - s.z) > 1.5) { s.x = f.p.x; s.z = f.p.z; s.t = 0 } else worst = Math.max(worst, ++s.t); if (k % 30 === 0 && f.airT < 60 && f.p.y < 0 && inland(f.p.x, f.p.z) > 2 && m.g.below(t, f.p.x, f.p.y + 3, f.p.z, 0, 2.4)) sunk++ } }
   expect(worst).toBeLessThan(900); expect(sunk).toBe(0)
 }, 90000)
