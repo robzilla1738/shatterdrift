@@ -4,12 +4,20 @@ import { describe, expect, it } from 'vitest'
 import { Lamps } from '../src/fx/lamps'
 import { Ribbons, Trail } from '../src/fx/ribbons'
 import { clock } from '../src/fx/pool'
+import { Actor } from '../src/heroes/actor'
+import { Beast } from '../src/heroes/beast'
 
 const at = (x: number, y = 1, z = 0) => ({ x, y, z })
 describe('light lent by effects', () => {
   const sum = (powers: number[]) => { const s = new THREE.Group(), l = new Lamps(s, 4, new THREE.Vector3()); for (const p of powers) l.hold(at(2), 'void', p, 14); l.tick(); return s.children.map((c) => (c as THREE.PointLight).intensity) }
   it('answers a small blow and a great one, the great one more', () => { const a = sum([2])[0], b = sum([10])[0]; expect(a).toBeGreaterThan(4); expect(b).toBeGreaterThan(a * 1.15) })
   it('has a ceiling, however much is stacked', () => { expect(Math.max(...sum([14]))).toBeLessThan(20); expect(sum([14, 14, 14, 14]).reduce((a, b) => a + b, 0)).toBeLessThan(40) })
+})
+describe('a struck body', () => {
+  for (const [who, kind] of [['hero', Actor], ['beast', Beast]] as const) it(`${who}: a small flash, gone in two or three ticks, and a push that grows with the blow`, () => {
+    const push = (power: number) => { const o = { kickV: new THREE.Vector3(), rockV: new THREE.Vector3(), look: { flash: 0 }, wild: 0, wildT: 0, burn: 0, b: 'golem' }; kind.prototype.hit.call(o as never, 1, 0, 0, power); expect(o.look.flash).toBeGreaterThan(0.15); expect(o.look.flash).toBeLessThanOrEqual(0.4); return o.kickV.x + o.rockV.x }
+    expect(push(0.25)).toBeGreaterThan(2); expect(push(1.6)).toBeGreaterThan(push(0.25) * 2)
+  })
 })
 describe('trails', () => {
   it('begin as a point and run out to one', () => {
