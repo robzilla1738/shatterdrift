@@ -38,6 +38,7 @@ def occlusion(parts, rays=40, far=.22, skip=()):
         V.append(p.V); F.append(p.tris()+n); n += len(p.V)
     T = bvh(np.concatenate(V), np.concatenate(F)); g = np.random.default_rng(3); i = np.arange(rays)+.5; z = np.sqrt(1-i/rays); a = i*2.399963; D = np.stack([np.sqrt(1-z*z)*np.cos(a), np.sqrt(1-z*z)*np.sin(a), z], 1)
     for p in parts:
+        if p.share is not None: continue
         N = p.N(); o = np.zeros(len(p.V)); x = unit(np.cross(N, np.where(np.abs(N[:, :1]) < .8, [[1., 0, 0]], [[0, 1., 0]]))); y = np.cross(N, x)
         for k in range(len(p.V)):
             d = x[k]*D[:, :1]+y[k]*D[:, 1:2]+N[k]*D[:, 2:]; q = Vector(p.V[k]+N[k]*.0025); h = 0.
@@ -88,10 +89,14 @@ def sheet(parts, size=2048, over_=2, pad=6, aspect=1.):
         iw, ih = w-2*pad, h-2*pad; p.uv = (p.st*[iw, ih]+[x+pad, y+pad])/[size, H]; tr = np.concatenate([p.F[:, :3], p.F[p.F[:, 3] >= 0][:, [0, 2, 3]]]); st = np.concatenate([p.st[:, :3], p.st[p.F[:, 3] >= 0][:, [0, 2, 3]]]); W, H2 = iw*over_, ih*over_; o_ = np.argsort(-p.X['top'][tr].mean(1)) if 'top' in p.X else np.arange(len(tr)); idx, bc = raster(st[o_], tr[o_], W, H2); tr, st = tr[o_], st[o_]; m = idx >= 0
         if not m.any(): continue
         T = tr[idx[m]]; b = bc[m]; pick = lambda X: (X[T]*b.reshape(b.shape+(1,)*(X.ndim-1))).sum(1); t = Texels(); t.P = pick(p.V); t.N = unit(pick(p.N())); t.st = (st[idx[m]]*b[..., None]).sum(1); t.m = t.st*p.size; t.size = np.array(p.size); t.ao = pick(p.ao) if hasattr(p, 'ao') else np.ones(len(T)); t.hol = pick(p.hol) if hasattr(p, 'hol') else np.zeros(len(T)); t.x = {k: pick(v) for k, v in p.X.items()}; t.tex = 1/(lo*p.dens)
+        if getattr(p, 'segs', None) is not None and len(p.segs):  # worn edges of a cut piece: how near the nearest one is
+            d2 = np.full(len(T), 1e9); A_ = p.segs[:, 0]; B_ = p.segs[:, 1]-A_
+            for q, v in zip(A_, B_): w = t.P-q; u = np.clip(w@v/max(v@v, 1e-12), 0, 1)[:, None]; w = w-u*v; np.minimum(d2, (w*w).sum(1), out=d2)
+            t.x['edge'] = np.clip(1-np.sqrt(d2)/.011, 0, 1)
         if 'piece' in p.X: t.x['piece'] = p.X['piece'][T[:, 0]]
         c = p.paint(t); ox, oy = (x+pad)*over_, (y+pad)*over_; img[oy:oy+H2, ox:ox+W][m] = c; mask[oy:oy+H2, ox:ox+W] |= m
     for p in parts:
-        if p.share is not None: p.uv = p.share.uv if p.st is None else None
+        if p.share is not None: u = p.share.uv; p.uv = np.where(p.F[:, 3:, None] >= 0, u[:, [3, 2, 1, 0]], u[:, [2, 1, 0, 3]]) if getattr(p, 'flipped', False) else u
     img = spread(img, mask, pad*over_); return img.reshape(H, over_, size, over_, 3).mean((1, 3))
 def save(img, path, q=90):
     import bpy; raw = (np.clip(img, 0, 1)*255+.5).astype(np.uint8); f = tempfile.mktemp('.raw'); raw.tofile(f); subprocess.run(['python3', '-c', f'import sys;from PIL import Image;Image.frombytes("RGB",({raw.shape[1]},{raw.shape[0]}),open(sys.argv[1],"rb").read()).save(sys.argv[2],quality={q},method=6)', f, path], check=True); os.remove(f); return path

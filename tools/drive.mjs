@@ -1,5 +1,5 @@
 // Plays through the built game by a list of orders, one browser for all. usage: node tools/drive.mjs "query" WxH order order ...
-// Orders: shot:file.png  step:30 (drawn frames of 1/60 s)  run:300 (ticks of 1/60 s, no pictures)  click:css  key:Enter  wait:ms  js:expression (printed)  move:dx,dy. GL=1 WebGL2, TOUCH=1 a phone. Errors print as they come; the exit code tells.
+// Orders: shot:file.png  step:30 (drawn frames of 1/60 s)  run:300 (ticks of 1/60 s, no pictures)  click:css  key:Enter  wait:ms  js:expression (printed)  move:dx,dy  heap:file.heapsnapshot. GL=1 WebGL2, TOUCH=1 a phone. Errors print as they come; the exit code tells.
 import { createRequire } from 'node:module'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'
 const { chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright'), [query = '', size = '960x540', ...orders] = process.argv.slice(2), [W, H] = size.split('x').map(Number), root = process.env.DIST || 'dist', sub = process.env.SUB || ''
 const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.png': 'image/png', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.json': 'application/json', '.woff2': 'font/woff2' }
@@ -13,6 +13,7 @@ const lay = () => p.evaluate(async () => { const c = document.getElementById('vi
 for (const o of orders) {
   const i = o.indexOf(':'), k = i < 0 ? o : o.slice(0, i), v = i < 0 ? '' : o.slice(i + 1)
   if (k === 'shot') { await lay(); await P.screenshot({ path: v }); console.log('wrote', v, Date.now() - t0) } else if (k === 'step') for (let n = 0; n < +v; n++) await p.evaluate('window.step(1/60)'); else if (k === 'run') await p.evaluate(`window.advance(${+v})`)
+  else if (k === 'heap') { const c = await P.context().newCDPSession(P), w = fs.createWriteStream(v); c.on('HeapProfiler.addHeapSnapshotChunk', (e) => w.write(e.chunk)); await c.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false }); await new Promise((r) => w.end(r)); console.log('wrote', v) }
   else if (k === 'click') { await p.waitForSelector(v, { timeout: 5000 }); await p.locator(v).first().click() } else if (k === 'key') await P.keyboard.press(v); else if (k === 'wait') await P.waitForTimeout(+v); else if (k === 'until') await p.waitForFunction(v, null, { timeout: +(process.env.WAIT || 240000) }); else if (k === 'move') { const [x, y] = v.split(',').map(Number); await P.mouse.move(W / 2 + x, H / 2 + y) } else if (k === 'js') console.log(JSON.stringify(await p.evaluate(v)))
 }
 console.log('done', Date.now() - t0); await b.close(); srv.close(); process.exit(bad)

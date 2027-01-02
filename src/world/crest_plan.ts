@@ -51,7 +51,7 @@ export const broken = (x: number, z: number) => BREAKS.findIndex((b) => Math.hyp
 type Put = [name: string, x: number, z: number, size: number, yaw: number, sink: number, lx?: number, lz?: number]
 const STONES: Put[] = [
   // spawn hill
-  ['outcrop0', -9.5, 66.5, 1.25, 0.9, 0.95, 0.12, 0.08], ['outcrop1', 9.6, 64.5, 1.3, 2.6, 1.0, -0.14, 0.1], ['scan1', -7.2, 69.6, 0.55, 2, 0.2], ['boulder1', -13.6, 64, 0.8, 1, 0.3], ['boulder0', 13.8, 68, 0.85, 2, 0.3], ['scan3', 15.5, 75, 0.9, 0.4, 0.3], ['tooth1', -16.5, 76, 1.2, 1.1, 0.2],
+  ['outcrop0', -6.9, 69.0, 1.2, 0.9, 1.15, 0.12, 0.08], ['outcrop1', 7.4, 67.6, 1.25, 2.6, 1.15, -0.14, 0.1], ['scan1', -11.2, 66.6, 0.75, 2, 0.2], ['boulder1', -13.6, 64, 0.8, 1, 0.3], ['boulder0', 13.8, 68, 0.85, 2, 0.3], ['scan3', 15.5, 75, 0.9, 0.4, 0.3], ['tooth1', -16.5, 76, 1.2, 1.1, 0.2],
   // the slope and the gate
   ['scan0', 6.5, 54, 1.0, 1, 0.25], ['boulder2', -5.5, 51.5, 0.85, 0.4, 0.3], ['outcrop2', 9.5, 45.5, 0.85, 1.9, 0.8, 0.06, -0.08],
   // the meadow under the crest

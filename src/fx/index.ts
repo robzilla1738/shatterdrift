@@ -56,11 +56,14 @@ export class Fx {
           else if (t < 10) k.lamps.hold(c, 'bolt', t * 0.5, 8)
         } break
       }
-      case 'bastion':
+      case 'bastion': {
+        // the chimneys: a lazy thread at rest, thick and quick when the furnace works
+        const V = (fig as { vents?: THREE.Vector3[] } | undefined)?.vents, hard = act === 'r' || act === 'shift' ? 3 : act && act !== 'dodge' ? 1.5 : sp > 4 ? 1 : 0.5; if (V && beat && near > 0.3) for (let e = 0; e < V.length; e++) if ((m.tick + e * 7) % (hard > 2 ? 4 : hard > 0.9 ? 8 : 15) === 0) { const v = V[e]; if (Math.abs(v.x - p.x) + Math.abs(v.z - p.z) < 3) { k.puff(v, 0.06 + 0.07 * hard, 'smoke', 1.35, at(D, -f.v.x * 0.04, 1, -f.v.z * 0.04), 0.8 + hard * 0.4); if (hard > 2) k.sparks(v, at(D, 0, 1, 0), 'fire', 2, 5, { cone: 0.5 }) } }
         if (act === 'shift' && t >= 2 && t < 21) { const l = Math.hypot(f.dir.x, f.dir.y, f.dir.z) || 1; at(D, f.dir.x / l, f.dir.y / l, f.dir.z / l); at(E, -D.x * 0.94, -D.y - 0.2, -D.z * 0.94); for (let e = -1; e <= 1; e += 2) { at(P, p.x - D.x * 0.6 + D.z * e * 0.42, p.y + 1.85, p.z - D.z * 0.6 - D.x * e * 0.42); k.shells.put('comet', P, 0.3, 0.14, 1.9 + Math.sin(t * 3 + e) * 0.2, 1, 'fire', { axis: E, live: 0.1, seed: 0.2 + e * 0.1 }) } k.blades.cut(mad(P, c, D, -0.3), frame(D), 1.85, 2.5, 0.9, 1, 'steel', 'edge', { wipe: 0, live: 0.15, cup: 0.6, seed: 0.5 }); body = true; s.body.to(c, 1.5, 'foam', 'wind', 0.4, 1.3); k.lamps.hold(at(P, p.x - D.x, p.y + 1.6, p.z - D.z), 'fire', 4, 8); if (beat && m.tick % 2) { k.puff(at(P, p.x - D.x * 1.4, p.y + 1.5, p.z - D.z * 1.4), 0.5, 'smoke', 1.5, E); if (f.grounded) k.turf(f.p, 0.4, at(E, -D.x, 0.8, -D.z), false) } }
         if (act === 'alt' && !f.grounded && t >= 11) { foot = true; s.foot.to(at(P, p.x, p.y + 0.9, p.z), 1.3, 'gold', 'streak', 0.28, 0.4) }
         if (s.linkT > 0) { s.linkT -= dt; const o = m.f[s.link]; if (o && o.stance !== 'dead') this.cable(handOf(P, f, fig), at(E, o.p.x, o.p.y + BODY[o.kind].h * 0.55, o.p.z), 0.03) }
         break
+      }
       case 'sera':
         if (f.stance === 'glide' || (act === 'shift' && t < 12)) { hands = true; const w = act === 'shift' ? 0.46 : 0.3; s.left.to(handOf(P, f, fig, false), w, 'wind', 'wind', 0.75, 1.5); s.right.to(handOf(P, f, fig, true), w, act === 'shift' ? 'water' : 'wind', act === 'shift' ? 'water' : 'wind', act === 'shift' ? 0.45 : 0.75, act === 'shift' ? 0.7 : 1.5); if (beat && m.tick % 5 === 0) k.flats.spray(c, at(D, -f.v.x, -f.v.y, -f.v.z), { n: 1, kind: 'petal', speed: [1, 3], cone: 1, gravity: 2 }); if (act === 'shift' && beat) k.drops(c, 0.2, at(D, -f.dir.x, 0, -f.dir.z)) }
         if (act === 'r' && t < 14) { k.lamps.hold(c, 'water', t * 0.5, 9) }
@@ -75,7 +78,11 @@ export class Fx {
         break
       }
       case 'golem': case 'titan': {
-        const mv = moveOf(f.kind, act, f.seq), big = f.kind === 'titan'; if (act === 'beam') {
+        const mv = moveOf(f.kind, act, f.seq), big = f.kind === 'titan', shed = fig?.shed ?? 0; if (beat && shed > 0.06 && fig?.spill) { // dust runs off the ledges in falls
+          const z = big ? 1 : 0.42, n = Math.ceil(shed * (big ? 9 : 2)); for (let j = 0; j < n; j++) { fig.spill(P, Math.random(), Math.random()); k.bits.spray(P, null, { n: 1, mark: 'puff', hue: 'dust', lit: true, solid: 0.62, size: [0.45 * z, 1.0 * z], grow: 2.4, life: [0.7, 1.4], speed: [0, 0.5], gravity: 6.5 * z + 1, drag: 0.7, jit: 0.22 * z, hold: 0.05, spin: 0.04 }); k.bits.spray(P, null, { n: 2, mark: 'chunk', hue: 'soil', lit: true, solid: 1, size: [0.05, 0.12 * z + 0.04], life: [0.7, 1.3], speed: [0, 1.4], gravity: 14, drag: 0.1, jit: 0.5 * z, spin: 0.3 }); if (Math.random() < 0.12 * shed) k.stones.spray(P, null, { n: 1, size: [0.1 * z, 0.3 * z], speed: [0, 2], cone: 3, floor: p.y }) }
+          if (big && shed > 0.55 && m.tick % 3 === 0) { const a = Math.random() * 6.2832; k.puff(at(P, p.x + Math.cos(a) * 3, p.y + 0.3, p.z + Math.sin(a) * 3), 1.6, 'dust', 3) }
+        }
+        if (act === 'beam') {
           const e = at(P, p.x + f.dir.x * (big ? 1.6 : 0.6), p.y + h * 0.78, p.z + f.dir.z * (big ? 1.6 : 0.6)), q = Math.min(1, t / mv.w); if (t < mv.w) { k.bits.keep(e, 'dot', 'void', (0.6 + q * 1.6) * (big ? 1.6 : 1), 0.15); k.bits.keep(e, 'star', 'void', q * 2.4, 0.3, t * 0.06); k.lamps.hold(e, 'void', q * 7, 14); if (f.hook) { k.rib.line(e, f.hook, 0.1 + 0.05 * Math.sin(t), side(m, f.team), 'streak', 1, { live: true, k: 0.2, seed: 0.4 }); k.floors.put('tell', f.hook, k.lie(f.hook, 1), 1.5, mv.w / 60, side(m, f.team), { live: q, lift: 0.3 }) } if (beat) k.bits.spray(e, null, { n: 2, mark: 'spark', hue: 'void', size: [0.08, 0.16], speed: [-9, -4], cone: 3.1, jit: 1.6, stretch: 0.06, life: [0.2, 0.3], solid: 0.4 }) }
           else if (f.hook && t <= mv.w + 66) { const o = f.hook, l = Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z) || 1, far = (f as any).hookLen || l; at(D, (o.x - e.x) / l, (o.y - e.y) / l, (o.z - e.z) / l); const to = mad(B, e, D, far), w = 1 + Math.sin(t * 1.3) * 0.12; k.rib.line(e, to, 2 * w, 'void', 'fire', 1, { live: true, k: 0.1, seed: 0.2 }); k.rib.line(e, to, 1.15 * w, 'void', 'streak', 1, { live: true, k: 0.02, seed: 0.6 }); k.bits.keep(e, 'star', 'void', 3, 0.1, t * 0.2); k.bits.keep(to, 'star', 'void', 3.2, 0.1, -t * 0.25); k.lamps.hold(to, 'void', 8, 13); k.lamps.hold(e, 'void', 6, 12); if (beat && m.tick % 2) { k.rib.fork(e, to, 'void', { width: 0.4, life: 0.14, wild: 0.05, branches: 3, strikes: 1 }); k.embers(to, 3, 7, 0.4, 'void') } }
         } break

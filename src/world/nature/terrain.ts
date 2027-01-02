@@ -23,7 +23,7 @@ export class Terrain {
     }
     const tex = (d: any, type: THREE.TextureDataType) => { const t = new THREE.DataTexture(d, nx, nz, THREE.RGBAFormat, type); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t }
     this.field = tex(F, THREE.HalfFloatType); this.look = tex(L, THREE.UnsignedByteType); this.toUv = (xz: N) => xz.sub(vec2(a.x, a.z)).div(s).add(0.5).div(vec2(nx, nz))
-    const mat = this.material(), P = new THREE.BufferAttribute(pos, 3), NN = new THREE.BufferAttribute(nor, 3), C = 40
+    const mat = this.material(), P = new THREE.BufferAttribute(pos, 3), NN = new THREE.BufferAttribute(nor, 3), C = nx * nz < 4000 ? 4000 : 56
     for (let cj = 0; cj < nz - 1; cj += C) for (let ci = 0; ci < nx - 1; ci += C) {
       const ix: number[] = []; for (let j = cj; j < Math.min(cj + C, nz - 1); j++) for (let i = ci; i < Math.min(ci + C, nx - 1); i++) { const q = j * nx + i; if (holes[q] || holes[q + 1] || holes[q + nx] || holes[q + nx + 1] || (o.cell && !o.cell(a.x + (i + 0.5) * s, a.z + (j + 0.5) * s))) continue; Math.abs(H[q] - H[q + nx + 1]) < Math.abs(H[q + 1] - H[q + nx]) ? ix.push(q, q + nx, q + nx + 1, q, q + nx + 1, q + 1) : ix.push(q, q + nx, q + 1, q + 1, q + nx, q + nx + 1) }
       if (!ix.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', P); g.setAttribute('normal', NN); g.setIndex(ix); const b = new THREE.Box3(), v = new THREE.Vector3(); for (const q of ix) b.expandByPoint(v.fromBufferAttribute(P, q)); g.boundingBox = b; g.boundingSphere = b.getBoundingSphere(new THREE.Sphere())
