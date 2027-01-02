@@ -34,7 +34,7 @@ const tmpQ = new THREE.Quaternion(), AXIS = new THREE.Vector3(1, 0, 0)
 const tmpV = new THREE.Vector3(), mats = new Map<string, THREE.Material>()
 
 /** The colour a body takes for the blink of a blow, by what struck it. */
-const STRUCK: Record<string, number> = { stone: 0xffe2b0, ice: 0x9fdcff, bolt: 0x86b8ff, aether: 0x86f5a8, wind: 0xa4f5e4, water: 0x8cc8ff, fire: 0xff9a4a, steel: 0xffdca0, void: 0xc48cff }
+export const STRUCK: Record<string, number> = { stone: 0xffe2b0, ice: 0x9fdcff, bolt: 0x86b8ff, aether: 0x86f5a8, wind: 0xa4f5e4, water: 0x8cc8ff, fire: 0xff9a4a, steel: 0xffdca0, void: 0xc48cff }
 /** Draws a hero and keeps it alive: pass it the fighter every frame. */
 export class Actor {
   /** Stands at the fighter's soles. */ readonly root = new THREE.Group()
@@ -100,7 +100,7 @@ export class Actor {
     else if (e.k === 'tech' && e.who === me) this.flip()
     else if (e.k === 'fire' && e.who === me) { if (e.what === 'alt' || e.what === 'shift' || (e.what === 'basic' && e.seq === 0)) this.heat.left = 1.6; else this.heat.right = e.what === 'r' ? 3 : 1.6 }
   }
-  hit(x: number, y: number, z: number, power = 1) { const jolt = 7 + power * 11; this.kickV.x += x * jolt; this.kickV.y += y * power * 8; this.kickV.z += z * jolt; if (power > 0.5) { this.wild = Math.max(this.wild, Math.min(0.75, power * 0.5)); this.wildT += 1.3 } this.look.flash = Math.max(this.look.flash, clamp(0.26 + power * 0.12, 0, 0.4)) }
+  hit(x: number, y: number, z: number, power = 1) { const jolt = 11 + power * 11; this.kickV.x += x * jolt; this.kickV.y += y * power * 8; this.kickV.z += z * jolt; if (power > 0.5) { this.wild = Math.max(this.wild, Math.min(0.75, power * 0.5)); this.wildT += 1.3 } this.look.flash = Math.max(this.look.flash, clamp(0.26 + power * 0.12, 0, 0.4)) }
   /** A somersault the way it is going. */
   flip() { const c = Math.cos(this.yaw), s = Math.sin(this.yaw), f = this.lastV.x * s + this.lastV.z * c, r = this.lastV.x * c - this.lastV.z * s; const l = Math.hypot(f, r); l > 1.5 ? this.spinAx.set(f / l, 0, -r / l) : this.spinAx.set(1, 0, 0); this.spin = Math.max(0, this.spin - 1); this.spinTo = this.spin = 1; }
   private clip(n: string) { return this.clips.get(n) ?? this.clips.get('idle')! }
