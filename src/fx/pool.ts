@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { T, type N } from '../render/tsl'
 import { air } from '../render/air'
-const { Fn, attribute, float, fwidth, max, min, mix, renderGroup, smoothstep, texture, uniform, uniformArray, vec3, vec4 } = T
+const { dot, Fn, attribute, float, fwidth, max, min, mix, renderGroup, smoothstep, texture, uniform, uniformArray, vec3, vec4 } = T
 /** The effects' own clock in seconds (slows with the match) and how crowded the air is, 0..1: glare steps back as it fills. */
 export const clock = uniform(0).setGroup(renderGroup) as N, crowd = uniform(0).setGroup(renderGroup) as N
 export const now = () => clock.value as number
@@ -44,8 +44,8 @@ export const bands = Fn(([v, deep, mid, hot, edge, core]: N) => {
   const w = fwidth(v).mul(0.9).add(0.004), a = smoothstep(edge.sub(w), edge.add(w), v), b = smoothstep(core.sub(w), core.add(w), v), lift = smoothstep(edge, core, v)
   return mix(mix(deep, mid.mul(lift.mul(0.45).add(0.72)), a), hot, b)
 }) as N
-/** Puts a colour (rgb, cover) into the one blend everything uses: covering by `solid`, adding light for the rest. Glare eases in a crowd. */
-export const lay = (rgb: N, a: N, solid: N | number = 1): N => { const m = max(rgb.r, max(rgb.g, rgb.b)).max(1e-4), lim = mix(float(4), float(1.25), crowd), c = rgb.mul(min(m, lim).div(m)); return vec4(c.mul(a), float(a).mul(solid)) }
+/** Puts a colour (rgb, cover) into the one blend everything uses: covering by `solid`, adding light for the rest. Glare eases in a crowd and at night. */
+export const lay = (rgb: N, a: N, solid: N | number = 1): N => { const m = max(rgb.r, max(rgb.g, rgb.b)).max(1e-4), lim = mix(float(4), float(1.25), crowd).mul(mix(0.45, 1, smoothstep(0.12, 0.6, dot(daylight(float(1)), vec3(0.333))))), c = rgb.mul(min(m, lim).div(m)); return vec4(c.mul(a), float(a).mul(solid)) }
 /** Light where an effect hangs, for things that only reflect: bands of sun and sky. */
 export const daylight = (up: N): N => air.skyColor.mul(0.27).add(air.groundColor.mul(0.08)).add(air.sunColor.mul(0.13).mul(smoothstep(0.42, 0.5, up)))
 export const noise = (uv: N): N => texture(air.noise, uv).level(0)
