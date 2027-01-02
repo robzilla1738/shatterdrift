@@ -50,7 +50,7 @@ export function wallSheet(line: readonly { x: number; z: number }[], top: (x: nu
 /** Rock of the walls, with the carvings let into it. Light sleeps in the deepest grooves: cool in the west, warm in the east. */
 export async function wallMaterial() {
   const t = await loadTex('world/reliefs.webp', { flipY: false }), r = varying(attribute('relief', 'vec3')) as N, s = (texture(t, r.xy) as N).toVar(), w = r.z.clamp(0, 1)
-  const m = stoneMaterial({ moss: 0.6, scale: 0.17, wet: 0.12, lift: 0.04, carve: (p, n) => {
+  const m = stoneMaterial({ map: 'hewn', moss: 0.6, scale: 0.1, wet: 0.35, lift: 0.02, carve: (p, n) => {
     const side = vec3(n.z, 0, n.x.negate()), deep = smoothstep(0.34, 0.12, s.z).mul(w).toVar(), slow = (texture(air.noise, p.xy.add(p.zy).mul(0.02).add(air.time.mul(0.012))) as N).g
     return { dark: deep.mul(1.5).sub(smoothstep(0.32, 0.56, s.z).mul(w).mul(0.72)), normal: side.mul(s.x.sub(0.5)).add(vec3(0, 1, 0).mul(s.y.sub(0.5))).mul(4.6).mul(w), glow: mix(vec3(0.05, 0.42, 0.62), vec3(0.72, 0.34, 0.10), smoothstep(-12, 12, p.x)).mul(smoothstep(0.17, 0.03, s.z)).mul(w).mul(smoothstep(0.35, 0.7, slow).mul(1.5).add(0.45)) }
   } }); m.name = 'wall'; m.shadowSide = THREE.DoubleSide; return m
@@ -72,8 +72,8 @@ export function makeStar(at: V3) {
     return vec4(vec3(1, 0.80, 0.50).mul(rays.mul(0.95).add(fan)).add(mix(vec3(1, 0.68, 0.34), vec3(1, 0.9, 0.7), exp(r.mul(-14))).mul(halo)).mul(fade).mul(pulse), 1)
   })() as N
   const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); card.frustumCulled = false; card.renderOrder = 6; root.add(card)
-  const lamp = new THREE.PointLight(0xffbe74, 1, 120, 1); root.add(lamp); root.position.set(at.x, at.y, at.z)
-  return { root, lamp, set(k: number) { pulse.value = k; lamp.intensity = 66 * k; air.starPos.value.set(at.x, at.y, at.z); air.starColor.value.setRGB(3.2 * k, 2.3 * k, 1.2 * k) } }
+  const lamp = new THREE.PointLight(0xffc98c, 1, 120, 1.5); root.add(lamp); root.position.set(at.x, at.y, at.z)
+  return { root, lamp, set(k: number) { pulse.value = k; lamp.intensity = 190 * k; air.starPos.value.set(at.x, at.y, at.z); air.starColor.value.setRGB(3.2 * k, 2.3 * k, 1.2 * k) } }
 }
 // ---------- the crystal ----------
 /** Green glass in broken faces under a pale crust. Vertex colour: open to the sky, crust, chance of a face. */

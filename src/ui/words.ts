@@ -71,11 +71,11 @@ export const MAP: Record<MapId, { name: string; line: string; when: string; size
   range: { name: 'Proving Ground', line: 'A quiet corner of the Crest, and some patient dummies.', when: 'Any time you like', size: 1 },
 }
 export const MODE: Record<ModeId, { name: string; line: string; facts: string[] }> = {
-  war: { name: 'War for the Crest', line: 'Thirty minutes. Hold the wells, take the Crown, wake the Titan. The clock runs out; the points decide.', facts: ['30 minutes', '2 squads', '3 acts'] },
+  war: { name: 'War for the Crest', line: 'Thirty minutes. Hold the wells, take the Crown, bring down the Titan. When the clock runs out, the most points win.', facts: ['30 minutes', '2 squads', '3 acts'] },
   range: { name: 'Proving Ground', line: 'No clock and no score. Learn what your hands can do.', facts: ['No clock', 'Lessons', 'Dummies'] },
 }
 export const TIER: Record<Tier, Hint> = { 0: ['Initiate', 'They miss, and they forgive.'], 1: ['Challenger', 'They read you, and they work together.'], 2: ['Grandmaster', 'They will hunt you off the edge.'] }
-export const ACT: Record<1 | 2 | 3, Hint> = { 1: ['Claim', 'Hold the wells. Break the golem camps.'], 2: ['Awakening', 'The Crown opens. Stand in it alone for a point every second.'], 3: ['Titanfall', 'The Titan wakes. Whoever fells it commands it.'] }
+export const ACT: Record<1 | 2 | 3, Hint> = { 1: ['Claim', 'Hold the wells. Break the golem camps.'], 2: ['Awakening', 'The Crown opens. Stand in it alone for a point every second.'], 3: ['Titanfall', 'The Titan wakes, twice. The squad that hurts it most commands it.'] }
 export const ROMAN = ['', 'I', 'II', 'III']
 export const HOW: Record<string, Hint> = { ring: ['Ring-out', 'knocked off the edge'], abyss: ['Into the deep', 'dropped into the abyss'], shatter: ['Shattered', 'broken against the stone'], sky: ['Sky-out', 'sent past the clouds'], broken: ['Crushed', 'finished with one heavy blow'] }
 export const GOAL: Record<string, string> = { well: 'Well', crown: 'The Crown', shrine: 'Shrine', camp: 'Golem camp', anvil: 'Anvil', titan: 'The Titan' }
@@ -89,7 +89,7 @@ export const TIPS: Record<string, string[]> = {
   broken: ['When your bar cracks, one heavy blow ends it. Back off and let it mend.', 'A cracked foe flashes white. That is your moment.'],
   any: ['Every blow throws harder the less vitality is left.', 'Slide down slopes to gather speed, then jump to keep it.', 'Friends can hit you back to safety. So can you.', 'Energy comes back faster when you land blows.'],
 }
-export const LOADING = ['Every blow throws harder the less vitality is left.', 'Walls are weapons. Knock someone into one.', 'The wells pay while you hold them. Visit often.', 'Wind spirals lift you. Jump at the top for more.', 'The Titan fights for whoever lands the last blow.', 'Press jump as you hit a wall to spring off it.']
+export const LOADING = ['Every blow throws harder the less vitality is left.', 'Walls are weapons. Knock someone into one.', 'The wells pay while you hold them. Visit often.', 'Wind spirals lift you. Jump at the top for more.', 'The Titan kneels to the squad that hurts it most.', 'Press jump as you hit a wall to spring off it.']
 /** Small lessons, shown when they would help; `{x}` is replaced by the right key. */
 export const HINTS: Record<string, string> = {
   ult: 'Your ultimate is ready. Press {r}.', frail: 'You are cracked. One heavy blow ends you. Get clear.', ripe: 'That foe is cracked. Hit hard.',
@@ -112,7 +112,7 @@ export const COACH: Record<string, Hint> = {
 }
 /** Why the score just moved. */
 export const WHY: Record<string, string> = { wells: 'Wells', 'knock-outs': 'Knock-out', camps: 'Golem camp', crown: 'Crown', shrines: 'Shrine', titan: 'Titan', elders: 'Elder Golem' }
-export const WHY_LONG: [string, string, string][] = [['wells', 'Wells', '1 every 6 seconds each'], ['knock-outs', 'Knock-outs', '5 each'], ['crown', 'Crown', '1 a second alone in it'], ['camps', 'Golem camps', '5 each'], ['shrines', 'Shrines', '6 and a blessing'], ['elders', 'Elder Golems', '16 each'], ['titan', 'Titan', '20 a third, 60 to take it']]
+export const WHY_LONG: [string, string, string][] = [['wells', 'Wells', '1 every 6 seconds each'], ['knock-outs', 'Knock-outs', '6 each, more from behind'], ['crown', 'Crown', '1 a second alone in it'], ['camps', 'Golem camps', '5 each'], ['shrines', 'Shrines', '6 and a blessing'], ['elders', 'Elder Golems', '16 each'], ['titan', 'Titan', '20 a third, 60 to take it; half the second time']]
 export type Dev = 'keys' | 'pad' | 'touch'
 export const KEYS: Record<Dev, Record<string, string>> = {
   keys: { move: 'W A S D', forward: 'W', back_: 'S', left: 'A', right: 'D', look: 'Mouse', basic: 'LMB', alt: 'RMB', q: 'Q', e: 'E', r: 'R', shift: 'Shift', jump: 'Space', crouch: 'Ctrl', dodge: 'C', use: 'F', relic: 'X', board: 'Tab', pause: 'Esc', ok: 'Enter', back: 'Esc' },

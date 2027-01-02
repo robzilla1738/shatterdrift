@@ -32,6 +32,7 @@ const V = new THREE.Vector3(), L = new THREE.Vector3(), damp = (k: number, dt: n
 const KEY: Partial<Record<Kind, number>> = { vane: 3, wren: 2.8, sera: 2.2, kael: 3.6, bastion: 4.5 }
 const RIM: Partial<Record<Kind, number>> = { vane: 6.5, wren: 9, sera: 10, kael: 13, bastion: 13 }
 export class Live {
+  /** Less motion: the eye stands still. */ calm = false
   shot: Shot | '' = ''; private men: { a: Actor; f: Fighter; kind: Kind; t: number }[] = []; private going: { a: Actor; kind: Kind; t: number }[] = []; private t = 0; private turn = 0; private spin = 0; private frame_: Frame = PLAIN.title; private floor = 0; private want: Hero | '' = ''; private run = 0
   private key = new THREE.PointLight(0xfff0dc, 0, 14, 1.6); private rim = new THREE.PointLight(0x9fd4ff, 0, 14, 1.6)
   constructor(private e: Engine, private cast: Cast, private cam: THREE.PerspectiveCamera) {}
@@ -55,7 +56,7 @@ export class Live {
   /** The chosen hero is turned by hand, radians. */ twist(x: number) { this.spin += x }
   close(all = true) { this.bare(false); for (const m of [...this.men, ...this.going]) this.cast.give(m.kind, m.a); this.men.length = this.going.length = 0; this.key.removeFromParent(); this.rim.removeFromParent(); if (all) { this.run++; this.shot = ''; this.want = ''; this.e.lens.blur = 0 } }
   frame(dt: number) {
-    if (!this.shot) return; if (this.shot === 'title' && this.t > 0.03 && !this.signs.length) this.bare(true); this.t += dt; const F = this.frame_, t = this.t, c = this.cam, s = Math.sin(F.yaw), k = Math.cos(F.yaw), P = F.at, l = this.e.lens, big = this.shot !== 'results' && this.men[0] ? BODY[this.men[0].kind].h / 1.78 : 1
+    if (!this.shot) return; if (this.shot === 'title' && this.t > 0.03 && !this.signs.length) this.bare(true); this.t += dt; const F = this.frame_, t = this.calm ? 30 : this.t, c = this.cam, s = Math.sin(F.yaw), k = Math.cos(F.yaw), P = F.at, l = this.e.lens, big = this.shot !== 'results' && this.men[0] ? BODY[this.men[0].kind].h / 1.78 : 1
     const put = (o: THREE.Vector3, v: [number, number, number], z = 1) => o.set(P[0] - k * v[0] * z + s * v[2] * z, this.floor + v[1] * z, P[1] + s * v[0] * z + k * v[2] * z), ease = 1 - Math.exp(-t * 1.3)
     put(V, F.cam, big); put(L, F.to, big)
     if (this.shot === 'title') { V.x += Math.sin(t * 0.11) * 0.55; V.y += Math.sin(t * 0.17) * 0.16 + (1 - ease) * 1.2; V.z += Math.cos(t * 0.09) * 0.4; V.x -= s * (1 - ease) * 2.5; V.z -= k * (1 - ease) * 2.5 }

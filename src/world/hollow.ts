@@ -27,8 +27,10 @@ const seen = (x: number, z: number) => {
   let d = ground(x, z), j = -9; for (const p of PIECES) j = Math.max(j, loose(p, x, z)); if (j > -3) d = Math.max(firm(x, z), -9) + 0.65; const w = ravine(x, z)
   let h = z > -56 ? turfY(x, z) : 0; if (z < -42) d = Math.min(d, firm(x, z)); if (d < 0.1) h -= 30 * sstep(0.1, -2, d); if (w < -0.3) h = lerp(h, rim(x, z) + Math.min(-w, 40) * 0.16, sstep(-0.3, -2.2, w)); return h
 }
+/** How the ravine's stone is broken (see `hewn.webp`). */
+const HEWN = { map: 'hewn', scale: 0.36 } as const
 const night = () => {
-  const k: [keyof typeof pal, number, number, number][] = [['root', 0.011, 0.034, 0.021], ['leaf', 0.046, 0.128, 0.066], ['tip', 0.180, 0.360, 0.205], ['dry', 0.190, 0.245, 0.130], ['lush', 0.032, 0.135, 0.078], ['moss', 0.040, 0.082, 0.030], ['mossHi', 0.110, 0.185, 0.066], ['rockLo', 0.026, 0.031, 0.043], ['rockHi', 0.262, 0.305, 0.375], ['rockTint', 0.140, 0.166, 0.205], ['dirtLo', 0.036, 0.033, 0.032], ['dirtHi', 0.112, 0.116, 0.104], ['fir', 0.62, 0.92, 0.90], ['frond', 0.38, 0.74, 0.82]], was = k.map(([n]) => pal[n].value.clone()), glow = pal.glow.value, sheen = pal.sheen.value
+  const k: [keyof typeof pal, number, number, number][] = [['root', 0.008, 0.019, 0.009], ['leaf', 0.036, 0.084, 0.028], ['tip', 0.135, 0.232, 0.092], ['dry', 0.150, 0.172, 0.090], ['lush', 0.026, 0.086, 0.034], ['moss', 0.034, 0.060, 0.018], ['mossHi', 0.092, 0.140, 0.042], ['rockLo', 0.018, 0.020, 0.024], ['rockHi', 0.300, 0.316, 0.340], ['rockTint', 0.125, 0.135, 0.145], ['dirtLo', 0.030, 0.028, 0.026], ['dirtHi', 0.100, 0.096, 0.084], ['fir', 0.62, 0.80, 0.62], ['frond', 0.38, 0.64, 0.46], ['carved', 0.50, 0.54, 0.55]], was = k.map(([n]) => pal[n].value.clone()), glow = pal.glow.value, sheen = pal.sheen.value
   for (const [n, r, g, b] of k) pal[n].value.setRGB(r, g, b); pal.glow.value = 1; pal.sheen.value = 0.14; return () => { k.forEach(([n], i) => pal[n].value.copy(was[i])); pal.glow.value = glow; pal.sheen.value = sheen }
 }
 
@@ -46,7 +48,7 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   const wallsN = lips((x, z) => -ravine(x, z), 0.9, { x: -58, z: -46, w: 116, d: 102 }, 1), gulf = lips(firm, -0.15, { x: -50, z: -50, w: 100, d: 82 }, 1).map((l) => l.filter((p) => ravine(p.x, p.z) > -1.5)).filter((l) => l.length > 3)
   const back0 = lips((x, z) => -ravine(x, z), 1.5, { x: -110, z: -165, w: 220, d: 125 }, 2.5).map((l) => l.filter((p) => p.z < -42)).filter((l) => l.length > 3)
   const near = [...gulf.map((l) => cliffSpots(l, { depth: 10.5, size: 1.22, shelves: 0.62 }, (x, z) => turfY(x, z) + 0.03)), ...STACKS.map((s) => cliffSpots(Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * -6.2832; return { x: s.x + Math.cos(a) * s.r * 0.55, z: s.z + Math.sin(a) * s.r * 0.55 } }), { depth: 12, size: 0.95, loop: true, shelves: 0.3 }, () => s.y + 0.05))]
-  n.face(near, { wet: 0.4, moss: 0.62, dress: 0.6 * rich, kinds: 4 })
+  n.face(near, { ...HEWN, wet: 0.6, moss: 0.62, dress: 0.6 * rich, kinds: 4 })
   const wallMat = await wallMaterial(), sheets: THREE.BufferGeometry[] = [], ledges: V3[] = [], brows: (V3 & { yaw: number })[] = [], ways: V3[][] = []
   const sheet = (l: { x: number; z: number }[], step: number, foot: (x: number, z: number) => number, big: number, seed: number, cast: boolean) => { for (const g of wallSheet(l, (x, z) => rim(x, z) - 0.2, foot, { step, slab: 6.2 * big, storey: 8.5 * big, seed, ...(cast ? { ledges, brows, roots: ways, carve: CARVINGS.map((c) => ({ ...c, y: turfY(c.x, c.z) + c.y })), low: true } : {}) })) { const m = new THREE.Mesh(g, wallMat); m.castShadow = cast; m.receiveShadow = true; m.name = 'wall'; sheets.push(g); root.add(m) } }
   wallsN.forEach((l, i) => sheet(l, 0.65, (x, z) => (z > -27 ? turfY(x, z) - 1 : -20), 1, 3 + i, true)); back0.forEach((l, i) => sheet(l, 1.5, () => -24, 1.7, 40 + i, false))
@@ -54,10 +56,10 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   const crown = { x: -110, z: -165, w: 220, d: 235 }, up = n.spots((x, z) => sstep(-3.2, -6, ravine(x, z)) * sstep(-34, -14, ravine(x, z)) * (0.35 + 0.65 * sstep(0.4, 0.6, fbm2(x * 0.05, z * 0.05, 2))), 0.034, crown, { size: [0.9, 1.9], gap: 3.4, bare: true, seed: 77 }).filter((s) => s.x > -108); for (const s of up) s.y = seen(s.x, s.z) - 0.3; n.plant('fir', up)
   // Stones of the place, by kind and look.
   const sets = new Map<string, { n: string; moss: number; wet: number; l: Spot[] }>(); for (const s of [...STONES, ...SLABS]) { const k = `${s.n}|${s.moss ?? 0.6}|${s.wet ?? 0}`, g = sets.get(k) ?? { n: s.n, moss: s.moss ?? 0.6, wet: s.wet ?? 0, l: [] }; g.l.push(spotOf(s)); sets.set(k, g) }
-  for (const g of sets.values()) n.rocks(g.n, g.l, { moss: g.moss, wet: g.wet, solid: false })
+  for (const g of sets.values()) n.rocks(g.n, g.l, { ...HEWN, moss: g.moss, wet: Math.max(g.wet, 0.6), solid: false })
   // Wet slabs and cobbles along the banks.
   { const R = rng(31), sl: Spot[][] = [[], [], []], st: Spot[][] = [[], [], []]; for (let i = 0; i < 900; i++) { const x = -15 + R() * 30, z = -11 + R() * 55, d = stream.edge(x, z), k = R(), y = turfY(x, z); if (ground(x, z) < 0.5) continue; if (d > -0.5 && d < 0.5 && k < 0.34) sl[i % 3].push(new Spot(x, y - 0.13, z, 0.28 + R() * 0.55, R() * 6.28, 0, 0, R(), R())); else if (d > -1.6 && d < 0.8 && k < 0.8) st[i % 3].push(new Spot(x, y - 0.05, z, 0.1 + R() ** 3 * 0.34, R() * 6.28, 0, 0, R(), R())) }
-    sl.forEach((l, i) => n.rocks(`slab${i}`, l, { wet: 0.95, moss: 0.34, solid: false })); st.forEach((l, i) => n.rocks(`stone${i}`, l, { wet: 0.9, moss: 0.3, solid: false })) }
+    sl.forEach((l, i) => n.rocks(`slab${i}`, l, { ...HEWN, wet: 0.95, moss: 0.34, solid: false })); st.forEach((l, i) => n.rocks(`stone${i}`, l, { wet: 0.9, moss: 0.3, solid: false })) }
 
   // The hands and their star.
   const M = new THREE.Matrix4(), hs = stoneMaterial({ moss: 0.74, scale: 0.3, lift: 0.1, calm: 0.8 }), hy = turfY(HANDS.x, HANDS.z); hs.shadowSide = THREE.DoubleSide
@@ -79,14 +81,14 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   shine('glowflower', patch(0.25, 3, 0.52, 0.64), 0.5, [0.8, 1.25]); n.scatter('bell', patch(0.22, 13, 0.54, 0.68), 0.62, A); n.scatter('daisy', patch(0.22, 23, 0.58, 0.7), 0.45, A); n.scatter('herb', patch(0.3, 41, 0.45, 0.7), 0.9, A); n.scatter('seed', patch(0.2, 51, 0.55, 0.75), 0.16, A, { size: [0.5, 0.75] })
   const nook = dry((x, z) => Math.max(sstep(7, 2.5, ravine(x, z)), sstep(3.4, 1.2, stream.edge(x, z)) * 0.8, sstep(3, 1, ground(x, z)) * 0.5) * (open(x, z) ? 1 : 0)); n.scatter('fern', nook, 0.3, A, { size: [0.85, 1.55], gap: 0.85 })
   shine('mushroom', dry((x, z) => (open(x, z) ? Math.max(sstep(4.5, 1.8, ravine(x, z)), sstep(2.6, 1.3, ground(x, z)) * 0.5, sstep(2.2, 0.9, stream.edge(x, z)) * 0.5) * sstep(0.56, 0.68, noise2(x * 0.3 + 9, z * 0.3)) : 0)), 0.5, [0.9, 2.1])
-  n.scatter('fir', (x, z) => (open(x, z) && ground(x, z) > 3 ? sstep(6.5, 3.2, ravine(x, z)) * (ravine(x, z) > 2.2 ? 1 : 0) * (z > -24 ? 1 : 0) * sstep(8, 14, Math.abs(x)) * (CARVINGS.some((c) => hyp(x - c.x * 0.93, z - c.z * 0.93) < c.r + 1.6) ? 0 : 1) : 0), 0.07, A, { size: [0.75, 1.45], gap: 3.1, seed: 12 })
+  n.scatter('fir', (x, z) => (open(x, z) && ground(x, z) > 3 ? sstep(6.5, 3.2, ravine(x, z)) * (ravine(x, z) > 2.2 ? 1 : 0) * (z > -24 ? 1 : 0) * (SPAWNS.every(([a, b]) => pathDist(Math.abs(x), z, [{ x: a + 4, z: b + 3 }, { x: a * 0.62, z: b * 0.55 }]).d > 4.5) ? 1 : 0) * sstep(8, 14, Math.abs(x)) * (CARVINGS.some((c) => hyp(x - c.x * 0.93, z - c.z * 0.93) < c.r + 1.6) ? 0 : 1) : 0), 0.07, A, { size: [0.75, 1.45], gap: 3.1, seed: 12 })
 
   lit.push({ x: CRYSTAL.x, y: cy + 0.8, z: CRYSTAL.z, r: 10, c: [0.15, 1.5, 0.55] }); const dark = paintPools(lit, NEAR, turfY)
 
   // Loose pieces: each its own ground and rock, ready to go.
   const pieces = PIECES.map((p, i) => {
     const g = new THREE.Group(), keep = n.root.children.length, L = 2 * p.r + 5, t = n.terrain({ area: { x: p.x - L / 2, z: p.z - L / 2, w: L, d: L }, step: 0.5, steep: 0.7, height: (x, z) => turfY(x, z) + 0.02 - 30 * sstep(-0.55, -2.4, loose(p, x, z)), hole: (x, z) => loose(p, x, z) < -2.2, paint: (x, z, q) => { q.grass = sstep(0.1, 1, loose(p, x, z)); q.moss = sstep(0.5, 0.75, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.8 } }, false); n.grass({ height: 0.6, density: 0.8, far: 45 }, t)
-    for (const l of lips((x, z) => loose(p, x, z), -0.2, { x: p.x - 10, z: p.z - 10, w: 20, d: 20 }, 1)) n.face([cliffSpots(l.slice(0, -1), { depth: 9, size: 1.15, loop: true, shelves: 0.45, seed: i + 20 }, turfY)], { wet: 0.4, dress: 0, kinds: 2 })
+    for (const l of lips((x, z) => loose(p, x, z), -0.2, { x: p.x - 10, z: p.z - 10, w: 20, d: 20 }, 1)) n.face([cliffSpots(l.slice(0, -1), { depth: 9, size: 1.15, loop: true, shelves: 0.45, seed: i + 20 }, turfY)], { ...HEWN, wet: 0.6, dress: 0, kinds: 2 })
     for (const c of n.root.children.slice(keep)) g.add(c); g.position.set(p.x, 0, p.z); for (const c of g.children) c.position.set(-p.x, 0, -p.z); root.add(g); const side = p.x < 0 ? 1 : -1; return { g, v: 0, t: 0, s: 0, side, x: p.x, z: p.z, r: p.r, out: (p.id.startsWith('tongue') ? [0, -1] : p.id.startsWith('brow') ? [-side, 0] : null) as [number, number] | null, a: 0, w: 0 }
   })
 

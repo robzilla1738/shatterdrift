@@ -15,7 +15,7 @@ export const SPELL: Record<SkyName, Record<Spell, Partial<Feel>>> = {
     moontide: { sun: 0xd6c8ff, power: 2.9, sky: 0x9fb4f4, shade: 0x9a92dc, fog: 0x8f9be0, fogSun: 0xd8c6ff, haze: 0.0032, cloudShade: 0.1, wind: 0.35, exposure: 1.4, saturation: 1.14, shadows: [0.93, 0.95, 1.18], lights: [1.0, 1.0, 1.07], over: 0.18, veil: 0.75 },
   },
   hollow: {
-    late: { sun: 0xffa08c, power: 3.9, sky: 0x9a8fe0, ground: 0x5a4a58, shade: 0xb08ac8, fog: 0x483a5c, fogSun: 0xb06274, mistC: 0x644a7c, wind: 1.1, exposure: 1.46, contrast: 1.12, saturation: 1.14, shadows: [0.98, 0.94, 1.14], lights: [1.06, 0.98, 0.97], vignette: 0.32, shafts: 0.7, late: 1, veil: 0.35 },
+    late: { sun: 0xffc0a0, power: 6.2, sky: 0xa09fb2, ground: 0x584f48, shade: 0xaca2b2, fog: 0x3f404e, fogSun: 0xa8705c, mistC: 0x5c5a6a, wind: 1.1, exposure: 1.46, contrast: 1.12, saturation: 1.08, shadows: [0.99, 0.97, 1.06], lights: [1.06, 0.99, 0.95], vignette: 0.3, shafts: 0.7, late: 1, veil: 0.35 },
     gale: { haze: 0.006, wind: 2.9, cloudShade: 0.75, mist: 0.012, over: 0.3, exposure: 1.46 },
     storm: { sun: 0x9db4dc, power: 2.1, sky: 0x86a0c8, fog: 0x2b3d50, fogSun: 0x486078, haze: 0.012, mist: 0.05, wind: 1.9, exposure: 1.6, contrast: 1.14, saturation: 1.0, vignette: 0.36, shafts: 0.1, over: 1, wet: 0.8 },
     moontide: { sun: 0xbfe6ff, power: 5, sky: 0x8fd4e8, ground: 0x3f7a6a, fog: 0x2b5c6a, fogSun: 0x6ad0d8, mistC: 0x4c8a9c, wind: 0.3, exposure: 1.5, saturation: 1.16, lights: [0.99, 1.02, 1.0], shafts: 0.8, veil: 1 },
