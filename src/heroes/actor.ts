@@ -112,8 +112,8 @@ export class Actor {
     if (cut) this.offT = 1
     // the seam of any change fades away
     if (this.offT < 1) { this.offT = Math.min(1, this.offT + dt / this.offLen); const k = 1 - this.offT, w = k * k * k * (k * (k * 6 - 15) + 10); if (this.offT - dt / this.offLen <= 0.0001) { for (let i = 0; i < PP; i += 4) { qmul(this.q, 0, this.was, i, conj(this.out, i, this.q), 8); this.off[i] = this.q[0]; this.off[i + 1] = this.q[1]; this.off[i + 2] = this.q[2]; this.off[i + 3] = this.q[3] } for (let i = PP; i < PP + 3; i++) this.off[i] = this.was[i] - this.out[i] } for (let i = 0; i < PP; i += 4) { qmix(this.q, 0, ID, 0, this.off, i, w); qmul(this.q, 4, this.q, 0, this.out, i); this.out[i] = this.q[4]; this.out[i + 1] = this.q[5]; this.out[i + 2] = this.q[6]; this.out[i + 3] = this.q[7] } for (let i = PP; i < PP + 3; i++) this.out[i] += this.off[i] * w }
-    const heavy = this.kind === 'bastion' ? 0.6 : 1, thrown = f.stance === 'tumble' || (f.stance === 'dead' && !f.grounded), drop = !f.grounded && f.stance === 'air' && !f.act && !this.pose ? clamp((-v.y - 9) / 15, 0, 1) : 0
-    this.flail(d, this.pose ? 0 : thrown ? 1 : f.stance === 'held' ? 0.7 : drop * 0.85, (thrown ? 5 + clamp(Math.hypot(flat, v.y) * 0.22, 0, 7) : f.stance === 'held' ? 9 : 10) * heavy)
+    const heavy = this.kind === 'bastion' ? 0.6 : 1, thrown = f.stance === 'tumble' || (f.stance === 'dead' && !f.grounded), drop = !f.grounded && f.stance === 'air' && !f.act && !this.pose ? clamp((-v.y - 2.5) / 17, 0, 1) : 0
+    this.flail(d, this.pose ? 0 : thrown ? 1 : f.stance === 'held' ? 0.7 : drop * 0.85, (thrown ? 5 + clamp(Math.hypot(flat, v.y) * 0.22, 0, 7) : f.stance === 'held' ? 9 : 5 + drop * 5) * heavy)
     this.finish(f, dt, upright)
     // glove light and passing looks
     const act = f.act, L = this.heat, hot = (x: number, to: number) => ease(x, to, to > x ? 30 : 5, dt); L.left = hot(L.left, act === 'alt' || act === 'shift' ? 1.1 : act === 'r' ? 0.6 : 0); L.right = hot(L.right, act === 'beam' || act === 'r' ? 1.5 : act === 'q' || act === 'e' ? 1.2 : 0); L.hair = hot(L.hair, (f.x.stacks ?? 0) * 0.55 + (act === 'r' ? 1.6 : act === 'riposte' ? 1 : 0))
