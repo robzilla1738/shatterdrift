@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { B, BODY, type Hero, type Kind, type Quality } from '../core/types'
 import type { Actor } from '../heroes/actor'
 import { figure } from '../heroes/beast'
+import { revive } from '../sim/core'
 import { ActionCamera } from '../render/camera'
 import { celMaterial } from '../render/cel'
 import { Engine } from '../render/engine'
@@ -46,6 +47,8 @@ export const SHOWS: Record<string, Show> = {
   move: { hero: 'wren', foe: null, go: [[0, 80, 0, 1]], keys: [[30, 40, B.CROUCH], [96, 2, B.JUMP], [112, 2, B.JUMP]], at: [26, 40, 52, 100, 115, 150], cam: [-4.4, 1.7, -1], look: [0, 0.7, 1.5], up: 1 },
   geyser: { hero: 'wren', foe: null, cam: [-5, 2.4, -7.5], look: [0, 2.6, 0], at: [10, 40], set: (m, t) => { if (t === 0) { const f = m.f[0]; f.p.x = 34; f.p.z = 9 } } },
   golem: { hero: 'wren', foe: 'golem', far: 4.6, cam: [-7, 3.2, -4], look: [0, 1.4, 3], at: [20, 40, 52, 120, 140], set: beast([2, B.Q], [90, B.ATTACK]) }, titan: { hero: 'wren', foe: 'titan', far: 15, cam: [-13, 5, -10], look: [0, 4.4, 8], fov: 66, at: [40, 80, 96, 190, 215, 300, 340, 380], set: beast([2, B.Q], [150, B.ATTACK], [270, B.E]) },
+  // up out of the ground, then (tick 330) brought down and risen again for the blue squad
+  wake: { hero: 'wren', foe: 'titan', far: 15, cam: [-9, 2.4, -8], look: [0, 4, 9], fov: 60, at: [40, 80, 120, 160, 200, 350, 380, 440], set: (m, t) => { const f = m.f.find((q) => q.kind === 'titan'); if (!f) return; if (t === 2) { revive(m, f, { ...f.p }, f.yaw); f.safe = 90; (f as any).want = 8; (f as any).wantT = 0 } if (t === 330) { f.team = 0; revive(m, f, { ...f.p }, f.yaw); f.safe = 100 } } },
   gems: { hero: 'wren', foe: null, cam: [-3, 1.8, -1.6], look: [0, 0.5, 2.5], at: [10, 60], set: (m, t) => { if (t === 1) loot(m, { x: 0, y: 0, z: 6 }, 7) } },
   ...Object.fromEntries(['gust', 'rain', 'ash', 'moon'].map((w) => [w, { hero: 'wren', at: [20], cam: [-3, 1.9, -4], look: [0, 1.4, 3], set: (_: Sim, _t: number, fx: Fx) => { fx.sky = w as never; fx.weather.now(w as never) } } as Show])),
 }

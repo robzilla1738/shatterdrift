@@ -5,7 +5,7 @@ import bpy
 from hard import *
 import paint as pt, glb, look
 from paint import line, over, shade
-Q = bool(os.environ.get('QUICK')); SEA, BRONZE, IRON, STEEL, RUST, INK, CREAM = '#477f77', '#6c4d39', '#2b2729', '#7e8c9c', '#6e3f26', '#0d1b22', '#d9cfae'
+Q = bool(os.environ.get('QUICK')); SEA, BRONZE, IRON, STEEL, RUST, INK, CREAM = '#4b8078', '#6c4d39', '#2b2729', '#7e8c9c', '#6e3f26', '#0d1b22', '#d9cfae'
 K = 1.27; UP, FWD, OUT_ = V3(0, 1, 0), V3(0, 0, 1), V3(1, 0, 0); pi = np.pi; rad = np.radians
 
 # ---- bones -------------------------------------------------------------------------------------------------------
@@ -252,7 +252,7 @@ def hips(k):
 def legs(k):
     J = k.rig.pos; th, kn, an = J('thigh_l'), J('calf_l'), J('foot_l'); X = lambda y: np.interp(y, [an[1], kn[1], th[1]], [an[0], kn[0], th[0]]); L = lambda rows, **o: Form([(y, X(y)+dx, z, a, f, b, q) for y, dx, z, a, f, b, q in rows], **o)
     k.twin(L([(.70, 0, 0, .075, .08, .08, 2), (1.10, 0, 0, .09, .09, .09, 2)]).shell('femur', 'lacquer', .70, 1.09, 14, 3, paint=p_iron(140), dens=.4), 'thigh')
-    F = L([(.755, .005, .012, .118, .124, .118, 2.6), (.84, .012, .012, .148, .152, .144, 2.7), (.97, .020, .010, .168, .174, .166, 2.7), (1.08, .018, .006, .158, .164, .160, 2.6), (1.13, .01, .0, .135, .14, .14, 2.5)])
+    F = L([(.755, .005, .012, .118, .124, .118, 2.6), (.84, .018, .012, .158, .160, .152, 2.9), (.97, .030, .010, .182, .182, .174, 2.9), (1.08, .026, .006, .168, .170, .166, 2.7), (1.13, .01, .0, .135, .14, .14, 2.5)])
     k.twin(F.shell('thigh', 'lacquer', .775, 1.115, 44, 9, .018, .006, paint=p_sea(141, lambda t, c: groove(groove(c, t.x['y']-.865+.03*np.cos(t.x['a'])), (np.abs(t.x['a']-.15)-.95)*.15*(t.x['y'] > .84)+9*(t.x['y'] <= .84))), dens=1.15), 'thigh'); k.twin(F.shell('thighrim', 'lacquer', .762, .808, 36, 2, .026, .006, .014, paint=p_bronze(142), dens=1.), 'thigh')
     S = F.patch(.15, .955, .16); k.twin(panel('cuisse', 'lacquer', S, chamfer([(-.095, .105), (.095, .105), (.110, -.03), (.055, -.105), (-.055, -.105), (-.110, -.03)], .022), .022, .006, .018, .005, paint=p_sea(143, light=1.06), dens=1.2), 'thigh')
     q = F.at(1.50, .985, 0.); k.twin(turned('hipdisc', 'lacquer', [(.066, -.03, 0), (.074, .022, 1), (.062, .036, 1), (.050, .036, 0), (.046, .046, 1), (.0005, .048, 0)], 24, frame(unit(F.at(1.50, .985, .01)-q)), q, paint=p_bronze(144, lambda t, c: slot(t, c, .048)), dens=1.2), 'thigh')
@@ -262,13 +262,13 @@ def legs(k):
     G = Form([(.55, kn[0], .0, .115, .145, .10, 2.3), (.675, kn[0], .0, .125, .185, .10, 2.3), (.80, kn[0], .0, .11, .150, .10, 2.3)]); S = G.patch(0, .68, .15); cap = chamfer([(-.090, .085), (-.045, .125), (.045, .125), (.090, .085), (.100, -.045), (.050, -.125), (-.050, -.125), (-.100, -.045)], .010); k.twin(panel('kneecap', 'lacquer', S, cap, .026, .007, .020, .006, fill=3, paint=p_bronze(147, lambda t, c: groove(c, np.abs(t.x['lx'])*9+np.abs(t.x['ly']-.0) if 0 else t.x['ly']-.02+np.abs(t.x['lx'])*.5)), dens=1.3), 'mid_calf'); k.bolts([nrm(lambda x, y, o: S(x, y, o+.020), x, y) for x, y in ((-.058, .055), (.058, .055), (-.048, -.07), (.048, -.07))], .013, 'lacquer', p_iron(1), 'mid_calf', twin=True)
     # greave: full calf, hollow shin line, flared over the foot
     k.twin(L([(.15, 0, -.03, .07, .07, .07, 2), (.64, 0, 0, .075, .08, .08, 2)]).shell('tibia', 'lacquer', .15, .635, 14, 3, paint=p_iron(148), dens=.4), 'calf')
-    F = L([(.165, 0, -.030, .140, .152, .138, 2.7), (.23, 0, -.024, .126, .134, .128, 2.6), (.34, .002, -.014, .138, .140, .154, 2.6), (.47, .006, -.006, .150, .148, .172, 2.6), (.57, .002, .0, .130, .130, .134, 2.6), (.615, 0, .0, .104, .108, .104, 2.5)])
+    F = L([(.165, 0, -.030, .152, .164, .148, 2.8), (.23, 0, -.024, .134, .142, .134, 2.7), (.34, .004, -.014, .150, .150, .164, 2.7), (.47, .008, -.006, .164, .158, .184, 2.7), (.57, .002, .0, .130, .130, .134, 2.6), (.615, 0, .0, .104, .108, .104, 2.5)])
     k.twin(F.shell('greave', 'lacquer', .178, .595, 44, 10, .018, .006, paint=p_sea(149, lambda t, c: groove(groove(c, t.x['y']-.515-.02*np.cos(t.x['a'])), (np.abs(t.x['a'])-1.25)*.13*(t.x['y'] < .50)*(t.x['y'] > .25)+9*((t.x['y'] >= .50)|(t.x['y'] <= .25)))), dens=1.15), 'calf'); k.twin(F.shell('greaverim', 'lacquer', .168, .214, 36, 2, .028, .006, .014, paint=p_bronze(150), dens=1.), 'calf')
     S = F.patch(0, .375, .13); k.twin(panel('shin', 'lacquer', S, chamfer([(-.062, .150), (.062, .150), (.088, .06), (.050, -.140), (-.050, -.140), (-.088, .06)], .018), .024, .007, .016, .005, paint=p_sea(151, light=1.07), dens=1.25), 'calf')
     piston(k, V3(kn[0], .745, -.118), V3(kn[0]+.006, .500, -.165), .022, 'thigh', 'calf', twin=True)
     # foot
-    b = 'foot'; f = lambda P: [V3(an[0]+x, y, z) for x, y, z in P]; k.twin(turned('ankle', 'lacquer', [(.0005, -.115, 0), (.050, -.11, 1), (.058, -.06, 0), (.058, .06, 0), (.050, .11, 1), (.0005, .115, 0)], 18, frame(OUT_), an+V3(0, .005, 0), paint=p_iron(152), dens=.5), b)
-    for s in (1, -1): k.twin(turned('ankdisc', 'lacquer', [(.042, -.02, 0), (.047, .010, 1), (.038, .020, 1), (.0005, .024, 0)], 16, frame(OUT_*s), an+V3(s*.112, .005, 0), paint=p_bronze(153, lambda t, c: slot(t, c, .036)), dens=1.1), b)
+    b = 'foot'; f = lambda P: [V3(an[0]+x*1.14, y*1.12, z*1.04) for x, y, z in P]; k.twin(turned('ankle', 'lacquer', [(.0005, -.115, 0), (.050, -.11, 1), (.058, -.06, 0), (.058, .06, 0), (.050, .11, 1), (.0005, .115, 0)], 18, frame(OUT_), an+V3(0, .005, 0), paint=p_iron(152), dens=.5), b)
+    for s in (1, -1): k.twin(turned('ankdisc', 'lacquer', [(.042, -.02, 0), (.047, .010, 1), (.038, .020, 1), (.0005, .024, 0)], 16, frame(OUT_*s), an+V3(s*.124, .005, 0), paint=p_bronze(153, lambda t, c: slot(t, c, .036)), dens=1.1), b)
     k.twin(hull('sole', 'lacquer', f([(s*x, y, z) for s in (-1, 1) for x, y, z in ((.085, 0, -.185), (.118, 0, -.10), (.122, 0, .155), (.085, .035, -.185), (.118, .04, -.10), (.122, .04, .155))]), .008, paint=p_iron(154), dens=.6), b)
     k.twin(hull('heel', 'lacquer', f([(s*x, y, z) for s in (-1, 1) for x, y, z in ((.072, .030, -.200), (.112, .030, -.110), (.112, .030, -.02), (.058, .105, -.175), (.090, .120, -.110), (.090, .085, -.01))]), .010, paint=p_bronze(155), dens=1.), b)
     k.twin(hull('instep', 'lacquer', f([(s*x, y, z) for s in (-1, 1) for x, y, z in ((.118, .036, -.045), (.118, .036, .150), (.080, .165, .000), (.050, .178, .010), (.082, .095, .150), (.050, .108, .155), (.08, .13, -.04))]), .010, paint=p_sea(156), dens=1.2), b)
@@ -282,8 +282,8 @@ def maul(k):
     tr('butt', 'lacquer', [(.0005, -.80, 0), (.022, -.79, 1), (.044, -.765, 1), (.050, -.72, 1), (.044, -.69, 1), (.034, -.685, 0), (.034, -.655, 1), (.026, -.65, 0)], 18, paint=p_bronze(160), dens=1.1)
     tr('breech', 'lacquer', [(.028, .42, 0), (.046, .43, 1), (.050, .47, 1), (.044, .48, 0), (.072, .50, 1), (.084, .525, 1), (.084, .60, 0), (.094, .61, 1), (.094, .66, 1), (.084, .67, 1), (.060, .675, 0)], 28, paint=p_bronze(161, lambda t, c: over(c, rgb('#17100f'), line((np.arctan2(t.x['ly'], t.x['lx'])/(2*pi)*10) % 1-.5, .06)*(t.x['lz'] > .53)*(t.x['lz'] < .595)*.85)), dens=1.3)
     for s in (1, -1): k.add(hull('hammer', 'lacquer', [D(s*x, y, z) for y in (-1, 1) for x, y_, z in ((.07, .050, .49), (.07, .050, .64), (.155, .062, .475), (.155, .062, .655), (.175, .050, .49), (.175, .050, .64)) for y in (y*y_,)], .007, paint=p_bronze(162+s), dens=1.2), b); k.add(panel('face', 'lacquer', flat(D(s*.174, 0, .565), np.stack([W[:, 1]*s, W[:, 2], W[:, 0]*s], 1)), chamfer([(-.046, -.070), (.046, -.070), (.046, .070), (-.046, .070)], .012), .012, .004, .010, .004, paint=p_iron(164), dens=1.2), b)
-    tr('coil', 'glowl', [(.040, .665), (.050, .68), (.050, .94), (.040, .955)], 20, paint=p_coil, ink=0, dens=1.3)
-    for z in (.715, .775, .835, .895): tr('turn', 'lacquer', [(.050, z-.014, 0), (.072, z-.012, 1), (.078, z, 1), (.072, z+.012, 1), (.050, z+.014, 0)], 22, paint=p_bronze(165), dens=.9)
+    tr('coil', 'glowl', [(.050, .665), (.066, .68), (.066, .94), (.050, .955)], 20, paint=p_coil, ink=0, dens=1.3)
+    for z in (.715, .775, .835, .895): tr('turn', 'lacquer', [(.060, z-.010, 0), (.077, z-.008, 1), (.081, z, 1), (.077, z+.008, 1), (.060, z+.010, 0)], 22, paint=p_bronze(165), dens=.9)
     for a in np.arange(4)*pi/2+pi/4: d = W@V3(math.cos(a), math.sin(a), 0); P = spline([at(.63)+d*.085, at(.68)+d*.116, at(.81)+d*.126, at(.94)+d*.112, at(.985)+d*.070], 14); k.add(sweep('cage', 'lacquer', P, d, bar(.022, .016, .004, .004), paint=p_bronze(166), dens=.9), b)
     tr('collar', 'lacquer', [(.050, .935, 0), (.078, .945, 1), (.086, .965, 1), (.086, 1.02, 0), (.074, 1.04, 1), (.062, 1.10, 1), (.050, 1.11, 1), (.040, 1.10, 0)], 26, paint=p_bronze(167), dens=1.3)
     k.add(crystal('spike', 'glowl', at(1.09), W[:, 2], .30, .042, 6, 3, .62, .9, .0, paint=lambda t: mix(rgb('#2b8cf0'), rgb('#f2fdff'), step(.15, .9, t.x['tip'])[:, None]), ink=0, dens=1.2), b)

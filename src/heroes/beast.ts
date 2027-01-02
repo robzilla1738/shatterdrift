@@ -25,7 +25,9 @@ const V = new THREE.Vector3(), W = new THREE.Vector3(), Q = new THREE.Quaternion
 /** What kind of golem: how large, and which slabs are larger, smaller or left out. */
 type Build = { k: number; pad: number; fore: number; head: number; horn: number }
 const BUILD: Record<'small' | 'plain' | 'brute' | 'elder', Build> = { small: { k: 0.8, pad: 0.84, fore: 0.94, head: 1.18, horn: 0 }, plain: { k: 1, pad: 1, fore: 1, head: 1, horn: 0 }, brute: { k: 1.12, pad: 1.12, fore: 1.1, head: 0.94, horn: 1 }, elder: { k: 1.36, pad: 1.08, fore: 1.06, head: 1, horn: 1.25 } }
+const LEDGE = ['pad_l', 'pad_r', 'pad_r', 'horn', 'fore_r', 'pad_l', 'chest']
 export class Beast extends Actor {
+  /** How much dust runs off it now, 0..1. */ shed = 0
   /** Seconds from death until its rubble goes up in motes. */ rubble = 2.3
   /** Colour of the light within now: violet when wild, the squad's when commanded. */ readonly hue = VIOLET.clone()
   /** Holds one build for pictures; '' lets id and name decide. */ build: keyof typeof BUILD | '' = ''
@@ -40,7 +42,7 @@ export class Beast extends Actor {
     this.rubble = (g.animations.find((a) => a.name === 'crumble')?.duration ?? 2) + 0.35; for (const a of g.animations) { let c = cache.get(a); if (!c) cache.set(a, (c = bake(a, this.names, this.rest))); this.anim.set(a.name, c) }
     const ms: THREE.SkinnedMesh[] = []; fig.traverse((x) => { if ((x as THREE.SkinnedMesh).isSkinnedMesh) ms.push(x as THREE.SkinnedMesh) })
     for (const m of ms) {
-      const k = /_([a-z]+)_L(\d)$/.exec(m.name)!, mat = k[1], l = +k[2], map = (m.material as THREE.MeshStandardMaterial).map!; map.anisotropy = 8; inkData(m.geometry); m.material = hewnDrawn(mat, map, nm, { glow: hue, key: 'beast' }); m.frustumCulled = false; m.castShadow = mat !== 'crystal'; m.receiveShadow = mat !== 'crystal'; m.userData.look = this.glowL; m.userData.hue = this.hue
+      const k = /_([a-z]+)_L(\d)$/.exec(m.name)!, mat = k[1], l = +k[2], map = (m.material as THREE.MeshStandardMaterial).map!; map.anisotropy = 8; inkData(m.geometry); m.material = hewnDrawn(mat === 'tree' ? 'leaf' : mat, map, nm, { glow: hue, key: 'beast' }); m.frustumCulled = false; m.castShadow = mat !== 'crystal'; m.receiveShadow = mat !== 'crystal'; m.userData.look = this.glowL; m.userData.hue = this.hue
       m.userData.ink = { width: this.b === 'titan' ? 3.4 : 2.8 }; if (l === 2 || (mat === 'leaf' && this.b === 'golem')) m.userData.noInk = true; this.tiers[l].push(m)
     }
     if (o.ink !== false) addInk(fig); this.setLevel(0); this.ready = true; return this
@@ -87,7 +89,9 @@ export class Beast extends Actor {
     if (this.shown < 1 || !dead) this.circle(dead ? 0 : this.mode === 'wake' ? step(1.2, 2.2, this.at) : 1, big, f, d)
     for (let i = 0; i < this.nodes.length; i++) { const b = this.nodes[i], o = i * 7; b.position.fromArray(P, o); b.quaternion.fromArray(P, o + 3) }
     if (!big) { const c = this.cur, sc = (n: string, k: number) => this.nodes[this.ix[n]].scale.setScalar(Math.max(k, 1e-3)); sc('pad_l', c.pad); sc('pad_r', c.pad); sc('fore_l', c.fore); sc('fore_r', c.fore); sc('head', c.head); sc('horn', c.horn) }
+    else this.nodes[head].scale.setScalar(1.13)
     R.rotation.set(0, this.yawNow, 0); this.model.scale.setScalar(big ? 1 : this.cur.k); R.updateMatrixWorld(true)
+    const stir = dead ? step(0.1, 0.5, this.at) * step(this.rubble - 0.3, 1.2, this.at) : this.mode === 'wake' ? step(0.2, 0.7, this.at) * (big ? step(4.2, 2.2, this.at) : step(2, 1, this.at)) : acting && mv ? (f.act === 'roar' ? 0.6 : 0.35) * step(mv.w, mv.w + 3, f.actT) * step(mv.w + 26, mv.w + 8, f.actT) : clamp(this.bobV * -0.3 - 0.1, 0, 0.3); this.shed = Math.max(stir, ease(this.shed, 0, 1.6, d))
     // ── light
     const L = this.look, G = this.glowL, tame = f.team < 2 && L.teamAmt > 0; V.set(VIOLET.r, VIOLET.g, VIOLET.b); if (tame) { const t = L.team, m = Math.max(t.r, t.g, t.b, 0.01); V.set(t.r / m * 1.1 + 0.03, t.g / m * 1.1 + 0.03, t.b / m * 1.1 + 0.03) } const hk2 = 1 - Math.exp(-2.5 * dt); this.hue.r += (V.x - this.hue.r) * hk2; this.hue.g += (V.y - this.hue.g) * hk2; this.hue.b += (V.z - this.hue.b) * hk2
     const pre = acting && mv ? step(0, mv.w, f.actT) * step(mv.n, mv.w, f.actT) : 0, want = (dead ? 0.12 * step(1.2, 0.2, this.at) : this.mode === 'wake' ? step(0, 0.6, this.at) * 1.6 : 1) + pre * 1.6 + (big ? (1 - clamp(f.hp / Math.max(f.hpMax, 1), 0, 1)) * 0.5 : 0); this.burn = ease(this.burn, 0, 4, dt); this.shown = ease(this.shown, want, 9, dt)
@@ -112,6 +116,8 @@ export class Beast extends Actor {
     const n = this.loose.length, P = this.now, busy = f.act === 'roar' || f.act === 'beam' ? 1.35 : f.act ? 0.9 : 1; this.ring = ease(this.ring, busy, 4, d); const R0 = (big ? 4.3 : 1.55) * this.ring, Y = big ? 6.1 : 2.2
     for (let j = 0; j < n; j++) { const o = this.loose[j] * 7, a = this.tt * (big ? 0.16 : 0.42) * (j % 2 || big ? 1 : -0.7) + j * 6.2832 / n, r = R0 * (1 + 0.14 * Math.sin(j * 2.3)), y = Y + Math.sin(a + 1) * (big ? 0.9 : 0.3) + Math.sin(this.tt * 0.9 + j * 1.9) * (big ? 0.22 : 0.08) + (j % 3 - 1) * (big ? 0.5 : 0.22); P[o] = Math.sin(a) * r * k; P[o + 1] = mix(big ? 0.3 : 0.1, y, k); P[o + 2] = Math.cos(a) * r * k - (big ? 0.5 : 0); qaxis(q8, 0, 0.38, 0.84, 0.38, this.tt * 0.3 + j); P[o + 3] = q8[0]; P[o + 4] = q8[1]; P[o + 5] = q8[2]; P[o + 6] = q8[3] }
   }
+  /** A place on one of its ledges, in the world. a, b: 0..1. */
+  spill<T extends { x: number; y: number; z: number }>(o: T, a: number, b: number): T { const i = this.ix[LEDGE[(a * LEDGE.length) | 0]], w = this.b === 'titan' ? 1.35 : 0.42; V.set(Math.cos(Math.floor(b * 7) * 0.9 + i) * w, -0.1 * w, Math.sin(Math.floor(b * 7) * 0.9 + i) * w).applyMatrix4(this.nodes[i].matrixWorld); o.x = V.x; o.y = Math.max(V.y, this.root.position.y + 0.2); o.z = V.z; return o }
   override dispose() { this.root.removeFromParent(); this.tiers.flat().forEach((m) => (m as THREE.SkinnedMesh).skeleton?.dispose()) }
 }
 const QP = new THREE.Quaternion(), ARM: [string, number][] = [['pad', 0.05], ['upper', 0.22], ['fore', 0.34], ['hand', 0.39]]

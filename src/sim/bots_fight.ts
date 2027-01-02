@@ -1,5 +1,5 @@
 // Whom, from where, and with what. Each hero has ways to open, to follow up and to finish; where the edge or a wall is near, they stand so that the blow goes that way.
-import { B, BODY, TICK, type V3 } from '../core/types'
+import { B, BODY, TICK, type Goal, type V3 } from '../core/types'
 import { type Body, type Sim, able, hero, living, rand, shaken } from './core'
 import { ready } from './kit'
 import { touch } from './ground'
@@ -46,7 +46,7 @@ export function tactics(m: Sim, f: Body, w: Mind) {
   }
   w.foe = best
   if (m.tick - w.me.t > 24) survey(m, f.p, w.me)
-  if (best < 0) { put(w.spot, at); w.slack = 1.6; if (g) { spread(w.spot, f.idx + Math.floor(m.tick / 260), g.r * 0.45, g.p); if (!m.g.below(T, w.spot.x, w.spot.y, w.spot.z, 1.5, 2)) put(w.spot, g.p) } else if (pal) spread(w.spot, f.idx + Math.floor(m.tick / 300), 4, pal.p); walk(m, f, w); gaze(m, f, w); w.easy = false; return }
+  if (best < 0) { put(w.spot, at); w.slack = 1.6; if (g) { w.slack = 1; post(m, w.spot, g, f.idx + Math.floor(m.tick / 260)) } else if (pal) spread(w.spot, f.idx + Math.floor(m.tick / 300), 4, pal.p); walk(m, f, w); gaze(m, f, w); w.easy = false; return }
   // ── where ──
   const flee = w.job === 'mend'
   const o = m.f[best], ground = past(m, best, s.react, P, V); sub(D, P, f.p); const d = flen(D), up = D.y; w.far = d; set(A, f.p.x, f.p.y + BODY[f.kind].h * 0.85, f.p.z); set(C, P.x, P.y + BODY[o.kind].h * 0.6, P.z); w.see = d < 46 && m.g.open(A, C)
@@ -67,6 +67,8 @@ export function tactics(m: Sim, f: Body, w: Mind) {
   w.fire = w.see && o.safe < 10 && d < arm && (!melee(f) || (up < 2.6 && up > -2.4)) && !((w.easy || flee) && me && !(d < 4.5 && f.tier > 0) && !(prey && f.tier > 0))
   moves(m, f, w, o, s, { d, up, ground, pct, ripe, reel, good, prey, me })
 }
+/** A place to stand inside a goal: on the floor, and not inside the stone in the middle of it. */
+function post(m: Sim, o: V3, g: Goal, k: number) { for (let i = 0; i < 5; i++) { spread(o, k + i, g.r * (g.kind === 'shrine' ? 0.7 : 0.45), g.p); if (m.g.below(T, o.x, o.y, o.z, 1.5, 2) && !m.g.feel(T, o.x, o.y + 1.1, o.z, 0.5)) return } put(o, g.p) }
 /** Straight there if the way is clear, by the paths if not. */
 function walk(m: Sim, f: Body, w: Mind) { w.direct = Math.abs(w.spot.y - f.p.y) < 3 && plain(m, f.p, w.spot, 30) }
 const gaze = (m: Sim, f: Body, w: Mind) => { put(w.look, w.direct ? w.spot : w.step); w.look.y += 1.6; if (fdist2(w.look, f.p) < 9) { const a = w.yaw + Math.sin(m.t * 0.6 + f.idx) * 0.05; set(w.look, f.p.x + Math.sin(a) * 12, f.p.y + 1.6, f.p.z + Math.cos(a) * 12) } }
