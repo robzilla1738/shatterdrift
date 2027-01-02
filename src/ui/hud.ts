@@ -6,7 +6,7 @@ import { isHero, portrait } from './portraits'
 import { TEAMS, type Prefs } from './prefs'
 import { ACT, EL_HUE, GOAL, HERO, HINTS, HOW, KEYS, KIND_NAME, MAP, MULTI, RELIC, ROMAN, TIPS, type Dev, type RelicText, type Slot } from './words'
 /** How the camera sees. `project` gives CSS pixels; `front` false or `z` past 1 means behind the eye. The object it returns may be reused. */
-export type View = { project(p: V3): { x: number; y: number; z?: number; front?: boolean }; yaw: number; fov: number; /** Whether a body is in plain sight. */ sees?(id: number): boolean; /** Energy an ability costs. */ cost?(slot: Slot): number; /** Crosshair spread 0..1. */ spread?: number; fps?: number }
+export type View = { project(p: V3): { x: number; y: number; z?: number; front?: boolean }; yaw: number; /** Degrees. */ fov: number; /** Whether a body is in plain sight. */ sees?(id: number): boolean; /** Energy an ability costs. */ cost?(slot: Slot): number; /** Crosshair spread 0..1. */ spread?: number; fps?: number }
 export type Cue = 'hover' | 'press' | 'back' | 'tab' | 'slide' | 'start' | 'ready' | 'ult' | 'note' | 'act' | 'count' | 'go' | 'tick' | 'relic' | 'denied' | 'hit' | 'ko' | 'victory' | 'defeat'
 const TILES: Slot[] = ['q', 'e', 'alt', 'shift'], WHITE = '#eef4f7'
 const face = (f: { kind: string }) => isHero(f.kind) ? portrait(f.kind as Hero) : icon(f.kind === 'titan' ? 'titan' : 'camp')
@@ -61,8 +61,8 @@ export class Hud {
   private ouch = [...this.root.querySelectorAll<HTMLElement>('.ouch')].map((n) => ({ n, t: 9, d: { x: 0, y: 0, z: 0 } as V3, w: 0 })); private feed = [...this.root.querySelectorAll<HTMLElement>('.fd')].map((n) => ({ n, t: 99 })); private squad = [...this.root.querySelectorAll<HTMLElement>('.sq')].map((n) => ({ n, key: '', now: n, en: n, bk: n }))
   private tags: Tag[] = []; private ways: Way[] = []; private nums: Dmg[] = []; private gl: { n: HTMLElement; key: string }[] = []; private tl = new Map<Slot, { n: HTMLElement; sw: HTMLElement; num: HTMLElement; was: number; use: number }>()
   private heard = -1; private hero = ''; private relKey = ''; private was = { hp: 100, a: 0, b: 0, ult: 0, clock: 0, sp: 0 }; private sp: SVGElement[] = []; private cmb = { n: 0, t: 9, sum: 0 }; private streak = { n: 0, t: 99 }; private calls: { n: HTMLElement; t: number; c: Call }[] = []; private wait: Call[] = []; private bigT = 0; private bigQ: [string, string, string, string][] = []
-  private hintId = ''; private hintT = 0; private hintDone = -1; private hintGap = 0; private off = 0; private shore: V3 = { x: 0, y: 0, z: 0 }; private shoreT = 0; private mapT = 0; private W = 0; private H = 0; private killer: { who: number; how: string; id: number } = { who: NOBODY, how: 'ring', id: 0 }; private dead = false; private offerLife = 0; private offerAge = 0; private airT = 0; private airP: V3 = { x: 0, y: 0, z: 0 }; private near = new Float32Array(64); private teams: [string, string] = TEAMS['blue-red']; private key = ''; private tmp: V3 = { x: 0, y: 0, z: 0 }; private blowT = 0
-  constructor(private say: (c: Cue, x?: number) => void, private prefs: () => Prefs, private pick: (id: string) => void) {
+  private hintId = ''; private hintT = 0; private hintDone = -1; private hintGap = 0; private off = 0; private shore: V3 = { x: 0, y: 0, z: 0 }; private shoreT = 0; private mapT = 0; private W = 0; private H = 0; private killer: { who: number; how: string; id: number } = { who: NOBODY, how: 'ring', id: 0 }; private dead = false; private offerLife = 0; private offerAge = 0; private airT = 0; private airP: V3 = { x: 0, y: 0, z: 0 }; private near = new Float32Array(64); private teams: [string, string] = TEAMS['blue-red']; private key = ''; private tmp: V3 = { x: 0, y: 0, z: 0 }; private blowT = 0; private mourned = -1; private seenOffer: Fighter['offer'] = undefined
+  constructor(private say: (c: Cue, x?: number) => void, private prefs: () => Prefs, private pick: (id: string, i: number) => void) {
     const tags = this.q('.tags'), ways = this.q('.ways'), nums = this.q('.nums')
     for (let i = 0; i < 14; i++) { const n = el('<div class="tag at sh" style="visibility:hidden"><div class="nm"></div><div class="bar"><div class="lag"></div><div class="now"></div><div class="tk"></div></div><div class="st"></div></div>'); tags.append(n); this.tags.push({ n, nm: $(n, '.nm'), st: $(n, '.st'), now: $(n, '.now'), lag: $(n, '.lag'), id: -1, who: '', seen: 0 }) }
     for (let i = 0; i < 14; i++) { const n = el('<div class="wp at" style="visibility:hidden"><div class="ar"></div><u></u><u></u><div class="ic"></div><div class="m sh"></div></div>'); ways.append(n); this.ways.push({ n, ic: $(n, '.ic'), m: $(n, '.m'), ar: $(n, '.ar'), key: '' }) }
@@ -88,11 +88,11 @@ export class Hud {
   // ---- relics
   offerRelics(list: string[], life = 20) {
     this.offers = list; this.offerLife = life; this.offerAge = 0; text($(this.offer, 'h4'), 'Choose a relic')
-    $(this.offer, '.row').innerHTML = list.map((id, i) => { const r: RelicText = RELIC[id] ?? { name: id, line: '', tier: 1 }; return `<button class="rc pl" data-i="${i}"><div class="ic">${icon(id)}</div><b>${esc(r.name)}</b><small>Tier ${ROMAN[r.tier]}${r.active ? ', press to wake' : ''}</small><p>${esc(r.line)}</p>${this.dev === 'touch' ? '' : `<span class="kc">${this.dev === 'pad' ? ['Left', 'Up', 'Right'][i] : i + 1}</span>`}</button>` }).join('')
+    $(this.offer, '.row').innerHTML = list.map((id, i) => { const r: RelicText = RELIC[id] ?? { name: id, line: '', tier: 1 }; return `<button class="rc pl" data-i="${i}"><div class="ic">${icon('relic.' + id)}</div><b>${esc(r.name)}</b><small>Tier ${ROMAN[r.tier]}${r.active ? ', press to wake' : ''}</small><p>${esc(r.line)}</p>${this.dev === 'touch' ? '' : `<span class="kc">${this.dev === 'pad' ? ['Left', 'Up', 'Right'][i] : i + 1}</span>`}</button>` }).join('')
     flag(this.offer, 'on', true); this.say('relic')
   }
   hushOffer() { this.offers = []; flag(this.offer, 'on', false) }
-  choose(i: number) { const id = this.offers[i]; if (!id) return false; const b = this.offer.querySelectorAll('.rc')[i]; b?.classList.add('got'); this.offers = []; this.say('start'); this.pick(id); setTimeout(() => { if (!this.offers.length) flag(this.offer, 'on', false) }, 450); return true }
+  choose(i: number) { const id = this.offers[i]; if (!id) return false; const b = this.offer.querySelectorAll('.rc')[i]; b?.classList.add('got'); this.offers = []; this.say('start'); this.pick(id, i); setTimeout(() => { if (!this.offers.length) flag(this.offer, 'on', false) }, 450); return true }
 
   // ---- what happened this tick
   hear(m: Match) {
@@ -108,22 +108,24 @@ export class Hud {
     if (e.k === 'hit') {
       if (e.other < 64 && e.other >= 0 && e.who === you) this.near[e.other] = 0
       if (e.who === you && e.other !== you) {
-        const c = this.cmb; c.n = c.t < 2.4 ? c.n + 1 : 1; c.sum = c.t < 2.4 ? c.sum + e.dmg : e.dmg; c.t = 0; T.combo = Math.max(T.combo, c.n); T.hardest = Math.max(T.hardest, e.mag); if (c.n > 1) { num(this.comboB, c.n); kick(this.comboB, 'pop'); flag(this.combo, 'hot', c.n >= 8); flag(this.combo, 'wild', c.n >= 15) }
-        const heavy = e.mag > 22; this.mark.classList.remove('hit', 'big', 'ko'); void this.mark.getBoundingClientRect(); this.mark.classList.add(heavy ? 'big' : 'hit'); this.say('hit', e.mag); this.dmg(m, e.other, e.p, e.dmg, e.mag, e.el); if (c.n >= 3) this.done('strike')
+        const c = this.cmb, soft = e.what === 'beam' && e.dmg < 3; c.n = c.t < 2.4 ? c.n + (soft ? 0 : 1) : 1; c.sum = c.t < 2.4 ? c.sum + e.dmg : e.dmg; c.t = 0; T.combo = Math.max(T.combo, c.n); T.hardest = Math.max(T.hardest, e.mag); if (c.n > 1 && !soft) { num(this.comboB, c.n); kick(this.comboB, 'pop'); flag(this.combo, 'hot', c.n >= 8); flag(this.combo, 'wild', c.n >= 15) }
+        const heavy = e.mag > 22; this.mark.classList.remove('hit', 'mbig', 'ko'); void this.mark.getBoundingClientRect(); this.mark.classList.add(heavy ? 'mbig' : 'hit'); this.say('hit', e.mag); this.dmg(m, e.other, e.p, e.dmg, e.mag, e.el); if (c.n >= 3) this.done('strike')
       }
       if (e.other === you) { const o = this.ouch.reduce((a, b) => b.t > a.t ? b : a), f = m.f[e.who], p = m.f[you].p; o.t = 0; o.w = clamp(0.4 + e.mag / 35); if (f) { o.d.x = f.p.x - p.x; o.d.z = f.p.z - p.z } else { o.d.x = -e.d.x; o.d.z = -e.d.z } if (e.who >= 0 && e.who < 64) this.near[e.who] = 0; if (e.mag > 4) kick(this.vit, 'hurt') }
     } else if (e.k === 'ko') {
       const f = m.f[e.other]; if (!f) return
-      if (isHero(f.kind) || f.kind === 'titan') { const r = this.feed.reduce((a, b) => b.t > a.t ? b : a); r.t = 0; r.n.innerHTML = `${e.who === e.other || e.who === NOBODY ? '' : this.who(m, e.who)}${icon(e.how)}${this.who(m, e.other)}`; flag(r.n, 'me', e.who === you || e.other === you); flag(r.n, 'on', true); r.n.parentElement!.prepend(r.n) }
+      if (isHero(f.kind) || f.kind === 'titan') { const r = this.feed.reduce((a, b) => b.t > a.t ? b : a); r.t = 0; r.n.innerHTML = `${e.who === e.other || e.who === NOBODY ? '' : this.who(m, e.who)}${icon(e.how)}${this.who(m, e.other)}`; flag(r.n, 'yours', e.who === you || e.other === you); flag(r.n, 'on', true); r.n.parentElement!.prepend(r.n) }
       if (e.other === you) { this.killer = { who: e.who, how: e.how, id: this.killer.id + 1 }; this.cmb.t = 9; this.streak.n = 0 }
       if (e.who === you && e.other !== you) {
-        this.mark.classList.remove('hit', 'big', 'ko'); void this.mark.getBoundingClientRect(); this.mark.classList.add('ko'); this.say('ko')
+        this.mark.classList.remove('hit', 'mbig', 'ko'); void this.mark.getBoundingClientRect(); this.mark.classList.add('ko'); this.say('ko')
         if (!isHero(f.kind)) return
         const s = this.streak; s.n = s.t < 9 ? s.n + 1 : 1; s.t = 0; T.multi = Math.max(T.multi, s.n); const n = Math.min(s.n, 5)
         this.cry(s.n > 1 ? MULTI[n] + (n < 4 ? ' knock-out' : '') : HOW[e.how][0], this.nameOf(m, e.other), s.n > 2 ? '#ff9a4a' : '#ffe0a0', s.n > 1 ? 2 : 1.5, 2 + s.n * 0.1)
         if (s.n > 1) this.moment(m, e.how, `You landed a ${MULTI[n].toLowerCase()} knock-out`, 0)
       } else if (f.kind !== 'titan' && e.who >= 0 && m.f[e.who]?.x.multi >= 3) this.moment(m, e.how, `${this.nameOf(m, e.who)} ran wild`, m.f[e.who].team)
     } else if (e.k === 'match') this.news(m, e)
+    else if (e.k === 'spike') { if (e.who === you) this.cry('Spiked', this.nameOf(m, e.other), '#ffb48a', 1.2, 1.6) }
+    else if (e.k === 'dry') { if (e.who === you) { const t = this.tl.get(e.what as Slot); if (t) { kick(t.n, 'no'); if (e.mag) kick(this.vit, 'dry'); this.say('denied') } } }
     else if ('who' in e && e.who === you) {
       if (e.k === 'airjump') this.done('jump'); else if (e.k === 'slide') this.done('slide'); else if (e.k === 'tech') this.done('tech')
       else if (e.k === 'cast' || e.k === 'fire') { const t = this.tl.get(e.what as Slot); if (t) { t.use = 0.22; flag(t.n, 'use', true) } if (e.what === 'r') this.done('ult'); else if (e.what === 'q' || e.what === 'e' || e.what === 'alt') this.done('abilities') }
@@ -135,8 +137,8 @@ export class Hud {
     switch (e.what) {
       case 'count': if (e.x > 0) { text(this.cnt, String(e.x)); flag(this.cnt, 'go', false); kick(this.cnt, 'on'); this.say('count', e.x) } break
       case 'go': text(this.cnt, 'Fight'); flag(this.cnt, 'go', true); kick(this.cnt, 'on'); this.say('go'); break
-      case 'act': { const a = (e.x || m.act) as 1 | 2 | 3; this.banner(`ACT ${ROMAN[a]}`, ACT[a][0], ACT[a][1], a === 3 ? '#ff8f6a' : a === 2 ? '#a9d8ff' : '#ffd27a'); break }
-      case 'goalOpen': if (g?.kind === 'crown') { this.note('crown', 'The Crown has opened', 'Hold it for points', '#ffd27a', 3.2, 2); this.tip('crown') } else if (g?.kind === 'shrine') this.note('shrine', 'A shrine is awake', 'Its boon goes to one squad', '#b9f5de'); else if (g) this.note(g.kind, `${GOAL[g.kind]} open`, '', WHITE); break
+      case 'act': { const a = (e.x || m.act) as 1 | 2 | 3; if (a === 1) this.bigT = Math.max(this.bigT, 1); this.banner(`ACT ${ROMAN[a]}`, ACT[a][0], ACT[a][1], a === 3 ? '#ff8f6a' : a === 2 ? '#a9d8ff' : '#ffd27a'); break }
+      case 'goalOpen': if (g?.kind === 'crown') { this.note('crown', 'The Crown has opened', 'Hold it for points', '#ffd27a', 3.2, 2); this.tip('crown') } else if (g?.kind === 'shrine') this.note('shrine', 'A shrine is awake', 'Its boon goes to one squad', '#b9f5de'); else if (g?.kind === 'titan' || g?.kind === 'anvil') this.note(g.kind, `${GOAL[g.kind]} open`, '', WHITE); break
       case 'goalTaken': if (g) this.note(g.kind, `${GOAL[g.kind]}${g.kind === 'well' ? ' ' + goalMark(m, g) : ''} ${mine ? 'is yours' : 'lost'}`, mine ? g.kind === 'well' ? 'It pays while you hold it' : '' : 'Take it back', hue, 2.4, mine ? 1 : 1.2); if (g && g.kind !== 'well') this.moment(m, g.kind, `${mine ? 'Your squad' : 'They'} took ${g.kind === 'crown' ? 'the Crown' : 'a shrine'}`, e.team); if (mine) this.done('well'); break
       case 'goalContested': if (g) this.note(g.kind, `${GOAL[g.kind]}${g.kind === 'well' ? ' ' + goalMark(m, g) : ''} under attack`, '', this.teams[1], 1.8, 0.8); break
       case 'campDown': this.note('camp', mine ? 'Camp broken' : 'They broke a camp', mine ? 'Shards and levels for the squad' : '', hue, 2.2, 0.9); break
@@ -145,7 +147,7 @@ export class Hud {
       case 'cliffBreaks': this.note('cliff', 'The cliff is falling', 'Get off it', '#ffb36a', 3, 2); this.moment(m, 'cliff', 'Part of the cliff fell away', NOBODY); break
       case 'surge': this.banner('LAST THREE MINUTES', 'Surge', 'Every point counts double.', '#ffe07a'); this.moment(m, 'surge', 'The surge began', NOBODY); break
       case 'lead': this.note('crown', mine ? 'You take the lead' : 'They take the lead', '', hue, 2, 0.9); this.moment(m, 'crown', mine ? 'Your squad took the lead' : 'They took the lead', e.team); break
-      case 'minute': this.note('clock', e.x === 1 ? 'One minute left' : `${e.x} minutes left`, '', e.x <= 1 ? '#ff9c8a' : WHITE, 2, 0.7); break
+      case 'minute': if (e.x === 15 || e.x === 5 || e.x === 2 || e.x === 1) this.note('clock', e.x === 1 ? 'One minute left' : `${e.x} minutes left`, '', e.x <= 1 ? '#ff9c8a' : WHITE, 2, 0.7); break
       case 'overtime': this.banner('ALL LEVEL', 'Overtime', 'The next point wins it.', '#ff8f6a'); this.moment(m, 'clock', 'Overtime', NOBODY); break
       case 'end': this.banner('TIME', mine ? 'Victory' : e.team === NOBODY ? 'A draw' : 'Defeat', mine ? 'The Crest is yours.' : 'The Crest will wait.', hue); this.say(mine ? 'victory' : 'defeat'); break
       case 'firstKo': this.note('broken', mine ? 'First knock-out is yours' : 'First knock-out is theirs', '', hue, 2, 0.9); this.moment(m, 'broken', mine ? 'Your squad struck first' : 'They struck first', e.team); break
@@ -176,7 +178,7 @@ export class Hud {
   private dress(f: Fighter) {
     this.hero = f.kind + f.id; const h = isHero(f.kind) ? f.kind as Hero : 'wren', H = HERO[h], keys = this.dev !== 'touch', c = this.prefs().cross
     css(this.root, '--el', H.hue); $(this.root, '.port').innerHTML = dia(f); $(this.root, '.aim').innerHTML = `<svg class="cross" viewBox="0 0 64 64">${[' class="bk"', ''].map((q) => `<g${q}>${c === 'hero' ? CROSS[h] : PLAIN[c]}</g>`).join('')}</svg>`; this.sp = [...this.root.querySelectorAll<SVGElement>('.cross .sp')]; this.tl.clear(); this.tiles.textContent = ''
-    for (const s of [...TILES, 'r' as Slot]) { const n = el(`<div class="tl${s === 'r' ? ' ult' : ''}" data-slot="${s}"><div class="bx">${s === 'r' ? '<div class="rg"></div><div class="bk"></div>' : ''}${icon(s === 'shift' && h !== 'wren' ? 'dodge' : `${h}.${s}`)}<div class="sw"></div><div class="n sh"></div><div class="fl"></div></div>${keys ? this.cap(s) : ''}</div>`); this.tiles.append(n); this.tl.set(s, { n, sw: $(n, '.sw'), num: $(n, '.n'), was: 0, use: 0 }) }
+    for (const s of [...TILES, 'r' as Slot]) { const n = el(`<div class="tl${s === 'r' ? ' ult' : ''}" data-slot="${s}"><div class="bx">${s === 'r' ? '<div class="rg"></div><div class="bk"></div>' : ''}${icon(`${h}.${s}`)}<div class="sw"></div><div class="n sh"></div><div class="fl"></div></div>${keys ? this.cap(s) : ''}</div>`); this.tiles.append(n); this.tl.set(s, { n, sw: $(n, '.sw'), num: $(n, '.n'), was: 0, use: 0 }) }
   }
   private board(m: Match, dt: number) {
     text(this.clk, m.phase === 'overtime' ? 'OVERTIME' : mmss(m.clock)); flag(this.top, 'late', m.clock <= 180 && m.mode === 'war'); flag(this.top, 'last', m.phase === 'overtime' || (m.clock <= 30 && m.phase === 'play'))
@@ -198,7 +200,7 @@ export class Hud {
     flag(this.vit, 'low', hp < 0.34 && !f.broken); flag(this.vit, 'broken', f.broken && on); fill(this.hp, hp); fill(this.lag, hp); fill(this.en, f.energy / 100)
     num(this.hpn, f.broken ? -1 : Math.ceil(hp * 100), '', f.broken ? '' : '% HP'); if (f.broken && this.hpn.textContent === '-1') this.hpn.textContent = 'CRACKED'
     num(this.enn, Math.floor(f.energy), '', '% ENERGY'); num(this.lv, f.level)
-    const rk = f.relics.join() + '|' + f.shards + (f.cd.relic > 0 ? 'c' : ''); if (rk !== this.relKey) { this.relKey = rk; this.rel.innerHTML = f.relics.map((r) => `<div class="sl${RELIC[r]?.active && f.cd.relic > 0 ? ' off' : ''}">${icon(r)}</div>`).join('') + (f.shards ? `<em>${icon('shards')}${f.shards}</em>` : '') }
+    const rk = f.relics.join() + '|' + f.shards + (f.cd.relic > 0 ? 'c' : ''); if (rk !== this.relKey) { this.relKey = rk; this.rel.innerHTML = f.relics.map((r) => `<div class="sl${RELIC[r]?.active && f.cd.relic > 0 ? ' off' : ''}">${icon('relic.' + r)}</div>`).join('') + (f.shards ? `<em>${icon('shards')}${f.shards}</em>` : '') }
     for (const [s, t] of this.tl) {
       if (t.use > 0) { t.use -= dt; if (t.use <= 0) flag(t.n, 'use', false) }
       const c = f.cd[s as 'q'] ?? 0, mx = f.cdMax[s as 'q'] || 1, cool = c > 0.02
@@ -266,12 +268,14 @@ export class Hud {
   private talk(m: Match, f: Fighter, v: View, dt: number) {
     if (this.bigT > 0 && (this.bigT -= dt) <= 0) { flag(this.big, 'on', false); this.big.classList.remove('on'); const q = this.bigQ.shift(); if (q) this.banner(...q) }
     for (let i = this.calls.length - 1; i >= 0; i--) { const c = this.calls[i]; c.t += dt; if (c.t > c.c.life) c.n.classList.add('out'); if (c.t > c.c.life + 0.3) { c.n.remove(); this.calls.splice(i, 1) } } if (this.calls.length < 2 && this.wait.length) this.call(this.wait.shift()!)
-    css(this.shout, 'translate', this.bigT > 0 ? '0 26rem' : '0 0')
+    flag(this.root, 'hush', this.bigT > 0.4 && !!this.big.classList.contains('on')); css(this.shout, 'translate', this.bigT > 0 ? '0 26rem' : '0 0')
     if (this.hintId) { this.hintT -= dt; if (this.hintDone > 0) { this.hintDone -= dt; if (this.hintDone <= 0) this.hintT = 0 } if (this.hintT <= 0) { flag(this.hint, 'on', false); this.hintId = ''; this.hintGap = 5 } } else if (this.hintGap > 0) this.hintGap -= dt
     if (m.phase === 'play' && alive(f)) { if (f.broken) this.tip('frail', 4); this.blowT += dt; if (this.blowT > 1) { this.blowT = 0; if (Math.hypot(f.v.x, f.v.z) > 4) this.done('move'); for (const k of ['move', 'jump', 'strike', 'slide', 'abilities']) if (!this.known.has(k)) { this.tip(k); break } if (m.mode === 'war' && this.known.has('strike')) this.tip('well') } }
+    const o = f.offer; if (o !== this.seenOffer) { this.seenOffer = o; if (o) this.offerRelics(o.ids, o.t); else if (o === null && this.offers.length) this.hushOffer() }
     if (this.offers.length) { this.offerAge += dt; fill(this.offerT, 1 - this.offerAge / this.offerLife) }
     const gone = f.stance === 'dead' && m.phase !== 'over'
-    if (gone) { const b = this.deadBox; if (!this.dead) { this.dead = true; this.mourn(m, f) } const left = Math.max(0, f.backT), n = $(b, '.sec'); if (n) { text(n, String(Math.max(1, Math.ceil(left)))); const full = +(b.dataset.full ?? 5); css($(b, '.arc') as unknown as SVGElement, 'stroke-dashoffset', (283 * (1 - clamp(left / full))).toFixed(0)) } } else if (this.dead) { this.dead = false; flag(this.deadBox, 'on', false) }
+    flag(this.root, 'gone', gone); flag(this.root, 'choosing', this.offer.classList.contains('on'))
+    if (gone) { const b = this.deadBox; if (!this.dead || this.killer.id !== this.mourned) { this.dead = true; this.mourned = this.killer.id; this.mourn(m, f) } const left = Math.max(0, f.backT), n = $(b, '.sec'); if (n) { text(n, String(Math.max(1, Math.ceil(left)))); const full = +(b.dataset.full ?? 5); css($(b, '.arc') as unknown as SVGElement, 'stroke-dashoffset', (283 * (1 - clamp(left / full))).toFixed(0)) } } else if (this.dead) { this.dead = false; flag(this.deadBox, 'on', false) }
   }
   private mourn(m: Match, f: Fighter) {
     const k = m.f[this.killer.who], how = HOW[this.killer.how] ?? HOW.ring, self = !k || k.id === f.id, pool = [...(TIPS[this.killer.how] ?? []), ...TIPS.any], tip = pool[this.killer.id % pool.length]
