@@ -5,7 +5,7 @@ import { T, type N } from '../render/tsl'
 import { air } from '../render/air'
 import { rng } from './nature/chance'
 import { boneMaterial } from './nature/cliff'
-import { at, hewn, join, laid } from './masonry'
+import { at, hewn, join, joinNear, laid } from './masonry'
 const { Fn, abs, atan, attribute, cameraPosition, cos, float, fract, length, max, mix, normalize, positionGeometry, positionWorld, sin, smoothstep, step, texture, uniformArray, uv, varying, vec2, vec3, vec4 } = T
 const BLUE = new THREE.Color(0.16, 0.5, 1.5), RED = new THREE.Color(1.6, 0.2, 0.11), WHITE = new THREE.Color(0.62, 0.85, 0.8), GOLD = new THREE.Color(1.5, 0.86, 0.2), ROSE = new THREE.Color(0.95, 0.42, 1.35), EMBER = new THREE.Color(1.5, 0.48, 0.1), VIOLET = new THREE.Color(0.62, 0.22, 1.5)
 export const SIDE = [BLUE, RED]
@@ -29,7 +29,7 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
     if (p.kind === 'anvil') { const f = Math.atan2(-x, -z); put(hewn({ size: [2.5, 0.42, 1.9], seed: i * 50, grid: 0.28, worn: 0.5 }), at(x, Y(0, 0) - 0.14, z, f)); put(hewn({ size: [0.9, 0.8, 0.66], seed: i * 50 + 1, grid: 0.2, worn: 0.2, taper: 0.5, sign: [0.6, 0.6] }), at(x, Y(0, 0) + 0.22, z, f)); put(hewn({ size: [1.75, 0.42, 0.74], seed: i * 50 + 2, grid: 0.2, worn: 0.25, bevel: 0.07 }), at(x, Y(0, 0) + 0.94, z, f)) }
     if (p.kind === 'camp') for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.2832 + r() * 0.5, q = 3.5 + r() * 1.1; put(hewn({ size: [0.6 + r() * 0.5, 0.4 + r() * 0.5, 0.5 + r() * 0.3], seed: i * 50 + k, grid: 0.2, worn: 0.9 }), at(x + Math.sin(a) * q, Y(a, q) - 0.2, z + Math.cos(a) * q, r() * 6, r() * 0.5 - 0.25, r() * 0.5 - 0.25)) }
   })
-  if (stone.length) { const m = new THREE.Mesh(join(stone), boneMaterial(o.moss ?? 0.5)); m.castShadow = m.receiveShadow = true; m.name = 'kerbs'; root.add(m) }
+  if (stone.length) { const mat = boneMaterial(o.moss ?? 0.5); for (const q of joinNear(stone, 60)) { const m = new THREE.Mesh(q, mat); m.castShadow = m.receiveShadow = true; m.name = 'kerbs'; root.add(m) } }
   // ── rings of light lying on the land ──
   const light = (name: string) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }); m.name = name; return m }
   const haze = () => { const e = length(cameraPosition.sub(positionWorld)) as N; return smoothstep(170, 60, e) as N }
@@ -38,8 +38,8 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('ra', new THREE.BufferAttribute(new Float32Array(A), 3)); g.setIndex(ix); g.computeBoundingSphere(); const m = light('rings'), a = varying(attribute('ra', 'vec3')) as N
     m.colorNode = Fn(() => {
       const i = a.z.add(0.5).toInt(), s = u1.element(i).toVar(), q = u2.element(i).toVar(), ang = a.x, v = a.y, line = smoothstep(0.16, 0.0, abs(v.sub(0.86))).add(smoothstep(0.07, 0.0, abs(v.sub(0.12))).mul(0.6)), tick = step(0.5, fract(ang.mul(24))).mul(smoothstep(0.24, 0.3, v)).mul(smoothstep(0.72, 0.66, v))
-      const filled = smoothstep(0.008, 0, ang.sub(abs(q.x))).toVar(), run = fract(ang.mul(3).sub(air.time.mul(0.12))).pow(6), c = mix(vec3(WHITE), s.rgb, filled), k = line.mul(mix(float(0.95), float(1.9), filled)).add(tick.mul(mix(float(0.1), float(1.0), filled))).add(run.mul(line).mul(0.8)).add(q.y.mul(line).mul(sin(air.time.mul(14)).mul(0.5).add(0.5)).mul(2))
-      const on = k.mul(s.a).mul(haze()).toVar(); return vec4(c.mul(on.mul(0.55).add(0.75)).mul(glow), on.mul(0.9).clamp(0, 1)) // laid over the grass, not added to it, or the noon sun would drown it
+      const filled = smoothstep(0.008, 0, ang.sub(abs(q.x))).toVar(), run = fract(ang.mul(3).sub(air.time.mul(0.12))).pow(6), c = mix(mix(vec3(WHITE), s.rgb, 0.55), s.rgb, filled), k = line.mul(mix(float(0.95), float(1.9), filled)).add(tick.mul(mix(float(0.1), float(1.0), filled))).add(run.mul(line).mul(0.8)).add(q.y.mul(line).mul(sin(air.time.mul(14)).mul(0.5).add(0.5)).mul(2))
+      const on = k.mul(s.a).mul(haze()).toVar(); return vec4(c.mul(on.mul(0.55).add(0.75)).mul(glow < 1 ? glow : glow * 2.8), on.mul(0.9).clamp(0, 1)) // laid over the grass, not added to it, or the noon sun would drown it
     })() as N; m.blending = THREE.NormalBlending; const o3 = new THREE.Mesh(g, m); o3.renderOrder = 3; o3.name = 'rings'; root.add(o3)
   }
   // ── beams to steer by, and the motes that climb in them ──

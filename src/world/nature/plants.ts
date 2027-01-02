@@ -99,5 +99,5 @@ const SHEETED: PlantKind[] = ['fern', 'shrub', 'ivy'], CAST: PlantKind[] = ['shr
 /** Strews one kind of plant at given spots. */
 export function plants(kind: PlantKind, spots: Spot[], q: Level, seed = 1) {
   far.value = q.plantFar; const mat = SHEETED.includes(kind) ? sheet() : flowers(), cast = CAST.includes(kind) && q.shadowPlants, n = kind === 'shrub' ? 12 : 6.5, thin = /^(daisy|buttercup|lupin|heather|herb|seed|bell)$/.test(kind) && spots.length > 60
-  return new Copies([{ geo: shape(kind, 0, seed), mat, to: n, cast }, { geo: shape(kind, 1, seed), mat, to: thin ? 16 : q.plantFar, cast: cast && kind === 'shrub' }, ...(thin ? [{ geo: shape(kind, 2, seed), mat, to: q.plantFar }] : [])], spots, 6, 2)
+  return new Copies([{ geo: shape(kind, 0, seed), mat, to: n, cast }, { geo: shape(kind, 1, seed), mat, to: thin ? 16 : q.plantFar, cast: cast && kind === 'shrub' }, ...(thin ? [{ geo: shape(kind, 2, seed), mat, to: q.plantFar }] : [])], spots, 4, 2)
 }

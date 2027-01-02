@@ -43,3 +43,8 @@ export function ruin(W: number, H: number, D: number, seed: number, grid = 0.3, 
   for (let j = 0; j < rows; j++) { let x = -W / 2, last = -1; while (x < W / 2 - 0.05) { let w = 0.95 + r() * 0.85; if (x + w > W / 2 - 0.5) w = W / 2 - x; const end = x < -W / 2 + 0.1 || x + w > W / 2 - 0.1, drop = j === rows - 1 && end && r() < 0.5 && last !== j; if (!drop) out.push(laid(hewn({ size: [w * 0.985, h * 0.985, D * (0.94 + r() * 0.14)], seed: seed * 31 + out.length, grid, worn: j === rows - 1 ? 0.8 : 0.3, ...(sign && j === rows - 2 && !end ? { sign: [0.6, 0.72] as [number, number] } : {}) }), at(x + w / 2, j * h, (r() - 0.5) * 0.07, (r() - 0.5) * 0.035))); else last = j; x += w } }
   return join(out)
 }
+
+/** Joins by area, `size` metres a side, so what is out of sight (or out of a shadow map) costs nothing. */
+export function joinNear(l: THREE.BufferGeometry[], size = 40) {
+  const by = new Map<string, THREE.BufferGeometry[]>(); for (const g of l) { g.computeBoundingSphere(); const c = g.boundingSphere!.center, k = `${Math.floor(c.x / size)},${Math.floor(c.z / size)}`, a = by.get(k); if (a) a.push(g); else by.set(k, [g]) } return [...by.values()].map(join)
+}
