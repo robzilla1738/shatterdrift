@@ -34,7 +34,7 @@ export class Live {
   /** Takes up a picture in the world that is standing. */
   async open(w: World, shot: Shot, who: Hero, m?: Match) {
     const run = ++this.run; if (this.shot !== shot) this.t = 0; this.close(false); this.shot = shot; const F = (this.frame_ = SHOTS[w.id]?.[shot] ?? PLAIN[shot]); this.floor = w.floor(F.at[0], F.at[1]); this.turn = this.spin = 0; w.scene.add(this.key, this.rim); this.want = who
-    const squad = shot === 'results' && m ? m.f.filter((f) => f.team === (m.winner === 1 ? 1 : 0) && f.kind !== 'golem' && f.kind !== 'titan').sort((a, b) => b.score - a.score) : [], list: { kind: Kind; side: number; back: number }[] = squad.length ? squad.map((f, i) => ({ kind: f.kind, side: [0, 1.5, -1.5][i], back: i && !F.row ? 0.75 : 0 })) : [{ kind: who, side: 0, back: 0 }]
+    const squad = shot === 'results' && m ? m.f.filter((f) => f.team === (m.winner === 1 ? 1 : 0) && f.kind !== 'golem' && f.kind !== 'titan').sort((a, b) => b.score - a.score) : [], list: { kind: Kind; side: number; back: number }[] = squad.length ? squad.map((f, i) => ({ kind: f.kind, side: (squad.length === 2 ? [-0.75, 0.8] : [0, 1.5, -1.5])[i], back: i && !F.row ? 0.75 : 0 })) : [{ kind: who, side: 0, back: 0 }]
     const back: Fighter[] = squad; for (const q of list) { const a = await this.cast.lend(q.kind); if (run !== this.run) { this.cast.give(q.kind, a); continue } this.stand(w.scene, a, q.kind, q.side, q.back, w) } return back
   }
   private stand(scene: THREE.Object3D, a: Actor, kind: Kind, side: number, back: number, w?: World) {
