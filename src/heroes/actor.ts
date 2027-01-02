@@ -17,7 +17,7 @@ const LEGS = [at('thigh_l'), at('calf_l'), at('foot_l'), at('thigh_r'), at('calf
 /** How much an act's pose rules each bone when the legs are busy running. */
 const UPPER = new Float32Array(NB).fill(1); for (const n of ['root', 'pelvis', ...['l', 'r'].flatMap((s) => [`thigh_${s}`, `calf_${s}`, `foot_${s}`, `ball_${s}`])]) UPPER[at(n)] = 0; UPPER[NECK] = UPPER[HEAD] = 0.5
 const GAITS: [number, string][] = [[-180, 'jog_180'], [-135, 'jog_n135'], [-90, 'jog_n90'], [-45, 'jog_n45'], [0, 'jog'], [45, 'jog_45'], [90, 'jog_90'], [135, 'jog_135'], [180, 'jog_180']]
-const lipHip = 0.932, tmpM = new THREE.Matrix4(), tmpV = new THREE.Vector3(), mats = new Map<string, THREE.Material>()
+const tmpV = new THREE.Vector3(), mats = new Map<string, THREE.Material>()
 
 /** Draws a hero and keeps it alive: pass it the fighter every frame. */
 export class Actor {
@@ -29,13 +29,14 @@ export class Actor {
   /** Turns the eyes' and chest's aim off for pictures. */ aiming = true
   ready = false; level = 0
   /** Places the last frame, in the world. */ readonly hand = { left: new THREE.Vector3(), right: new THREE.Vector3() }; readonly chest = new THREE.Vector3(); readonly head = new THREE.Vector3()
+  /** 0 open, 1 shut; it blinks by itself. */ readonly lids = { v: 0 }; private nextBlink = 2
   private lookL = makeLook(); private lookR = makeLook(); private bones: THREE.Bone[] = []; private lod: THREE.Object3D[][] = [[], [], []]; private clips!: Map<string, Clip>; private springs: Springs | null = null
   private T = new Float32Array(NB * 3); private scale = 1
   private out = makePose(); private base = makePose(); private A = makePose(); private B = makePose(); private actP = makePose(); private was = makePose(); private off = makePose(); private offT = 1; private offLen = 0.2
   private wq = new Float32Array(NB * 4); private wp = new Float32Array(NB * 3); private q = new Float32Array(32)
   private state = ''; private actKey = ''; private clock = 0; private phase = 0; private still = 1; private upper = 0; private legsIn = 0
   private yaw = 0; private lean = 0; private pitch = 0; private lastV = new THREE.Vector3(); private seen = new THREE.Vector3(NaN, 0, 0); private from = new THREE.Vector3(); private wasGrounded = true; private fallV = 0
-  private dip = 0; private dipV = 0; private spin = 0; private spinTo = 0; private spinAx = new THREE.Vector3(1, 0, 0); private tumbleA = 0; private kick = new THREE.Vector3(); private kickV = new THREE.Vector3(); private aimY = 0; private aimX = 0; private lastHp = 100; private heat = { left: 0, right: 0 }; private loopT = 0
+  private dip = 0; private dipV = 0; private spin = 0; private spinTo = 0; private spinAx = new THREE.Vector3(1, 0, 0); private tumbleA = 0; private kick = new THREE.Vector3(); private kickV = new THREE.Vector3(); private aimY = 0; private aimX = 0; private heat = { left: 0, right: 0 }; private loopT = 0
   constructor(readonly kind: Kind, team?: THREE.ColorRepresentation) { this.root.name = 'actor ' + kind; this.root.add(this.model); this.root.rotation.order = 'YXZ'; if (team !== undefined) { this.look.team.set(team); this.look.teamAmt = 0.5 } this.spinTo = this.spin = 0 }
   static async preload(kinds: Kind[]) { await Promise.all([loadClips(), ...kinds.map((k) => loadGLB(files[k]!))]) }
 
@@ -44,8 +45,8 @@ export class Actor {
     this.bones = BONES.map((n) => fig.getObjectByName(n) as THREE.Bone); this.bones.forEach((b, i) => b.position.toArray(this.T, i * 3)); this.scale = (this.T[LEGS[1] * 3 + 1] + this.T[LEGS[2] * 3 + 1]) / 0.8274
     let sk: THREE.Skeleton | null = null; const meshes: THREE.SkinnedMesh[] = []; fig.traverse((x) => { if ((x as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(x as THREE.SkinnedMesh) })
     for (const m of meshes) {
-      const l = +(/_L(\d)$/.exec(m.name)?.[1] ?? 0), mat = (m.material as THREE.Material).name; sk ??= m.skeleton; m.bind(sk, m.bindMatrix); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = mat !== 'eye' && mat !== 'glow'
-      inkData(m.geometry); m.material = dress(this.kind, mat, (m.material as THREE.MeshStandardMaterial).map); m.userData.look = mat === 'crystal' ? this.lookL : mat === 'glow' ? this.lookR : this.look; if (mat === 'eye' || mat === 'glow' || l === 2) m.userData.noInk = true; m.userData.ink = { width: mat === 'skin' ? 2.1 : 2.7 }; this.lod[l].push(m)
+      const l = +(/_L(\d)$/.exec(m.name)?.[1] ?? 0), mat = /_([a-z]+)_L\d$/.exec(m.name)?.[1] ?? (m.material as THREE.Material).name; sk ??= m.skeleton; m.bind(sk, m.bindMatrix); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = mat !== 'eye' && mat !== 'glow'
+      inkData(m.geometry); m.material = dress(this.kind, mat, (m.material as THREE.MeshStandardMaterial).map); m.userData.look = mat === 'crystal' ? this.lookL : mat === 'glow' ? this.lookR : this.look; if (mat === 'eye') m.userData.blink = this.lids; if (mat === 'eye' || mat === 'glow' || l === 2) m.userData.noInk = true; m.userData.ink = { width: mat === 'skin' ? 2.1 : 2.7 }; this.lod[l].push(m)
     }
     if (o.ink !== false) addInk(fig)
     const b = (n: string) => this.bones[at(n)], k = this.scale, bars: Bar[] = [{ a: b('thigh_l'), b: b('calf_l'), r: 0.088 * k }, { a: b('thigh_r'), b: b('calf_r'), r: 0.088 * k }, { a: b('calf_l'), b: b('foot_l'), r: 0.066 * k }, { a: b('calf_r'), b: b('foot_r'), r: 0.066 * k }, { a: b('pelvis'), b: b('spine_02'), r: 0.118 * k }, { a: b('spine_02'), b: b('neck_01'), r: 0.112 * k }]
@@ -92,7 +93,7 @@ export class Actor {
     // glove light and passing looks
     const act = f.act, L = this.heat, hot = (x: number, to: number) => ease(x, to, to > x ? 30 : 5, dt); L.left = hot(L.left, act === 'alt' || act === 'shift' ? 1.1 : act === 'r' ? 0.6 : 0); L.right = hot(L.right, act === 'beam' || act === 'r' ? 1.5 : act === 'q' || act === 'e' ? 1.2 : 0)
     this.look.flash = Math.max(0, this.look.flash - dt * 7); for (const [k, l, gl, h] of [[0, this.lookL, this.glow.left, L.left], [1, this.lookR, this.glow.right, L.right]] as [number, Look, number, number][]) { const o = this.look; l.flash = o.flash; l.flashColor = o.flashColor; l.team = o.team; l.teamAmt = o.teamAmt * 0.3; l.dissolve = o.dissolve; l.dissolveColor = o.dissolveColor; l.fade = o.fade; l.ink = o.ink; l.lift = o.lift; l.liftColor = o.liftColor; l.glow = o.glow * (gl + h + Math.sin(this.loopT * (k ? 2.6 : 1.9)) * 0.08) }
-    this.lastHp = f.hp
+    this.nextBlink -= dt; if (this.nextBlink < -0.16) this.nextBlink = 1.4 + Math.abs(Math.sin(this.loopT * 7.3)) * 3.4; const shut = f.stance === 'dead' ? 1 : f.stance === 'stun' ? 0.55 : this.look.flash > 0.3 ? 0.8 : this.nextBlink < 0 ? Math.sin(clamp(-this.nextBlink / 0.16, 0, 1) * Math.PI) : 0; this.lids.v = ease(this.lids.v, shut, 60, dt)
   }
   private enter(s: string, t: number) { if (this.state !== s) { this.state = s; this.clock = 0; this.smoothFrom(t) } }
   /** The body's own pose, before any act. Returns how upright it is (for leg work). */
@@ -176,6 +177,8 @@ export class Actor {
 }
 export { SHOW, WIN }
 export type { Play }
+/** How shut the eyes of the body being drawn are. */
+const blink = (N.uniform(0) as any).onObjectUpdate(({ object }: any) => object.userData.blink?.v ?? 0)
 const ID = [0, 0, 0, 1], T0R = [0, 0, 0, 1], at5 = at('hand_l'), at6 = at('hand_r'), SPINE: [number, number, number][] = [[S1, 0.3, 0.05], [S2, 0.35, 0.1], [S3, 0.35, 0.15], [NECK, 0, 0.3], [HEAD, 0, 0.4]]
 const conj = (a: ArrayLike<number>, i: number, o: Float32Array) => { o[8] = -a[i]; o[9] = -a[i + 1]; o[10] = -a[i + 2]; o[11] = a[i + 3]; return o }
 /** Turns an upright joint about the body's up, side and front. The spine's own axes are near enough those of the body. */
@@ -188,9 +191,9 @@ function inkData(g: THREE.BufferGeometry) {
 /** One material per name and figure, shared by every copy. */
 function dress(kind: Kind, name: string, map: THREE.Texture | null) {
   const k = kind + ' ' + name; let m = mats.get(k); if (m) return m; if (map) { map.anisotropy = 8 }
-  const tex = map ? (N.texture(map) as any).rgb : N.vec3(0.5), cel: CelKind = name === 'glow' ? 'crystal' : (name as CelKind), rough: Record<string, number> = { metal: 0.34, leather: 0.55, hair: 0.45, crystal: 0.2 }
-  m = celMaterial({ map, kind: cel, roughness: rough[name] ?? 0.6, ...(name === 'glow' ? { emissiveNode: tex.mul(tex).mul(1.25), emissivePower: 2.2 } : name === 'crystal' ? { emissiveNode: tex.mul(tex).mul(0.3), emissivePower: 1 } : name === 'eye' ? { emissiveNode: tex.mul(0.16), emissivePower: 1 } : {}) }); m.name = name; mats.set(k, m); return m
+  let eyeColor: any = null; const tex = map ? (N.texture(map) as any).rgb : N.vec3(0.5), cel: CelKind = name === 'glow' ? 'crystal' : (name as CelKind), rough: Record<string, number> = { metal: 0.34, leather: 0.55, hair: 0.45, crystal: 0.2 }
+  if (name === 'eye' && map) { const y = (N.attribute('color', 'vec4') as any).a, lid = blink.mul(1.16).sub(0.2).oneMinus(), fold = (N.smoothstep as any)(lid.sub(0.03), lid.add(0.03), y), edge = (N.smoothstep as any)(0.03, 0.13, y.sub(lid).abs()).oneMinus(); eyeColor = N.mix(N.mix(tex, N.vec3(0.4, 0.17, 0.095), fold), N.vec3(0.012, 0.008, 0.012), edge.mul((N.smoothstep as any)(0.02, 0.12, blink))) }
+  m = celMaterial({ map, ...(name === 'eye' && eyeColor ? { colorNode: eyeColor } : {}), kind: cel, roughness: rough[name] ?? 0.6, ...(name === 'glow' ? { emissiveNode: tex.mul(tex).mul(1.4), emissivePower: 3.6 } : name === 'crystal' ? { emissiveNode: tex.mul(tex).mul(0.3), emissivePower: 1 } : name === 'eye' ? { emissiveNode: (eyeColor ?? tex).mul(0.22), emissivePower: 1 } : name === 'skin' ? { emissiveNode: tex.mul(0.13), emissivePower: 1 } : {}) }); m.name = name; mats.set(k, m); return m
 }
-void tmpM; void lipHip
 /** A fighter standing still, for menus and pictures. */
 export const standIn = (kind: Kind): Fighter => ({ id: 0, kind, team: 0, bot: false, tier: 1, name: kind, p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, yaw: 0, aim: { x: 0, y: 0, z: 1 }, at: { x: 0, y: 1, z: 20 }, stance: 'ground', stanceT: 0, grounded: true, n: { x: 0, y: 1, z: 0 }, hp: 100, hpMax: 100, broken: false, energy: 100, act: '', actT: 0, seq: 0, dir: { x: 0, y: 0, z: 1 }, cd: { q: 0, e: 0, r: 0, shift: 0, alt: 0, relic: 0 }, cdMax: { q: 1, e: 1, r: 1, shift: 1, alt: 1, relic: 1 }, ult: 0, stop: 0, stun: 0, mag: 0, combo: 0, level: 1, xp: 0, relics: [], shards: 0, hook: null, carrying: '', kos: 0, falls: 0, assists: 0, rescues: 0, dealt: 0, streak: 0, score: 0, backT: 0, safe: 0, x: {} })

@@ -78,7 +78,9 @@ def solid(p, th, lining=None, rim=True):
         m = 4 if row[3] >= 0 else 3
         for c in range(m): a, b = row[c], row[(c+1) % m]; e[(a, b)] = (f, c, (c+1) % m)
     B = [(a, b, *v) for (a, b), v in e.items() if (b, a) not in e]; r = np.array([(b, a, a+n, b+n) for a, b, *_ in B]); st = np.array([[p.st[f, d], p.st[f, c], p.st[f, c], p.st[f, d]] for *_, f, c, d in B])
-    cat = lambda x: np.concatenate([x, x]); o = Part(p.name, p.mat, np.concatenate([p.V, q.V]), np.concatenate([F, r]), np.concatenate([p.st, st]), p.size, p.paint, p.crease, p.dens, cat(p.ink), None if p.W is None else cat(p.W), **{k: cat(v) for k, v in p.X.items()}); return [o, q]
+    cat = lambda x: np.concatenate([x, x]); o = Part(p.name, p.mat, np.concatenate([p.V, q.V]), np.concatenate([F, r]), np.concatenate([p.st, st]), p.size, p.paint, p.crease, p.dens, cat(p.ink), None if p.W is None else cat(p.W), **{k: cat(v) for k, v in p.X.items()})
+    if getattr(p, 'soft', None) is not None: o.soft = (cat(p.soft[0]), np.concatenate([p.soft[1], 0*p.soft[1]]))
+    return [o, q]
 
 # ---- garments ----------------------------------------------------------------------------------------------------
 class Sheath:

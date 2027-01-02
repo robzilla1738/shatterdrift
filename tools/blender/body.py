@@ -89,7 +89,7 @@ def style_face(h, eye=1.32, eye_up=0.003, apart=0.0015, tilt=0.10, jaw=0.86, chi
     # nose
     N = np.array([0, E[1]-.044*u, front+.014*u]); h.scale_about(N, (.030*u, .036*u, .045*u), (nose*.92, nose, nose)); h.push(N, (.016*u, .016*u, .03*u), (0, .0025*u, -.001)); h.push(np.array([0, E[1]-.012*u, front+.004*u]), (.016*u, .03*u, .03*u), (0, 0, -.0012*u))
     # mouth
-    lp = V[(h.lips > 0)]; M = lp.mean(0) if len(lp) else np.array([0, E[1]-.068*u, front]); h.scale_about(M, (.045*u, .026*u, .05*u), (mouth, lips, 1.0)); h.push(M, (.022*u, .018*u, .03*u), (0, .001, .0018*(lips-1)*10))
+    lp = V[(h.lips > 0)]; M = lp.mean(0) if len(lp) else np.array([0, E[1]-.068*u, front]); h.scale_about(M, (.045*u, .026*u, .05*u), (mouth, lips, 1.0)); h.push(M, (.022*u, .018*u, .03*u), (0, .001, .0018*max(0, lips-1)*10))
     for c, s in ((L, 1), (R, -1)):
         h.push(c+np.array([s*.022*u, -.03*u, .0]), (.03*u, .025*u, .05*u), (s*cheek, cheek*.5, cheek)); h.push(c+np.array([0, .022*u, rad]), (.034*u, .016*u, .04*u), (0, brow, -.0012*u))
         # the eye with its lids: swell in the picture plane, then lean the outer corner up
