@@ -51,7 +51,7 @@ export const refresh = (f: Body) => { f.jumps = 1 + f.mods.extra; f.dodges = f.m
 export const endAct = (f: Body) => { if (f.act === 'basic' || f.act === 'knee') f.chainT = 0; f.act = ''; f.actT = 0; f.landed = 0 }
 
 /** How much each can take. The bar shows a share of it, and launches go by that share. */
-export const VIGOUR: Partial<Record<Kind, number>> = { wren: 83, vane: 112, bastion: 212, sera: 99, kael: 163 }
+export const VIGOUR: Partial<Record<Kind, number>> = { wren: 78, vane: 113, bastion: 220, sera: 98, kael: 164 }
 const cds = () => ({ q: 0, e: 0, r: 0, shift: 0, alt: 0, relic: 0 })
 export function makeBody(id: number, kind: Kind, team: number, name: string, bot: boolean, tier: Tier, hp = VIGOUR[kind] ?? 100): Body {
   return {

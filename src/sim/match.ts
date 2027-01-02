@@ -32,9 +32,11 @@ export function tickMatch(match: Match) {
   const m = match as Sim; m.events.length = 0; m.tick++; m.t += TICK
   if (m.slowT > 0) { m.slowT -= TICK / Math.max(m.pace, 0.1); if (m.slowT <= 0) m.pace = 1 } else m.pace = 1
   council(m)
-  for (const f of m.f) if (!hero(f)) beastMind(m, f, m.minds[f.idx]); else if (f.bot) botMind(m, f, m.minds[f.idx])
+  // By turns from either end of the list: when two strike in the same instant, neither squad is always the first.
+  const n = m.f.length, turn = m.tick & 1
+  for (let i = 0; i < n; i++) { const f = m.f[turn ? n - 1 - i : i]; if (!hero(f)) beastMind(m, f, m.minds[f.idx]); else if (f.bot) botMind(m, f, m.minds[f.idx]) }
   rulesBefore(m)
-  for (const f of m.f) {
+  for (let i = 0; i < n; i++) { const f = m.f[turn ? n - 1 - i : i]
     if (!living(f)) { f.stanceT++; continue }
     clocks(m, f)
     if (f.stop > 0) { frozen(m, f); continue }
