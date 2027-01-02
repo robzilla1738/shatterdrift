@@ -1,8 +1,9 @@
 // How bodies move: running, sliding, leaping, ledges, rails and winds, flight from a blow, and what stone does to those who meet it.
 import { B, BODY, TICK, type V3 } from '../core/types'
 import { type Body, type Sim, able, endAct, hero, living, mid, pose, refresh, shaken, tell, weight } from './core'
-import { GRAVITY, MAG_MAX, SHATTER_V, bend, fall, flightDrag, shatterSpeed, skyOver, wave } from './blows'
+import { GRAVITY, LIFT, MAG_MAX, SHATTER_V, bend, fall, strike, flightDrag, shatterSpeed, skyOver, wave } from './blows'
 import { touch } from './ground'
+import { lay } from './things'
 import { AIR, RUN, moveOf } from './moves'
 import { clamp, dot, flen, heading, len, level, mad, mix, mul, near, norm, own, put, sat, set, smooth, toward, v3, wrap, yawOf } from './vec'
 
@@ -112,9 +113,14 @@ export function move(m: Sim, f: Body) {
   }
   turn(f, p.go)
   if (f.flying && wall && hard > 9) slam(m, f, C, hard, raised)
-  if (living(f)) winds(m, f)
+  if (living(f)) { if (f.mods.trip && f.stance === 'slide' && f.x.trip <= 0 && len(f.v) > 9) trip(m, f); winds(m, f) }
 }
 
+/** Quicksilver: whoever a slide runs into goes up over it. */
+function trip(m: Sim, f: Body) {
+  for (const o of m.f) { if (o.team === f.team || !living(o) || o.safe > 0 || o.kind === 'titan' || Math.abs(o.p.y - f.p.y) > 1.6) continue; const x = o.p.x - f.p.x, z = o.p.z - f.p.z, l = Math.sqrt(x * x + z * z); if (l > 1.3 + BODY[o.kind].r || x * f.v.x + z * f.v.z < 0) continue
+    f.x.trip = 1.2; level(D, f.v); strike(m, f, o, { dmg: 8, base: 11.5, scale: 1.6, stun: 0.2, dir: set(v3(), D.x * 0.45, 1, D.z * 0.45), what: '', el: 'bolt', far: true }); return }
+}
 function walk(m: Sim, f: Body, go: V3, low: boolean, free: boolean) {
   set(H, f.v.x, 0, f.v.z); let s = len(H); const run = pace(f), vane = f.kind === 'vane', me = hero(f)
   if (!free) { near(H, H, NIL, (f.flying ? 20 : 34) * TICK); onPlane(f.v, H, f.n); return }
@@ -153,7 +159,7 @@ function air(m: Sim, f: Body, go: V3, up: boolean, low: boolean, free: boolean, 
   const g = GRAVITY * f.mods.grav; let y = f.v.y
   if (!free || (f.flying && f.stun > 0)) {
     // In flight from a blow. Air bites hardest on the fast, so it leaps off and then hangs.
-    mul(f.v, f.v, Math.exp(-flightDrag(len(f.v)) * TICK)); f.v.y = Math.max(f.v.y - g * (weighed ? 3 : f.spiked ? 0.9 : f.flying ? 0.62 : 1) * TICK, -60); return
+    const last = f.doom > 0; mul(f.v, f.v, Math.exp(-flightDrag(len(f.v), last) * TICK)); f.v.y = Math.max(f.v.y - g * (weighed ? 3 : f.spiked ? 0.9 : f.flying ? LIFT : 1) * TICK, -60); return
   }
   if (f.stance === 'grapple') return swing(f, go, m.pads[f.idx].aim)
   // Her silks open while jump is held on the way down.
@@ -171,7 +177,7 @@ function air(m: Sim, f: Body, go: V3, up: boolean, low: boolean, free: boolean, 
   const pull = weighed ? g * 3 : up && Math.abs(y) < 2.8 && f.jumpT < 60 ? g * 0.56 : low && y < 4 ? g * 1.9 : y < 0 ? g * 1.22 : g
   if (!up && !f.cut && y > 4 && f.jumpT < 40 && f.jumpT > 2) { y *= 0.52; f.cut = true }
   y -= pull * TICK
-  if (glide) { const sink = -2.3 - 3 * (1 - smooth(0, 0.25, f.glide)); if (y < sink) y = Math.min(y + 70 * TICK, sink) }
+  if (glide) { const sink = -2.3 - 3 * (1 - smooth(0, 0.25, f.glide)); if (y < sink) y = Math.min(y + 70 * TICK, sink) } else if (f.mods.drift && up && !low && y < -4.2 && f.jumpT > 8 && !weighed && f.act !== 'dodge' && f.act !== 'shift') y = Math.min(y + 70 * TICK, -4.2) // The feather: a held jump falls slowly.
   set(f.v, H.x, Math.max(y, low ? -46 : -FALL), H.z); if (f.flying && dot(f.v, f.v) < 120) f.flying = false
 }
 
@@ -196,7 +202,7 @@ function leap(m: Sim, f: Body, go: V3) {
   if (close && f.hops < 5) {
     const n = f.wall, vx = flen(f.wallV) < s ? H.x : f.wallV.x, vz = flen(f.wallV) < s ? H.z : f.wallV.z, into = vx * n.x + vz * n.z, k = into < 0 ? -1.92 * into : 0
     let x = vx + n.x * k, z = vz + n.z * k; const away = x * n.x + z * n.z; if (away < 6.8) { x += n.x * (6.8 - away); z += n.z * (6.8 - away) }
-    set(f.v, x + go.x * 1.8, lift * 1.1 * (1 - 0.13 * Math.max(f.hops - 1, 0)), z + go.z * 1.8); f.hops++; f.wallT = 99; f.flying = false; cancel(f); off(f); tell(m, { k: 'walljump', who: f.id, p: set(v3(), f.p.x, f.p.y + 0.6, f.p.z), mag: flen(f.v) }); return
+    set(f.v, x + go.x * 1.8, lift * 1.1 * (1 - 0.13 * Math.max(f.hops - 1, 0)), z + go.z * 1.8); f.hops++; f.wallT = 99; f.flying = false; cancel(f); off(f); f.x.gust = 2; tell(m, { k: 'walljump', who: f.id, p: set(v3(), f.p.x, f.p.y + 0.6, f.p.z), mag: flen(f.v) }); return
   }
   if (f.jumps <= 0 && f.wind && f.p.y < f.home.y - 0.8 && !m.g.below(T, f.p.x, f.p.y, f.p.z, 1, 16)) return secondWind(m, f, go)
   if (f.jumps > 0) {
@@ -231,9 +237,11 @@ function land(m: Sim, f: Body, before: V3, free: boolean) {
     if (f.flying && f.tech <= 7 && f.stun > 0 && f.stance !== 'stun' && f.doom === 0) { // Caught the ground well: up at once.
       const go = m.pads[f.idx].go; f.stun = 0; f.flying = false; f.safe = 12; f.act = 'tech'; f.actT = 0; f.tech = 99; set(f.v, go.x * 9, 0, go.z * 9); f.grounded = true; refresh(f); pose(f, 'ground'); mend(f, f.mods.techHeal * f.hpMax * 0.5); tell(m, { k: 'tech', who: f.id, p: own(f.p), d: own(f.n), mag: 0.5 }); return
     }
-    if (hard > 13) { mul(f.v, f.v, 0.82); mad(f.v, f.v, bump.fn, hard * 0.42); f.grounded = false; f.spiked = false; tell(m, { k: 'wall', who: f.id, p: own(f.p), d: own(f.n), mag: hard }); return }
+    if (hard > 13) { const by = f.spiked && f.by >= 0 && f.byT < 3 ? m.f[f.by] : null; if (by?.mods.spikeSlow) { wave(m, by, by.team, own(f.p), 5, { dmg: 6, base: 11, scale: 2.5, dir: v3(), what: '', el: 'fire', far: true }, f, 1.3); lay(m, by, 'shock', f.p, 5, f.dir, 0.35, 2) }
+      mul(f.v, f.v, 0.82); mad(f.v, f.v, bump.fn, hard * 0.42); f.grounded = false; f.spiked = false; tell(m, { k: 'wall', who: f.id, p: own(f.p), d: own(f.n), mag: hard }); return }
     f.grounded = true; return
   }
+  if (f.mods.quake && f.x.trip <= 0 && hard > 17 && m.pads[f.idx].held & B.CROUCH) { f.x.trip = 2.5; mad(A, f.p, f.n, 0.4); wave(m, f, f.team, own(A), 4.2, { dmg: 9, base: 13, scale: 3, dir: v3(), what: '', el: 'stone', far: true, freeze: 2 }, null, 1.1); lay(m, f, 'shock', f.p, 4.2, f.dir, 0.35, 2); tell(m, { k: 'fire', who: f.id, what: '', seq: 0, p: own(f.p), d: own(f.n), power: 3 }) }
   f.grounded = true; f.landT = 0; f.flying = false; f.spiked = false; refresh(f); if (f.stance !== 'slide') pose(f, 'ground'); tell(m, { k: 'land', who: f.id, p: own(f.p), mag: hard })
 }
 
@@ -283,11 +291,12 @@ function winds(m: Sim, f: Body) {
   const use = (m.pads[f.idx].hit & B.USE) !== 0
   if (f.ventCd <= 0) for (const g of m.data.geysers) {
     const x = f.p.x - g.p.x, y = f.p.y - g.p.y, z = f.p.z - g.p.z; if (y < -0.6 || y > 2.6 || x * x + z * z > g.r * g.r || f.stance === 'rail') continue
-    set(f.v, f.v.x * 0.9 + g.v.x, g.v.y, f.v.z * 0.9 + g.v.z); off(f); f.cut = true; f.ventCd = 0.6; f.stun = 0; f.flying = false; if (f.act === 'mantle') f.act = ''; refresh(f); tell(m, { k: 'geyser', who: f.id, p: own(g.p), mag: g.v.y }); return
+    set(f.v, f.v.x * 0.9 + g.v.x, g.v.y, f.v.z * 0.9 + g.v.z); off(f); f.cut = true; f.ventCd = 0.6; f.x.gust = 3; f.stun = 0; f.flying = false; if (f.act === 'mantle') f.act = ''; refresh(f); tell(m, { k: 'geyser', who: f.id, p: own(g.p), mag: g.v.y }); return
   }
   const R = m.data.rails; if (!R.length || f.railCd > 0 || !able(f) || f.act === 'r' || f.stance === 'grapple' || !(use || (!f.grounded && f.v.y < 1))) return
-  let best = use ? 3.4 : 1.7, k = -1, s = 0
-  for (let i = 0; i < R.length; i++) { const p = R[i].pts, a = lengths(p); for (let j = 1; j < p.length; j++) { const u = p[j - 1], w = p[j], x = w.x - u.x, y = w.y - u.y, z = w.z - u.z, l2 = x * x + y * y + z * z || 1, t = sat(((f.p.x - u.x) * x + (f.p.y + 0.4 - u.y) * y + (f.p.z - u.z) * z) / l2), d = Math.hypot(u.x + x * t - f.p.x, u.y + y * t - f.p.y - 0.4, u.z + z * t - f.p.z); if (d < best) { best = d; k = i; s = a[j - 1] + Math.sqrt(l2) * t } } }
+  const best = use ? 3.4 : 1.7; let k = -1, s = 0
+  let near2 = best * best; const px = f.p.x, py = f.p.y + 0.4, pz = f.p.z
+  for (let i = 0; i < R.length; i++) { const p = R[i].pts, a = lengths(p); for (let j = 1; j < p.length; j++) { const u = p[j - 1], w = p[j], x = w.x - u.x, y = w.y - u.y, z = w.z - u.z, l2 = x * x + y * y + z * z || 1, t = sat(((px - u.x) * x + (py - u.y) * y + (pz - u.z) * z) / l2), ex = u.x + x * t - px, ey = u.y + y * t - py, ez = u.z + z * t - pz, d = ex * ex + ey * ey + ez * ez; if (d < near2) { near2 = d; k = i; s = a[j - 1] + Math.sqrt(l2) * t } } }
   if (k < 0) return
   const p = R[k].pts, a = lengths(p), end = a[a.length - 1]; railAt(p, s, A, D); let along = dot(f.v, D); if (Math.abs(along) < 2.5) along = dot(f.aim, D)
   f.rail = k; f.railS = s; f.railDir = along < 0 ? -1 : 1; if (!loops(p)) { if (s < 2) f.railDir = 1; else if (s > end - 2) f.railDir = -1 }
@@ -302,7 +311,7 @@ function ride(m: Sim, f: Body) {
     f.yaw = wrap(f.yaw + wrap(yawOf(D) - f.yaw) * 0.3); if (!loops(p) && (f.railS <= 0 || f.railS >= end)) out = true
   }
   if (hop || out || (pad.held & B.CROUCH && f.stanceT > 10) || f.drive) {
-    off(f); f.railCd = 0.45; refresh(f); f.cut = true; if (!f.drive && f.stun === 0) set(f.v, D.x * f.power + pad.go.x * 2.5, D.y * f.power + (hop ? 9 : out ? 4 : 0), D.z * f.power + pad.go.z * 2.5); tell(m, { k: 'railOff', who: f.id, p: own(f.p), mag: f.power })
+    off(f); f.railCd = 0.45; f.x.gust = 3; refresh(f); f.cut = true; if (!f.drive && f.stun === 0) set(f.v, D.x * f.power + pad.go.x * 2.5, D.y * f.power + (hop ? 9 : out ? 4 : 0), D.z * f.power + pad.go.z * 2.5); tell(m, { k: 'railOff', who: f.id, p: own(f.p), mag: f.power })
   }
 }
 /** Kael on his line: a pendulum that also winds in, steered by where he pushes and looks. */
