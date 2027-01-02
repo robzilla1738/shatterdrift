@@ -26,6 +26,7 @@ function makeNoise() {
 export const air = {
   /** Seconds; stops when the world stops. */
   time: f(0),
+  /** 0 and 1 by turns, every picture. */ beat: f(0),
   /** Where the wind goes, over the ground, unit length, and how hard (0 still, 1 breeze, 2.5 gale). */
   windDir: uniform(new THREE.Vector2(0.86, 0.5)).setGroup(renderGroup) as N, wind: f(1),
   /** How far the wind has carried things so far, over the ground. Whatever drifts reads this, never `time * wind`, so a rising gale speeds it up without a leap. */
@@ -91,4 +92,4 @@ export const applyFog = (col: N, p: N = positionWorld) => { const g = fogAt(p).t
 export const fogNode = Fn(() => { const g = fogAt(positionWorld).toVar(); return vec4(mix(output.rgb, g.rgb, g.a), output.a) })() as N
 export const sunFacing = (n: N) => normalize(n).dot(air.sunDir) as N
 /** Once a frame. */
-export const tickAir = (dt: number) => { air.time.value += dt; (air.blown.value as THREE.Vector2).addScaledVector(air.windDir.value, (air.wind.value + 0.29) * dt) }
+export const tickAir = (dt: number) => { air.time.value += dt; air.beat.value = 1 - air.beat.value; (air.blown.value as THREE.Vector2).addScaledVector(air.windDir.value, (air.wind.value + 0.29) * dt) }

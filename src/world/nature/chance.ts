@@ -1,6 +1,8 @@
 // Chance, noise and the places where things stand: plain numbers, no renderer, so the rules of a map can use them too.
 export type Area = { x: number; z: number; w: number; d: number }
 export type Mask = (x: number, z: number) => number
+/** The firs now standing (a tree of `s` 1 is 12 m tall), so that an eye can be led round them. */
+export const standingFirs: { x: number; y: number; z: number; s: number }[] = []
 export const rng = (seed: number) => { let s = (seed * 2654435761) >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
 const cell = (i: number, j: number) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 }
 /** Smooth noise, 0..1, one lump per unit. */

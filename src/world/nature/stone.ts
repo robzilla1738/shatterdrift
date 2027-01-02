@@ -25,8 +25,10 @@ export function stoneMaterial(o: StoneOpts = {}) {
   const hewn = o.map === 'hewn' // broken planes: cracks are dark and deep, edges worn bright
   const s = wrap(o.map ?? 'rock', p, n, sc, hewn ? 1.15 : 0.95 + (o.wet ?? 0) * 0.9).toVar(), big = (texture(air.noise, p.xz.mul(0.045).add(p.y.mul(0.031))) as N).toVar(), big2 = (texture(air.noise, vec2(p.x.add(p.z), p.y).mul(0.11)) as N).toVar(), cv = o.carve?.(p, n)
   const side = vec2(p.x.add(p.z).mul(0.78), p.y.negate()), duo = (k: Surf, f: number): N => mix(texture(maps[k], side.mul(f)), texture(maps[k], p.xz.mul(f)), smoothstep(0.45, 0.75, n.y)), det = duo('face', hewn ? 0.62 : 1.35).toVar()
-  const broad = (texture(maps.rock, vec2(p.x.add(p.z).mul(0.8), p.y.negate()).mul(0.13)) as N).z
-  let tone = s.w.sub(0.5).mul((hewn ? 1.0 : 0.72 + (o.wet ?? 0) * 0.35) * raw).add(det.z.sub(0.5).mul((hewn ? 0.52 : 0.34) * raw)).add(broad.sub(0.5).mul(0.5)).add(0.42).add(big2.g.sub(0.5).mul(0.25)).add(vc.y.mul(0.22)).sub(vc.z.mul(0.3)).add((o.lift ?? 0) + 0.02)
+  const broad = hewn ? (texture(maps.hewn, vec2(p.x.add(p.z).mul(0.8), p.y.negate()).mul(0.041).add(big.xy.mul(0.05))) as N).z : (texture(maps.rock, vec2(p.x.add(p.z).mul(0.8), p.y.negate()).mul(0.13)) as N).z
+  // From afar a face is its great planes; the small ones would only chequer it.
+  const fine1 = hewn ? smoothstep(85, 16, T.length(T.cameraPosition.sub(p))).mul(0.75).add(0.25).toVar() : float(1)
+  let tone = s.w.sub(0.5).mul((hewn ? 1.0 : 0.72 + (o.wet ?? 0) * 0.35) * raw).add(det.z.sub(0.5).mul((hewn ? 0.52 : 0.34) * raw).mul(fine1)).add(broad.sub(0.5).mul(hewn ? 0.9 : 0.5)).add(0.42).add(big2.g.sub(0.5).mul(0.25)).add(vc.y.mul(0.22)).sub(vc.z.mul(0.3)).add((o.lift ?? 0) + 0.02)
   if (cv) tone = tone.sub(cv.dark.mul(0.4))
   tone = tone.clamp(0, 1).toVar()
   const wet = float(o.wet ?? 0).max(pal.wet).toVar()
@@ -42,7 +44,7 @@ export function stoneMaterial(o: StoneOpts = {}) {
   const crack = hewn ? smoothstep(0.34, 0.08, s.w).mul(ms.mul(-0.7).add(1)).toVar() : null; if (crack) c = c.mul(crack.mul(-0.6 * raw).add(1))
   m.colorNode = c; m.aoNode = ao.mul(smoothstep(0, 0.35, tone).mul(0.5).add(0.5))
   m.roughnessNode = mix(mix(float(0.92), hewn ? det.z.oneMinus().mul(0.26).add(big2.b.mul(0.22)).add(0.17).add(crack!.mul(0.5)) : tone.mul(-0.16).add(0.34), wet), float(0.96), ms.mul(0.85))
-  let nn = normalize(mix(mix(n, s.xyz, raw).add(vec3(det.x.sub(0.5), det.y.sub(0.5), det.x.sub(0.5)).mul(0.5 * raw)), n.add(vec3(tt.x.sub(0.5), 0, tt.y.sub(0.5).negate()).mul(0.9)), ms.mul(0.75))) as N
+  let nn = normalize(mix(mix(n, s.xyz, hewn ? fine1.mul(0.6).add(0.4).mul(raw) : raw).add(vec3(det.x.sub(0.5), det.y.sub(0.5), det.x.sub(0.5)).mul(0.5 * raw).mul(fine1)), n.add(vec3(tt.x.sub(0.5), 0, tt.y.sub(0.5).negate()).mul(0.9)), ms.mul(0.75))) as N
   if (cv?.normal) nn = normalize(nn.add(cv.normal.mul(ms.mul(-0.6).add(1)))); m.normalNode = worldNormal(nn)
   let near = c.mul(poolLight(p)).mul(hewn ? 0.5 : 1) as N
   // Wet faces leaning between eye and moon shine pale, in flakes.
