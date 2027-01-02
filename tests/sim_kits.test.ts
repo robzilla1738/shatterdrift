@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { HEROES, type Hero } from '../src/core/types'
 import { strike } from '../src/sim/blows'
 import { spawnBeast } from '../src/sim/beasts'
-import { MOVES } from '../src/sim'
+import { MOVES, Steady, aimPad } from '../src/sim'
 import { RELICS } from '../src/sim/relics'
 import { B, go, hurt, lab, look, lookAt, place, press, run, sound, wear } from './lab'
 const ARTS = { q: B.Q, e: B.E, r: B.R, shift: B.SHIFT, alt: B.ALT } as const
@@ -47,6 +47,17 @@ describe('Wren', () => {
   })
 })
 
+describe('Wren, all at once', () => {
+  test('pillar, boulder, lightning, ice, and the Hand takes them out of the air', () => {
+    const m = lab('wren'); place(m, 1, 0, 0, 5); lookAt(m, 0, 1); const seen = new Set<string>(); let held = false
+    const e = run(m, 190, (k) => { const f = m.f[1]; if (k < 110) lookAt(m, 0, 1); else look(m, 0, { x: 40, y: 8, z: m.f[1].p.z }); if (k === 0) press(m, 0, B.E); else if (k === 13) press(m, 0, B.Q); else if (k > 30 && k < 46) m.pads[0].held = B.ATTACK; else if (k === 46) { go(m, 0, 0, 1); press(m, 0, B.SHIFT) } else if (k === 62) press(m, 0, B.R); else m.pads[0].held = 0; held ||= f.stance === 'held' && f.p.y > 1 })
+    for (const x of hits(e)) seen.add(x.what); expect([...seen]).toEqual(expect.arrayContaining(['e', 'q', 'beam', 'r'])); expect(held).toBe(true); expect(m.f[1].hp).toBeLessThan(62); expect(m.f[1].p.x + m.f[1].v.x).toBeGreaterThan(8)
+  })
+})
+describe('the crosshair', () => {
+  test('finds the foe under it, not the wall behind nor the shoulder before', () => { const m = lab('vane'); place(m, 1, 0, 0, 10); const d = { x: 0.06, y: -0.06, z: 0.996 }, pad = m.pads[0]; aimPad(m, 0, { x: -0.7, y: 2, z: -8.3 }, d, pad); expect(pad.at.z).toBeGreaterThan(8); expect(pad.at.z).toBeLessThan(11); expect(Math.hypot(pad.aim.x, pad.aim.y, pad.aim.z)).toBeCloseTo(1); place(m, 1, 30, 0, 10); aimPad(m, 0, { x: -0.7, y: 2, z: -8.3 }, d, pad); expect(pad.at.z).toBeGreaterThan(20) })
+  test('steadies over a foe and follows them', () => { const m = lab('vane'), s = new Steady(), eye = { x: 0, y: 1.2, z: -8 }; place(m, 1, 0, 0, 10); s.look(m, 0, eye, { x: 0, y: 0, z: 1 }); expect(s.near).toBeGreaterThan(0.5); m.f[1].p.x = 0.3; s.look(m, 0, eye, { x: 0, y: 0, z: 1 }); expect(s.yaw).toBeGreaterThan(0.01); s.look(m, 0, eye, { x: 1, y: 0, z: 0 }); expect(s.near).toBe(0) })
+})
 describe('the others', () => {
   test('Vane: speed is charge, and charge goes out with the shot', () => { const shot = (c: number) => { const m = lab('vane'); m.f[0].x.charge = c; place(m, 1, 0, 0, 8); lookAt(m, 0, 1); press(m, 0, B.ALT); return hits(run(m, 20))[0] }; expect(shot(1).mag).toBeGreaterThan(shot(0).mag * 1.5) })
   test('Vane: a dash is eleven metres, speed and all', () => { const m = lab('vane'); go(m, 0, -1, 0); run(m, 10); const x = m.f[0].p.x; press(m, 0, B.SHIFT); run(m, 7); expect(x - m.f[0].p.x).toBeGreaterThan(10.5) })

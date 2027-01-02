@@ -48,8 +48,10 @@ export const pose = (f: Body, s: Fighter['stance']) => { if (f.stance !== s) { f
 export const refresh = (f: Body) => { f.jumps = 1 + f.mods.extra; f.dodges = f.mods.dodges; f.hops = 0; f.glide = 1; f.wind = true }
 export const endAct = (f: Body) => { if (f.act === 'basic' || f.act === 'knee') f.chainT = 0; f.act = ''; f.actT = 0; f.landed = 0 }
 
+/** How much each can take. The bar shows a share of it, and launches go by that share. */
+export const VIGOUR: Partial<Record<Kind, number>> = { wren: 90, vane: 96, bastion: 155, sera: 98, kael: 120 }
 const cds = () => ({ q: 0, e: 0, r: 0, shift: 0, alt: 0, relic: 0 })
-export function makeBody(id: number, kind: Kind, team: number, name: string, bot: boolean, tier: Tier, hp = 100): Body {
+export function makeBody(id: number, kind: Kind, team: number, name: string, bot: boolean, tier: Tier, hp = VIGOUR[kind] ?? 100): Body {
   return {
     id, kind, team, bot, tier, name, p: v3(), v: v3(), yaw: 0, aim: v3(0, 0, 1), at: v3(0, 0, 20), stance: 'ground', stanceT: 0, grounded: false, n: v3(0, 1, 0), hp, hpMax: hp, broken: false, energy: 100,
     act: '', actT: 0, seq: 0, dir: v3(0, 0, 1), cd: cds(), cdMax: cds(), ult: 0, stop: 0, stun: 0, mag: 0, combo: 0, level: 1, xp: 0, relics: [], shards: 0, hook: null, carrying: '',

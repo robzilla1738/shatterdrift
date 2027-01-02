@@ -6,7 +6,7 @@ const MAP = flatMap()
 /** A quiet room: one hero a side on the flat, rules asleep, nobody thinking. */
 export function lab(you: Hero = 'kael', them: Hero = 'kael', size: 1 | 2 | 3 = 1, seed = 3): Sim {
   const m = createMatch({ mode: 'range', map: MAP, size, hero: you, tier: 1, seed, squad: [[you, you], [them, them, them]] }) as Sim
-  for (const f of m.f) if (f.kind === 'golem') { f.stance = 'dead'; f.p.y = -20 } else { f.safe = 0; f.ult = 1 }
+  for (const f of m.f) if (f.kind === 'golem') { f.stance = 'dead'; f.p.y = -20 } else { f.safe = 0; f.ult = 1; f.hp = f.hpMax = 100 }
   place(m, 0, 0, 0, -4); m.f.slice(1).forEach((f, i) => { if (f.kind !== 'golem') place(m, f.idx, f.team === 0 ? -6 : 0, 0, f.team === 0 ? -6 - i : 2 + i * 2, Math.PI) })
   for (const c of m.data.camps) void c; (m.rules as any).camps = []
   run(m, 2); for (const f of m.f) { f.safe = 0; f.bot = false } return m

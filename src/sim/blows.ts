@@ -14,7 +14,7 @@ export const BITE = 0.92
 /** Blows in a row after which a body is thrown clear and out of reach. */
 export const STRING_MAX = 9
 /** A launch this strong ends a broken body. */
-export const LAST_BLOW = 26
+export const LAST_BLOW = 30
 
 export type Hit = {
   dmg: number; base: number; scale: number; dir: V3; what: Act; el: Element
@@ -99,7 +99,7 @@ export function strike(m: Sim, att: Body | null, o: Body, h: Hit): number {
   if (o.combo >= STRING_MAX) { level(W, W); W.y = 0.55; norm(W, W); mul(o.launch, W, Math.max(mag, 19)); o.safe = stop + o.stun + 20; o.comboT = 9 }
   o.mag = mag; o.flying = true; o.spiked = spike; o.drive = false; endAct(o); o.hook = null; o.hookWho = -1; o.latched = false; o.wantT = 99; o.tech = 99
   o.stance = mag > 16 ? 'tumble' : 'air'; o.stanceT = 0
-  if (doomed) { o.doom = 22; o.stun = 90 }
+  if (doomed) { o.doom = 40; o.stun = 100 }
   if (att && !h.far) att.stop = stop
   const at = own(mid(P, o)), who = att?.id ?? -1
   tell(m, { k: 'hit', who, other: o.id, p: at, d: way, mag, dmg, what: h.what, el: h.el })
@@ -171,9 +171,11 @@ export function target(m: Sim, f: Body, d: V3, reach: number, cone: number, from
   }
   return best
 }
+/** For looking at only: while `on`, every melee blow leaves its reach here. The reader empties it. The match never reads it. */
+export const trace = { on: false, list: [] as { x: number; y: number; z: number; r: number }[] }
 /** Strikes once every enemy whose body lies within `reach` of `p` and inside the cone about `d`. `radial` throws outward from `p`. */
 export function cleave(m: Sim, f: Body, p: V3, d: V3, reach: number, cone: number, h: Hit, radial = false): number {
-  let n = 0; const dir = h.dir, ly = dir.y, lf = flen(dir)
+  let n = 0; const dir = h.dir, ly = dir.y, lf = flen(dir); if (trace.on && trace.list.length < 64) trace.list.push({ x: p.x, y: p.y, z: p.z, r: reach })
   for (const o of m.f) {
     if (o.team === f.team || !living(o) || f.struck & (1 << o.idx)) continue
     const b = BODY[o.kind], x = o.p.x - p.x, y = clamp(p.y, o.p.y, o.p.y + b.h) - p.y, z = o.p.z - p.z, l = Math.sqrt(x * x + y * y + z * z), gap = l - b.r

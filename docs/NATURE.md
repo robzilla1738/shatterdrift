@@ -1,0 +1,38 @@
+# The landscape kit (`src/world/nature`)
+Grass, flowers, firs, stone, water and air for both places. Everything is instanced, culled in chunks, lit by the scene's own lights and moved by the shared wind of `src/render/air.ts`. Look at it with `?scene=meadow`, `?scene=stream`, `?scene=kit&show=rock|fir|flower|green|bone|cliff` (`&cam=x,y,z,tx,ty,tz`, `&q=low…ultra`, `&live`).
+
+```ts
+import { makeNature, brook, press, blast, pal, fbm2, sstep, pathDist, Spot } from './nature'
+const n = await makeNature('high')          // fetches public/nature once (about 2.2 MB)
+n.terrain({ area, height, paint, hole })    // FIRST: everything else stands on n.land
+n.grass()
+n.scatter('lupin', (x, z) => mask01, 0.5)   // kind, where (0..1), how many per square metre, area?, options?
+scene.add(n.root)
+// every frame, after the camera moved:
+n.update(camera, seconds, dt)
+```
+Units are metres. Masks are `(x, z) => 0..1`. `Area` is `{ x, z, w, d }` (corner and size).
+
+| call | gives |
+|---|---|
+| `terrain({ area, height, step = 0.5, paint?, hole?, steep = 0.72 })` | A `Terrain`. `paint(x, z, p)` fills `p.grass, p.dirt, p.moss, p.wet, p.pebble` (0..1, they arrive as 1,0,0,0,0). Rock shows by itself where it is steep. `hole` = no ground there (use it past a cliff's lip). Also `height(x,z)`, `slope`, `grassAt`, `solid(k)`. Later calls make extra ground (far hills: `step: 2`) |
+| `grass({ height = 0.6, density = 1, far? })` | The sward over the land: three draws, no popping, bends under bodies |
+| `scatter(kind, mask, density, area?, { size:[lo,hi], gap, seed, bare })` | `daisy buttercup lupin heather glowflower bell herb seed fern shrub ivy fir`. Only on grassy ground unless `bare` |
+| `plant(kind, spots)` | The same at chosen `new Spot(x, y, z, size, yaw)`. Ivy hangs down from its spot; yaw points away from the wall |
+| `rock(name, x, z, size, yaw, sink, look)` / `rocks(name, spots, look)` | Names: `outcrop0-2` (4 m stepped slabs), `boulder0-3`, `scan0-3`, `tooth0-2` (2 m), `shard0-1` (3 m tall), `slab0-2` (flat stepping stones), `stone0-2` (pebbles; scale 0.1-0.3), `crag0-1` (6 m), `col0-4` (cliff blocks). `look`: `{ moss: 0..1, wet: 0..1, solid }` |
+| `cliff(path, { depth, size, top, shelves, moss, wet, loop, dress })` | A rock face along a lip. **The drop is on your right hand as you walk the path.** Stepped ledges, turf on top, ivy. Returns `{ root, blocks, ledge, hang }` |
+| `bone(points, { r0, r1, block, glyphs: [{ at, len, wide, face }], moss, broken })` | A colossal carved titan rib, horn or finger along a curve |
+| `boneMaterial(moss, glow?)`, `n.stone({ moss, wet, copies, map })` | The same stone for your own meshes (wants `color` = ambient, edge, crack; pass `masks: false` if it has none). `boneMaterial` also wants `gl` and `gt`; fill them with zeros for no signs |
+| `brook(path, { width, depth, level(t) })` | Helper for a stream: call `b.carve(x, z, h)` in `height`, `b.paint(x, z, p)` in `paint` |
+| `water({ area, level, where, flow, step, mirrorY })` | The water. With a brook: `level: b.level, where: b.where`. True mirror on `high` and `ultra` |
+| `mist(mask, density, area, { size, strength })`, `motes('petal'\|'leaf'\|'pollen'\|'firefly', count)`, `birds(count, centre, radius)` | Air |
+| `crystal(x, z, size, yaw)` | The green boulder |
+| `solid()` | `{ ground, surf }` exactly as `MapData` wants: terrain, rocks, cliffs, bones, tree trunks, crystal. `addSolid(geometry, matrix, surf)` adds your own |
+| `tris()` | Triangles shown now, without shadows |
+
+- **Bending**: `setActor` bodies press the grass and leave a trail. `blast(x, z, radius, force)` sends a ring of wind out (landings, heavy blows); `press(x, z, r, f, dx, dz)` once.
+- **Mood**: `pal` holds the land's colours as uniforms (`pal.leaf`, `pal.tip`, `pal.rockHi` …), `pal.wet` rains on everything, `pal.glow` lights night flowers and the crystal (1 in the hollow).
+- Small things sit on layer 7, so mirrors leave them out; `update` turns it on for your camera. Any other camera that should see grass needs `camera.layers.enable(7)`.
+- Cliff that breaks away in act 3: build it as its own `cliff()` and hide or move its `root`.
+
+**Making the art**: `tools/nature/textures.py` (surface maps from CC0 photographs, repainted), `leaves.mjs` (leaf sheet), `glyphs.mjs`, `rocks.py` (stone kit, then `npx gltf-transform meshopt`), `bake.sh` (far firs; rerun after changing `firs.ts`).
