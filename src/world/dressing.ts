@@ -12,7 +12,7 @@ export const SIDE = [BLUE, RED]
 type G = MapData['goals'][0]
 const MAX = 24
 export type Dressing = { root: THREE.Group; update(t: number, dt: number, m: Match | null): void; dispose(): void }
-export function dressing(d: MapData, land: (x: number, z: number) => number, o: { /** Strength of all light, lower at night. */ glow?: number; moss?: number } = {}): Dressing {
+export function dressing(d: MapData, land: (x: number, z: number) => number, o: { /** Strength of all light, lower at night. */ glow?: number; moss?: number; /** The same for wind spirals alone. */ wind?: number } = {}): Dressing {
   const root = new THREE.Group(), stone: THREE.BufferGeometry[] = [], glow = o.glow ?? 1, goals = d.goals.filter((g) => g.kind !== 'titan'), places: (G | { id: string; kind: 'camp'; p: V3; r: number })[] = [...goals, ...d.camps.map((c, i) => ({ id: 'camp' + i, kind: 'camp' as const, p: c.p, r: 3.4 }))]; root.name = 'dressing'
   // state of each place: colour and openness; hold, pulse, kind
   const S1 = Array.from({ length: MAX }, () => new THREE.Vector4(0, 0, 0, 0)), S2 = Array.from({ length: MAX }, () => new THREE.Vector4()), u1 = uniformArray(S1) as N, u2 = uniformArray(S2) as N
@@ -34,11 +34,11 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
   const light = (name: string) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }); m.name = name; return m }
   const haze = () => { const e = length(cameraPosition.sub(positionWorld)) as N; return smoothstep(170, 60, e) as N }
   {
-    const P: number[] = [], A: number[] = [], ix: number[] = []; places.forEach((p, i) => { if (p.kind === 'camp') return; const n = 96, inn = p.r - (p.kind === 'crown' ? 0.75 : 0.55), out = p.r + 0.02, K = 3; for (let k = 0; k <= n; k++) for (let j = 0; j <= K; j++) { const a = (k / n) * 6.2832, q = inn + ((out - inn) * j) / K, x = p.p.x + Math.sin(a) * q, z = p.p.z + Math.cos(a) * q; P.push(x, land(x, z) + 0.13, z); A.push(k / n, j / K, i); if (k < n && j < K) { const b = P.length / 3 - 1; ix.push(b, b + 1, b + K + 1, b + 1, b + K + 2, b + K + 1) } } })
+    const P: number[] = [], A: number[] = [], ix: number[] = []; places.forEach((p, i) => { if (p.kind === 'camp') return; const n = 96, inn = p.r - (p.kind === 'crown' ? 0.75 : 0.55), out = p.r + 0.02, K = 3; for (let k = 0; k <= n; k++) for (let j = 0; j <= K; j++) { const a = (k / n) * 6.2832, q = inn + ((out - inn) * j) / K, x = p.p.x + Math.sin(a) * q, z = p.p.z + Math.cos(a) * q; P.push(x, land(x, z) + 0.17, z); A.push(k / n, j / K, i); if (k < n && j < K) { const b = P.length / 3 - 1; ix.push(b, b + 1, b + K + 1, b + 1, b + K + 2, b + K + 1) } } })
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('ra', new THREE.BufferAttribute(new Float32Array(A), 3)); g.setIndex(ix); g.computeBoundingSphere(); const m = light('rings'), a = varying(attribute('ra', 'vec3')) as N
     m.colorNode = Fn(() => {
       const i = a.z.add(0.5).toInt(), s = u1.element(i).toVar(), q = u2.element(i).toVar(), ang = a.x, v = a.y, line = smoothstep(0.16, 0.0, abs(v.sub(0.86))).add(smoothstep(0.07, 0.0, abs(v.sub(0.12))).mul(0.6)), tick = step(0.5, fract(ang.mul(24))).mul(smoothstep(0.24, 0.3, v)).mul(smoothstep(0.72, 0.66, v))
-      const filled = smoothstep(0.008, 0, ang.sub(abs(q.x))).toVar(), run = fract(ang.mul(3).sub(air.time.mul(0.12))).pow(6), c = mix(vec3(WHITE), s.rgb, filled), k = line.mul(mix(float(0.55), float(1.7), filled)).add(tick.mul(mix(float(0.1), float(1.0), filled))).add(run.mul(line).mul(0.8)).add(q.y.mul(line).mul(sin(air.time.mul(14)).mul(0.5).add(0.5)).mul(2))
+      const filled = smoothstep(0.008, 0, ang.sub(abs(q.x))).toVar(), run = fract(ang.mul(3).sub(air.time.mul(0.12))).pow(6), c = mix(vec3(WHITE), s.rgb, filled), k = line.mul(mix(float(0.95), float(1.9), filled)).add(tick.mul(mix(float(0.1), float(1.0), filled))).add(run.mul(line).mul(0.8)).add(q.y.mul(line).mul(sin(air.time.mul(14)).mul(0.5).add(0.5)).mul(2))
       const on = k.mul(s.a).mul(haze()).toVar(); return vec4(c.mul(on.mul(0.55).add(0.75)).mul(glow), on.mul(0.9).clamp(0, 1)) // laid over the grass, not added to it, or the noon sun would drown it
     })() as N; m.blending = THREE.NormalBlending; const o3 = new THREE.Mesh(g, m); o3.renderOrder = 3; o3.name = 'rings'; root.add(o3)
   }
@@ -67,7 +67,7 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
     const o3 = new THREE.Mesh(g, m); o3.frustumCulled = false; o3.castShadow = false; o3.name = 'signs'; root.add(o3)
   }
   root.add(banners(d, land))
-  const winds = spirals(d.geysers, glow), rail = d.rails.length ? railing(d.rails.map((r) => r.pts), land, o.moss ?? 0.5) : null; root.add(winds); if (rail) root.add(rail)
+  const winds = spirals(d.geysers, o.wind ?? glow), rail = d.rails.length ? railing(d.rails.map((r) => r.pts), land, o.moss ?? 0.5) : null; root.add(winds); if (rail) root.add(rail)
   const c = new THREE.Color(), base: Record<string, THREE.Color> = { well: WHITE, crown: GOLD, shrine: ROSE, anvil: EMBER, camp: VIOLET }
   return {
     root, update(_t, dt, m) {

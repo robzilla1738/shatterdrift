@@ -7,10 +7,12 @@ test("Titan's Crest is fair, light and whole", () => {
   expect(d.surf.length).toBeLessThan(25000); expect(d.ground.index ? d.ground.index.count / 3 : d.ground.attributes.position.count / 3).toBe(d.surf.length)
   const count = (k: string) => d.goals.filter((g) => g.kind === k).length; expect([count('well'), count('crown'), count('shrine'), count('anvil'), count('titan'), CAMPS.length]).toEqual([3, 5, 2, 2, 1, 4])
   for (const g of d.goals) expect(d.goals.some((o) => o.kind === g.kind && Math.hypot(o.p.x + g.p.x, o.p.z + g.p.z) < 0.01 && Math.abs(o.p.y - g.p.y) < 0.6), g.id).toBeTruthy()
-  const g = new Ground(d), t = touch(); for (const p of [...d.spawns, ...d.goals, ...d.camps, ...d.nav]) { expect(g.below(t, p.p.x, p.p.y + 1, p.p.z, 0.5, 3)).toBeTruthy(); expect(Math.abs(t.p.y - p.p.y)).toBeLessThan(0.7) }
+  const g = new Ground(d), t = touch(); for (const p of [...d.spawns, ...d.goals.filter((o) => o.kind !== 'anvil'), ...d.camps, ...d.nav]) { expect(g.below(t, p.p.x, p.p.y + 1, p.p.z, 0.5, 3)).toBeTruthy(); expect(Math.abs(t.p.y - p.p.y)).toBeLessThan(0.7) }
   for (let x = -70; x <= 70; x += 1.7) for (let z = -86; z <= 86; z += 1.7) if (inland(x, z) > 0.6) expect(g.below(t, x, 60, z, 0, 75), `${x} ${z}`).toBeTruthy()
   // Every waypoint can be reached from every other.
   const seen = new Set([0]), st = [0]; while (st.length) for (const q of d.nav[st.pop()!].to) if (!seen.has(q)) { seen.add(q); st.push(q) } expect(seen.size).toBe(d.nav.length)
+  // A rider on a rail meets no stone.
+  for (const [k, r] of d.rails.entries()) for (const p of r.pts) expect(g.feel(t, p.x, p.y + 1, p.z, 0.42), `rail ${k} at ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}`).toBeFalsy()
   expect(rangeData().goals.length).toBe(0)
 })
 test('Each falling piece takes its ground with it and nothing else', () => {

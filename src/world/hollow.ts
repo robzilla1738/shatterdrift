@@ -6,6 +6,7 @@ import { air } from '../render/air'
 import { makeSky } from '../render/sky'
 import { makeNature, fbm2, lerp, loadStones, noise2, pal, pathDist, rng, sstep, Spot } from './nature/index'
 import { cliffSpots } from './nature/chance'
+import { mistCards } from './nature/drift'
 import { dressing } from './dressing'
 import { crystalMaterial, makeFall, makeStar, mirrored, wallSheet, rootBundle, rootMaterial, still } from './hollow_parts'
 import { stoneMaterial } from './nature/stone'
@@ -22,7 +23,7 @@ const seen = (x: number, z: number) => {
   let h = z > -56 ? turfY(x, z) : 0; if (z < -42) d = Math.min(d, firm(x, z)); if (d < 0.1) h -= 30 * sstep(0.1, -2, d); if (w < -0.3) h = lerp(h, rim(x, z) + Math.min(-w, 40) * 0.16, sstep(-0.3, -2.2, w)); return h
 }
 const night = () => {
-  const k: [keyof typeof pal, number, number, number][] = [['root', 0.008, 0.020, 0.010], ['leaf', 0.030, 0.072, 0.026], ['tip', 0.092, 0.168, 0.060], ['dry', 0.125, 0.150, 0.066], ['lush', 0.016, 0.058, 0.028], ['moss', 0.030, 0.050, 0.014], ['mossHi', 0.088, 0.120, 0.034], ['rockLo', 0.020, 0.024, 0.033], ['rockHi', 0.235, 0.255, 0.300], ['rockTint', 0.125, 0.132, 0.150], ['dirtLo', 0.024, 0.021, 0.019], ['dirtHi', 0.120, 0.104, 0.086], ['fir', 0.50, 0.66, 0.62]], was = k.map(([n]) => pal[n].value.clone()), glow = pal.glow.value, sheen = pal.sheen.value
+  const k: [keyof typeof pal, number, number, number][] = [['root', 0.012, 0.032, 0.014], ['leaf', 0.044, 0.108, 0.036], ['tip', 0.130, 0.245, 0.082], ['dry', 0.125, 0.150, 0.066], ['lush', 0.024, 0.090, 0.040], ['moss', 0.030, 0.050, 0.014], ['mossHi', 0.088, 0.120, 0.034], ['rockLo', 0.020, 0.024, 0.033], ['rockHi', 0.235, 0.255, 0.300], ['rockTint', 0.125, 0.132, 0.150], ['dirtLo', 0.024, 0.021, 0.019], ['dirtHi', 0.120, 0.104, 0.086], ['fir', 0.50, 0.66, 0.62]], was = k.map(([n]) => pal[n].value.clone()), glow = pal.glow.value, sheen = pal.sheen.value
   for (const [n, r, g, b] of k) pal[n].value.setRGB(r, g, b); pal.glow.value = 1; pal.sheen.value = 0.14; return () => { k.forEach(([n], i) => pal[n].value.copy(was[i])); pal.glow.value = glow; pal.sheen.value = sheen }
 }
 
@@ -32,7 +33,7 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   const rich = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1, path = [{ x: 0, z: -11 }, { x: -1.6, z: -17 }, { x: 0.8, z: -23 }, { x: -0.3, z: -30 }, { x: 0, z: -36 }]
   const land = n.terrain({ area: NEAR, height: seen, step: 0.5, steep: 0.7, hole: (x, z) => firm(x, z) < -2.6 && ravine(x, z) > 2.6, paint: (x, z, p) => {
     stream.paint(x, z, p); const d = firm(x, z), w = ravine(x, z); p.moss = Math.max(p.moss, sstep(0.5, 0.75, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.8, sstep(9, 3, hyp(x, z + 38)) * 0.6); p.grass *= sstep(0.25, 1.4, d)
-    p.dirt = Math.max(p.dirt, sstep(1.5, 0.5, pathDist(x, z, path).d + (noise2(x * 0.7, z * 0.7) - 0.5) * 1.1) * 0.95); for (const g of GOALS) if (g.kind !== 'titan') p.dirt = Math.max(p.dirt, sstep(g.r + 0.4, g.r - 1.6, hyp(x - g.x, z - g.z) + (noise2(x * 0.6, z * 0.6) - 0.5) * 2.2) * 0.45); if (w < 2) p.dirt = Math.max(p.dirt, sstep(2.5, 0, w) * 0.35)
+    p.dirt = Math.max(p.dirt, sstep(1.5, 0.5, pathDist(x, z, path).d + (noise2(x * 0.7, z * 0.7) - 0.5) * 1.1) * 0.95); for (const g of GOALS) if (g.kind !== 'titan') { const q = hyp(x - g.x, z - g.z); p.grass *= 1 - 0.72 * sstep(g.r + 0.9, g.r - 0.2, q); p.dirt = Math.max(p.dirt, sstep(g.r + 0.4, g.r - 1.6, q + (noise2(x * 0.6, z * 0.6) - 0.5) * 2.2) * 0.45) } if (w < 2) p.dirt = Math.max(p.dirt, sstep(2.5, 0, w) * 0.35)
   } }, false)
   const FAR = { x: -170, z: -210, w: 340, d: 290 }; n.terrain({ area: FAR, height: seen, step: 2.5, steep: 0.72, far: true, hole: (x, z) => (x > NEAR.x + 1 && x < NEAR.x + NEAR.w - 3 && z > NEAR.z + 1 && z < NEAR.z + NEAR.d - 3) || (ravine(x, z) > 6 && z > -140) }, false)
 
@@ -58,7 +59,7 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   root.add(still('hand', hs, M.makeScale(HANDS.s, HANDS.s, HANDS.s).setPosition(-HANDS.x, hy, HANDS.z), [34, 80])); root.add(still('hand_r', hs, M.makeScale(HANDS.s, HANDS.s, HANDS.s).setPosition(HANDS.x, hy, HANDS.z), [34, 80])); for (const s of [-1, 1]) n.keepOut(s * HANDS.x, HANDS.z, 2.9)
   const star = makeStar(HANDS.star); root.add(star.root)
   const cm = crystalMaterial(), cy = turfY(CRYSTAL.x, CRYSTAL.z); root.add(still('crystal', cm, M.makeRotationY(CRYSTAL.yaw).setPosition(CRYSTAL.x, cy - 0.1, CRYSTAL.z), [30, 70])); n.keepOut(CRYSTAL.x, CRYSTAL.z, 3.9)
-  const cl = new THREE.PointLight(0x46ff8a, 26, 15, 1.8); cl.position.set(CRYSTAL.x - 2.5, cy + 2.2, CRYSTAL.z + 5); root.add(cl)
+  const cl = new THREE.PointLight(0x46ff8a, 13, 14, 1.8); cl.position.set(CRYSTAL.x - 2.5, cy + 2.2, CRYSTAL.z + 5); root.add(cl)
   const rm = rootMaterial(), roots: THREE.BufferGeometry[] = ROOTS.map((l, i) => rootBundle(l, ROOT_R, 4 + i)); for (const g of roots) { const m = new THREE.Mesh(g, rm); m.castShadow = m.receiveShadow = true; root.add(m) }
   // Thin falls feeding the stream and leaving it.
   const falls = [makeFall({ x: 0.3, y: rim(0.3, 46) + 0.4, z: 44.6 }, 3.2, rim(0.3, 46) - 1.1, Math.PI, 0.8), ...[-1, 1].map((s) => makeFall({ x: s * 11.5, y: -0.2, z: -9.6 }, 4.2, 22, s < 0 ? Math.PI + 0.75 : Math.PI - 0.75, 1.1)), makeFall({ x: -58, y: rim(-64, -74) - 2, z: -76 }, 4, 50, 0.9, 1.5)]; for (const f of falls) root.add(f)
@@ -78,8 +79,11 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
     for (const c of n.root.children.slice(keep)) g.add(c); g.position.set(p.x, 0, p.z); for (const c of g.children) c.position.set(-p.x, 0, -p.z); root.add(g); return { g, v: 0, t: 0, s: 0, side: p.x < 0 ? 1 : -1 }
   })
 
-  n.mist((x, z) => (ravine(x, z) > 2 ? sstep(1, -5, firm(x, z)) * 0.9 + 0.05 : 0), 0.034, { x: -55, z: -118, w: 110, d: 158 }, { size: [9, 20], strength: 0.5, color: 0x8ea6c8 }); n.motes('firefly', 130); n.motes('pollen', 110)
-  const dress = dressing(data, (x, z) => turfY(x, z), { glow: 0.62, moss: 0.66 }); root.add(dress.root); star.set(1)
+  // Mist: banks welling out of the gulf, and thin ones asleep on the turf under the walls.
+  { const B = { x: -56, z: -112, w: 112, d: 152 }, R = rng(3), deep = n.spots((x, z) => (ravine(x, z) > 2 ? sstep(1.5, -2.5, firm(x, z)) : 0), 0.016, B, { size: [9, 19], bare: true, seed: 61 }), low = n.spots((x, z) => (ravine(x, z) > 1 && ground(x, z) > 0 ? 0.25 + 0.75 * Math.max(sstep(9, 2, ravine(x, z)), sstep(5, 0.5, ground(x, z))) : 0), 0.012 * n.q.mist, B, { size: [6, 12], bare: true, seed: 62 })
+    for (const s of deep) s.y = -9 + R() * 8.5; for (const [l, k] of [[deep, 0.62], [low, 0.34]] as const) { const o = n.own(mistCards(land, l, { strength: k, color: 0x9fb6d6 }), 'mist'); o.root.traverse((q) => q.layers.set(7)) } }
+  n.motes('firefly', 130); n.motes('pollen', 110)
+  const dress = dressing(data, (x, z) => (ground(x, z) < 0.3 ? -99 : turfY(x, z)), { glow: 0.5, moss: 0.66, wind: 0.17 }); root.add(dress.root); star.set(1)
     return {
     root, update(t, dt, _eye, m) {
       star.set(1 + Math.sin(t * 0.9) * 0.05 + Math.sin(t * 2.3) * 0.03); dress.update(t, dt, m); fallDown(pieces, m, t, dt)
