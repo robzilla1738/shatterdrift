@@ -17,7 +17,7 @@ class SunShadowNode extends THREE.ShadowBaseNode {
   constructor(light: THREE.DirectionalLight, rings: Ring[]) {
     super(light)
     for (const ring of rings) {
-      const lamp = new Lamp(), sh = light.shadow.clone() as THREE.DirectionalLightShadow, c = sh.camera; c.left = c.bottom = -ring.half; c.right = c.top = ring.half; c.near = 1; c.far = 420; c.updateProjectionMatrix()
+      const lamp = new Lamp(), sh = light.shadow.clone() as THREE.DirectionalLightShadow, c = sh.camera; c.left = c.bottom = -ring.half; c.right = c.top = ring.half; c.near = 1; c.far = 420; c.updateProjectionMatrix(); c.layers.enable(ring.half > 100 ? 6 : 5); if (ring.half < 20) c.layers.enable(7); else c.layers.enable(6) // nature's layers: 5 near shapes, 6 far shapes, 7 small things
       sh.mapSize.set(ring.size, ring.size); sh.bias = ring.bias; sh.normalBias = ring.nbias; sh.radius = ring.soft; sh.autoUpdate = false; sh.needsUpdate = true; lamp.shadow = sh; lamp.name = `sun ${ring.half}`
       this.parts.push({ lamp, ring, node: shadow(lamp, sh), at: uniform(new THREE.Vector3(1e6, 0, 0)).setGroup(renderGroup), c: new THREE.Vector3(1e6, 0, 0) })
     }
