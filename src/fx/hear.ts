@@ -4,7 +4,7 @@ import { frame } from './forms'
 import { EL, KIND_HUE, UP, v, type Kit } from './kit'
 import { now, rnd, type Hue } from './pool'
 /** What the effects need of a drawn figure; the real one (src/heroes/actor.ts) has all of it. */
-export type Figure = { hand: { left: V3; right: V3 }; chest: V3; head: V3; model: import('three/webgpu').Object3D }
+export type Figure = { hand: { left: V3; right: V3 }; chest: V3; head: V3; model: import('three/webgpu').Object3D; /** Stone bodies: how much dust runs off them now, 0..1, and a place on one of their ledges. */ shed?: number; spill?(o: V3, a: number, b: number): V3 }
 /** The hue of each blessing, in the order of BOONS. */
 export const BOON: Hue[] = ['stone', 'wind', 'bolt', 'water']
 const A = v(), B = v(), C = v(), D = v(), E = v(), BLUE = { r: 0.08, g: 0.6, b: 2.2 }

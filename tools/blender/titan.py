@@ -85,6 +85,7 @@ for p in T[np.argsort(-T[:, 1])]:
 for i, p in enumerate(pick): G.append(fir(p-V3(0, .1, 0), [2.1, 1.35, 1.75, 1.05, 1.5, .9][i % 6], 'pad_r', i, lean=(-.05+.02*i, .03)))
 T = hw.scatter([pl], 200, 32, .75)[0]; G += [fir(T[i]-V3(0, .1, 0), h, 'pad_l', 9+i) for i, h in ((3, 1.5), (40, .95), (80, 1.15))]; T = hw.scatter([orb[1]], 9, 33, .7)[0]; G.append(fir(T[0], .9, 'orbit_1', 20))
 for p, d, b, n in (((-4.1, 6.5, .9), 1.9, 'pad_r', 26), ((-4.15, 6.4, -.5), 1.5, 'pad_r', 22), ((-3.2, 6.3, 1.5), .9, 'pad_r', 15), ((3.2, 6.2, .5), 1.4, 'pad_l', 20), ((3.15, 6.1, -.5), 1.0, 'pad_l', 16), ((-1.9, 5.95, -1.5), 1.7, 'chest', 22), ((.9, 5.9, -1.75), 1.4, 'chest', 20), ((1.75, 5.2, .7), .9, 'chest', 14), ((-4.35, 2.3, .6), .9, 'fore_r', 14)): p = V3(*p); G.append(vine([p, p+V3(.06, -d*.35, .05), p+V3(-.05, -d*.7, .02), p+V3(.03, -d, 0)], b, .105, n, n))
+for q in G: q.mat = 'tree' if q.name == 'fir' else q.mat  # kept whole from afar
 parts = B+G; rig = hw.skeleton(J)
 if __name__ == '__main__':
     import blocks_motion as bm
