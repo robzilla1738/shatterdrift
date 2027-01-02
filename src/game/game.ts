@@ -12,7 +12,7 @@ import { bootAt, bootDone, trouble } from './boot'
 import { Cast } from './cast'
 import { Feel } from './feel'
 import { Fight } from './fight'
-import { makeFx, type FxLike } from './fx'
+import { makeFx, type Fx } from './fx'
 import { Live } from './live'
 import { Podium } from './podium'
 import { Watch, guess } from './tier'
@@ -22,7 +22,7 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), nap = 
 /** The vertical angle of a lens named, as players name it, by its width on a 4:3 screen. */
 const lens = (w: number) => (2 * Math.atan(Math.tan((w * Math.PI) / 360) * 0.75) * 180) / Math.PI
 export class Game {
-  state: State = 'busy'; world: World | null = null; fight: Fight | null = null; fx: FxLike | null = null; q = new URLSearchParams(location.search)
+  state: State = 'busy'; world: World | null = null; fight: Fight | null = null; fx: Fx | null = null; q = new URLSearchParams(location.search)
   readonly cam = new THREE.PerspectiveCamera(50, 1, 0.1, 2600); readonly arm = new ActionCamera(this.cam); readonly input: Input; readonly ui: UI; readonly sound: Sound; readonly cast = new Cast(); readonly feel: Feel; readonly live: Live; readonly watch: Watch
   private level: Quality = 'high'; private bloom = 0.5; private dim = 0; private redraw = 0; private asked = 0; private stale = false
   constructor(readonly engine: Engine, canvas: HTMLCanvasElement, private host: HTMLElement) {
@@ -38,7 +38,7 @@ export class Game {
     const q = this.q, U = this.ui, m = q.get('map') as MapId | null, h = q.get('hero') as Hero | null, P = U.pick; if (h && HEROES.includes(h)) P.hero = h; if (m) { P.map = m; P.mode = m === 'range' ? 'range' : 'war' } if (q.get('mode')) P.mode = q.get('mode') as ModeId; if (q.get('size')) P.size = +q.get('size')! as 1; if (q.get('tier')) P.tier = +q.get('tier')! as Tier
     const load = this.sound.load().catch((e) => console.info('No sound:', e)); void load; this.keys()
     if (q.has('auto') || q.has('skip') || q.has('play') || m) { bootDone(); await this.start({ ...P }); return }
-    await this.stand(P.map === 'range' ? 'crest' : P.map, (x) => bootAt(0.2 + x * 0.6)); bootAt(0.85, 'Opening the sky'); const shot = q.get('shot') === 'select' ? 'select' : 'title'; await this.live.open(this.world!, shot, P.hero); this.live.frame(0); await this.warm(); this.state = 'menu'; if (this.still) this.draw(0); else await nap(); U.show(shot); this.sound.music('menu'); bootDone()
+    await this.stand(P.map === 'range' ? 'crest' : P.map, (x) => bootAt(0.2 + x * 0.6)); bootAt(0.85, 'Opening the sky'); const shot = q.get('shot') === 'select' ? 'select' : 'title'; await this.live.open(this.world!, shot, P.hero); this.live.frame(0); this.world!.view.update(0, 0.01, this.cam.position, null); await this.warm(); this.draw(0); this.state = 'menu'; U.show(shot); this.sound.music('menu'); bootDone()
   }
   private get still() { return navigator.webdriver && !this.q.has('live') }
   /** Makes sure a place is loaded and standing, at the level wished for. */
@@ -52,7 +52,7 @@ export class Game {
     if (this.loading) return; this.loading = true; this.wakeUp(); const run = ++this.asked, U = this.ui; this.state = 'busy'; this.input.on_ = false; const map: MapId = p.mode === 'range' ? 'range' : p.map; U.show('loading', { map }); U.progress(0.02, 'Carving the land'); if (!this.fight) this.sound.music('select'); await nap(); const t0 = performance.now()
     try {
       this.endFight(); await this.stand(map, (x, w) => U.progress(x * 0.5, w)); this.live.close(); const w = this.world!; await nap()
-      const seed = this.q.get('seed') ? +this.q.get('seed')! : (Date.now() ^ (run * 7919)) & 0x7fffffff; U.progress(0.52, 'Laying the effects'); this.fx ??= await makeFx(this.engine, w.scene); U.progress(0.6, 'Calling the squads')
+      const seed = this.q.get('seed') ? +this.q.get('seed')! : (Date.now() ^ (run * 7919)) & 0x7fffffff; U.progress(0.52, 'Laying the effects'); this.fx ??= await makeFx(this.engine, w.scene, TEAMS[this.ui.prefs.teams]); U.progress(0.6, 'Calling the squads')
       const T = { engine: this.engine, cam: this.cam, arm: this.arm, input: this.input, cast: this.cast, fx: this.fx, feel: this.feel, sound: this.sound, ui: U }, f = new Fight(T, w, { mode: p.mode, size: p.size, hero: p.hero, tier: p.tier, seed, auto: this.q.has('auto') }); U.map(w.data); U.begin()
       await this.cast.enter(f.m, w.scene, p.mode === 'war' ? ['golem', 'golem', 'titan'] : [], (x) => U.progress(0.6 + x * 0.22, 'Calling the squads')); void this.sound.prepare(map, [...new Set(f.m.f.map((o) => o.kind))]); const skip = +(this.q.get('skip') ?? 0); if (skip) f.skip(skip); const c = this.q.get('cam'); if (c) f.still = c.split(',').map(Number)
       this.fight = f; this.settle(); f.frame(0); U.progress(0.86, 'Opening the sky'); await nap(); await this.warm(); this.engine.render(w.scene, this.cam, 0); U.progress(1, 'Ready'); if (!this.still) await wait(Math.max(0, 900 - (performance.now() - t0)))
@@ -70,7 +70,7 @@ export class Game {
     const U = this.ui, S = this.sound, wake = () => S.unlock(); for (const k of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(k, wake, { capture: true })
     U.on('start', (p) => void this.start(p)); U.on('restart', () => void this.start({ ...U.pick })); U.on('cue', (c) => S.ui(c.cue)); U.on('relic', (r) => this.fight?.take(r.i))
     U.on('pick', (p) => { if (this.live.shot === 'select' && this.live.shot) { const was = this.hero; void this.live.choose(p.hero); if (p.hero !== was) S.voice(p.hero, 'pick'); this.hero = p.hero } })
-    U.on('screen', (s) => { if (this.state === 'results' && s === 'select') { void this.home('select'); return } if (this.state !== 'menu') return; const want = s === 'select' ? 'select' : 'title'; if (this.live.shot !== want && (s === 'select' || s === 'title' || s === 'play')) { this.dim = 0.9; this.hero = U.pick.hero; void this.live.open(this.world!, want, U.pick.hero); S.music(want === 'select' ? 'select' : 'menu') } })
+    U.on('screen', (s) => { if (this.state === 'results' && s === 'select') { void this.home('select'); return } if (this.state !== 'menu') return; const want = s === 'select' ? 'select' : 'title'; if (this.live.shot !== want && (s === 'select' || s === 'title' || s === 'play')) { this.dim = 0.9; this.hero = U.pick.hero; void this.live.open(this.world!, want, U.pick.hero).then(() => this.cast.stock(HEROES)); S.music(want === 'select' ? 'select' : 'menu') } })
     U.on('pause', () => { if (this.state !== 'fight') return; this.state = 'pause'; this.redraw = 1; this.input.on_ = false; this.input.unlock(); S.ctx instanceof AudioContext && void S.ctx.suspend() })
     U.on('resume', () => { if (this.state !== 'pause') return; this.wakeUp(); this.state = 'fight'; this.input.clear(); this.input.on_ = true; if (this.input.device !== 'touch') this.input.lock() })
     U.on('quit', () => { if (this.state === 'busy') return; this.wakeUp(); void this.home() }); U.on('setting', ({ key }) => this.settle(key)); U.on('device', () => this.keys())
@@ -84,7 +84,7 @@ export class Game {
     const P = this.ui.prefs, e = this.engine, all = key === undefined, is = (...k: (keyof Prefs)[]) => all || k.includes(key!)
     if (is('master', 'music', 'sfx', 'voice', 'ambient', 'ui', 'mute')) this.sound.setVolumes(P); if (is('fov')) this.arm.style.fov = lens(P.fov); if (is('shake')) this.arm.motion = P.shake
     if (is('sens')) this.input.sens = P.sens; if (is('padSens')) this.input.padSens = P.padSens; if (is('invertY')) this.input.invertY = P.invertY; if (is('rumble')) this.feel.rumble = P.rumble; if (is('flash')) this.feel.flash = this.cast.flash = P.flash
-    if (is('teams')) { this.cast.team = TEAMS[P.teams]; this.cast.retint(this.fight?.m ?? null); (this.fx as any)?.teams?.(...TEAMS[P.teams]) } if (is('glow')) this.glow(); if (is('scale') && e.sharp !== P.scale) { e.sharp = P.scale; this.size() }
+    if (is('teams')) { this.cast.team = TEAMS[P.teams]; this.cast.retint(this.fight?.m ?? null); this.fx?.teams(...TEAMS[P.teams]) } if (is('glow')) this.glow(); if (is('scale') && e.sharp !== P.scale) { e.sharp = P.scale; this.size() }
     if (this.fight) { this.fight.help = P.aimHelp; this.fight.holdSlide = P.holdSlide }
     if (is('quality') && !this.q.has('q')) { this.watch.on = P.quality === 'auto'; if (key === 'quality' && P.quality === 'auto') { Watch.forget(); void guess().then((q) => this.setLevel(q)) } else if (P.quality !== 'auto') this.setLevel(P.quality) } this.redraw = 1
   }
