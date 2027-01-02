@@ -21,7 +21,7 @@ export const WILD = 15
 export const NOBODY = -1
 
 // Bits of Pad.held / Pad.hit.
-export const B = { ATTACK: 1, Q: 2, E: 4, R: 8, SHIFT: 16, ALT: 32, JUMP: 64, CROUCH: 128, USE: 256, RELIC: 512 } as const
+export const B = { ATTACK: 1, Q: 2, E: 4, R: 8, SHIFT: 16, ALT: 32, JUMP: 64, CROUCH: 128, USE: 256, RELIC: 512, DODGE: 1024 } as const
 /** One player's wishes for a tick: `go` over the ground in world space (length 0..1), `aim` a unit vector through the crosshair, `at` the point under it. */
 export type Pad = { go: V3; aim: V3; at: V3; held: number; hit: number }
 
@@ -35,6 +35,7 @@ export type Fighter = {
   hp: number; hpMax: number; broken: boolean
   /** 0..100, the blue bar: spent by abilities, regained by landing blows and with time. */
   energy: number
+  /** `stanceT`, `actT`, `stop` (frozen by a blow), `stun` and `safe` count ticks; `backT` and `cd` are seconds. */
   act: Act; /** Ticks into the act. */ actT: number; /** Which blow of a chain. */ seq: number; dir: V3
   /** Seconds left and full length, per ability. */
   cd: { q: number; e: number; r: number; shift: number; alt: number; relic: number }; cdMax: { q: number; e: number; r: number; shift: number; alt: number; relic: number }
@@ -45,6 +46,8 @@ export type Fighter = {
   hook: V3 | null; carrying: string
   kos: number; falls: number; assists: number; rescues: number; dealt: number; streak: number; score: number
   backT: number; safe: number
+  /** Relics laid out to choose from: answer with `chooseRelic`; after `t` seconds one is taken for you. */
+  offer?: { tier: number; ids: string[]; t: number } | null
   /** Free numbers a kit keeps (charge, stacks ...). */
   x: Record<string, number>
 }
@@ -58,9 +61,15 @@ export type Zone = { id: number; kind: string; who: number; team: number; p: V3;
 export type Ev =
   | { k: 'hit'; who: number; other: number; p: V3; d: V3; mag: number; dmg: number; what: Act; el: Element }
   | { k: 'ko'; who: number; other: number; p: V3; how: 'ring' | 'abyss' | 'shatter' | 'sky' | 'broken' }
-  | { k: 'cast' | 'fire'; who: number; what: Act; seq: number; p: V3; d: V3 }
+  /** `cast` begins an act, `fire` is the tick it strikes or lets go; `to` is where a ray ended, `power` how charged it was (0..3). */
+  | { k: 'cast' | 'fire'; who: number; what: Act; seq: number; p: V3; d: V3; to?: V3; power?: number }
   | { k: 'wall' | 'shatter' | 'tech' | 'bounce'; who: number; p: V3; d: V3; mag: number }
   | { k: 'jump' | 'airjump' | 'walljump' | 'land' | 'slide' | 'dodge' | 'mantle' | 'step' | 'glide' | 'spawn' | 'parry' | 'deflect' | 'rescue' | 'level' | 'relic' | 'heal' | 'geyser' | 'hook' | 'break'; who: number; p: V3; mag: number; other?: number }
+  /** `brink`: this blow will very likely be the end of `other`, by `how`. `spike`: driven down in the air. `assist`: who helped. `dry`: a button pressed with nothing behind it (`mag` 0 cooling, 1 no energy). `catch`: a hand, eye or hook took hold. `gem`: picked up a shard. */
+  | { k: 'brink'; who: number; other: number; p: V3; d: V3; how: 'ring' | 'abyss' | 'shatter' | 'sky' | 'broken' }
+  /** `clash`: two blows met and threw both back. */
+  | { k: 'spike' | 'assist' | 'catch' | 'clash' | 'freeze'; who: number; other: number; p: V3; mag: number }
+  | { k: 'dry' | 'gem' | 'rail' | 'railOff' | 'mend'; who: number; p: V3; mag: number; what?: Act }
   | { k: 'zone' | 'zoneEnd' | 'projEnd'; id: number; kind: string; who: number; p: V3 }
   | { k: 'match'; what: MatchEv; team: number; x: number; p?: V3 }
 export type MatchEv = 'count' | 'go' | 'act' | 'goalOpen' | 'goalTaken' | 'goalContested' | 'campDown' | 'titanWakes' | 'titanFalls' | 'cliffBreaks' | 'surge' | 'lead' | 'minute' | 'overtime' | 'end' | 'multiKo' | 'shutdown' | 'firstKo'
