@@ -7,7 +7,7 @@ import { T as N } from '../render/tsl'
 import { moveOf } from '../sim/moves'
 import { hewnDrawn } from '../world/hewn'
 import { Actor } from './actor'
-import { lean } from '../render/lean'
+import { lean, mirrored } from '../render/lean'
 import { around, outline, shade } from './thrift'
 import { clamp, ease, mix, qaxis, qmix, qmul, step, wrap } from './math'
 // Golem and titan: slabs that hang together by a light. Same surface as Actor; every slab is a bone with its own place as well as its own turn, so they may drift, stretch and fall apart.
@@ -50,7 +50,7 @@ export class Beast extends Actor {
     for (const m of ms) m.renderOrder = 1
     const stone = (this.tiers[0] as THREE.SkinnedMesh[]).find((m) => /_stone_/.test(m.name))!.material as THREE.Material, far = (this.tiers[2] as THREE.SkinnedMesh[]).filter((m) => !/_crystal_/.test(m.name)), H = BODY[this.kind].h
     if (o.ink !== false) this.tiers.forEach((t, l) => { const s = outline(`${this.b} L${l}`, t as THREE.SkinnedMesh[], stone, this.glowL); if (s) { if (l === 2) this.line = s; t.push(s) } })
-    this.dark = shade(this.b, far, this.glowL); for (const m of [...this.tiers.flat(), this.dark] as THREE.SkinnedMesh[]) around(m, H * 0.55, H * 1.9 + 1); this.setLevel(0); this.ready = true; return this
+    this.dark = shade(this.b, far, this.glowL); for (const m of [...this.tiers.flat(), this.dark] as THREE.SkinnedMesh[]) around(m, H * 0.55, H * 1.9 + 1); this.setLevel(0); mirrored.add(this.glass); this.ready = true; return this
   }
   override setLevel(l: number) { this.level = l; this.tiers.forEach((t, i) => t.forEach((m) => (m.visible = i === l))) }
   override watch(eye: THREE.Vector3, fov = 60) { const s = this.b === 'titan' ? 2.4 : 1.3, m = eye.distanceTo(this.root.position), d = m * fov / 60 / s / lean.detail, l = this.level, n = d > (l === 2 ? 20 : 23) ? 2 : d > (l >= 1 ? 6.5 : 8) ? 1 : 0; if (n !== l) this.setLevel(n); this.far(m, d, s) }
@@ -125,7 +125,7 @@ export class Beast extends Actor {
   }
   /** A place on one of its ledges, in the world. a, b: 0..1. */
   spill<T extends { x: number; y: number; z: number }>(o: T, a: number, b: number): T { const i = this.ix[LEDGE[(a * LEDGE.length) | 0]], w = this.b === 'titan' ? 1.35 : 0.42; V.set(Math.cos(Math.floor(b * 7) * 0.9 + i) * w, -0.1 * w, Math.sin(Math.floor(b * 7) * 0.9 + i) * w).applyMatrix4(this.nodes[i].matrixWorld); o.x = V.x; o.y = Math.max(V.y, this.root.position.y + 0.2); o.z = V.z; return o }
-  override dispose() { this.root.removeFromParent(); this.tiers.flat().forEach((m) => (m as THREE.SkinnedMesh).skeleton?.dispose()) }
+  override dispose() { mirrored.delete(this.glass); this.root.removeFromParent(); this.tiers.flat().forEach((m) => (m as THREE.SkinnedMesh).skeleton?.dispose()) }
 }
 const QP = new THREE.Quaternion(), ARM: [string, number][] = [['pad', 0.05], ['upper', 0.22], ['fore', 0.34], ['hand', 0.39]]
 /** Even frames: a place and a turn a bone. */

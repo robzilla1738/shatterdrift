@@ -45,7 +45,7 @@ export class Game {
   /** Makes sure a place is loaded and standing, at the level wished for. */
   private async stand(id: MapId, say: (x: number, w: string) => void) {
     if (this.world?.id === id && !this.stale) { say(1, 'Coming back'); return } this.live.close(); this.cast.leave(); this.cast.forget(); this.fx?.dispose(); this.fx = null; this.world?.dispose(); this.world = null; this.stale = false
-    this.world = await World.load(this.engine, id, this.level, say); this.bloom = this.engine.grade.bloom; this.glow()
+    leanTo(this.level); this.world = await World.load(this.engine, id, this.level, say); this.bloom = this.engine.grade.bloom; this.glow()
   }
   private async warm() { const e = this.engine; await e.warm(this.world!.scene, this.cam, this.cast.waiting).catch((x) => console.warn('warming', x)); this.watch.rest() }
   private loading = false

@@ -108,10 +108,11 @@ export const worldNormal = (n: N) => T.cameraViewMatrix.transformDirection(n)
 export { sway, cloudLight, air }
 
 type Chunk = { c: THREE.Sphere; from: number; n: number; lod: number; /** The first so many are enough from afar. */ few: number; far: boolean }
+type Also = { geo: THREE.BufferGeometry; /** Layers it shows on, of those below. */ on: number[]; cast?: boolean }
 /** Copies of a few shapes, sorted in chunks; each chunk picks a level of detail or vanishes. Buffers change only when the seen set does. */
 export class Copies {
-  root = new THREE.Group(); private data: Float32Array; private chunks: Chunk[] = []; private meshes: { m: THREE.Mesh; g: THREE.InstancedBufferGeometry; a: THREE.InstancedInterleavedBuffer; n: number }[] = []; private key = ''
-  constructor(lods: { geo: THREE.BufferGeometry; mat: THREE.Material; to: number; cast?: boolean }[], spots: Spot[], size: number, public pad = 6, /** Beyond this many metres only copies with a chance under one half are drawn; the material must have shrunk the rest away by then. */ private thin = 1e9) {
+  root = new THREE.Group(); private data: Float32Array; private chunks: Chunk[] = []; private meshes: { m: THREE.Mesh; g: THREE.InstancedBufferGeometry; a: THREE.InstancedInterleavedBuffer; n: number; twins: THREE.Mesh[]; /** What lies in the buffer, as chunk numbers with their share; `i` runs along it, `same` is how much of it still stands. */ has: Int32Array; i: number; same: number }[] = []; private key = ''
+  constructor(lods: { geo: THREE.BufferGeometry; mat: THREE.Material; to: number; cast?: boolean; /** Lighter shapes that take its place for the sun's maps or the mirror. */ also?: Also[] }[], spots: Spot[], size: number, public pad = 6, /** Beyond this many metres only copies with a chance under one half are drawn; the material must have shrunk the rest away by then. */ private thin = 1e9) {
     const by = new Map<string, Spot[]>(); for (const s of spots) { const k = `${Math.floor(s.x / size)},${Math.floor(s.z / size)}`; let l = by.get(k); if (!l) by.set(k, (l = [])); l.push(s) }
     const R = lods[0].geo.boundingSphere ?? (lods[0].geo.computeBoundingSphere(), lods[0].geo.boundingSphere!), rr = R.radius + R.center.length(); this.data = new Float32Array(spots.length * 10); let i = 0
     for (const l of by.values()) {
@@ -123,9 +124,10 @@ export class Copies {
     this.to = lods.map((l) => l.to)
     for (const l of lods) {
       const g = new THREE.InstancedBufferGeometry(); for (const k in l.geo.attributes) g.setAttribute(k, l.geo.attributes[k]); g.setIndex(l.geo.index); g.instanceCount = 0
-      const a = new THREE.InstancedInterleavedBuffer(new Float32Array(spots.length * 10), 10); a.setUsage(THREE.DynamicDrawUsage)
+      const a = new THREE.InstancedInterleavedBuffer(new Float32Array(spots.length * 10), 10) // no DynamicDrawUsage: three sends such a buffer anew for every picture, changed or not
       g.setAttribute('iA', new THREE.InterleavedBufferAttribute(a, 4, 0)); g.setAttribute('iB', new THREE.InterleavedBufferAttribute(a, 4, 4)); g.setAttribute('iC', new THREE.InterleavedBufferAttribute(a, 2, 8))
-      const m = new THREE.Mesh(g, l.mat); m.frustumCulled = false; m.castShadow = !!l.cast; m.receiveShadow = true; m.visible = false; if (lods.length > 2) m.layers.set(l === lods[0] ? NEAR : l === lods[lods.length - 1] ? FAR : MID); this.root.add(m); this.meshes.push({ m, g, a, n: 0 })
+      const m = new THREE.Mesh(g, l.mat); m.frustumCulled = false; m.castShadow = !!l.cast; m.receiveShadow = true; m.visible = false; if (lods.length > 2) m.layers.set(l === lods[0] ? NEAR : l === lods[lods.length - 1] ? FAR : MID); this.root.add(m)
+      const twins = (l.also ?? []).map((t) => { const h = new THREE.InstancedBufferGeometry(); for (const k in t.geo.attributes) h.setAttribute(k, t.geo.attributes[k]); for (const k of ['iA', 'iB', 'iC']) h.setAttribute(k, g.getAttribute(k)); h.setIndex(t.geo.index); h.instanceCount = 0; const o = new THREE.Mesh(h, l.mat); o.frustumCulled = false; o.castShadow = t.cast ?? true; o.receiveShadow = true; o.visible = false; o.layers.disableAll(); for (const n of t.on) o.layers.enable(n); o.userData.keep = true; this.root.add(o); return o }); this.meshes.push({ m, g, a, n: 0, twins, has: new Int32Array(this.chunks.length).fill(-1), i: 0, same: -1 })
     }
   }
   private to: number[]; private sph = new THREE.Sphere()
@@ -136,12 +138,12 @@ export class Copies {
       const far = d > this.thin + (c.far ? 0 : 1); if (l !== c.lod || (far !== c.far && l >= 0)) { c.lod = l; c.far = far; hash = 1 }
     }
     if (!hash && this.key) return; this.key = 'x'
-    for (const m of this.meshes) m.n = 0
-    for (const c of this.chunks) if (c.lod >= 0) { const m = this.meshes[c.lod], n = c.far ? c.few : c.n, A = m.a.array, D = this.data; for (let i = c.from * 10, e = i + n * 10, o = m.n * 10; i < e; ) A[o++] = D[i++]; m.n += n }
-    for (const m of this.meshes) { m.g.instanceCount = m.n; m.m.visible = m.n > 0; m.a.clearUpdateRanges(); if (m.n) { m.a.addUpdateRange(0, m.n * 10); m.a.needsUpdate = true } }
+    for (const m of this.meshes) { m.n = m.i = 0; m.same = -1 }
+    for (let q = 0; q < this.chunks.length; q++) { const c = this.chunks[q]; if (c.lod < 0) continue; const m = this.meshes[c.lod], n = c.far ? c.few : c.n, id = q * 2 + (c.far ? 1 : 0), k = m.i++; if (m.same < 0 && m.has[k] === id) { m.n += n; continue } if (m.same < 0) m.same = m.n; m.has[k] = id; const A = m.a.array, D = this.data; for (let i = c.from * 10, e = i + n * 10, o = m.n * 10; i < e; ) A[o++] = D[i++]; m.n += n }
+    for (const m of this.meshes) { m.g.instanceCount = m.n; m.m.visible = m.n > 0; for (const t of m.twins) { (t.geometry as THREE.InstancedBufferGeometry).instanceCount = m.n; t.visible = m.n > 0 } if (m.same >= 0 && m.n > m.same) { let from = m.same * 10, to = m.n * 10; for (const r of m.a.updateRanges) { from = Math.min(from, r.start); to = Math.max(to, r.start + r.count) } m.a.clearUpdateRanges(); m.a.addUpdateRange(from, to - from); m.a.needsUpdate = true } if (m.same >= 0 && m.i < m.has.length) m.has[m.i] = -1 /* what lay behind may be written over */ }
   }
   tris() { return this.meshes.reduce((s, m) => s + (m.n * (m.g.index?.count ?? 0)) / 3, 0) }
-  dispose() { for (const m of this.meshes) m.g.dispose() }
+  dispose() { for (const m of this.meshes) { m.g.dispose(); for (const t of m.twins) t.geometry.dispose() } }
 }
 
 // ---------- shape helpers ----------
@@ -161,5 +163,7 @@ export class Heap {
 export const SMALL = 7
 /** Layers of the nearest, middle and farthest shapes of copied things: the sun's closest shadow map draws only the first of them, its widest only the others. */
 export const NEAR = 5, MID = 4, FAR = 6
-export const onlySmall = (o: THREE.Object3D) => o.traverse((c) => c.layers.set(SMALL))
+/** Layers no eye ever sees: STAND for the sun's middle map and the mirror, CLOSE, MIDDLE and WIDE for one map alone. */
+export const STAND = 10, CLOSE = 11, MIDDLE = 9, WIDE = 12
+export const onlySmall = (o: THREE.Object3D) => o.traverse((c) => { if (!c.userData.keep) c.layers.set(SMALL) })
 export const frustumOf = (c: THREE.Camera, f: THREE.Frustum, m: THREE.Matrix4) => f.setFromProjectionMatrix(m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), (c as any).coordinateSystem ?? THREE.WebGLCoordinateSystem)

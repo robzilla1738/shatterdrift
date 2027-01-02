@@ -100,7 +100,8 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
   const bits = night ? moonBits(face, mx, my, MR, uOver) : null; if (bits) root.add(bits.mesh)
   const sea = night ? null : wisps(); if (sea) root.add(sea)
   let env: THREE.Texture | null = null, pm: THREE.PMREMGenerator | null = null
-  if (o.env !== false) { const s = new THREE.Scene(), e = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), mat); e.scale.setScalar(10); s.add(e); forEnv.value = 1; pm = new THREE.PMREMGenerator(renderer as any); env = (pm as any).fromScene(s, 0.01, 0.1, 50).texture; forEnv.value = 0; e.geometry.dispose() }
+  let envT: THREE.RenderTarget | null = null // the generator does not count this one as its own
+  if (o.env !== false) { const s = new THREE.Scene(), e = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), mat); e.scale.setScalar(10); s.add(e); forEnv.value = 1; pm = new THREE.PMREMGenerator(renderer as any); envT = (pm as any).fromScene(s, 0.01, 0.1, 50) as THREE.RenderTarget; env = envT.texture; forEnv.value = 0; e.geometry.dispose() }
   const look = new THREE.Vector3(), eye = new THREE.Vector3(), G = { ...p.grade }, mood = new Mood(name, { ...p, ...p.grade, over: 0, late: 0, veil: 0, wet: 0 } as Feel), way = new THREE.Vector2(0.86, 0.5); let home: THREE.Scene | null = null; A.wet.value = 0; A.windDir.value.copy(way)
   const lay = () => {
     const v = mood.now, c = (u: N, k: keyof Feel) => u.value.fromArray(v, AT[k]); c(A.skyColor, 'sky'); c(A.groundColor, 'ground'); c(A.shade, 'shade'); c(A.fogColor, 'fog'); c(A.fogSun, 'fogSun'); c(A.mistColor, 'mistC'); A.haze.value = v[AT.haze]; A.hazeMax.value = v[AT.hazeMax]; A.mist.value = v[AT.mist]; A.cloudShade.value = v[AT.cloudShade]; A.wind.value = v[AT.wind]; A.wet.value = v[AT.wet]
@@ -112,7 +113,7 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
     follow(m, dt) { const w = m?.weather; if (w) { way.set(w.dir.x, w.dir.z).normalize(); A.windDir.value.lerp(way, 1 - Math.exp(-dt * 0.6)); if (A.windDir.value.lengthSq() > 1e-4) A.windDir.value.normalize() } if (mood.step(m, dt)) lay() },
     apply(scene) { home = scene; scene.add(root); (scene as any).fogNode = fogNode; scene.background = null; if (env) { scene.environment = env; scene.environmentIntensity = p.env } },
     update(cam) { eye.setFromMatrixPosition(cam.matrixWorld); cam.getWorldDirection(look); dome.position.copy(eye); dome.updateMatrixWorld(); if (bits) { bits.mesh.position.copy(eye); bits.mesh.updateMatrixWorld() } sun.follow(eye, look) },
-    dispose() { root.removeFromParent(); mat.dispose(); dome.geometry.dispose(); pm?.dispose(); sun.dispose() },
+    dispose() { root.removeFromParent(); mat.dispose(); dome.geometry.dispose(); pm?.dispose(); envT?.dispose(); sun.dispose() },
   }
 }
 

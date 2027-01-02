@@ -154,6 +154,7 @@ export class Engine {
     // everything that may ever be drawn counts, hidden or far away or not yet lit, but only one triangle of each
     scene.traverse((o) => {
       const m = o as THREE.Mesh, v = o.visible, f = o.frustumCulled, no = !v || dark.has(o.parent!); if (no) dark.add(o); if ((o as any).isLight) { if (no) { o.visible = false; back.push(() => (o.visible = v)) } return } // another number of lights would be other shaders
+      if (m.castShadow && o.layers.mask & (1 << 9)) { const k = o.layers.mask; o.layers.enable(8); back.push(() => (o.layers.mask = k)) } // far bodies show in the middle map only, which weak machines lack
       if (!v || f) { o.visible = true; o.frustumCulled = false; back.push(() => { o.visible = v; o.frustumCulled = f }) } const g = m.geometry as THREE.InstancedBufferGeometry | undefined; if (!g?.attributes || seen.has(g)) return; seen.add(g)
       const { start, count } = g.drawRange, n = g.instanceCount; g.setDrawRange(0, 3); if (g.isInstancedBufferGeometry) { let room = 1; for (const k in g.attributes) room = Math.min(room, g.attributes[k].count); g.instanceCount = room } back.push(() => { g.setDrawRange(start, count); if (g.isInstancedBufferGeometry) g.instanceCount = n })
     })
