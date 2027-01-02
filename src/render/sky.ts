@@ -14,7 +14,7 @@ export const PRESETS: Record<SkyName, Preset> = {
   crest: { el: 38.3, sun: 0xffe7bd, power: 4.3, sky: 0xb4c8ea, ground: 0x7c8650, shade: 0xa9abc6, lift: 1.06, fog: 0x8fb4dc, fogSun: 0xffe3b4, haze: 0.0013, hazeY: 0, hazeH: 60, hazeMax: 0.9, mistC: 0xe4e8ee, mist: 0.03, mistY: -16, mistH: 7, cloudShade: 0.32, env: 0.85, wind: 1.1,
     grade: { exposure: 1.42, contrast: 1.07, saturation: 1.17, shadows: [0.94, 1.0, 1.08], lights: [1.06, 1.035, 0.99], vignette: 0.17, bloom: 0.5, bloomAt: 1.05, shafts: 0.5, ao: 1 } },
   hollow: { el: 30.2, disc: 20.5, sun: 0xa8c6ff, power: 2.7, sky: 0x8fb0e0, ground: 0x46604f, shade: 0x9ba6cc, lift: 1.6, fog: 0x1b3050, fogSun: 0x5878a8, haze: 0.0075, hazeY: -2, hazeH: 26, hazeMax: 0.93, mistC: 0x3c5a86, mist: 0.03, mistY: -3, mistH: 2.6, cloudShade: 0.25, env: 2.9, wind: 0.6,
-    grade: { exposure: 1.25, contrast: 1.1, saturation: 1.1, shadows: [0.9, 1.0, 1.14], lights: [1.03, 1.0, 0.97], vignette: 0.36, bloom: 0.75, bloomAt: 0.9, shafts: 0.55, ao: 1 } },
+    grade: { exposure: 1.42, contrast: 1.1, saturation: 1.1, shadows: [0.9, 1.0, 1.14], lights: [1.03, 1.0, 0.97], vignette: 0.28, bloom: 0.75, bloomAt: 0.9, shafts: 0.55, ao: 1 } },
 }
 const decode = (v: N) => { const q = v.mul(v).min(0.985); return q.div(float(1).sub(q)) }
 

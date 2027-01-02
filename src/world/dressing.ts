@@ -12,7 +12,7 @@ export const SIDE = [BLUE, RED]
 type G = MapData['goals'][0]
 const MAX = 24
 export type Dressing = { root: THREE.Group; update(t: number, dt: number, m: Match | null): void; dispose(): void }
-export function dressing(d: MapData, land: (x: number, z: number) => number, o: { /** Strength of all light, lower at night. */ glow?: number; moss?: number } = {}): Dressing {
+export function dressing(d: MapData, land: (x: number, z: number) => number, o: { /** Strength of all light, lower at night. */ glow?: number; moss?: number; /** The same for wind spirals alone. */ wind?: number } = {}): Dressing {
   const root = new THREE.Group(), stone: THREE.BufferGeometry[] = [], glow = o.glow ?? 1, goals = d.goals.filter((g) => g.kind !== 'titan'), places: (G | { id: string; kind: 'camp'; p: V3; r: number })[] = [...goals, ...d.camps.map((c, i) => ({ id: 'camp' + i, kind: 'camp' as const, p: c.p, r: 3.4 }))]; root.name = 'dressing'
   // state of each place: colour and openness; hold, pulse, kind
   const S1 = Array.from({ length: MAX }, () => new THREE.Vector4(0, 0, 0, 0)), S2 = Array.from({ length: MAX }, () => new THREE.Vector4()), u1 = uniformArray(S1) as N, u2 = uniformArray(S2) as N
@@ -67,7 +67,7 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
     const o3 = new THREE.Mesh(g, m); o3.frustumCulled = false; o3.castShadow = false; o3.name = 'signs'; root.add(o3)
   }
   root.add(banners(d, land))
-  const winds = spirals(d.geysers, glow), rail = d.rails.length ? railing(d.rails.map((r) => r.pts), land, o.moss ?? 0.5) : null; root.add(winds); if (rail) root.add(rail)
+  const winds = spirals(d.geysers, o.wind ?? glow), rail = d.rails.length ? railing(d.rails.map((r) => r.pts), land, o.moss ?? 0.5) : null; root.add(winds); if (rail) root.add(rail)
   const c = new THREE.Color(), base: Record<string, THREE.Color> = { well: WHITE, crown: GOLD, shrine: ROSE, anvil: EMBER, camp: VIOLET }
   return {
     root, update(_t, dt, m) {
