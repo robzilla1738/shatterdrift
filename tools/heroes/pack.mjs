@@ -1,0 +1,26 @@
+// Finishes a raw figure or clip file: three detail levels, small numbers, meshopt. usage: node tools/heroes/pack.mjs raw.glb out.glb [level-0 share] [level 1] [level 2]
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'; import { quantize, resample, prune, dedup, reorder } from '@gltf-transform/functions'; import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer'; import fs from 'node:fs'
+const [src, out, ...sh] = process.argv.slice(2), share = [0.64, 0.3, 0.11].map((d, i) => +(sh[i] ?? d)); await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready])
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder }), doc = await io.read(src), root = doc.getRoot(), scene = root.listScenes()[0], buf = root.listBuffers()[0]
+const sizes = [0, 0, 0]
+// Faces and glowing things keep their shape longest; cloth and straps give way first.
+const keep = { eye: 9, skin: 1.35, glow: 1, crystal: 9, hair: 1, metal: 1, stone: 0.8 }, slack = [0.0016, 0.006, 0.03]
+for (const node of [...root.listNodes()]) {
+  const mesh = node.getMesh(); if (!mesh) continue; const name = node.getName(), mat = name.split('_').pop(), skin = node.getSkin(), p = mesh.listPrimitives()[0], pos = p.getAttribute('POSITION').getArray(), nor = p.getAttribute('NORMAL').getArray(), uv = p.getAttribute('TEXCOORD_0').getArray(), n = pos.length / 3, all = new Uint32Array(p.getIndices().getArray())
+  const at = new Float32Array(n * 5); for (let i = 0; i < n; i++) at.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv[i * 2] * 8, uv[i * 2 + 1] * 8], i * 5)
+  for (let l = 0; l < 3; l++) {
+    const goal = Math.min(all.length, Math.round(all.length / 3 * share[l] * (keep[mat] ?? 1)) * 3); let idx = all
+    if (goal < all.length) { [idx] = MeshoptSimplifier.simplifyWithAttributes(all, pos, 3, at, 5, [0.35, 0.35, 0.35, 0.25, 0.25], null, goal, slack[l], l === 2 ? ['Permissive'] : []); if (l === 2 && idx.length > goal * 1.6) [idx] = MeshoptSimplifier.simplifySloppy(all, pos, 3, null, goal, 0.05) }
+    sizes[l] += idx.length / 3; const map = new Int32Array(n).fill(-1), use = []; const ni = new Uint32Array(idx.length); for (let i = 0; i < idx.length; i++) { const v = idx[i]; if (map[v] < 0) { map[v] = use.length; use.push(v) } ni[i] = map[v] }
+    const take = (a) => { const s = a.getElementSize(), A = a.getArray(), b = new A.constructor(use.length * s); use.forEach((v, i) => { for (let k = 0; k < s; k++) b[i * s + k] = A[v * s + k] }); return doc.createAccessor().setType(a.getType()).setArray(b).setNormalized(a.getNormalized()).setBuffer(buf) }
+    const q = doc.createPrimitive().setMaterial(p.getMaterial()).setIndices(doc.createAccessor().setType('SCALAR').setArray(use.length < 65536 ? new Uint16Array(ni) : ni).setBuffer(buf)); for (const s of p.listSemantics()) q.setAttribute(s, take(p.getAttribute(s)))
+    if (l === 0) for (const t of p.listTargets()) q.addTarget(doc.createPrimitiveTarget().setAttribute('POSITION', take(t.getAttribute('POSITION'))))
+    const m = doc.createMesh(`${name}_L${l}`).addPrimitive(q); if (l === 0) m.setExtras(mesh.getExtras()), q.listTargets().length && m.setWeights(q.listTargets().map(() => 0)); scene.addChild(doc.createNode(`${name}_L${l}`).setMesh(m).setSkin(skin))
+  }
+  node.dispose(); mesh.dispose()
+}
+await doc.transform(...(root.listAnimations().length ? [resample({ tolerance: 2e-4 })] : []), dedup(), prune({ keepAttributes: true, keepLeaves: true }), quantize({ pattern: /^(NORMAL|TEXCOORD_0|_INK|WEIGHTS_0|JOINTS_0)$/, quantizeNormal: 10, quantizeTexcoord: 14, quantizeGeneric: 10, quantizeWeight: 8 }), reorder({ encoder: MeshoptEncoder }))
+// Turns fit in 16-bit numbers.
+for (const a of root.listAnimations()) for (const s of a.listSamplers()) { const o = s.getOutput(), A = o.getArray(); if (o.getType() === 'VEC4' && A instanceof Float32Array) o.setArray(Int16Array.from(A, (v) => Math.round(Math.max(-1, Math.min(1, v)) * 32767))).setNormalized(true) }
+doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER })
+await io.write(out, doc); console.log(out, (fs.statSync(out).size / 1024 | 0) + ' KB', sizes[0] ? 'triangles ' + sizes.join(' / ') : root.listAnimations().length + ' clips')
