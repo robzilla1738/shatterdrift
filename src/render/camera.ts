@@ -54,7 +54,7 @@ export class ActionCamera {
     if (len < want * 0.55 && this.swap <= 0) { const o = room(-side * this.hand); if (o > len * 1.4 + 0.3) { this.hand = -this.hand; this.swap = 0.6; len = o } } else if (this.hand < 0 && this.swap <= 0 && room(side) > want * 0.9) { this.hand = 1; this.swap = 0.6 } this.swap -= dt // over the other shoulder when this one is against a wall
     const sd = side * this.hand; this.side += (sd - this.side) * damp(9, dt); if (Math.abs(sd - this.side) > 0.05) len = Math.min(len, room(this.side))
     len = Math.max(len, NEAREST) // backed against stone, the eye rather stands in it: from within it is not seen
-    this.held = len < this.arm + 0.05 ? 0.14 : this.held - dt; if (len < this.arm) { this.arm += (len - this.arm) * damp(38, dt); this.arm = Math.min(this.arm, len + 0.25) } else if (this.held <= 0) this.arm += (len - this.arm) * damp(5, dt)
+    this.held = len < this.arm + 0.05 ? 0.14 : this.held - dt; if (len < this.arm) { this.arm += (len - this.arm) * damp(38, dt); this.arm = Math.min(this.arm, len + 0.25) } else if (this.held <= 0) this.arm += (len - this.arm) * damp(5 - this.grand * 3, dt)
     c.position.copy(stand(this.arm, this.side)); if (ray && this.arm < 2.2) { P.copy(c.position).setY(s.p.y + s.h * 0.8); D.set(0, -1, 0); const g = P.y - c.position.y; if (g > 0) { const r = ray(P, D, g + 0.2); if (r < g + 0.2) c.position.y += g + 0.2 - r } } // never under the turf
     if (this.ko) { // a fall is watched from well outside its light: back and up within half a second, on whichever side is clear, then slowly on
       const o = this.ko, far = KO_FAR, a = 1 - Math.exp(-o.t * 7); E.copy(o.at); E.y += 1.2

@@ -4,11 +4,12 @@ import { makeSky, type SkyName } from '../render/sky'
 import { setLook } from '../render/cel'
 import { Actor, SHOW, standIn } from './actor'
 import type { Act, Fighter, Kind, Quality, Stance } from '../core/types'
-// ?scene=actor&kind=wren&clip=idle&view=front|back|side|three|face|play|sheet|strip&t=0&yaw=0&sky=crest — one figure to look at (&turn= degrees round it, &eye= height, &at= height looked at, &gap= between copies). With act=beam&actT=5&seq=0, stance=tumble, v=8,0,2 it is driven as the game drives it. live=1 turns it in real time.
+// ?scene=actor&kind=wren&clip=idle&view=front|back|side|three|face|play|sheet|strip&t=0&yaw=0&sky=crest — one figure to look at (&turn= degrees round it, &eye= height, &at= height looked at, &gap= between copies). With act=beam&actT=5&seq=0, stance=tumble, v=8,0,2 it is driven as the game drives it. live=1 turns it in real time. lamps=key,rim lights it like the select screen.
 export default async function (canvas: HTMLCanvasElement) {
   const a = new URLSearchParams(location.search), g = (k: string, d: string) => a.get(k) ?? d, kind = g('kind', 'wren') as Kind, view = g('view', 'front'), e = await Engine.create(canvas, g('q', 'medium') as Quality); e.auto = false; e.resize(innerWidth, innerHeight)
   const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(+g('fov', '28'), innerWidth / innerHeight, 0.05, 2500), sky = await makeSky(g('sky', 'crest') as SkyName, e.renderer, { quality: e.quality }); sky.apply(s); e.setSky(sky)
   const ground = new THREE.Mesh(new THREE.CircleGeometry(30, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: 0x5b6b3a, roughness: 1 })); ground.receiveShadow = true; s.add(ground)
+  if (a.has('lamps')) { const [k, r] = g('lamps', '2.5,10').split(',').map(Number), lamp = (c: number, p: number, x: number, y: number, z: number) => { const l = new THREE.PointLight(c, p, 14, 1.6); l.position.set(x, y, z); s.add(l) }; lamp(0xfff0dc, k, 2.9, 2.7, 1.9); lamp(0x9fd4ff, r, -1.5, 2.5, -1.7) }
   const views: Record<string, [number, number, number, number, number]> = { front: [0, 1.1, 4.3, 0.95, 28], back: [180, 1.7, 4.3, 0.95, 28], side: [90, 1.1, 4.3, 0.95, 28], three: [35, 1.2, 4.3, 0.95, 28], face: [18, 1.68, 1.5, 1.66, 20], bust: [25, 1.6, 2.2, 1.45, 24], play: [180, 2.5, 6, 1.35, 50], low: [-30, 0.5, 3.6, 1.0, 34], hands: [20, 1.3, 2.3, 1.15, 30], rear: [205, 1.9, 2.6, 1.3, 30] }
   const many = view === 'sheet' ? 5 : view === 'strip' ? +g('n', '8') : 1, acts: { a: Actor; f: Fighter }[] = [], V = (g('v', '0,0,0')).split(',').map(Number), gap = +g('gap', view === 'strip' ? '1.25' : '1.35')
   for (let i = 0; i < many; i++) {
