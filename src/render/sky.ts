@@ -11,8 +11,8 @@ export type Grade = { exposure: number; contrast: number; saturation: number; sh
 export type SkyName = 'crest' | 'hollow'
 type Preset = { el: number; sun: number; power: number; sky: number; ground: number; shade: number; fog: number; fogSun: number; haze: number; hazeY: number; hazeH: number; hazeMax: number; mistC: number; mist: number; mistY: number; mistH: number; cloudShade: number; env: number; wind: number; grade: Grade }
 export const PRESETS: Record<SkyName, Preset> = {
-  crest: { el: 38.3, sun: 0xffe7bd, power: 4.3, sky: 0xb4c8ea, ground: 0x7c8650, shade: 0xa9abc6, fog: 0x9dbbd6, fogSun: 0xffe3b4, haze: 0.0016, hazeY: 0, hazeH: 60, hazeMax: 0.9, mistC: 0xe4e8ee, mist: 0.03, mistY: -16, mistH: 7, cloudShade: 0.32, env: 0.85, wind: 1.1,
-    grade: { exposure: 1.2, contrast: 1.14, saturation: 1.2, shadows: [0.94, 1.0, 1.08], lights: [1.07, 1.035, 0.985], vignette: 0.17, bloom: 0.5, bloomAt: 1.05, shafts: 0.5, ao: 1 } },
+  crest: { el: 38.3, sun: 0xffe7bd, power: 4.3, sky: 0xb4c8ea, ground: 0x7c8650, shade: 0xa9abc6, fog: 0x9dbbd6, fogSun: 0xffe3b4, haze: 0.0026, hazeY: 0, hazeH: 60, hazeMax: 0.9, mistC: 0xe4e8ee, mist: 0.03, mistY: -16, mistH: 7, cloudShade: 0.32, env: 0.85, wind: 1.1,
+    grade: { exposure: 1.42, contrast: 1.07, saturation: 1.17, shadows: [0.94, 1.0, 1.08], lights: [1.07, 1.035, 0.985], vignette: 0.17, bloom: 0.5, bloomAt: 1.05, shafts: 0.5, ao: 1 } },
   hollow: { el: 30.2, sun: 0xa8c6ff, power: 2.7, sky: 0x8fb0e0, ground: 0x46604f, shade: 0x8b9bd0, fog: 0x1b3050, fogSun: 0x5878a8, haze: 0.0075, hazeY: -2, hazeH: 26, hazeMax: 0.93, mistC: 0x3c5a86, mist: 0.03, mistY: -3, mistH: 2.6, cloudShade: 0.25, env: 2.3, wind: 0.6,
     grade: { exposure: 1.25, contrast: 1.1, saturation: 1.1, shadows: [0.9, 1.0, 1.14], lights: [1.03, 1.0, 0.97], vignette: 0.36, bloom: 0.75, bloomAt: 0.9, shafts: 0.55, ao: 1 } },
 }
@@ -63,7 +63,7 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
   mat.colorNode = Fn(() => {
     const d = normalize(positionLocal).toVar(), c = vec3(0).toVar(), L = uniform(dir), sd = d.dot(L).toVar()
     if (!night) {
-      const s = clouds(d).toVar(); c.assign(s.rgb.mul(mix(0.66, 1, smoothstep(-0.14, 0.015, d.y))))
+      const s = clouds(d).toVar(); c.assign(mix(s.rgb, s.rgb.max(0).pow(0.74).mul(vec3(0.97, 0.95, 0.92)), smoothstep(0.1, 0.9, s.a).mul(smoothstep(-0.02, 0.05, d.y))).mul(mix(0.66, 1, smoothstep(-0.14, 0.015, d.y))))
       c.addAssign(vec3(1, 0.86, 0.62).mul(smoothstep(0.99988, 0.99993, sd).mul(26).add(smoothstep(0.985, 1, sd).pow(4).mul(1.6))).mul(smoothstep(0.1, 0.95, s.a).mul(0.9).oneMinus()).mul(forEnv.oneMinus()))
     } else {
       const h = d.y.max(0), g = exp(h.mul(-5)), s = clouds(d).toVar(), q = vec2(d.dot(uniform(mx)), d.dot(uniform(my))).div(MR).toVar()
