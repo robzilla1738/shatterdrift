@@ -11,7 +11,7 @@ export function bastion(m: Sim, f: Body, p: Pad) {
   const t = f.actT
   switch (f.act) {
     case 'basic': {
-      const w = f.seq === 2 ? 10 : 9; if (t < w) stepIn(f); if (t === w + 1 && f.power > 0.5) mul(f.v, f.v, 0.35); if (t !== w) return
+      const w = f.seq === 2 ? 10 : 9; if (t < w) { stepIn(f); f.x.heavy = Math.max(f.x.heavy, 0.05) } if (t === w + 1 && f.power > 0.5) mul(f.v, f.v, 0.35); if (t !== w) return
       const s = f.seq === 0 ? 0.35 : f.seq === 1 ? -0.35 : 0; set(E, f.dir.x - f.dir.z * s, 0, f.dir.z + f.dir.x * s)
       const h: Hit = f.seq === 2 ? { dmg: 18, base: 11, scale: 9.8, dir: lifted(D, f.dir, 34), freeze: 2, what: 'basic', el: 'stone' } : { dmg: 10 + f.seq * 2, base: 5.5, scale: 0.85, stun: 0.24, dir: lifted(D, E, 22), what: 'basic', el: 'steel' }
       set(A, f.p.x, f.p.y + 1.15, f.p.z); fire(m, f, mad(C, A, f.dir, 1.6), f.dir, f.seq === 2 ? 2 : 1); cleave(m, f, A, f.dir, f.seq === 2 ? 3.6 : 3.2, 0.2, h); return
@@ -25,7 +25,7 @@ export function bastion(m: Sim, f: Body, p: Pad) {
         if (f.grounded || f.landT <= 1) { f.done = 2; f.actT = 12; set(f.v, 0, 0, 0); set(A, f.p.x, f.p.y + 0.3, f.p.z); fire(m, f, A, f.dir, 3); f.struck = 0; wave(m, f, f.team, A, 4.4, BLOW(11, 11.5, 3, D, 'alt', 'stone', { freeze: 1 }), null, 1.6); lay(m, f, 'shock', f.p, 4.4, f.dir, 0.35, 2) } else if (++f.power > 120) f.actT = 40 }
       return
     }
-    case 'q': if (t === 10) { hand(A, f); line(D, f, A); lean(m, f, A, D, 52, 24, 0.955); toss(m, f, 'harpoon', A, mul(C, D, 52), 0.7, 22 / 52, { el: 'steel' }); fire(m, f, A, D, 2) } return
+    case 'q': if (t === 10) { hand(A, f); line(D, f, A); lean(m, f, A, D, 52, 24, 0.955); toss(m, f, 'harpoon', A, mul(C, D, 52), 0.85, 22 / 52, { el: 'steel' }); fire(m, f, A, D, 2) } return
     case 'e': {
       if (t !== 14) return; mad(A, f.p, f.dir, 3.4); if (m.g.below(T, A.x, A.y, A.z, 1.6, 9)) A.y = T.p.y; else A.y -= 0.5
       fire(m, f, A, f.dir, 2); const z = lay(m, f, 'wall', A, 3.5, f.dir, 6)
