@@ -8,7 +8,7 @@ const line = (x, y, x2, y2, w, c) => L.push(`<path d="M${x.toFixed(1)} ${y.toFix
 function twig(x, y, a, len, needle, light) {
   const n = Math.max(6, len / 4.6), bend = R(-0.25, 0.25), pts = []; for (let i = 0; i <= n; i++) { pts.push([x, y, a]); x += (Math.cos(a) * len) / n; y += (Math.sin(a) * len) / n; a += bend / n }
   for (let i = 1; i < pts.length; i++) line(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], 3.2, hsl(32, 32, 16))
-  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < pts.length; i++) { const [px, py, pa] = pts[i], k = i / n, l = needle * (1 - k * 0.45) * R(0.75, 1.1); for (const sd of [-1, 1]) { const q = pa + sd * (R(0.55, 0.95) - k * 0.25 - pass * 0.3), li = light + k * 13 + pass * 6 + R(-3, 4); line(px, py, px + Math.cos(q) * l, py + Math.sin(q) * l, 2.9 - pass * 0.6, hsl(R(92, 118) - k * 16, R(34, 46), li)) } }
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < pts.length; i++) { const [px, py, pa] = pts[i], k = i / n, l = needle * (1 - k * 0.45) * R(0.75, 1.1); for (const sd of [-1, 1]) { const q = pa + sd * (R(0.55, 0.95) - k * 0.25 - pass * 0.3), li = light + k * 19 + pass * 6 + R(-4, 5); line(px, py, px + Math.cos(q) * l, py + Math.sin(q) * l, 2.9 - pass * 0.6, hsl(R(92, 118) - k * 16, R(34, 46), li)) } }
 }
 function spray(y0, h, seed, droop) {
   const from = L.length

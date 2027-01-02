@@ -5,10 +5,13 @@ import type { ActionCamera } from '../render/camera'
 import type { Input } from '../core/input'
 import { GRAVITY, flightDrag, touch, type Sim, type View } from '../sim'
 import type { Feel } from './feel'
+import { standingFirs } from '../world/nature/chance'
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt), clamp = THREE.MathUtils.clamp, smooth = THREE.MathUtils.smoothstep
 const ZERO: V3 = { x: 0, y: 0, z: 0 }, V = new THREE.Vector3(), W = new THREE.Vector3(), P: V3 = { x: 0, y: 0, z: 0 }, D: V3 = { x: 0, y: 0, z: 0 }
 /** Seconds the eye stays with a fall before it goes to a friend. */
 export const MOURN = 1.7
+/** Seconds of the opening. */
+const ARRIVAL = 4.2
 export class Eye {
   /** Whom it follows. */ who: number; /** Where a body in the air will come down. */ readonly spot = { on: false, p: { x: 0, y: 0, z: 0 } as V3, n: { x: 0, y: 1, z: 0 } as V3, high: 0 }
   private outT = 0; private last: V3 = { x: 0, y: 0, z: 0 }; private intro: number; private t = touch(); private course = 0; private drift = 0; private ended = 0; private thrown = false; private calm = 0; private wasY = 0; private wasP = 0; /** How far the hand-over in mid-air tipped the view, still to be given back. */ private owed = 0; private turned = 0
@@ -29,16 +32,20 @@ export class Eye {
     for (let k = 0; k < 40; k++) { y = Math.max(y - pull * dt, f.stance === 'glide' ? -3 : -40); if (wild) { const q = Math.exp(-flightDrag(Math.hypot(x, y, z)) * dt); x *= q; y *= q; z *= q } const l = Math.hypot(x, y, z), s = l * dt; if (s < 1e-3) continue; D.x = x / l; D.y = y / l; D.z = z / l; if (g.sight(t, P, D, s)) { if (t.n.y < 0.5) { x = z = 0; continue } S.on = true; S.p.x = t.p.x; S.p.y = t.p.y; S.p.z = t.p.z; S.n.x = t.n.x; S.n.y = t.n.y; S.n.z = t.n.z; S.high = f.p.y - t.p.y; return } P.x += x * dt; P.y += y * dt; P.z += z * dt }
     S.high = 40
   }
-  /** The opening's way down: the widest sweep that keeps land beneath it and trees out of the line to the hero. Back, up, aside. */ private way: [number, number, number] | null = null
-  private swoop(p: V3, w: THREE.Vector3, h: number): [number, number, number] {
-    const t = this.t, g = this.m.g; let best: [number, number, number] = [6, 5, 0], low = 99
-    for (const b of [15, 11, 7, 3]) for (const u of [9, 6]) for (const a of [6, -6, 10, -10, 1]) {
-      let n = (15 - b) * 0.12 + (9 - u) * 0.1 + (a === 6 ? 0 : 0.2)
-      for (const e of [1, 0.75, 0.5, 0.25]) for (const o of [-1.6, 0, 1.6]) {
-        const x = p.x - w.x * (b * e + 4) + w.z * (a * e + o), y = p.y + h + u * e, z = p.z - w.z * (b * e + 4) - w.x * (a * e + o); P.x = p.x; P.y = p.y + h * 0.7; P.z = p.z; D.x = x - P.x; D.y = y - P.y; D.z = z - P.z; const l = Math.hypot(D.x, D.y, D.z); D.x /= l; D.y /= l; D.z /= l
-        if (g.sight(t, P, D, l)) n += o ? 0.6 : 1; if (!o) { P.x = x; P.y = y; P.z = z; D.x = D.z = 0; D.y = -1; if (!g.sight(t, P, D, 40)) n += 0.4; D.y = 0; for (let q = 0; q < 8; q++) { D.x = Math.cos(q * 0.785); D.z = Math.sin(q * 0.785); if (g.sight(t, P, D, 3)) n += 0.3 } }
+  /** The opening's way: where it starts round the hero (0 is before the face, half a turn is the shoulder it ends at), how far off and how high above the feet. */ private way: { turn: number; far: number; high: number } | null = null
+  /** Tries every way in and takes the clearest: no stone, trunk, bough or comrade between lens and hero, nor against the lens, at any point of it. */
+  private arrive(p: V3, yaw: number, h: number) {
+    const t = this.t, m = this.m, firs = standingFirs.filter((f) => Math.abs(f.x - p.x) < 16 && Math.abs(f.z - p.z) < 16); let best = { turn: 0.7, far: 4.2, high: 1.6 }, low = 1e9
+    const bough = (x: number, y: number, z: number, more: number) => firs.some((f) => { const u = (y - f.y) / (12 * f.s); return u > 0.03 && u < 1 && Math.hypot(x - f.x, z - f.z) < 2.9 * f.s * (1 - u) + more })
+    for (const turn of [0.7, -0.7, 1.15, -1.15, 1.7, -1.7, 2.3, -2.3]) for (const far of [5, 6.5, 4.2, 3.4]) for (const high of [1.6, 2.4, 3.4]) {
+      let n = Math.abs(Math.abs(turn) - 0.9) * 0.35 + Math.abs(5 - far) * 0.12 + Math.abs(high - 1.6) * 0.15 + (turn < 0 ? 0.1 : 0)
+      for (const e of [1, 0.85, 0.7, 0.5, 0.3, 0.12]) {
+        const q = yaw + Math.PI + (turn - Math.sign(turn) * Math.PI) * e, r = 4.2 + (far - 4.2) * e, x = p.x + Math.sin(q) * r, y = p.y + 2 + (high - 2) * e, z = p.z + Math.cos(q) * r
+        for (const o of [-0.45, 0, 0.45]) { P.x = p.x + Math.cos(q) * o; P.y = p.y + h * 0.7; P.z = p.z - Math.sin(q) * o; D.x = x - p.x; D.y = y - P.y; D.z = z - p.z; const l = Math.hypot(D.x, D.y, D.z); D.x /= l; D.y /= l; D.z /= l; if (m.g.sight(t, P, D, l + 0.6)) n += 1 }
+        if (bough(x, y, z, 0.9)) n += 1.5; for (const k of [0.3, 0.55, 0.8]) if (bough(p.x + (x - p.x) * k, p.y + h * 0.7 + (y - p.y - h * 0.7) * k, p.z + (z - p.z) * k, 0.2)) n += 0.4
+        for (const f of m.f) if (f !== m.f[m.you] && f.stance !== 'dead') { const a = f.p.x - p.x, b = f.p.z - p.z, k = clamp((a * (x - p.x) + b * (z - p.z)) / (r * r), 0, 1); if (Math.hypot(a - (x - p.x) * k, b - (z - p.z) * k) < 0.8 + k * 0.5) n += 0.8 }
       }
-      if (n < low) { low = n; best = [b, u, a] }
+      if (n < low) { low = n; best = { turn, far, high } }
     } return best
   }
   frame(dt: number, view: View, over: number) {
@@ -66,8 +73,11 @@ export class Eye {
     V.set(p.x, lost ? Math.max(p.y, f.home.y - 9) : p.y, p.z); let yaw = input.yaw, pitch = input.pitch
     if (over >= 0) { this.ended += dt; const k = smooth(this.ended, 0, 1.2); this.drift += dt * 0.32 * k; yaw += this.drift; pitch += (-0.1 - pitch) * k; arm.loft *= 1 - k }
     arm.update(dt, { p: V, v, h }, yaw, pitch, this.ray)
-    // The opening: down from above the land into place behind your shoulder while the count runs.
-    if (this.intro < 4.2) { this.intro += dt; const k = 1 - smooth(this.intro, 0.3, 4.0), e = k * k * (3 - 2 * k); W.copy(arm.dir).setY(0).normalize(); const w = (this.way ??= this.swoop(p, W, h)); cam.position.addScaledVector(W, -e * w[0]); cam.position.y += e * w[1]; cam.position.x += W.z * e * w[2]; cam.position.z -= W.x * e * w[2]; const s = Math.min(1, e * 4) * 0.62; W.set(p.x - cam.position.x, p.y + h * 0.5 - cam.position.y, p.z - cam.position.z).normalize().multiplyScalar(s).addScaledVector(arm.dir, 1 - s); V.copy(cam.position).add(W); cam.lookAt(V); cam.updateMatrixWorld() }
+    // The opening: the hero's face first, then round and up to your place behind the shoulder, the land opening as it turns, while the count runs.
+    if (this.intro < ARRIVAL) {
+      this.intro += dt; const e = (1 - smooth(this.intro, 0.35, ARRIVAL)) * Math.min(1, arm.motion), w = (this.way ??= this.arrive(p, input.yaw, h)), x = cam.position.x - p.x, z = cam.position.z - p.z, home = Math.atan2(x, z), r = Math.hypot(x, z), q = home + wrap(input.yaw + w.turn - home + (w.turn > 0 ? 1e-3 : -1e-3)) * e
+      V.copy(cam.position); cam.position.set(p.x + Math.sin(q) * (r + (w.far - r) * e), V.y + (p.y + w.high - V.y) * e, p.z + Math.cos(q) * (r + (w.far - r) * e)); W.set(p.x - cam.position.x, p.y + h * (0.62 + 0.12 * e) - cam.position.y, p.z - cam.position.z).normalize().lerp(arm.dir, 1 - Math.min(1, e * 2.2)).normalize(); V.copy(cam.position).add(W); cam.lookAt(V); cam.updateMatrixWorld()
+    }
   }
 }
 /** The way to look on arriving: as the map says, unless the open goals lie elsewhere. */

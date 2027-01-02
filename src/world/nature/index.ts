@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { Quality } from '../../core/types'
+import { standingFirs } from './chance'
 import { Copies, FAR, LEVELS, MID, NEAR, noise2, SMALL, Spot, frustumOf, onlySmall, loadKit, rng, STAND, stones, type Area, type Level, type Mask } from './kit'
 import { fine, stoneMaterial, type StoneOpts } from './stone'
 import { Terrain, type TerrainOpts } from './terrain'
@@ -41,7 +42,7 @@ export class Nature {
   /** Strews a kind over an area: `density` per square metre where the mask is 1. Plants keep to ground that bears grass unless `bare`. */
   scatter(kind: PlantKind | 'fir', mask: Mask, density: number, area: Area = this.land.area, o: { size?: [number, number]; seed?: number; bare?: boolean; gap?: number; clump?: number } = {}) { const s = this.spots(mask, density * (kind === 'fir' ? 1 : this.q.plants), area, { ...o, lean: kind === 'fir' ? 0 : 0.6, sink: kind === 'fir' ? 0.1 : 0.01, bare: o.bare ?? kind === 'fir' }); return this.plant(kind, s) }
   /** The same at given spots. */
-  plant(kind: PlantKind | 'fir', spots: Spot[]) { if (kind === 'fir') { for (const s of spots) this.addSolid(this.post, new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion(), new THREE.Vector3(s.s, s.s, s.s)), 2); return this.own(firs(spots, this.q)) } const p = this.own(plants(kind, spots, this.q)); p.root.name = kind; if (kind !== 'shrub') onlySmall(p.root); return p }
+  plant(kind: PlantKind | 'fir', spots: Spot[]) { if (kind === 'fir') { for (const s of spots) this.addSolid(this.post, new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion(), new THREE.Vector3(s.s, s.s, s.s)), 2); const w = firs(spots, this.q), gone = w.dispose; standingFirs.push(...spots); w.dispose = () => { gone(); const l = new Set<unknown>(spots), k = standingFirs.filter((s) => !l.has(s)); standingFirs.length = 0; standingFirs.push(...k) }; return this.own(w) } const p = this.own(plants(kind, spots, this.q)); p.root.name = kind; if (kind !== 'shrub') onlySmall(p.root); return p }
   private post = new THREE.CylinderGeometry(0.16, 0.26, FIR_H * 0.5, 6, 1, true).translate(0, FIR_H * 0.25, 0)
   /** Spots by chance: even first, then thinned by the mask. */
   spots(mask: Mask, density: number, A: Area = this.land.area, o: { size?: [number, number]; seed?: number; bare?: boolean; gap?: number; lean?: number; sink?: number; clump?: number } = {}) {
@@ -71,9 +72,9 @@ export class Nature {
     const lip = o.top ?? ((x: number, z: number) => this.land.height(x, z)), c = cliffSpots(path, o, lip); return { root: this.face([c], { ...o, solid: (o.solid ?? true) && ((s: Spot) => s.y + 4.7 * s.s > lip(s.x, s.z) - 9) }), ...c }
   }
   /** Many cliffs (from `cliffSpots`) in one set of draws. `kinds` fewer than 5 saves draws for small pieces. */
-  face(cs: ReturnType<typeof cliffSpots>[], o: { moss?: number; wet?: number; map?: StoneOpts['map']; scale?: number; size?: number; dress?: number; seed?: number; kinds?: number; solid?: boolean | ((s: Spot) => boolean) } = {}) {
+  face(cs: ReturnType<typeof cliffSpots>[], o: { moss?: number; wet?: number; map?: StoneOpts['map']; scale?: number; size?: number; dress?: number; seed?: number; kinds?: number; solid?: boolean | ((s: Spot) => boolean); /** Draws the top course alone (something else shows the rock below). */ lip?: boolean | ((c: ReturnType<typeof cliffSpots>) => boolean) } = {}) {
     const root = new THREE.Group(), K = o.kinds ?? 5, sets: Spot[][] = Array.from({ length: K }, () => []), r = rng(o.seed ?? 8), dress = o.dress ?? 0.7, pick = (l: Spot[], k: number) => l.filter(() => r() < k), ledge = cs.flatMap((c) => c.ledge), add = (x: { root: THREE.Object3D }) => root.add(x.root)
-    for (const c of cs) c.blocks.forEach((b, i) => sets[i % K].push(...b)); sets.forEach((b, i) => b.length && add(this.rocks(`col${i}`, b, { moss: o.moss ?? 0.62, wet: o.wet ?? 0, ...(o.map ? { map: o.map, scale: o.scale } : {}), solid: o.solid ?? false }))); this.root.add(root)
+    for (const c of cs) c.blocks.forEach((b, i) => sets[i % K].push(...((typeof o.lip === 'function' ? o.lip(c) : o.lip) ? b.filter((s) => !c.low.has(s) && !(c.rim.has(s) && noise2(s.x * 0.09 + 5, s.z * 0.09) > 0.47)) : b))); sets.forEach((b, i) => b.length && add(this.rocks(`col${i}`, b, { moss: o.moss ?? 0.62, wet: o.wet ?? 0, ...(o.map ? { map: o.map, scale: o.scale } : {}), solid: o.solid ?? false }))); this.root.add(root)
     if (dress) { const e = pick(ledge, dress); add(this.plant('tuft', ledge.flatMap((s) => Array.from({ length: 7 }, () => { const a = r() * 6.28, d = r() * (o.size ?? 1.25); return new Spot(s.x + Math.cos(a) * d, s.y, s.z + Math.sin(a) * d, 0.8 + r() * 0.8, a * 3, 0, 0, r(), r()) })))); add(this.plant('seed', e.filter((_, i) => i % 2 === 0))); add(this.plant('herb', e.map((s) => new Spot(s.x, s.y, s.z, s.s * 1.5, s.yaw, 0, 0, s.r, s.tint)))); add(this.plant('heather', e.filter((_, i) => i % 5 === 1))); add(this.plant('ivy', pick(cs.flatMap((c) => c.hang), dress * 0.6))) } return root
   }
   /** A carved titan rib or horn along a curve. */

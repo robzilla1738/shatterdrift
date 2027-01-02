@@ -95,10 +95,10 @@ export const blocks: Block[] = [0, 1].flatMap((k) => BLOCKS.map(([x, z, w, h, d,
 export type Rib = { pts: V3[]; r0: number; r1: number; block: number; signs: number[]; face: V3; seed: number }
 const P3 = (a: [number, number, number][], k: number): V3[] => a.map(([x, y, z]) => ({ x: k ? -x : x, y, z: k ? -z : z }))
 const RIBS: { p: [number, number, number][]; r0: number; r1: number; block: number; signs: number[]; face: [number, number, number] }[] = [
-  { p: [[15.2, -4, 47.5], [20.5, 1.6, 46.8], [26.2, 9.5, 46], [29.8, 19, 45], [30, 29, 44], [26.5, 38, 43]], r0: 3.7, r1: 1.15, block: 6.4, signs: [13.4, 21, 34], face: [-0.5, 0.2, 1] },
-  { p: [[-15.2, -4, 46.5], [-20.5, 1.6, 46], [-26.2, 9.5, 45.4], [-29.8, 19, 44.6], [-30, 29, 43.6], [-26.5, 38, 42.4]], r0: 3.7, r1: 1.15, block: 6.4, signs: [13.4, 21, 28], face: [0.5, 0.2, 1] },
-  { p: [[61, -5, -12.5], [66, 2, -13.5], [70.5, 12, -13], [70.5, 24, -11], [65, 35, -8.5], [56, 42, -6]], r0: 4.4, r1: 1.0, block: 7.4, signs: [15, 24, 33], face: [-1, 0.1, 0.4] },
-  { p: [[56, -5, 26.5], [62, 2, 28], [67, 11, 28.5], [67.8, 21, 27.5], [63.5, 30, 25.5]], r0: 3.8, r1: 1.0, block: 6.8, signs: [14, 22], face: [-1, 0.1, -0.3] },
+  { p: [[13.4, -4, 47.5], [17.6, 2, 47], [21.6, 9.5, 46.4], [24.2, 18.5, 45.6], [24.6, 28, 44.6], [21.4, 37.5, 43.4]], r0: 3.8, r1: 1.65, block: 6.4, signs: [13, 19.6, 32.5], face: [-0.5, 0.2, 1] },
+  { p: [[-13.4, -4, 46.5], [-17.6, 2, 46], [-21.6, 9.5, 45.6], [-24.2, 18.5, 44.9], [-24.6, 28, 44], [-21.4, 37.5, 42.8]], r0: 3.8, r1: 1.65, block: 6.4, signs: [13, 19.6, 26], face: [0.5, 0.2, 1] },
+  { p: [[61, -5, -12.5], [66, 2, -13.5], [70.5, 12, -13], [70.5, 24, -11], [65, 35, -8.5], [56, 42, -6]], r0: 4.6, r1: 1.5, block: 7.4, signs: [15, 24, 33], face: [-1, 0.1, 0.4] },
+  { p: [[56, -5, 26.5], [62, 2, 28], [67, 11, 28.5], [67.8, 21, 27.5], [63.5, 30, 25.5]], r0: 3.65, r1: 1.6, block: 6.8, signs: [14, 22], face: [-1, 0.1, -0.3] },
 ]
 export const ribs: Rib[] = [0, 1].flatMap((k) => RIBS.map((r, i) => ({ pts: P3(r.p, k), r0: r.r0, r1: r.r1, block: r.block, signs: r.signs, face: P3([r.face], k)[0], seed: 11 + i * 3 + k })))
 /** Ribs that broke long ago and lie in the grass. */
@@ -117,7 +117,7 @@ export const rails = [0, 1].flatMap((k) => [
 
 // ---------- cliffs ----------
 export type Cliff = { path: P2[]; loop: boolean; size: number; depth: number; top: (x: number, z: number) => number; spots: ReturnType<typeof cliffSpots> }
-const sure = (x: number, z: number) => height(x, z), cliff = (path: P2[], o: { loop?: boolean; size: number; depth: number; shelves: number; seed: number }, top = sure): Cliff => ({ path, loop: !!o.loop, size: o.size, depth: o.depth, top, spots: cliffSpots(path, o, top) })
+const sure = (x: number, z: number) => height(x, z), cliff = (path: P2[], o: { loop?: boolean; near?: boolean; size: number; depth: number; shelves: number; seed: number }, top = sure): Cliff => ({ path, loop: !!o.loop, size: o.size, depth: o.depth, top, spots: cliffSpots(path, o, top) })
 /** Runs of a closed line where a test holds. */
 function runs(l: P2[], ok: (p: P2, i: number) => boolean) { const n = l.length, f = l.map(ok), out: P2[][] = []; if (f.every(Boolean)) return [l]; const s = f.indexOf(false); let run: P2[] = []; for (let k = 0; k <= n; k++) { const i = (s + k) % n; if (f[i] && k < n) run.push(l[i]); else { if (run.length > 1) out.push(run); run = [] } } return out }
 const bridge = (p: P2) => Math.abs(Math.abs(p.x) - 45) < 4.6 && Math.abs(Math.abs(p.z) - 14) < 6 && p.x * p.z > 0
@@ -126,12 +126,12 @@ const whole = (p: P2) => !BREAKS.some((b) => Math.hypot(p.x - b.x, p.z - b.z) < 
 /** Where each piece parts from the land, walked with the piece on the right. */
 export const cuts = BREAKS.map((b) => { const arc: P2[] = []; for (let k = 0; k <= 64; k++) { const a = (k / 64) * 6.2832, w = b.half ? a + Math.PI : a; arc.push({ x: b.x + Math.cos(w) * b.r, z: b.z + Math.sin(w) * b.r }) } arc.pop(); const r = runs(arc, (p) => inland(p.x, p.z) > 0.3).sort((p, q) => q.length - p.length)[0]; return r.filter((_, i) => i % 3 === 0 || i === r.length - 1) })
 export const cliffs = {
-  coast: runs(LAND, (p) => whole(p) && !bridge(p)).map((p, i) => cliff(p, { size: 1.3, depth: 15, shelves: 0.7, seed: 4 + i })),
+  coast: runs(LAND, (p) => whole(p) && !bridge(p)).map((p, i) => cliff(p, { near: true, size: 1.3, depth: 15, shelves: 0.7, seed: 4 + i })),
   pits: PITS.map((p, i) => cliff(p, { loop: true, size: 1.1, depth: 11, shelves: 0.35, seed: 31 + i })),
   bridges: [...runs(LAND, bridge)].map((p, i) => cliff(p, { size: 0.72, depth: 2.6, shelves: 0, seed: 60 + i })),
   steps: STEPS.flatMap((s, k) => runs(s.l, (p) => s.y - foot(p.x * 1.07, p.z * 1.07) > 0.7).map((p, i) => cliff(p, { size: k === 2 ? 0.74 : 0.7, depth: 3.2, shelves: 0.2, seed: 70 + k * 4 + i }, () => s.y))),
   /** Outer lip of each falling piece, then the fresh face it leaves behind. */
-  falling: BREAKS.map((b, k) => cliff(runs(LAND, (p) => Math.hypot(p.x - b.x, p.z - b.z) < b.r + 1.5).sort((p, q) => q.length - p.length)[0], { size: 1.3, depth: 9, shelves: 0.4, seed: 90 + k })),
+  falling: BREAKS.map((b, k) => cliff(runs(LAND, (p) => Math.hypot(p.x - b.x, p.z - b.z) < b.r + 1.5).sort((p, q) => q.length - p.length)[0], { near: true, size: 1.3, depth: 9, shelves: 0.4, seed: 90 + k })),
   scars: cuts.map((p, k) => cliff(p, { size: 1.15, depth: 11, shelves: 0.1, seed: 100 + k })),
 }
 

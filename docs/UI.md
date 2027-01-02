@@ -20,4 +20,8 @@ One thing at a time, and each kind of news has one place.
 - **Less motion** (`calm`, on by itself when the system asks): no pulses or slides, a quarter of the camera shake, no flashes.
 - Sizes are in rem, one rem being a tenth of a 1080-high layout. `.small` is a phone: 48 px is the least a thumb gets.
 
+Signs over the field (`spread.ts`) keep off the fixed parts, off names, off the word being said and off the great count; names and damage numbers give way to the word too. A new fixed part needs its class in `Hud.measure`.
+
+The map cards and the loading picture are taken in the game (`public/maps`, 1280x720 webp, shared by `mapArt`): `scene=crest&view=top&q=high&fov=50` and `scene=hollow&cam=-4.5,2.6,15,1,5.5,-38&fov=52&q=high` with `tools/drive.mjs`. Take them again when the light changes.
+
 Look at it alone: `node tools/shot.mjs out.png "scene=ui&screen=hud" 1280x720 58` (also `&dev=touch`, `&say=act`, `&screen=results|controls|pause|relic|dead`).

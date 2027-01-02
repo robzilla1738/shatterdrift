@@ -106,7 +106,15 @@ export class Engine {
     this.m.final = pass('develop', Fn(() => {
       const q = uv().toVar(), t = u.texel, mid = q.sub(u.at).mul(vec2(u.aspect, 1)).toVar(), rad = length(mid).toVar(), edge = smoothstep(0.12, 0.75, rad)
       const c = at(col, q).rgb.toVar()
-      { const a = at(col, q.add(vec2(t.x, 0))).rgb, b = at(col, q.sub(vec2(t.x, 0))).rgb, d = at(col, q.add(vec2(0, t.y))).rgb, e = at(col, q.sub(vec2(0, t.y))).rgb, lo = min(c, min(min(a, b), min(d, e))), hi = max(c, max(max(a, b), max(d, e))); c.assign(c.add(c.mul(4).sub(a).sub(b).sub(d).sub(e).mul(u.sharp)).clamp(lo.mul(0.94), hi.mul(1.06))) } // crisp, without bright edges
+      { const a = at(col, q.add(vec2(t.x, 0))).rgb, b = at(col, q.sub(vec2(t.x, 0))).rgb, d = at(col, q.add(vec2(0, t.y))).rgb, e = at(col, q.sub(vec2(0, t.y))).rgb, lo = min(c, min(min(a, b), min(d, e))), hi = max(c, max(max(a, b), max(d, e))); c.assign(c.add(c.mul(4).sub(a).sub(b).sub(d).sub(e).mul(u.sharp)).clamp(lo.mul(0.94), hi.mul(1.06))) // crisp, without bright edges
+        // Steps along a bright trim are laid smooth: samples are averaged before the film curve, so a gilt edge against ink comes out as stairs. Find which way the edge runs and blend along it, weighing by how bright each place will look.
+        const dim = (x: N) => { const m = dot(x, vec3(0.3, 0.59, 0.11)); return m.div(m.add(0.55)) }, near = (x: number, y: number) => at(col, q.add(t.mul(vec2(x, y)))).rgb, nw = dim(near(-0.5, -0.5)).toVar(), ne = dim(near(0.5, -0.5)).toVar(), sw = dim(near(-0.5, 0.5)).toVar(), se = dim(near(0.5, 0.5)).toVar(), lc = dim(at(col, q).rgb)
+        const top = max(lc, max(max(nw, ne), max(sw, se))).toVar(), low = min(lc, min(min(nw, ne), min(sw, se))).toVar()
+        If(top.sub(low).greaterThan(max(0.06, top.mul(0.16))), () => {
+          const g = vec2(sw.add(se).sub(nw).sub(ne), nw.add(sw).sub(ne).sub(se)).toVar(), w = g.normalize().toVar(), far = w.div(min(abs(w.x), abs(w.y)).mul(8).max(1e-3)).clamp(-2, 2), soft = (o: N) => { const x = at(col, q.add(o.mul(t))).rgb.toVar(), y = at(col, q.sub(o.mul(t))).rgb.toVar(), kx = float(1).div(max(x.r, max(x.g, x.b)).add(0.6)), ky = float(1).div(max(y.r, max(y.g, y.b)).add(0.6)); return x.mul(kx).add(y.mul(ky)).div(kx.add(ky)) }
+          If(dot(g, g).greaterThan(1e-5), () => { const one = soft(w.mul(0.6)).toVar(), two = one.add(soft(far)).mul(0.5).toVar(), l = dim(two); c.assign(l.lessThan(low).or(l.greaterThan(top)).select(one, two)) })
+        })
+      }
       If(u.impact.greaterThan(0.01), () => { const o = q.sub(u.at).mul(u.impact).mul(0.0055).mul(edge.add(0.1)); c.r.assign(mix(c.r, at(col, q.sub(o)).r, 0.6)); c.b.assign(mix(c.b, at(col, q.add(o)).b, 0.6)) })
       if (L.ao) { const a = at(this.aoB.texture, q).r.toVar(), l = dot(c, vec3(0.3, 0.6, 0.1)), k = mix(1, a, u.ao.mul(smoothstep(1.3, 0.35, l))); c.mulAssign(mix(vec3(k), pow(vec3(k), vec3(0.95, 1.02, 0.86)), 0.7)) }
       If(u.blur.greaterThan(0.01), () => { const b = at(this.dofT.texture, q).toVar(); c.assign(mix(c, b.rgb, smoothstep(0.02, 0.3, max(b.a, coc(zOf(q)))).mul(u.blur))) })

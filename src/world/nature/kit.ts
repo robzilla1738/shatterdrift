@@ -47,7 +47,7 @@ function plain(g: THREE.BufferGeometry, m: THREE.Matrix4) {
 const col = (r: number, g: number, b: number) => uniform(new THREE.Color(r, g, b)).setGroup(renderGroup) as N
 export const pal = {
   root: col(0.028, 0.046, 0.007), leaf: col(0.110, 0.151, 0.012), tip: col(0.325, 0.368, 0.050), dry: col(0.520, 0.405, 0.135), lush: col(0.070, 0.118, 0.015),
-  moss: col(0.070, 0.092, 0.014), mossHi: col(0.165, 0.185, 0.034), rockLo: col(0.052, 0.050, 0.050), rockHi: col(0.440, 0.405, 0.345), rockTint: col(0.275, 0.228, 0.155), dirtLo: col(0.055, 0.040, 0.024), dirtHi: col(0.270, 0.205, 0.125), fir: col(1.38, 1.3, 0.98), /** Over ferns, ivy and shrubs. */ frond: col(1, 1, 1),
+  moss: col(0.070, 0.092, 0.014), mossHi: col(0.165, 0.185, 0.034), rockLo: col(0.052, 0.050, 0.050), rockHi: col(0.440, 0.405, 0.345), rockTint: col(0.275, 0.228, 0.155), dirtLo: col(0.055, 0.040, 0.024), dirtHi: col(0.270, 0.205, 0.125), fir: col(1.38, 1.3, 0.98), /** How much of the sky's light reaches in between the boughs of firs. */ firFill: uniform(0.95).setGroup(renderGroup) as N, /** Over ferns, ivy and shrubs. */ frond: col(1, 1, 1),
   /** Rain on everything, 0..1. */ wet: air.wet,
   /** How much leaves and blades shine: 1 by day; less under a hard moon, or they look frosted. */ sheen: uniform(1).setGroup(renderGroup) as N,
   /** Over carved stone (wells, standing stones, shrines): darker at night, when it has stood in the wet for ages. */ carved: col(1, 1, 1),
@@ -82,19 +82,18 @@ export function paintPools(l: Pool[], A: Area, floor: Mask, N = 256) {
 
 // ---------- leaves: light comes through them ----------
 class LeafLight extends THREE.PhysicalLightingModel {
-  through: N; wrap: number
-  constructor(through: N, wrap: number) { super(); this.through = through; this.wrap = wrap }
+  constructor(public through: N, public wrap: number, public shine: number) { super() }
   direct(d: any, b: any) {
     const L = d.lightDirection, back = positionViewDirection.dot(L.negate()).max(0).pow(3).mul(1.5).add(0.22), soft = (T.normalView as N).dot(L).negate().add(this.wrap).div(1 + this.wrap).clamp()
     d.reflectedLight.directDiffuse.addAssign(this.through.mul(d.lightColor).mul(back).mul(soft).mul(0.32))
-    const was = d.reflectedLight.directSpecular.toVar(); super.direct(d, b); d.reflectedLight.directSpecular.assign(mix(was, d.reflectedLight.directSpecular, pal.sheen))
+    const was = d.reflectedLight.directSpecular.toVar(); super.direct(d, b); d.reflectedLight.directSpecular.assign(mix(was, d.reflectedLight.directSpecular, pal.sheen.mul(this.shine)))
   }
-  indirect(b: any) { super.indirect(b); b.context.reflectedLight.indirectSpecular.mulAssign(pal.sheen) }
+  indirect(b: any) { super.indirect(b); b.context.reflectedLight.indirectSpecular.mulAssign(pal.sheen.mul(this.shine)) }
 }
 /** A standard material whose thin parts glow when the sun is behind them. `through` is the colour of that light. */
 export class LeafMaterial extends THREE.MeshStandardNodeMaterial {
-  through: N = vec3(0.2, 0.3, 0.05); wrap = 0.5
-  setupLightingModel() { return new LeafLight(this.through, this.wrap) as any }
+  through: N = vec3(0.2, 0.3, 0.05); wrap = 0.5; /** Gloss against other leaves. */ shine = 1
+  setupLightingModel() { return new LeafLight(this.through, this.wrap, this.shine) as any }
 }
 
 // ---------- many copies of one plant ----------

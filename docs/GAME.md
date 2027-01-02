@@ -35,12 +35,14 @@ Order in a frame: `view.step` (and after every tick `fx.hear`, `cast.hear`, `sou
 
 `npm run build && node tools/drive.mjs "map=crest&auto=1&seed=5" 960x540 run:600 shot:a.png step:2 shot:b.png "js:game.engine.stats"`
 
-`run:n` plays n frames unseen, `step:n` draws them; also `click:css`, `key:`, `move:x,y`, `wait:ms`, `until:js`. `down:KeyW,Mouse0` and `up:` hold real keys, `film:file.png,12,2,4` puts 12 pictures 2 frames apart on one sheet, `-` takes more orders from standard input so one loaded page can be played for long. `GL=1`, `TOUCH=1`, `FRAME=1` (sandboxed iframe), `SUB=/deep/path`.
+`run:n` plays n frames unseen, `step:n` draws them; also `click:css`, `key:`, `move:x,y`, `wait:ms`, `until:js`. `down:KeyW,Mouse0` and `up:` hold real keys, `film:file.png,12,2,4` puts 12 pictures 2 frames apart on one sheet, `tap:css` or `tap:x,y` touches (with `TOUCH=1`), `size:WxH` changes the window, `snap:file.png` takes the menus alone and is quick, `-` takes more orders from standard input so one loaded page can be played for long. `GL=1`, `TOUCH=1`, `FRAME=1` (sandboxed iframe), `SUB=/deep/path`.
 
 ## Rules of the hand
 
 - The view obeys mouse, stick and thumb at once. Only when a blow or a great height has taken the body away does the eye hold sky-line and landing place together (`loft`); the first touch takes over from just there.
 - Near misses bend the blow, never the view (`aimPad`, `soft`). Sticks and thumbs get a wider `soft`, and `Steady` slows and carries them.
-- Whatever grows across the way from lens to hero melts (`air.hero`, `clearWay` in `src/world/nature/plants.ts`). Posts and trunks are passed by, walls bring the eye forward.
+- **The hero is never lost** (`ActionCamera.update`): the way is felt from the body to the eye, as wide as the lens, so what would hide the hero brings the eye forward. As it comes nearer than about three metres it also draws in to the heart of the body; against a wall it goes over the other shoulder; it never comes nearer than `NEAREST` and rather stands inside the stone, which is not seen from within. Last of all the view itself is turned until the heart lies in the middle six tenths of the picture. `tests/eye.test.ts` plays long stretches with all five heroes on both maps and measures it.
+- Whatever grows or stands across the way from lens to hero melts (`air.hero`, `clearWay`, `clearView` and `melting` in `src/world/nature/plants.ts`): leaves, trunks, posts, poles, banners, crystals. Slender things are passed by, anything wider than about a metre brings the eye forward.
+- **Arrival** (`Eye.arrive`): the hero's face first, then round to the place behind the shoulder in four seconds. Eight sides, four distances and three heights are tried against stone, trunks, boughs (`standingFirs`) and comrades; the clearest wins.
 - Colour fringes, drawn lines and the bright pop belong to great blows alone. Hurt takes green and blue away at the rim instead of laying red over them.
 - A fall of your own is watched from about 17 m (`ActionCamera.watch`), on the side with the clearest line. A great art moves the eye back (`grand`), and glass shells and blades between lens and hero thin to a veil (`veil` in `src/fx/pool.ts`).

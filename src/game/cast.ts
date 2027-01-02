@@ -1,6 +1,6 @@
 // Everyone on stage. Figures are dear to make, so they are kept and lent out again: one per fighter, and beasts as they come and go.
 import * as THREE from 'three/webgpu'
-import { BODY, type Ev, type Fighter, type Kind, type Match } from '../core/types'
+import { BODY, type Ev, type Fighter, type Kind, type Match, type V3 } from '../core/types'
 import { setActor } from '../render/air'
 import type { View } from '../sim'
 import { Actor } from '../heroes/actor'
@@ -48,10 +48,13 @@ export class Cast {
       const L = a.look; L.lift = f.broken ? 0.16 + 0.12 * Math.sin(m.t * 11) : f.safe > 0 && m.phase === 'play' ? 0.22 + 0.12 * Math.sin(m.t * 14) : 0; if (L.lift) L.liftColor.set(f.broken ? 0xff5a3c : 0xbfeaff)
       // Near you a figure needs no help; the farther off, the firmer its squad's edge. Friends show through cover, foes only where the eye could reach them: through leaves and flowers, never through a hill.
       const mine = f.team === m.f[m.you].team, far = a.root.position.distanceTo(cam.position) * cam.fov / 58, can = mine || !seen || seen[i] === 1, want = i === m.you || f.team > 1 ? 0 : clamp((far - 7) / 22, 0.12, 1) * (mine ? 0.6 : 1); s.mark += (want * (can ? 1 : 0.5) - s.mark) * Math.min(1, dt * 6); a.find(s.mark, can && i !== m.you && f.team < 2)
+      // whoever steps between the lens and you thins out, and so lets you be seen
+      if (i !== m.you) L.fade += ((m.f[m.you].stance !== 'dead' && this.covers(f.p, BODY[f.kind], view.f[m.you].p, cam.position) ? 0.3 : 1) - L.fade) * Math.min(1, dt * 9)
     }
     // the nearest bodies press the grass
     for (let k = 0; k < SLOTS; k++) { const f = m.f[k], p = view.f[k]?.p; if (!f || !p || f.stance === 'dead') setActor(k, 0, -1e4, 0, 0); else setActor(k, p.x, p.y, p.z, f.grounded ? BODY[f.kind].r * 1.5 : 0) }
   }
+  private covers(p: V3, b: { r: number; h: number }, you: V3, eye: V3) { const x = you.x - eye.x, z = you.z - eye.z, u = p.x - eye.x, w = p.z - eye.z, t = (u * x + w * z) / (x * x + z * z || 1), y = eye.y + (you.y + 1 - eye.y) * t; return t > 0 && t < 0.88 && Math.hypot(u - x * t, w - z * t) < b.r + 0.25 && y > p.y - 0.3 && y < p.y + b.h + 0.2 }
   leave() { this.slots.forEach((s) => s?.a && this.give(s.kind, s.a)); this.slots.length = this.men.length = 0; this.scene = null; for (let k = 0; k < SLOTS; k++) setActor(k, 0, -1e4, 0, 0) }
   /** Before a place goes: nobody in the store may hold on to it. */
   forget() { for (const l of this.free.values()) for (const a of l) shed(a.root) }

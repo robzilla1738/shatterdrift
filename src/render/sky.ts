@@ -12,7 +12,7 @@ export type Grade = { exposure: number; contrast: number; saturation: number; sh
 export type SkyName = 'crest' | 'hollow'
 type Preset = { el: number; /** Where the moon is seen, when that is lower than where its light comes from. */ disc?: number; sun: number; power: number; sky: number; ground: number; shade: number; /** More light on figures than on the ground, so they read. */ lift: number; fog: number; fogSun: number; haze: number; hazeY: number; hazeH: number; hazeMax: number; mistC: number; mist: number; mistY: number; mistH: number; cloudShade: number; env: number; wind: number; grade: Grade }
 export const PRESETS: Record<SkyName, Preset> = {
-  crest: { el: 38.3, sun: 0xffe2b0, power: 4.7, sky: 0xbfc9dc, ground: 0x8a8450, shade: 0xa9abc6, lift: 1.06, fog: 0xa3bcd6, fogSun: 0xffe6bc, haze: 0.0013, hazeY: 0, hazeH: 60, hazeMax: 0.9, mistC: 0xe4e8ee, mist: 0.03, mistY: -16, mistH: 7, cloudShade: 0.32, env: 0.72, wind: 1.1,
+  crest: { el: 38.3, sun: 0xffe2b0, power: 4.7, sky: 0xbfc9dc, ground: 0x8a8450, shade: 0xa9abc6, lift: 1.06, fog: 0xa3bcd6, fogSun: 0xffe6bc, haze: 0.0013, hazeY: 0, hazeH: 60, hazeMax: 0.9, mistC: 0xdcdcda, mist: 0.022, mistY: -27, mistH: 6, cloudShade: 0.32, env: 0.72, wind: 1.1,
     grade: { exposure: 1.42, contrast: 1.09, saturation: 1.17, shadows: [0.99, 1.0, 1.03], lights: [1.06, 1.03, 0.965], vignette: 0.17, bloom: 0.5, bloomAt: 1.05, shafts: 0.5, ao: 1 } },
   hollow: { el: 47, disc: 20.5, sun: 0xcfdcf2, power: 6.6, sky: 0x94a3b6, ground: 0x4a5547, shade: 0xaab2c2, lift: 1.5, fog: 0x2f4150, fogSun: 0x6f8598, haze: 0.0078, hazeY: -2, hazeH: 26, hazeMax: 0.93, mistC: 0x4a5f6e, mist: 0.03, mistY: -3, mistH: 2.6, cloudShade: 0.5, env: 3.1, wind: 0.6,
     grade: { exposure: 1.42, contrast: 1.14, saturation: 1.06, shadows: [0.95, 1.0, 1.05], lights: [1.03, 1.0, 0.97], vignette: 0.24, bloom: 0.75, bloomAt: 0.9, shafts: 0.55, ao: 1 } },
@@ -65,10 +65,11 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
   const de = ((p.disc ?? p.el) * Math.PI) / 180, face = new THREE.Vector3(Math.sin(az) * Math.cos(de), Math.sin(de), Math.cos(az) * Math.cos(de)), mx = new THREE.Vector3().crossVectors(face, new THREE.Vector3(0, 1, 0)).normalize(), my = new THREE.Vector3().crossVectors(mx, face), MR = 0.064
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false }); mat.name = 'sky'
   mat.colorNode = Fn(() => {
-    const d = normalize(positionLocal).toVar(), c = vec3(0).toVar(), L = uniform(face), sd = d.dot(L).toVar()
+    const d = normalize(positionLocal).toVar(), c = vec3(0).toVar(), /** The softer painting the evening is laid over. */ dusk = vec3(0).toVar(), L = uniform(face), sd = d.dot(L).toVar()
     if (!night) {
-      const s = clouds(d).toVar(); c.assign(mix(s.rgb, s.rgb.max(0).pow(0.74).mul(vec3(0.97, 0.95, 0.92)), smoothstep(0.1, 0.9, s.a).mul(smoothstep(-0.02, 0.05, d.y))).mul(mix(0.66, 1, smoothstep(-0.14, 0.015, d.y))))
-      c.addAssign(vec3(1, 0.86, 0.62).mul(smoothstep(0.99988, 0.99993, sd).mul(26).add(smoothstep(0.985, 1, sd).pow(4).mul(1.6))).mul(smoothstep(0.1, 0.95, s.a).mul(0.9).oneMinus()).mul(forEnv.oneMinus()))
+      const s = clouds(d).toVar(), deep = mix(0.66, 1, smoothstep(-0.14, 0.015, d.y)), up = smoothstep(-0.02, 0.05, d.y); dusk.assign(mix(s.rgb, s.rgb.max(0).pow(0.74), smoothstep(0.1, 0.9, s.a).mul(up)).mul(deep))
+      c.assign(s.rgb.mul(mix(vec3(1), vec3(0.95, 0.97, 1.02), s.a.mul(up.oneMinus()))).mul(deep)) // white tops over blue-grey undersides, as painted; the sea of cloud a little cooler than its sun
+      const glow = vec3(1, 0.86, 0.62).mul(smoothstep(0.99988, 0.99993, sd).mul(26).add(smoothstep(0.985, 1, sd).pow(4).mul(1.6))).mul(smoothstep(0.1, 0.95, s.a).mul(0.9).oneMinus()).mul(forEnv.oneMinus()).toVar(); c.mulAssign(mix(vec3(1), vec3(0.78, 0.92, 1.02), smoothstep(0.5, 0.05, s.a).mul(smoothstep(0.03, 0.22, d.y)))); c.addAssign(glow); dusk.addAssign(glow)
     } else {
       const h = d.y.max(0), g = exp(h.mul(-5)), s = clouds(d).toVar(), q = vec2(d.dot(uniform(mx)), d.dot(uniform(my))).div(MR).toVar()
       c.assign(mix(mix(vec3(0.0085, 0.0145, 0.029), vec3(0.026, 0.045, 0.078), exp(h.mul(-2))), vec3(0.062, 0.098, 0.140), g.mul(0.9)))
@@ -78,10 +79,10 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
       const clear = smoothstep(0.7, 2.4, length(q)).mul(0.9).add(0.1).oneMinus().mul(smoothstep(0, 0.1, sd)).oneMinus().toVar() // no bank lies across the moon
       c.assign(c.mul(s.a.mul(clear).oneMinus()).add(s.rgb.mul(clear).mul(smoothstep(0.0, 0.07, d.y))))
     }
-    if (!night) { const Y0 = c.dot(vec3(0.25, 0.6, 0.15)), far = smoothstep(0.5, 0, d.y.abs()); c.assign(mix(c, vec3(Y0).mul(vec3(0.97, 1, 1.04)), far.mul(0.22).add(0.2))) } // high air is pale, not ink
+    if (!night) { const Y0 = c.dot(vec3(0.25, 0.6, 0.15)), far = smoothstep(0.5, 0, d.y.abs()); c.assign(mix(c, vec3(Y0).mul(vec3(0.97, 1, 1.04)), far.mul(0.08).add(0.1))); const Y1 = dusk.dot(vec3(0.25, 0.6, 0.15)); dusk.assign(mix(dusk, vec3(Y1).mul(vec3(0.97, 1, 1.04)), far.mul(0.22).add(0.2))) } // high air is pale, not ink
     const H = d.y.max(0).toVar(), Y = c.dot(vec3(0.25, 0.6, 0.15)).toVar(), warmth = sd.mul(0.5).add(0.5).toVar()
     T.If(uLate.greaterThan(0.003), () => { // the same painting under another lamp: fire along the horizon and toward the sun, violet overhead
-      if (!night) { const g = mix(mix(vec3(1.75, 0.78, 0.36), vec3(1.15, 0.72, 0.66), smoothstep(0.02, 0.3, H)), vec3(0.50, 0.50, 0.95), smoothstep(0.18, 0.75, H)), lit = mix(vec3(0.72, 0.66, 0.98), vec3(1.35, 0.98, 0.68), warmth.pow(1.6)); c.assign(mix(c, mix(c, vec3(Y), 0.8).mul(g).mul(lit).mul(1.05).add(vec3(1.5, 0.42, 0.1).mul(smoothstep(0.55, 1, warmth)).mul(exp(H.mul(-7))).mul(0.22)), uLate.mul(0.92))) }
+      if (!night) { const g = mix(mix(vec3(1.75, 0.78, 0.36), vec3(1.15, 0.72, 0.66), smoothstep(0.02, 0.3, H)), vec3(0.50, 0.50, 0.95), smoothstep(0.18, 0.75, H)), lit = mix(vec3(0.72, 0.66, 0.98), vec3(1.35, 0.98, 0.68), warmth.pow(1.6)); const Yd = dusk.dot(vec3(0.25, 0.6, 0.15)); c.assign(mix(c, mix(dusk, vec3(Yd), 0.8).mul(g).mul(lit).mul(1.05).add(vec3(1.5, 0.42, 0.1).mul(smoothstep(0.55, 1, warmth)).mul(exp(H.mul(-7))).mul(0.22)), uLate.mul(0.92))) }
       else c.assign(mix(c, mix(c, vec3(Y), 0.7).mul(mix(vec3(1.95, 0.76, 0.52), vec3(0.95, 0.82, 1.12), smoothstep(0.06, 0.42, H))).mul(1.15).add(vec3(0.16, 0.03, 0.06).mul(exp(H.mul(-5)))), uLate.mul(0.85)))
     })
     T.If(uVeil.greaterThan(0.003), () => { // curtains of light hang in folds and run along themselves
@@ -144,7 +145,7 @@ function wisps() {
   m.fragmentNode = Fn(() => {
     const q = T.uv().sub(0.5).mul(2).toVar(), w = A.w.toVarying(), mv = air.time.mul(0.004), a = texture(air.noise, q.mul(vec2(0.19, 0.075)).add(vec2(w.mul(7.3).add(mv), w.mul(3.1)))) as N, b = texture(air.noise, q.mul(vec2(0.37, 0.15)).add(vec2(w.mul(2.9).sub(mv.mul(0.7)), w.mul(5.7)))) as N, n1 = a.r.mul(0.55).add(a.b.mul(0.2)).add(b.b.mul(0.25)).toVar()
     const e = length(vec2(q.x, q.y.greaterThan(0).select(q.y, q.y.mul(1.15)))), al = smoothstep(0.12, 0.75, n1.mul(1.25).add(float(0.42)).sub(e.mul(1.12))).mul(0.5), lit = smoothstep(-0.45, 0.7, q.y.add(n1.sub(0.5).mul(1.9)))
-    return vec4(mix(vec3(0.56, 0.62, 0.74), vec3(1.0, 0.96, 0.88), lit).mul(air.mistColor.div(vec3(uniform(new THREE.Color(PRESETS.crest.mistC))))), al)
+    return vec4(mix(vec3(0.55, 0.62, 0.74), vec3(0.97, 0.965, 0.94), lit).mul(air.mistColor.div(vec3(uniform(new THREE.Color(PRESETS.crest.mistC))))), al)
   })()
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 5; return mesh
 }

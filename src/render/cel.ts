@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu'
+import { melting } from './melt'
 import { T, type N } from './tsl'
 import { air } from './air'
 // How people are drawn: clean bands of light with a coloured shadow, a warm edge where they meet, drawn highlights, a rim, and an ink line round the shape.
-const { Fn, attribute, cameraPosition, cameraProjectionMatrix, diffuseColor, float, fwidth, interleavedGradientNoise, max, min, mix, modelViewMatrix, normalLocal, normalMap, normalView, normalWorld, output, positionLocal, positionView, positionViewDirection, positionWorld, reflect, screenCoordinate, screenSize, smoothstep, texture, transformNormalToView, uniform, uv, vec2, vec3, vec4 } = T
+const { Fn, attribute, cameraPosition, cameraProjectionMatrix, diffuseColor, float, fwidth, lightViewPosition, max, min, mix, modelViewMatrix, normalLocal, normalMap, normalView, normalWorld, output, positionLocal, positionView, positionViewDirection, positionWorld, reflect, screenCoordinate, screenSize, smoothstep, texture, transformNormalToView, uniform, uv, vec2, vec3, vec4 } = T
 
 export type CelKind = 'skin' | 'cloth' | 'leather' | 'metal' | 'hair' | 'crystal' | 'stone' | 'eye'
 /** What changes on one body while it lives. Put one on all its meshes with setLook; write to it freely, no rebuilds. */
@@ -35,12 +36,9 @@ const KIND: Record<CelKind, K> = {
 }
 
 const sat = (c: N, s: N | number) => { const l = c.dot(vec3(0.2126, 0.7152, 0.0722)); return max(mix(vec3(l), c, s), 0) }
-/** True where a dissolving or fading body still shows. */
-const shows = Fn(() => {
-  const n = (texture(air.noise, positionWorld.xy.mul(0.31).add(positionWorld.z.mul(0.27))).level(0) as N).a
-  const near = smoothstep(0.35, 0.95, positionView.z.negate()), d = interleavedGradientNoise(screenCoordinate.xy)
-  return n.greaterThan(look.dissolve.mul(1.02).sub(0.01)).and(d.lessThan(near.mul(look.fade).mul(1.01).sub(0.005)))
-})
+/** True where a dissolving body still shows, and how much is kept of one that fades before the lens or in the hero's way. */
+const shows = () => (texture(air.noise, positionWorld.xy.mul(0.31).add(positionWorld.z.mul(0.27))).level(0) as N).a.greaterThan(look.dissolve.mul(1.02).sub(0.01)) as N
+const kept = () => smoothstep(0.35, 0.95, positionView.z.negate()).mul(look.fade) as N
 const burn = () => { const n = (texture(air.noise, positionWorld.xy.mul(0.31).add(positionWorld.z.mul(0.27))).level(0) as N).a; return smoothstep(0.07, 0, n.sub(look.dissolve)).mul(smoothstep(0, 0.02, look.dissolve)) }
 
 class CelLighting extends (THREE.LightingModel as any) {
@@ -52,7 +50,17 @@ class CelLighting extends (THREE.LightingModel as any) {
     const k = KIND[this.m.kind], a = diffuseColor.rgb, n = normalView, v = positionViewDirection, ndl = n.dot(l).toVar(), ndv = n.dot(v).clamp(0, 1).toVar(), light = lightNode.light
     const ao = (this.m.ao ?? float(1)).toVar(), rough = this.m.rough ?? float(0.55), metal = (this.m.metalNode ?? float(this.m.kind === 'metal' ? 1 : 0)).toVar()
     const fw = fwidth(ndl).clamp(0.002, 0.2).toVar()
-    if (!light.isDirectionalLight) { // a spell, a lamp: one band and a bright edge
+    if (light.userData.spell) { // magic in the hand or nearby: it lies on what it almost touches, and for the rest only draws the edges turned to it; a body is never dyed
+      const top = max(lightColor.r, max(lightColor.g, lightColor.b)).max(1e-4), hue = lightColor.div(top), reach = lightNode.cutoffDistanceNode, far = lightViewPosition(light).sub(positionView).length().toVar(), big = this.m.broad
+      const near = smoothstep(reach.mul(0.1 * big), reach.mul(0.035 * big), far).mul(top.div(top.add(0.9))), round = smoothstep(reach.mul(0.62), reach.mul(0.1), far).mul(top.div(top.add(0.5)))
+      const s = smoothstep(float(0.12).sub(fw), float(0.18).add(fw), ndl).mul(0.75).add(smoothstep(-0.3, 0.8, ndl).mul(0.25)), e = smoothstep(0.66, 0.74, float(1).sub(ndv)).mul(smoothstep(0.02, 0.3, ndl))
+      reflectedLight.directDiffuse.addAssign(hue.mul(a.mul(s).mul(near).mul(1.1).add(a.mul(0.7).add(0.16).mul(e).mul(round)))); return
+    }
+    if (!light.isDirectionalLight && this.m.kind === 'skin') { // a lamp on a face: light on one side, a warm turn, shade on the other, so that brow, nose and cheek stand out
+      const s = smoothstep(0.24, 0.5, ndl).mul(0.72).add(smoothstep(-0.5, 0.7, ndl).mul(0.16)), turn = smoothstep(-0.05, 0.28, ndl).mul(smoothstep(0.62, 0.34, ndl)), e = smoothstep(0.66, 0.76, float(1).sub(ndv)).mul(smoothstep(0, 0.3, ndl))
+      reflectedLight.directDiffuse.addAssign(lightColor.mul(0.45).mul(a.mul(s).add(sat(a, 1.35).mul(vec3(0.34, 0.1, 0.05)).mul(turn)).add(a.add(0.08).mul(e).mul(0.5)))); return
+    }
+    if (!light.isDirectionalLight) { // a lamp: one band and a bright edge
       const s = smoothstep(float(-0.02).sub(fw), float(0.1).add(fw), ndl).mul(0.8).add(smoothstep(-0.7, 0.5, ndl).mul(0.25)), e = smoothstep(0.62, 0.72, float(1).sub(ndv)).mul(smoothstep(-0.3, 0.2, ndl))
       reflectedLight.directDiffuse.addAssign(lightColor.mul(0.45).mul(a.mul(s).add(a.add(0.15).mul(e).mul(0.9)))); return
     }
@@ -64,6 +72,7 @@ class CelLighting extends (THREE.LightingModel as any) {
     const calm = sat(amb, 0.42), dark = sat(a, k.sat * 1.08).mul(mix(vec3(1), air.shade.mul(1.6), 0.42)).mul(calm).mul(mix(0.74, 1.06, deep)).mul(mix(0.7, 1, ao))
     const bright = a.mul(sun.mul(float(0.92).add(hi.mul(k.hi))).add(calm.mul(0.42)))
     const col = mix(dark, bright, lit).mul(air.lift).toVar()
+    if (this.m.kind === 'skin') col.mulAssign(mix(vec3(0.74, 0.5, 0.44), vec3(1), smoothstep(0.12, 0.66, ndv))) // flesh deepens as it turns away from the eye: jaw, temples, the sides of the nose
     // the warm line where light turns to shade; wider on skin, where light soaks through
     const tw = this.m.kind === 'skin' ? 0.26 : 0.1, term = smoothstep(float(k.at).sub(tw).sub(w), k.at, t).mul(float(1).sub(edge)).mul(sh.mul(0.8).add(0.2))
     col.addAssign(sat(a, 1.25).mul(vec3(...k.warm)).mul(sun).mul(term).mul(0.55))
@@ -110,7 +119,7 @@ export type CelOptions = {
 export class CelMaterial extends THREE.NodeMaterial {
   static get type() { return 'CelMaterial' }
   /** Moves points of the resting body before its bones do. */ bend: ((p: N) => N) | null = null
-  kind: CelKind; ao: N = null; rough: N = null; metalNode: N = null; inkColor: N = null
+  kind: CelKind; /** How far magic spreads over it: 1 for people, more for great stones. */ broad = 1; ao: N = null; rough: N = null; metalNode: N = null; inkColor: N = null
   constructor(o: CelOptions = {}) {
     super(); this.shadowSide = THREE.DoubleSide; this.kind = o.kind ?? 'cloth'; this.lights = true; this.side = o.side ?? THREE.FrontSide; this.vertexColors = !!o.vertexColors
     const tint = uniform(new THREE.Color(o.color ?? 0xffffff)), c: N = o.colorNode ?? (o.map ? (texture(o.map) as N).mul(vec4(tint, 1)) : tint)
@@ -119,11 +128,11 @@ export class CelMaterial extends THREE.NodeMaterial {
     if (o.ormMap) { const t = texture(o.ormMap) as N; this.ao = t.r; this.rough = t.g; this.metalNode = t.b } else this.rough = uniform(o.roughness ?? 0.5)
     const e: N = o.emissiveNode ?? (o.emissiveMap ? (texture(o.emissiveMap) as N).rgb.mul(uniform(new THREE.Color(o.emissive ?? 0xffffff))) : o.emissive !== undefined ? uniform(new THREE.Color(o.emissive)) : null)
     const fire = look.dissolveColor.mul(burn()).mul(6); ;(this as any).emissiveNode = e ? e.mul(o.emissivePower ?? 2.5).mul(look.glow).add(fire) : fire
-    this.maskNode = shows(); this.inkColor = (c as N).rgb ?? c
+    melting(this, kept(), shows()); this.inkColor = (c as N).rgb ?? c
   }
   setupPosition(b: any) { if (this.bend) positionLocal.assign(this.bend(positionLocal)); return super.setupPosition(b) }
   setupLightingModel() { return new CelLighting(this) as any }
-  customProgramCacheKey() { return super.customProgramCacheKey() + this.kind + (this.ao ? 1 : 0) + (this.metalNode ? 1 : 0) + (this.bend ? 'b' : '') }
+  customProgramCacheKey() { return super.customProgramCacheKey() + this.kind + (this.ao ? 1 : 0) + (this.metalNode ? 1 : 0) + (this.bend ? 'b' : '') + this.broad }
   setupOutput(b: any, out: N) {
     const f = look.flash, c = out.rgb.mul(look.mark.mul(0.22).add(1)).add(look.mark.mul(0.012)), team = mix(c, c.mul(look.team).mul(1.5).add(look.team.mul(0.03)), look.teamAmt.mul(0.12)).add(look.liftColor.mul(look.lift).mul(0.5))
     return super.setupOutput(b, vec4(mix(team, look.flashColor.mul(1.6).mul(c.dot(vec3(0.3, 0.6, 0.1)).mul(0.35).add(0.75)), f), out.a) as any)
@@ -140,7 +149,7 @@ class InkMaterial extends THREE.NodeMaterial {
     super(); this.lights = false; this.side = THREE.BackSide; this.w = uniform(o.width ?? 2.6)
     const c: N = o.color !== undefined ? uniform(new THREE.Color(o.color)) : (src as CelMaterial)?.inkColor ?? uniform((src as any)?.color ?? new THREE.Color(0x333333)), k = o.dark ?? 0.8
     const deep = sat((c as N).rgb ?? c, 1.25).mul(mix(0.3, 0.06, k)).add(vec3(0.006, 0.007, 0.013)).mul(mix(vec3(1), air.shade.mul(1.3), 0.4)).mul(air.skyColor.g.mul(0.9).add(0.25).min(1))
-    this.colorNode = deep.add(look.dissolveColor.mul(burn()).mul(4)).add(look.team.mul(look.teamAmt).mul(0.05)).add(look.team.mul(look.mark).mul(0.42)); this.maskNode = shows()
+    this.colorNode = deep.add(look.dissolveColor.mul(burn()).mul(4)).add(look.team.mul(look.teamAmt).mul(0.05)).add(look.team.mul(look.mark).mul(0.42)); melting(this, kept(), shows())
   }
   customProgramCacheKey() { return super.customProgramCacheKey() + (this.tapered ? 't' : '') }
   setupPositionView() {

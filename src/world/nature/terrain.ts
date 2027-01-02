@@ -45,12 +45,14 @@ export class Terrain {
     const near = (k: Parameters<typeof wrap>[0], s: number) => { const u = p.xz.mul(s), a = texture(maps[k], u) as N, b = texture(maps[k], vec2(u.y.negate(), u.x).mul(0.31).add(0.2)) as N; return mix(a, b, 0.4).toVar() }
     const big = (texture(air.noise, p.xz.mul(0.033)) as N).toVar(), sm = (texture(air.noise, p.xz.mul(0.21)) as N).toVar(), md = meadow(p.xz).toVar(), tu = near('turf', 0.55), di = near('dirt', 0.36), pe = near('pebble', 0.3)
     const close = o.far ? float(0) : smoothstep(4, 30, T.length(T.cameraPosition.sub(p))).oneMinus().mul((texture(this.field, this.toUv(p.xz)) as N).w), g = turf(p.xz, tu.z.mul(0.42).add(sm.g.mul(0.16)).add(o.far ? 0.3 : 0.14).mul(close.mul(-0.55).add(1)), md).mul(close.mul(-0.3).add(1)).mul(o.far ? float(0.95) : clump(p.xz).mul(0.5).add(0.66))
+    // From afar no blade can be told from another, but their clumps, hollows and herbs still can: three sizes of them, so wide views are not bald.
+    const wide = smoothstep(28, 85, T.length(T.cameraPosition.sub(p))).toVar(), herb = (texture(air.noise, p.xz.mul(0.09).add(0.6)) as N).toVar(), tuft = (texture(air.noise, p.xz.mul(0.043)) as N).a, sward = mix(float(1), smoothstep(0.32, 0.68, herb.b.mul(0.5).add(tuft.mul(0.5))).mul(0.55).add(0.66), wide), lawn = mix(g, g.mul(vec3(0.72, 0.84, 0.78)), smoothstep(0.52, 0.66, herb.r.mul(0.6).add(big.b.mul(0.4))).mul(wide).mul(0.8)).mul(sward)
     const dirt = mix(pal.dirtLo, pal.dirtHi, di.z.mul(0.8).add(sm.r.mul(0.3))), peb = mix(pal.rockLo.mul(0.8), pal.rockHi.mul(0.85), pe.z).mul(mix(vec3(1), vec3(1.05, 0.95, 0.78), big.g)), st = wrap('rock', p, n, 0.3).toVar()
     const edge = (a: N, h: N) => smoothstep(0.36, 0.64, a.add(h.sub(0.5).mul(0.5))), wd = edge(L.x, di.z.mul(0.6).add(sm.b.mul(0.5))).toVar(), wp = edge(L.w, pe.z.mul(0.7).add(0.15)).toVar(), wr = smoothstep(steep + 0.07, steep - 0.07, n.y.add(st.w.sub(0.5).mul(0.22)).add(sm.g.sub(0.5).mul(0.2))).toVar()
     const moss = mix(pal.moss.mul(0.6), pal.mossHi, tu.z), wm = smoothstep(0.35, 0.65, L.y.add(tu.z.sub(0.5).mul(0.5)))
     let rock = mix(pal.rockLo, pal.rockHi, smoothstep(0.02, 1.0, st.w)) as N; rock = mix(rock, pal.rockTint.mul(st.w.add(0.3)), big.b.mul(0.5)); rock = mix(rock, moss, smoothstep(0.55, 0.75, n.y.mul(0.8).add(sm.b.mul(0.4))))
     const wet = L.z.max(pal.wet).toVar(), rough = mix(float(0.95), float(0.36), smoothstep(0.45, 1, wet))
-    let c = mix(mix(mix(mix(g, moss, wm.mul(0.8)), dirt, wd), peb, wp), rock, wr).mul(mix(float(1), float(0.42), wet)) as N
+    let c = mix(mix(mix(mix(lawn, moss, wm.mul(0.8)), dirt, wd), peb, wp), rock, wr).mul(mix(float(1), float(0.42), wet)) as N
     const d = (s: N, k: number) => vec3(s.x.sub(0.5), 0, s.y.sub(0.5).negate()).mul(k), flat = n.add(mix(mix(d(tu, 1.3), d(di, 1.5), wd), d(pe, 1.9), wp))
     m.colorNode = c; m.emissiveNode = c.mul(poolLight(p)); m.roughnessNode = rough; m.normalNode = worldNormal(normalize(mix(flat, st.xyz, wr))); return m
   }

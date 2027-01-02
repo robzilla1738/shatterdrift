@@ -1,5 +1,5 @@
 import type { Ev, Hero, Match } from '../core/types'
-import { mapArt } from './art'
+import { MAP_ART } from './art'
 import { FakeEye, fakeMap, fakeMatch } from './fake'
 import { UI, type Screen } from './ui'
 /** A match played by the true rules, every body a bot. */
@@ -8,7 +8,7 @@ async function realMatch(hero: string, map: string, seed: number) { const S = aw
 export default async function (canvas: HTMLCanvasElement, host: HTMLElement) {
   const q = new URLSearchParams(location.search), want = q.get('screen') ?? 'hud', map = q.get('map') === 'hollow' ? 'hollow' : 'crest', w = window as any
   const g = canvas.getContext('2d')!, im = new Image(), paint = () => { canvas.width = innerWidth; canvas.height = innerHeight; const k = Math.max(canvas.width / im.width, canvas.height / im.height); g.drawImage(im, (canvas.width - im.width * k) / 2, (canvas.height - im.height * k) / 2, im.width * k, im.height * k) }
-  im.src = q.get('bg') ?? 'data:image/svg+xml,' + encodeURIComponent(mapArt(map).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1024" ')); await im.decode(); paint()
+  im.src = q.get('bg') ?? MAP_ART[map]; await im.decode(); paint()
   const real = q.get('real') ? await realMatch(q.get('hero') ?? 'wren', map, +(q.get('seed') ?? 7)) : null, m: Match = real?.m ?? fakeMatch(map), eye = new FakeEye(), ui = new UI(host); addEventListener('resize', () => { paint(); eye.size() })
   const h = q.get('hero'); if (h) { if (!real) m.f[0].kind = h as 'wren'; ui.pick.hero = h as 'wren' } if (q.get('dev')) ui.use(q.get('dev') as 'pad'); if (q.get('place')) ui.setPref('hudPlace', q.get('place')); ui.pick.map = map
   ui.map(real?.data ?? fakeMap()); ui.begin(); ui.on('cue', (c) => { (w.cues ??= []).push(c.cue) }); ui.on('start', () => { ui.begin(); ui.show('hud') }); ui.on('relic', (r) => m.f[0].relics.push(r.id)); ui.on('quit', () => {})
