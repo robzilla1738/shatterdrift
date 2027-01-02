@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { T, type N } from '../../render/tsl'
 import { air, gust } from '../../render/air'
 import { CLOSE, copy, Copies, Heap, LeafMaterial, lerp, maps, MIDDLE, pal, place, placeDir, rng, STAND, WIDE, worldNormal, type Level, type Spot } from './kit'
+import { lean } from '../../render/lean'
 import { card, clearView, clearWay, leafEdge, sheetCut } from './plants'
 import { melting } from '../../render/melt'
 const { Fn, attribute, cameraPosition, float, length, mix, normalGeometry, normalize, positionGeometry, smoothstep, sin, texture, uv, varying, vec2, vec3, positionWorld } = T
@@ -69,6 +70,6 @@ function farFir() {
 function farShape(v: number) { const g = new THREE.BufferGeometry(), w = FIR_TILE.w / 2, h = FIR_TILE.h; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-w, 0, 0, w, 0, 0, w, h, 0, -w, h, 0]), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3)); const a = v / FIRS, b = (v + 1) / FIRS; g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([a, 1, b, 1, b, 0, a, 0]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeBoundingSphere(); return g }
 /** A wood. Spot.s = 1 is a 12 m tree. Spots are shared out among the three trees. */
 export function firs(spots: Spot[], q: Level) {
-  const root = new THREE.Group(), all: Copies[] = []; for (let v = 0; v < FIRS; v++) { const s = spots.filter((_, i) => i % FIRS === v); if (!s.length) continue; const mid = firShape(v, 1), dim = firShape(v, 2), lods: ConstructorParameters<typeof Copies>[0] = [{ geo: firShape(v, 0), mat: firMaterial(), to: q.treeNear, cast: false, also: [{ geo: mid, on: [CLOSE] }, { geo: dim, on: [STAND] }] }, { geo: mid, mat: firMaterial(), to: q.treeMid, cast: false, also: [{ geo: dim, on: [CLOSE, MIDDLE, WIDE] }] }]; if (maps.firA) lods.push({ geo: farShape(v), mat: farFir(), to: 1e4, cast: false }); else lods[1].to = 1e4; const c = new Copies(lods, s, 12, 20); all.push(c); root.add(c.root) }
+  const root = new THREE.Group(), all: Copies[] = [], many = lean.join >= 4 ? 1 : lean.join > 1 ? 2 : FIRS /* kinds of tree: each is three draws */; for (let v = 0; v < many; v++) { const s = spots.filter((_, i) => i % many === v); if (!s.length) continue; const mid = firShape(v, 1), dim = firShape(v, 2), lods: ConstructorParameters<typeof Copies>[0] = [{ geo: firShape(v, 0), mat: firMaterial(), to: q.treeNear, cast: false, also: [{ geo: mid, on: [CLOSE] }, { geo: dim, on: [STAND] }] }, { geo: mid, mat: firMaterial(), to: q.treeMid, cast: false, also: [{ geo: dim, on: [CLOSE, MIDDLE, WIDE] }] }]; if (maps.firA) lods.push({ geo: farShape(v), mat: farFir(), to: 1e4, cast: false }); else lods[1].to = 1e4; if (lean.join >= 4) lods.shift(); const c = new Copies(lods, s, 12, 20); all.push(c); root.add(c.root) }
   return { root, update: (e: THREE.Vector3, f: THREE.Frustum) => { for (const c of all) c.update(e, f) }, tris: () => all.reduce((a, c) => a + c.tris(), 0), dispose: () => { for (const c of all) c.dispose() } }
 }

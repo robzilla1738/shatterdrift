@@ -279,7 +279,7 @@ export class Hud {
     // Two heads in a line: the farther one's bar is lifted clear of the nearer one's.
     for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) { const p = this.tags[a], q = this.tags[b]; if (Math.abs(p.x - q.x) < (p.w + q.w) / 2 && Math.abs(p.y - q.y) < Math.min(p.h, q.h)) { const up = p.k < q.k ? p : q, lo = up === p ? q : p; up.y = lo.y - lo.h } }
     this.keep.length = 0; for (const q of this.boxes) this.keep.push(q)
-    for (let a = 0; a < n; a++) { const t = this.tags[a], q = this.names[a]; place(t.n, t.x, t.y, t.k); if (q) { q.x0 = t.x - t.w / 2; q.x1 = t.x + t.w / 2; q.y0 = t.y - t.h; q.y1 = t.y; this.keep.push(q) } }
+    for (let a = 0; a < n; a++) { const t = this.tags[a], q = this.names[a]; place(t.n, t.x, t.y, t.k); if (q) { q.x0 = t.x - t.w / 2; q.x1 = t.x + t.w / 2; q.y0 = t.y - t.h - 2.4 * u /* room for the metres under a sign */; q.y1 = t.y; this.keep.push(q) } }
     for (; n < this.tags.length; n++) { see(this.tags[n].n, 0); this.tags[n].id = -1 }
   }
   /** Where the fixed parts stand, once a second: signs over the field keep off them. */

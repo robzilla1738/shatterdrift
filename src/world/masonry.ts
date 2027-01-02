@@ -6,7 +6,7 @@ export type Hew = { /** Whole width, height, depth. */ size: [number, number, nu
 const key = (x: number, y: number, z: number) => `${Math.round(x * 500)},${Math.round(y * 500)},${Math.round(z * 500)}`
 /** A block standing on y = 0 about the middle of its foot. */
 export function hewn(o: Hew) {
-  const [W, H, D] = o.size, g = o.grid ?? 0.3, r = rng(o.seed ?? 1), bv = Math.min(o.bevel ?? 0.06, W * 0.4, H * 0.4, D * 0.4), worn = o.worn ?? 0.5, h = [W / 2, H / 2, D / 2], P: number[] = [], C: number[] = [], G: number[] = [], ix: number[] = [], off = (o.seed ?? 1) * 7.3, taper = o.taper ?? 0, tone = 0.74 + rng((o.seed ?? 1) * 7 + 3)() * 0.3 // no two blocks came from the same bed of rock
+  const [W, H, D] = o.size, g = (o.grid ?? 0.3) * (lean.join >= 4 ? 1.9 : lean.join > 1 ? 1.3 : 1), r = rng(o.seed ?? 1), bv = Math.min(o.bevel ?? 0.06, W * 0.4, H * 0.4, D * 0.4), worn = o.worn ?? 0.5, h = [W / 2, H / 2, D / 2], P: number[] = [], C: number[] = [], G: number[] = [], ix: number[] = [], off = (o.seed ?? 1) * 7.3, taper = o.taper ?? 0, tone = 0.74 + rng((o.seed ?? 1) * 7 + 3)() * 0.3 // no two blocks came from the same bed of rock
   const cuts = Array.from({ length: 1 + Math.round(worn * 3) }, (_, i) => { const n = new THREE.Vector3(r() < 0.5 ? -1 : 1, i ? r() * 1.6 - 0.5 : 0.5 + r() * 0.6, (r() - 0.5) * 1.6).normalize(), c = new THREE.Vector3(Math.sign(n.x) * h[0], Math.sign(n.y) * h[1], Math.sign(n.z || 1) * h[2]); return { n, d: n.dot(c) - (0.1 + r() * 0.34) * worn * Math.min(W, H) } }), p = new THREE.Vector3(), q = new THREE.Vector3()
   for (let f = 0; f < 6; f++) {
     const a = f >> 1, s = f % 2 ? 1 : -1, u = (a + 1) % 3, v = (a + 2) % 3, nu = Math.max(2, Math.round((h[u] * 2) / g)), nv = Math.max(2, Math.round((h[v] * 2) / g)), at = P.length / 3
@@ -48,5 +48,13 @@ export function ruin(W: number, H: number, D: number, seed: number, grid = 0.3, 
 /** Joins by area, `size` metres a side, so what is out of sight (or out of a shadow map) costs nothing. */
 export function joinNear(l: THREE.BufferGeometry[], size = 40) {
   size *= lean.join
-  const by = new Map<string, THREE.BufferGeometry[]>(); for (const g of l) { g.computeBoundingSphere(); const c = g.boundingSphere!.center, k = `${Math.floor(c.x / size)},${Math.floor(c.z / size)}`, a = by.get(k); if (a) a.push(g); else by.set(k, [g]) } return [...by.values()].map(join)
+  const by = new Map<string, THREE.BufferGeometry[]>(); for (const g of l) { g.computeBoundingSphere(); const c = g.boundingSphere!.center, k = lean.join >= 4 ? '' : `${Math.floor(c.x / size)},${Math.floor(c.z / size)}`, a = by.get(k); if (a) a.push(g); else by.set(k, [g]) } return [...by.values()].map(join)
+}
+
+/** For weaker machines: hewn stone that never moves becomes one shape for the whole land, ribs and kerbs and walls alike, with one amount of moss. `but`: what moves or hides by itself. */
+export function gather(root: THREE.Object3D, but: THREE.Object3D[] = []) {
+  if (lean.join <= 1) return; const l: THREE.Mesh[] = [], NEED = ['position', 'normal', 'color', 'gl', 'gt']
+  const walk = (o: THREE.Object3D) => { if (but.includes(o)) return; const m = o as THREE.Mesh; if (m.isMesh && m.visible && !Array.isArray(m.material) && m.material.userData.hewn && !m.children.length && NEED.every((k) => m.geometry.attributes[k])) l.push(m); for (const c of o.children) walk(c) }
+  root.updateMatrixWorld(true); walk(root); if (l.length < 2) return; for (const m of l) for (const k in m.geometry.attributes) if (!NEED.includes(k)) m.geometry.deleteAttribute(k)
+  const one = new THREE.Mesh(join(l.map((m) => laid(m.geometry, m.matrixWorld))), l[l.length >> 1].material); one.name = 'hewn'; one.castShadow = one.receiveShadow = true; for (const m of l) { m.removeFromParent(); m.geometry.dispose() } root.add(one)
 }

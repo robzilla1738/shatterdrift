@@ -57,7 +57,7 @@ const veil = (least: number) => {
 }
 /** The one see-through material: rgb already multiplied by cover. */
 export function glass(name: string, pos: N, frag: N, side: THREE.Side = THREE.DoubleSide, /** 1 where it must stay whole even before a face. */ whole: N | number = 0) {
-  const m = new THREE.MeshBasicNodeMaterial({ side, transparent: true, depthWrite: false, fog: false }); m.name = 'fx ' + name; m.positionNode = pos; m.fragmentNode = name === 'floors' ? frag : frag.mul(mix(veil(name === 'shells' ? 0.14 : name === 'bits' ? 0.16 : 0.3), 1, whole))
+  const m = new THREE.MeshBasicNodeMaterial({ side, transparent: true, depthWrite: false, fog: false }); m.name = 'fx ' + name; m.forceSinglePass = true /* three would draw every one twice, back then front; laid over with their own cover it looks the same */; m.positionNode = pos; m.fragmentNode = name === 'floors' ? frag : frag.mul(mix(veil(name === 'shells' ? 0.14 : name === 'bits' ? 0.16 : 0.3), 1, whole))
   m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation; m.blendSrc = m.blendSrcAlpha = THREE.OneFactor; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; return m
 }
 
