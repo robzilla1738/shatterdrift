@@ -1,0 +1,10 @@
+// Renders a bot fight through the game's own sound engine, offline, in headless Chromium. usage: node tools/audio/measure.mjs <out.f32> '{"map":"crest","hero":"wren","seed":5,"skip":60,"secs":60}'   (build first)
+// The file holds 12 channels of 32-bit floats at 48 kHz: master, music, effects, voice, air, interface. Read it with measure.py.
+import { createRequire } from 'node:module'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'
+const { chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright'), [out, opt] = process.argv.slice(2), root = process.env.DIST || 'dist', type = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.wasm': 'application/wasm' }
+const srv = http.createServer((q, s) => { const f = path.join(root, q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, d) => { const r = /bytes=(\d+)-(\d+)/.exec(q.headers.range ?? ''), h = { 'content-type': type[path.extname(f)] || 'application/octet-stream' }; if (e) { s.writeHead(404); return s.end() } if (r && !process.env.WHOLE) { s.writeHead(206, { ...h, 'content-range': `bytes ${r[1]}-${r[2]}/${d.length}` }); return s.end(d.subarray(+r[1], +r[2] + 1)) } s.writeHead(200, h); s.end(d) }) }).listen(0)
+const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }); const p = await b.newPage(); p.on('pageerror', (e) => console.log('PAGE ERROR', e.message)); p.on('console', (m) => m.type() === 'error' && console.log('error', m.text().slice(0, 500)))
+try {
+  await p.goto(`http://localhost:${srv.address().port}/?scene=audio`); await p.waitForFunction('window.ready', null, { timeout: 60000 }); const t = Date.now(), r = await p.evaluate((o) => window.meter(o), JSON.parse(opt)); console.log('rendered in', Date.now() - t, 'ms; most voices', r.most); console.log(r.log.join('\n'))
+  const f = fs.openSync(out, 'w'); for (let i = 0; i < r.frames; i += 240000) fs.writeSync(f, Buffer.from(await p.evaluate((i) => window.slice(i, 240000), i), 'base64')); fs.closeSync(f)
+} finally { await b.close(); srv.close() }
