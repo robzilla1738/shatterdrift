@@ -6,7 +6,7 @@ const { uniform, uv, length, smoothstep, vec4, vec3, atan, fract } = T, clamp = 
 export class Mark {
   private show = uniform(0) as N; private m: THREE.Mesh; private on = 0
   constructor(private scene: THREE.Scene) {
-    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }), q = uv().sub(0.5).mul(2) as N, r = length(q) as N, ring = smoothstep(0.86, 0.92, r).mul(smoothstep(1, 0.95, r)) as N, tick = smoothstep(0.5, 0.56, r).mul(smoothstep(0.84, 0.8, r)).mul(smoothstep(0.1, 0.07, fract(atan(q.y, q.x).div(6.2832).mul(4).add(0.5)).sub(0.5).abs())) as N, dot = smoothstep(0.14, 0.08, r) as N
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }), q = uv().sub(0.5).mul(2) as N, r = length(q) as N, ring = smoothstep(0.86, 0.92, r).mul(smoothstep(1, 0.95, r)) as N, tick = smoothstep(0.5, 0.56, r).mul(smoothstep(0.84, 0.8, r)).mul(smoothstep(0.1, 0.07, fract(atan(q.y, q.x).div(6.2832).mul(4).add(0.5)).sub(0.5).abs())) as N, dot = smoothstep(0.14, 0.08, r) as N
     mat.colorNode = vec4(vec3(1.5, 1.75, 1.9), ring.add(tick).add(dot).clamp(0, 1).add(smoothstep(1, 0.2, r).mul(0.1)).mul(this.show)); this.m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); this.m.renderOrder = 6; this.m.visible = false; this.m.frustumCulled = false; scene.add(this.m)
   }
   frame(dt: number, eye: Eye, yours: boolean) {

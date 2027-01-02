@@ -43,6 +43,8 @@ export class Sun {
   set(color: THREE.ColorRepresentation, power: number) { this.light.color.set(color); this.light.intensity = power; air.sunColor.value.set(color).multiplyScalar(power); air.sunDir.value.copy(this.dir) }
   /** Every shadow map is redrawn in the next frames, one of the wide ones at a time (something large moved). */
   redraw() { for (const p of this.node.parts) p.wait = 1e6 }
+  /** All the maps at once in the very next picture, for warming. */
+  every() { for (const p of this.node.parts) p.lamp.shadow.needsUpdate = true }
   follow(eye: THREE.Vector3, look: THREE.Vector3) {
     M.lookAt(this.dir, _c.set(0, 0, 0), UP); _r.setFromMatrixColumn(M, 0); _u.setFromMatrixColumn(M, 1); _f.set(look.x, look.y * 0.3, look.z).normalize(); this.node.ax.value.copy(_r); this.node.ay.value.copy(_u); 
     let one = false; turn.busy = false // at most one of the wider maps a frame, the one that has waited longest against its turn

@@ -35,3 +35,6 @@ export function shade(key: string, ms: THREE.SkinnedMesh[], look: unknown) {
 }
 /** A round place that always holds the figure, so it is left out when behind the lens; measured from the soles. */
 export const around = (m: THREE.SkinnedMesh, h: number, r: number) => { m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h, 0), r); m.frustumCulled = true }
+
+/** Bones carry nothing to draw, yet every picture would look through all of them for something: they are shut off from that. They still move. */
+export const hushBones = (fig: THREE.Object3D) => { const full = (o: THREE.Object3D): boolean => (o as THREE.Mesh).isMesh || (o as THREE.Light).isLight || o.children.some(full), walk = (o: THREE.Object3D) => { if ((o as THREE.Bone).isBone && !full(o)) o.visible = false; else for (const c of o.children) walk(c) }; walk(fig) }
