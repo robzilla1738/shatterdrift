@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { Quality } from '../../core/types'
+import { standingFirs } from './chance'
 import { Copies, FAR, LEVELS, MID, NEAR, noise2, SMALL, Spot, frustumOf, onlySmall, loadKit, rng, STAND, stones, type Area, type Level, type Mask } from './kit'
 import { fine, stoneMaterial, type StoneOpts } from './stone'
 import { Terrain, type TerrainOpts } from './terrain'
@@ -41,7 +42,7 @@ export class Nature {
   /** Strews a kind over an area: `density` per square metre where the mask is 1. Plants keep to ground that bears grass unless `bare`. */
   scatter(kind: PlantKind | 'fir', mask: Mask, density: number, area: Area = this.land.area, o: { size?: [number, number]; seed?: number; bare?: boolean; gap?: number; clump?: number } = {}) { const s = this.spots(mask, density * (kind === 'fir' ? 1 : this.q.plants), area, { ...o, lean: kind === 'fir' ? 0 : 0.6, sink: kind === 'fir' ? 0.1 : 0.01, bare: o.bare ?? kind === 'fir' }); return this.plant(kind, s) }
   /** The same at given spots. */
-  plant(kind: PlantKind | 'fir', spots: Spot[]) { if (kind === 'fir') { for (const s of spots) this.addSolid(this.post, new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion(), new THREE.Vector3(s.s, s.s, s.s)), 2); return this.own(firs(spots, this.q)) } const p = this.own(plants(kind, spots, this.q)); p.root.name = kind; if (kind !== 'shrub') onlySmall(p.root); return p }
+  plant(kind: PlantKind | 'fir', spots: Spot[]) { if (kind === 'fir') { for (const s of spots) this.addSolid(this.post, new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion(), new THREE.Vector3(s.s, s.s, s.s)), 2); const w = firs(spots, this.q), gone = w.dispose; standingFirs.push(...spots); w.dispose = () => { gone(); const l = new Set<unknown>(spots), k = standingFirs.filter((s) => !l.has(s)); standingFirs.length = 0; standingFirs.push(...k) }; return this.own(w) } const p = this.own(plants(kind, spots, this.q)); p.root.name = kind; if (kind !== 'shrub') onlySmall(p.root); return p }
   private post = new THREE.CylinderGeometry(0.16, 0.26, FIR_H * 0.5, 6, 1, true).translate(0, FIR_H * 0.25, 0)
   /** Spots by chance: even first, then thinned by the mask. */
   spots(mask: Mask, density: number, A: Area = this.land.area, o: { size?: [number, number]; seed?: number; bare?: boolean; gap?: number; lean?: number; sink?: number; clump?: number } = {}) {

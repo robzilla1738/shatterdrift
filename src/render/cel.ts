@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu'
+import { melting } from './melt'
 import { T, type N } from './tsl'
 import { air } from './air'
 // How people are drawn: clean bands of light with a coloured shadow, a warm edge where they meet, drawn highlights, a rim, and an ink line round the shape.
-const { Fn, attribute, cameraPosition, cameraProjectionMatrix, diffuseColor, float, fwidth, interleavedGradientNoise, lightViewPosition, max, min, mix, modelViewMatrix, normalLocal, normalMap, normalView, normalWorld, output, positionLocal, positionView, positionViewDirection, positionWorld, reflect, screenCoordinate, screenSize, smoothstep, texture, transformNormalToView, uniform, uv, vec2, vec3, vec4 } = T
+const { Fn, attribute, cameraPosition, cameraProjectionMatrix, diffuseColor, float, fwidth, lightViewPosition, max, min, mix, modelViewMatrix, normalLocal, normalMap, normalView, normalWorld, output, positionLocal, positionView, positionViewDirection, positionWorld, reflect, screenCoordinate, screenSize, smoothstep, texture, transformNormalToView, uniform, uv, vec2, vec3, vec4 } = T
 
 export type CelKind = 'skin' | 'cloth' | 'leather' | 'metal' | 'hair' | 'crystal' | 'stone' | 'eye'
 /** What changes on one body while it lives. Put one on all its meshes with setLook; write to it freely, no rebuilds. */
@@ -35,12 +36,9 @@ const KIND: Record<CelKind, K> = {
 }
 
 const sat = (c: N, s: N | number) => { const l = c.dot(vec3(0.2126, 0.7152, 0.0722)); return max(mix(vec3(l), c, s), 0) }
-/** True where a dissolving or fading body still shows. */
-const shows = Fn(() => {
-  const n = (texture(air.noise, positionWorld.xy.mul(0.31).add(positionWorld.z.mul(0.27))).level(0) as N).a
-  const near = smoothstep(0.35, 0.95, positionView.z.negate()), d = interleavedGradientNoise(screenCoordinate.xy)
-  return n.greaterThan(look.dissolve.mul(1.02).sub(0.01)).and(d.lessThan(near.mul(look.fade).mul(1.01).sub(0.005)))
-})
+/** True where a dissolving body still shows, and how much is kept of one that fades before the lens or in the hero's way. */
+const shows = () => (texture(air.noise, positionWorld.xy.mul(0.31).add(positionWorld.z.mul(0.27))).level(0) as N).a.greaterThan(look.dissolve.mul(1.02).sub(0.01)) as N
+const kept = () => smoothstep(0.35, 0.95, positionView.z.negate()).mul(look.fade) as N
 const burn = () => { const n = (texture(air.noise, positionWorld.xy.mul(0.31).add(positionWorld.z.mul(0.27))).level(0) as N).a; return smoothstep(0.07, 0, n.sub(look.dissolve)).mul(smoothstep(0, 0.02, look.dissolve)) }
 
 class CelLighting extends (THREE.LightingModel as any) {
@@ -130,7 +128,7 @@ export class CelMaterial extends THREE.NodeMaterial {
     if (o.ormMap) { const t = texture(o.ormMap) as N; this.ao = t.r; this.rough = t.g; this.metalNode = t.b } else this.rough = uniform(o.roughness ?? 0.5)
     const e: N = o.emissiveNode ?? (o.emissiveMap ? (texture(o.emissiveMap) as N).rgb.mul(uniform(new THREE.Color(o.emissive ?? 0xffffff))) : o.emissive !== undefined ? uniform(new THREE.Color(o.emissive)) : null)
     const fire = look.dissolveColor.mul(burn()).mul(6); ;(this as any).emissiveNode = e ? e.mul(o.emissivePower ?? 2.5).mul(look.glow).add(fire) : fire
-    this.maskNode = shows(); this.inkColor = (c as N).rgb ?? c
+    melting(this, kept(), shows()); this.inkColor = (c as N).rgb ?? c
   }
   setupPosition(b: any) { if (this.bend) positionLocal.assign(this.bend(positionLocal)); return super.setupPosition(b) }
   setupLightingModel() { return new CelLighting(this) as any }
@@ -151,7 +149,7 @@ class InkMaterial extends THREE.NodeMaterial {
     super(); this.lights = false; this.side = THREE.BackSide; this.w = uniform(o.width ?? 2.6)
     const c: N = o.color !== undefined ? uniform(new THREE.Color(o.color)) : (src as CelMaterial)?.inkColor ?? uniform((src as any)?.color ?? new THREE.Color(0x333333)), k = o.dark ?? 0.8
     const deep = sat((c as N).rgb ?? c, 1.25).mul(mix(0.3, 0.06, k)).add(vec3(0.006, 0.007, 0.013)).mul(mix(vec3(1), air.shade.mul(1.3), 0.4)).mul(air.skyColor.g.mul(0.9).add(0.25).min(1))
-    this.colorNode = deep.add(look.dissolveColor.mul(burn()).mul(4)).add(look.team.mul(look.teamAmt).mul(0.05)).add(look.team.mul(look.mark).mul(0.42)); this.maskNode = shows()
+    this.colorNode = deep.add(look.dissolveColor.mul(burn()).mul(4)).add(look.team.mul(look.teamAmt).mul(0.05)).add(look.team.mul(look.mark).mul(0.42)); melting(this, kept(), shows())
   }
   customProgramCacheKey() { return super.customProgramCacheKey() + (this.tapered ? 't' : '') }
   setupPositionView() {

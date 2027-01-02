@@ -5,6 +5,9 @@ import { T, type N } from '../render/tsl'
 import { air } from '../render/air'
 import { rng } from './nature/chance'
 import { boneMaterial } from './nature/cliff'
+import { clearWay } from './nature/plants'
+import { melting } from '../render/melt'
+import { cutGem, gemMaterial } from './gems'
 import { at, hewn, join, joinNear, laid } from './masonry'
 import { Props } from './props'
 import { standing } from './standing'
@@ -35,7 +38,7 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
     if (p.kind === 'camp') for (let k = 0; k < (o.props ? 5 : 8); k++) { const a = (k / (o.props ? 5 : 8)) * 6.2832 + r() * 0.5, q = 3.5 + r() * 1.1; put(hewn({ size: [0.6 + r() * 0.5, 0.4 + r() * 0.5, 0.5 + r() * 0.3], seed: i * 50 + k, grid: 0.2, worn: 0.9 }), at(x + Math.sin(a) * q, Y(a, q) - 0.2, z + Math.cos(a) * q, r() * 6, r() * 0.5 - 0.25, r() * 0.5 - 0.25)) }
   })
   if (d.rails.length) root.add(railing(d.rails.map((r) => r.pts), land, o.moss ?? 0.5, stone))
-  if (stone.length) { const mat = boneMaterial(o.moss ?? 0.5); for (const q of joinNear(stone, 60)) { const m = new THREE.Mesh(q, mat); m.castShadow = m.receiveShadow = true; m.name = 'kerbs'; root.add(m) } }
+  if (stone.length) { const mat = boneMaterial(o.moss ?? 0.5); melting(mat, clearWay()); for (const q of joinNear(stone, 60)) { const m = new THREE.Mesh(q, mat); m.castShadow = m.receiveShadow = true; m.name = 'kerbs'; root.add(m) } }
   // ── carved things: all of one place is one shape, near and far ──
   const stands: { c: V3; i: number; near: THREE.Group }[] = [], P = o.props, S3 = Array.from({ length: MAX }, () => new THREE.Vector4(1, 0, 0, 0)), u3 = uniformArray(S3) as N
   if (P) {
@@ -69,22 +72,17 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
     m.colorNode = Fn(() => { const s = u1.element(a.z.add(0.5).toInt()).toVar(), V = normalize(cameraPosition.sub(positionWorld)), q = abs((T.normalWorld as N).xz.normalize().dot(V.xz.normalize())).toVar(), f = q.pow(2.4).mul(0.55).add(q.pow(14).mul(0.9)), far = length(cameraPosition.xz.sub(positionWorld.xz)), n = (texture(air.noise, vec2(a.x.mul(0.5), a.y.mul(0.32).sub(air.time.mul(0.05)))) as N).g, n2 = (texture(air.noise, vec2(a.x, a.y.mul(0.9).sub(air.time.mul(0.11)))) as N).a; return vec4(s.rgb.mul(f).mul(a.y.oneMinus().pow(1.8)).mul(n.mul(0.75).add(smoothstep(0.6, 0.8, n2).mul(0.5)).add(0.06)).mul(0.42).mul(s.a).mul(glow).mul(haze()).mul(smoothstep(4, 20, far).mul(0.96).add(0.04)).mul(smoothstep(1.2, 3, far)), 1) })() as N
     const o3 = new THREE.Mesh(g, m); o3.renderOrder = 4; o3.name = 'beams'; root.add(o3)
   }
-  // ── signs afloat: a cut gem for a well, a broken crown, a shrine's star, sparks over the anvil, shards at a camp ──
+  // ── signs afloat: a cut crystal over a well, sparks over the anvil, shards at a camp. They dwindle and rise out of the way of whoever comes near ──
   {
-    const P: number[] = [], NN: number[] = [], A: number[] = [], C: number[] = [], add = (g: THREE.BufferGeometry, m: THREE.Matrix4, i: number, cx: number, cy: number, cz: number, spin: number) => { const q = (g.index ? g.toNonIndexed() : g).applyMatrix4(m); q.computeVertexNormals(); const p = q.attributes.position, n = q.attributes.normal; for (let k = 0; k < p.count; k++) { P.push(p.getX(k), p.getY(k), p.getZ(k)); NN.push(n.getX(k), n.getY(k), n.getZ(k)); A.push(cx, cy, cz, i); C.push(spin, (i * 0.37) % 1) } }
-    const gem = (w: number, h: number) => new THREE.CylinderGeometry(0, w, h * 0.55, 6).translate(0, h * 0.275, 0), pair = (w: number, h: number, m: THREE.Matrix4, i: number, c: V3, spin: number) => { add(gem(w, h), m, i, c.x, c.y, c.z, spin); add(gem(w, h * 0.8).rotateX(Math.PI), m, i, c.x, c.y, c.z, spin) }
-    places.forEach((p, i) => { const b = land(p.p.x, p.p.z), c = { x: p.p.x, y: b + (p.kind === 'crown' ? 4.6 : p.kind === 'shrine' ? 1.75 : p.kind === 'anvil' ? 2.3 : 1.9), z: p.p.z }, r = rng(i + 20)
-      if (p.kind === 'well') { pair(0.3, 1.15, at(0, 0, 0), i, c, 0.8); for (let k = 0; k < 3; k++) { const a = k * 2.094; pair(0.09, 0.42, at(Math.sin(a) * 0.62, -0.1, Math.cos(a) * 0.62, a, 0, 0.25), i, c, -1.3) } }
-      if (p.kind === 'crown' && !P) for (let k = 0; k < 9; k++) { const a = (k / 9) * 6.2832, h = k % 3 === 0 ? 1.5 : 0.95; add(new THREE.BoxGeometry(0.62, 0.34, 0.2), at(Math.sin(a) * 1.15, 0, Math.cos(a) * 1.15, a), i, c.x, c.y, c.z, 0.5); add(new THREE.CylinderGeometry(0, 0.27, h, 4).scale(1, 1, 0.5), at(Math.sin(a) * 1.18, 0.2 + h / 2, Math.cos(a) * 1.18, a, 0.1), i, c.x, c.y, c.z, 0.5) }
-      if (p.kind === 'shrine' && !P) { pair(0.24, 0.9, at(0, 0, 0), i, c, 0.9); for (let k = 0; k < 6; k++) { const a = k * 1.0472; pair(0.06, 0.34, at(Math.sin(a) * 0.55, Math.sin(k * 2) * 0.12, Math.cos(a) * 0.55, 0, 0, 0), i, c, k % 2 ? 1.6 : -1.1) } }
-      if (p.kind === 'anvil') for (let k = 0; k < 3; k++) { const a = k * 2.094; pair(0.12, 0.5, at(Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5), i, c, 0.7) }
-      if (p.kind === 'camp') for (let k = 0; k < 9; k++) { const a = (k / 9) * 6.2832 + r() * 0.6, q = 3.2 + r() * 1.6, x = p.p.x + Math.sin(a) * q, z = p.p.z + Math.cos(a) * q, h = 0.5 + r() * 1.0; add(gem(0.12 + h * 0.12, h * 1.8), at(0, 0, 0, r() * 6, (r() - 0.3) * 0.7, (r() - 0.5) * 0.8), i, x, land(x, z) - 0.08, z, 0) }
+    const G = cutGem(), C = new THREE.Matrix4()
+    places.forEach((p, i) => { const b = land(p.p.x, p.p.z), c = { x: p.p.x, y: b + (p.kind === 'crown' ? 4.6 : p.kind === 'shrine' ? 1.75 : p.kind === 'anvil' ? 2.3 : 1.9), z: p.p.z }, r = rng(i + 20), own = (i * 0.37) % 1
+      if (p.kind === 'well') { G.add(0.34, 1.16, C, i, c, 0.8, own, 8); for (let k = 0; k < 3; k++) { const a = k * 2.094; G.add(0.085, 0.38, at(Math.sin(a) * 0.62, -0.1, Math.cos(a) * 0.62, a, 0, 0.25), i, c, -1.3, own, 5) } }
+      if (p.kind === 'crown' && !o.props) for (let k = 0; k < 9; k++) { const a = (k / 9) * 6.2832; G.add(0.2, k % 3 === 0 ? 1.5 : 0.95, at(Math.sin(a) * 1.18, 0.3, Math.cos(a) * 1.18, a, 0.1), i, c, 0.5, own, 6) }
+      if (p.kind === 'shrine' && !o.props) { G.add(0.24, 0.9, C, i, c, 0.9, own, 6); for (let k = 0; k < 6; k++) { const a = k * 1.0472; G.add(0.06, 0.34, at(Math.sin(a) * 0.55, Math.sin(k * 2) * 0.12, Math.cos(a) * 0.55), i, c, k % 2 ? 1.6 : -1.1, own, 5) } }
+      if (p.kind === 'anvil') for (let k = 0; k < 3; k++) { const a = k * 2.094; G.add(0.11, 0.48, at(Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5), i, c, 0.7, own, 5) }
+      if (p.kind === 'camp') for (let k = 0; k < 9; k++) { const a = (k / 9) * 6.2832 + r() * 0.6, q = 3.2 + r() * 1.6, x = p.p.x + Math.sin(a) * q, z = p.p.z + Math.cos(a) * q, h = 0.5 + r() * 1.0; G.add(0.12 + h * 0.1, h * 1.5, at(0, h * 0.3, 0, r() * 6, (r() - 0.3) * 0.7, (r() - 0.5) * 0.8), i, { x, y: land(x, z) - 0.08, z }, 0, own, 6) }
     })
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(NN), 3)); g.setAttribute('sa', new THREE.BufferAttribute(new Float32Array(A), 4)); g.setAttribute('sc', new THREE.BufferAttribute(new Float32Array(C), 2))
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.18, metalness: 0, flatShading: false }); m.name = 'signs'; const sa = attribute('sa', 'vec4') as N, sc = attribute('sc', 'vec2') as N, an = air.time.mul(sc.x), rot = (v: N) => vec3(v.x.mul(cos(an)).add(v.z.mul(sin(an))), v.y, v.z.mul(cos(an)).sub(v.x.mul(sin(an)))), s = u1.element(sa.w.add(0.5).toInt()) as N, size = mix(float(0.0), float(1), smoothstep(0.02, 0.5, s.a)) as N, hov = sc.x.notEqual(0).select(sin(air.time.mul(1.4).add(sc.y.mul(40))).mul(0.12), 0)
-    m.positionNode = rot(positionGeometry).mul(size).add(sa.xyz).add(vec3(0, hov, 0)); const wn = varying(rot(T.normalGeometry)) as N; m.normalNode = (T.cameraViewMatrix as N).transformDirection(normalize(wn)); const col = varying(s) as N, V = normalize(cameraPosition.sub(positionWorld)) as N, rim = float(1).sub(abs(V.dot(normalize(wn)))).pow(2)
-    m.colorNode = col.rgb.mul(0.22).add(0.02); m.emissiveNode = col.rgb.mul(rim.mul(1.3).add(0.34)).add(col.rgb.add(0.25).mul(smoothstep(0.75, 1, abs(normalize(wn).dot(normalize(vec3(0.5, 0.6, 0.4)))))).mul(0.9)).mul(glow).mul(col.a.mul(0.9).add(0.1))
-    const o3 = new THREE.Mesh(g, m); o3.frustumCulled = false; o3.castShadow = false; o3.name = 'signs'; root.add(o3)
+    const o3 = new THREE.Mesh(G.geo(), gemMaterial((i) => u1.element(i), glow)); o3.frustumCulled = false; o3.castShadow = false; o3.name = 'signs'; root.add(o3)
   }
   root.add(banners(d, land, o.flags ?? []))
   const winds = spirals(d.geysers, o.wind ?? glow); root.add(winds)
@@ -120,11 +118,11 @@ function banners(d: MapData, land: (x: number, z: number) => number, flags: Flag
     const y = land(f.x, f.z), fx = Math.sin(f.yaw), fz = Math.cos(f.yaw), b = P.length / 3, nu = 2, nv = 7, L = f.h * 0.5; if (!(y > -20)) continue; poles.push(new THREE.CylinderGeometry(0.03, 0.055, f.h, 5).translate(f.x, y + f.h / 2 - 0.1, f.z), new THREE.ConeGeometry(0.07, 0.3, 5).translate(f.x, y + f.h + 0.05, f.z))
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = i / nu, v = j / nv, w = 0.5 * (1 - v * 0.72), tail = v > 0.99 ? Math.abs(u - 0.5) * 0.5 : 0; P.push(f.x + fz * (u * w + 0.04), y + f.h - 0.12 - v * L - tail * 0.6, f.z - fx * (u * w + 0.04)); U.push(u, v, fx * 1.6, fz * 1.6); C.push(f.c.r, f.c.g, f.c.b); if (i < nu && j < nv) { const q = b + j * (nu + 1) + i; ix.push(q, q + nu + 1, q + 1, q + 1, q + nu + 1, q + nu + 2) } }
   }
-  if (!poles.length) return root; const wood = new THREE.Mesh(join(poles), new THREE.MeshStandardNodeMaterial({ color: 0x6b5233, roughness: 0.6, metalness: 0.25 })); wood.name = 'poles'
+  if (!poles.length) return root; const wood = new THREE.Mesh(join(poles), new THREE.MeshStandardNodeMaterial({ color: 0x6b5233, roughness: 0.6, metalness: 0.25 })); melting(wood.material, clearWay(0.6, 2, 1.1)); wood.name = 'poles'
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('bu', new THREE.BufferAttribute(new Float32Array(U), 4)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3)); g.setIndex(ix); g.computeVertexNormals(); g.computeBoundingSphere()
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.85 }), b = attribute('bu', 'vec4') as N, w = sin(b.y.mul(5).sub(air.time.mul(2.6)).add(b.x.mul(1.3)).add(positionGeometry.x)).mul(b.y).mul(0.16).add(b.y.pow(2).mul(0.22)) as N, v = varying(b) as N, c = varying(attribute('color', 'vec3')) as N; m.name = 'banner'; m.positionNode = positionGeometry.add(vec3(b.z, 0, b.w).mul(w))
   const p = vec2(v.x.sub(0.5), v.y.sub(0.42).mul(2.4)), d1 = p.x.abs().add(p.y.abs()) as N, mark = smoothstep(0.012, 0, abs(d1.sub(0.3)).sub(0.022)).add(smoothstep(0.012, 0, d1.sub(0.13))), hem = smoothstep(0.43, 0.445, p.x.abs()).mul(smoothstep(0.485, 0.475, p.x.abs())), fold = sin(v.y.mul(5).sub(air.time.mul(2.6)).add(v.x.mul(1.3))).mul(v.y).mul(0.16).add(0.9)
-  m.colorNode = mix(c.mul(0.42).add(0.015), vec3(0.85, 0.62, 0.28), mark.add(hem).clamp(0, 1)).mul(fold); m.emissiveNode = c.mul(0.05); const cloth = new THREE.Mesh(g, m); cloth.castShadow = cloth.receiveShadow = true; cloth.name = 'banners'; root.add(wood, cloth); return root
+  m.colorNode = mix(c.mul(0.42).add(0.015), vec3(0.85, 0.62, 0.28), mark.add(hem).clamp(0, 1)).mul(fold); m.emissiveNode = c.mul(0.05); melting(m, clearWay(1, 3, 1.5)); const cloth = new THREE.Mesh(g, m); cloth.castShadow = cloth.receiveShadow = true; cloth.name = 'banners'; root.add(wood, cloth); return root
 }
 
 /** Wind spirals: ribbons of pale green air winding upward, with a skirt of dust at the foot. One draw. */
