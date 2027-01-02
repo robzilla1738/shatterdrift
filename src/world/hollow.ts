@@ -30,8 +30,8 @@ const seen = (x: number, z: number) => {
 /** How the ravine's stone is broken (see `hewn.webp`). */
 const HEWN = { map: 'hewn', scale: 0.36 } as const
 const night = () => {
-  const k: [keyof typeof pal, number, number, number][] = [['root', 0.008, 0.019, 0.009], ['leaf', 0.036, 0.084, 0.028], ['tip', 0.135, 0.232, 0.092], ['dry', 0.150, 0.172, 0.090], ['lush', 0.026, 0.086, 0.034], ['moss', 0.034, 0.060, 0.018], ['mossHi', 0.092, 0.140, 0.042], ['rockLo', 0.018, 0.020, 0.024], ['rockHi', 0.300, 0.316, 0.340], ['rockTint', 0.125, 0.135, 0.145], ['dirtLo', 0.030, 0.028, 0.026], ['dirtHi', 0.100, 0.096, 0.084], ['fir', 0.62, 0.80, 0.62], ['frond', 0.38, 0.64, 0.46], ['carved', 0.50, 0.54, 0.55]], was = k.map(([n]) => pal[n].value.clone()), glow = pal.glow.value, sheen = pal.sheen.value
-  for (const [n, r, g, b] of k) pal[n].value.setRGB(r, g, b); pal.glow.value = 1; pal.sheen.value = 0.14; return () => { k.forEach(([n], i) => pal[n].value.copy(was[i])); pal.glow.value = glow; pal.sheen.value = sheen }
+  const k: [keyof typeof pal, number, number, number][] = [['root', 0.008, 0.019, 0.009], ['leaf', 0.036, 0.084, 0.028], ['tip', 0.135, 0.232, 0.092], ['dry', 0.150, 0.172, 0.090], ['lush', 0.026, 0.086, 0.034], ['moss', 0.034, 0.060, 0.018], ['mossHi', 0.092, 0.140, 0.042], ['rockLo', 0.018, 0.020, 0.024], ['rockHi', 0.300, 0.316, 0.340], ['rockTint', 0.125, 0.135, 0.145], ['dirtLo', 0.030, 0.028, 0.026], ['dirtHi', 0.100, 0.096, 0.084], ['fir', 0.62, 0.80, 0.62], ['frond', 0.38, 0.64, 0.46], ['carved', 0.50, 0.54, 0.55]], was = k.map(([n]) => pal[n].value.clone()), glow = pal.glow.value, sheen = pal.sheen.value, fill = pal.firFill.value
+  for (const [n, r, g, b] of k) pal[n].value.setRGB(r, g, b); pal.glow.value = 1; pal.sheen.value = 0.14; pal.firFill.value = 0.5; return () => { k.forEach(([n], i) => pal[n].value.copy(was[i])); pal.glow.value = glow; pal.sheen.value = sheen; pal.firFill.value = fill }
 }
 
 export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality): Promise<MapView> {
@@ -83,7 +83,8 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   shine('mushroom', dry((x, z) => (open(x, z) ? Math.max(sstep(4.5, 1.8, ravine(x, z)), sstep(2.6, 1.3, ground(x, z)) * 0.5, sstep(2.2, 0.9, stream.edge(x, z)) * 0.5) * sstep(0.56, 0.68, noise2(x * 0.3 + 9, z * 0.3)) : 0)), 0.5, [0.9, 2.1])
   n.scatter('fir', (x, z) => (open(x, z) && ground(x, z) > 3 ? sstep(6.5, 3.2, ravine(x, z)) * (ravine(x, z) > 2.2 ? 1 : 0) * (z > -24 ? 1 : 0) * (SPAWNS.every(([a, b]) => pathDist(Math.abs(x), z, [{ x: a + 4, z: b + 3 }, { x: a * 0.62, z: b * 0.55 }]).d > 4.5) ? 1 : 0) * sstep(8, 14, Math.abs(x)) * (CARVINGS.some((c) => hyp(x - c.x * 0.93, z - c.z * 0.93) < c.r + 1.6) ? 0 : 1) : 0), 0.07, A, { size: [0.75, 1.45], gap: 3.1, seed: 12 })
 
-  lit.push({ x: CRYSTAL.x, y: cy + 0.8, z: CRYSTAL.z, r: 10, c: [0.15, 1.5, 0.55] }); const dark = paintPools(lit, NEAR, turfY)
+  lit.push({ x: CRYSTAL.x, y: cy + 0.8, z: CRYSTAL.z, r: 10, c: [0.15, 1.5, 0.55] }); for (const k of [-1, 1]) lit.push({ x: k * 40, y: turfY(k * 40, 23) + 0.3, z: 23, r: 11, c: [0.62, 0.66, 0.50] }) // a pale ground where each squad arrives: dark figures stand out on it
+  const dark = paintPools(lit, NEAR, turfY)
 
   // Loose pieces: each its own ground and rock, ready to go.
   const pieces = PIECES.map((p, i) => {
@@ -94,7 +95,8 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
 
   // Mist: banks welling out of the gulf, and thin ones asleep on the turf under the walls.
   { const B = { x: -56, z: -112, w: 112, d: 152 }, R = rng(3), deep = n.spots((x, z) => (ravine(x, z) > 2 ? sstep(1.5, -2.5, firm(x, z)) : 0), 0.016, B, { size: [9, 19], bare: true, seed: 61 }), low = n.spots((x, z) => (ravine(x, z) > 1 && ground(x, z) > 0 ? 0.25 + 0.75 * Math.max(sstep(9, 2, ravine(x, z)), sstep(5, 0.5, ground(x, z))) : 0), 0.012 * n.q.mist, B, { size: [6, 12], bare: true, seed: 62 })
-    for (const s of deep) s.y = -9 + R() * 8.5; for (const [i, f] of FALLS.entries()) for (let k = 0; k < 3; k++) { const q = new Spot(f.top.x + Math.sin(f.yaw) * (2 + k), Math.max(-9, f.top.y - f.drop) + k * 0.8 - 0.5, f.top.z + Math.cos(f.yaw) * (2 + k), i ? 9 : 5, 0); (i ? deep : low).push(q) } for (const [l, k] of [[deep, 0.72], [low, 0.32]] as const) { const o = n.own(mistCards(land, l, { strength: k, color: 0xc4d4ea, lit: 1 }), 'mist'); o.root.traverse((q) => q.layers.set(7)) } }
+    for (const s of deep) s.y = -9 + R() * 8.5; low.push(...n.spots((x, z) => sstep(2, 4, ravine(x, z)) * sstep(10, 6, ravine(x, z)) * (ground(x, z) > -1 ? 1 : 0), 0.0075 * n.q.mist, B, { size: [15, 25], bare: true, gap: 7, seed: 63 })); // great veils asleep at the foot of the walls: they set one distance off from the next
+    for (const [i, f] of FALLS.entries()) for (let k = 0; k < 3; k++) { const q = new Spot(f.top.x + Math.sin(f.yaw) * (2 + k), Math.max(-9, f.top.y - f.drop) + k * 0.8 - 0.5, f.top.z + Math.cos(f.yaw) * (2 + k), i ? 9 : 5, 0); (i ? deep : low).push(q) } for (const [l, k] of [[deep, 0.78], [low, 0.44]] as const) { const o = n.own(mistCards(land, l, { strength: k, color: 0xc4d4ea, lit: 1 }), 'mist'); o.root.traverse((q) => q.layers.set(7)) } }
   n.motes('firefly', 130); n.motes('pollen', 45, { colors: [0x4f6f8c, 0x6a7f6a] })
   const dress = dressing(data, (x, z) => (ground(x, z) < 0.3 ? -99 : turfY(x, z)), { glow: 0.5, moss: 0.66, wind: 0.17, props: await Props.load() }); root.add(dress.root); star.set(1)
     return {
