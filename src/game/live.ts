@@ -21,7 +21,7 @@ const CREST: Partial<Record<Shot, Frame>> = {
 }
 // the drowned hands and their star behind everyone
 const HOLLOW: Partial<Record<Shot, Frame>> = {
-  title: { at: [-9.5, 12.5], yaw: Math.PI - 0.16, cam: [-0.35, 1.7, -3.7], to: [-1.75, 2.5, 3], fov: 52, blur: 0 },
+  title: { at: [-2.6, 12.5], yaw: Math.PI - 0.01, cam: [-0.5, 1.75, -3.9], to: [-2.4, 2.35, 3], fov: 52, blur: 0 },
   select: { at: [-9, 13], yaw: -0.12, cam: [0.75, 1.1, 5.3], to: [0, 0.84, 0], fov: 27, blur: 0.7 },
   results: { at: [-9, 13], yaw: -0.14, cam: [0.5, 0.5, 6.4], to: [0, 1.3, 0], fov: 38, blur: 0.35, row: true },
 }
@@ -44,15 +44,17 @@ export class Live {
     const f = standIn(kind), F = this.frame_, s = Math.sin(F.yaw), c = Math.cos(F.yaw); f.p.x = F.at[0] - c * side - s * back; f.p.z = F.at[1] + s * side - c * back; f.p.y = w && (side || back) ? w.floor(f.p.x, f.p.z, this.floor) : this.floor; f.yaw = F.yaw; f.aim = { x: s, y: 0, z: c }
     a.pose = this.shot === 'results' ? WIN[kind] ?? SHOW[kind] ?? 'idle' : this.shot === 'select' ? SHOW[kind] ?? 'idle' : 'idle'; a.aiming = false; a.look.teamAmt = 0; a.look.dissolve = this.shot === 'select' ? 1 : 0; scene.add(a.root); this.men.push({ a, f, kind, t: 0 })
   }
+  /** Beams and signs belong to a match; the title shows the land alone. Only once everything has been drawn, so that nothing is left to prepare when the fight starts. */
+  private signs: THREE.Object3D[] = []; private bare(on: boolean) { if (!on) { for (const o of this.signs) o.visible = true; this.signs.length = 0 } else if (!this.signs.length) this.key.parent?.traverse((o) => { if ((o.name === 'beams' || o.name === 'signs') && o.visible) { o.visible = false; this.signs.push(o) } }) }
   /** Another hero steps in. */
   async choose(who: Hero) {
     if (who === this.want || this.shot !== 'select') { this.want = who; return } this.want = who; const run = ++this.run, scene = this.men[0]?.a.root.parent ?? this.key.parent; for (const m of this.men) this.going.push({ a: m.a, kind: m.kind, t: 0 }); this.men.length = 0
     const a = await this.cast.lend(who); if (run !== this.run || !scene) { this.cast.give(who, a); return } this.turn = 0; this.stand(scene, a, who, 0, 0)
   }
   /** The chosen hero is turned by hand, radians. */ twist(x: number) { this.spin += x }
-  close(all = true) { for (const m of [...this.men, ...this.going]) this.cast.give(m.kind, m.a); this.men.length = this.going.length = 0; this.key.removeFromParent(); this.rim.removeFromParent(); if (all) { this.run++; this.shot = ''; this.want = ''; this.e.lens.blur = 0 } }
+  close(all = true) { this.bare(false); for (const m of [...this.men, ...this.going]) this.cast.give(m.kind, m.a); this.men.length = this.going.length = 0; this.key.removeFromParent(); this.rim.removeFromParent(); if (all) { this.run++; this.shot = ''; this.want = ''; this.e.lens.blur = 0 } }
   frame(dt: number) {
-    if (!this.shot) return; this.t += dt; const F = this.frame_, t = this.t, c = this.cam, s = Math.sin(F.yaw), k = Math.cos(F.yaw), P = F.at, l = this.e.lens, big = this.shot !== 'results' && this.men[0] ? BODY[this.men[0].kind].h / 1.78 : 1
+    if (!this.shot) return; if (this.shot === 'title' && this.t > 0.03 && !this.signs.length) this.bare(true); this.t += dt; const F = this.frame_, t = this.t, c = this.cam, s = Math.sin(F.yaw), k = Math.cos(F.yaw), P = F.at, l = this.e.lens, big = this.shot !== 'results' && this.men[0] ? BODY[this.men[0].kind].h / 1.78 : 1
     const put = (o: THREE.Vector3, v: [number, number, number], z = 1) => o.set(P[0] - k * v[0] * z + s * v[2] * z, this.floor + v[1] * z, P[1] + s * v[0] * z + k * v[2] * z), ease = 1 - Math.exp(-t * 1.3)
     put(V, F.cam, big); put(L, F.to, big)
     if (this.shot === 'title') { V.x += Math.sin(t * 0.11) * 0.55; V.y += Math.sin(t * 0.17) * 0.16 + (1 - ease) * 1.2; V.z += Math.cos(t * 0.09) * 0.4; V.x -= s * (1 - ease) * 2.5; V.z -= k * (1 - ease) * 2.5 }

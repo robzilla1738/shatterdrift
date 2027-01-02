@@ -1,5 +1,5 @@
 // Finishes a raw figure or clip file: three detail levels, small numbers, meshopt. usage: node tools/heroes/pack.mjs raw.glb out.glb [level-0 share] [level 1] [level 2]
-import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'; import { quantize, resample, prune, dedup, reorder } from '@gltf-transform/functions'; import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer'; import fs from 'node:fs'
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'; import { quantize, resample, prune, dedup, reorder } from '@gltf-transform/functions'; import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer'; import fs from 'node:fs'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'
 const [src, out, ...sh] = process.argv.slice(2), share = [0.64, 0.3, 0.11].map((d, i) => +(sh[i] ?? d)); await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready])
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder }), doc = await io.read(src), root = doc.getRoot(), scene = root.listScenes()[0], buf = root.listBuffers()[0]
 const sizes = [0, 0, 0]
@@ -32,4 +32,5 @@ await doc.transform(...(root.listAnimations().length ? [resample({ tolerance: 2e
 // Turns fit in 16-bit numbers.
 for (const a of root.listAnimations()) for (const s of a.listSamplers()) { const o = s.getOutput(), A = o.getArray(); if (o.getType() === 'VEC4' && A instanceof Float32Array) o.setArray(Int16Array.from(A, (v) => Math.round(Math.max(-1, Math.min(1, v)) * 32767))).setNormalized(true) }
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER })
-await io.write(out, doc); console.log(out, (fs.statSync(out).size / 1024 | 0) + ' KB', sizes[0] ? 'triangles ' + sizes.join(' / ') : root.listAnimations().length + ' clips')
+await io.write(out, doc); if (sizes[0]) execFileSync(process.execPath, [fileURLToPath(new URL('./slim.mjs', import.meta.url)), out, out], { stdio: 'inherit' }) // the middle and far shapes made light, on the near one's points
+console.log(out, (fs.statSync(out).size / 1024 | 0) + ' KB', sizes[0] ? 'triangles ' + sizes.join(' / ') : root.listAnimations().length + ' clips')

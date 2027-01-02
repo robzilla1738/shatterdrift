@@ -15,7 +15,7 @@ const FIRE: Record<string, string> = {
 /** What begins with the act itself: the weight being drawn back. */
 const CAST: Record<string, string> = { wren_q: 'wren_rip', vane_r: 'vane_charge', bast_basic: 'bast_servo', bast_e: 'bast_servo', kael_alt: 'kael_guard', kael_e: 'kael_grapple', kael_r: 'kael_leap', titan_beam: 'titan_charge', golem_beam: 'vane_charge' }
 const ZONE: Record<string, string> = { wall: 'bast_wall', pillar: 'wren_pillar', updraft: 'sera_updraft', pylon: 'vane_pylon', tell: 'tell', skybolt: 'skybolt' }, ZONE_END: Record<string, string> = { wall: 'bast_wallbreak', pillar: 'wren_crumble', dome: 'bast_domeend', eye: 'sera_stormend', orb: 'sera_burst', hand: 'wren_crumble' }
-const ZONE_LOOP: Record<string, string> = { dome: 'bast_domeloop', eye: 'sera_stormloop', orb: 'sera_orbloop', updraft: 'sera_windloop', pylon: 'vane_hum', fissure: 'kael_burn' }, SHOT_LOOP: Record<string, string> = { boulder: 'wren_boulder', orb: 'sera_orbloop' }, SHOT_END: Record<string, string> = { boulder: 'stone_l', orb: '', shard: 'ice_s', blade: 'water_s', bolas: 'bolt_s', rock: 'stone_s' }
+const ZONE_LOOP: Record<string, string> = { dome: 'bast_domeloop', eye: 'sera_stormloop', orb: 'sera_orbloop', updraft: 'sera_windloop', pylon: 'vane_hum', fissure: 'kael_burn' }, SHOT_LOOP: Record<string, string> = { boulder: 'wren_boulder', orb: 'sera_orbloop' }, SHOT_END: Record<string, string> = { boulder: 'stone_l', orb: '', shard: 'ice_s', blade: 'water_s', bolas: 'vane_snare', rock: 'stone_s' }
 /** The interface's own words for things. */
 const UI: Record<string, string> = { press: 'click', tab: 'click', slide: 'hover', start: 'lock', ult: 'ultready', note: 'open', act: 'bell', go: 'begin', tick: 'hover', relic: 'offer', denied: 'error', hit: 'hitmark', ko: 'gain', victory: 'taken', defeat: 'lost' }
 /** Interface words that a running match already answers by itself. */
@@ -64,7 +64,7 @@ export class Sound {
 
   private begin(m: Match) { this.seed = m.seed; this.heat = this.moodT = this.restT = this.cool = 0; this.habit = 0.3; this.mood = 'calm'; this.over = false; this.after = 0; this.soon = ''; this.counts = 0; this.lines = this.lines.filter((l) => l.n.startsWith('welcome')); this.weather = m.act > 1 ? 1 : 0; this.said.clear(); if (this.map !== m.map) { this.map = m.map; this.mix.place(m.map) } void this.prepare(m.map, m.f.map((f) => f.kind)); }
   /** Queues a line. `wait` is how long it stays true; `rest` how long before the same may be said again. */
-  private say(line: string, prio: number, wait = 4.5, rest = prio > 6 ? 4 : 25) { const now = this.ctx.currentTime, was = this.said.get(line) ?? -99; if (now - was < rest) return; this.said.set(line, now); this.lines.push({ n: line, prio, t: now, for: wait }); this.lines.sort((a, b) => b.prio - a.prio || a.t - b.t); while (this.lines.length > 3) this.mix.spy?.('drop', 'herald.' + this.lines.pop()!.n, 0, 0) }
+  private say(line: string, prio: number, wait = 4.5, rest = prio > 6 ? 4 : 25) { const now = this.ctx.currentTime, was = this.said.get(line) ?? -99; if (now - was < rest) return; this.said.set(line, now); this.lines.push({ n: line, prio, t: now, for: wait }); this.lines.sort((a, b) => b.prio - a.prio || a.t - b.t); while (this.lines.length > 3) { const l = this.lines.pop()!; this.mix.spy?.('drop', 'herald.' + l.n, 0, 0) } }
   /** A hero calls out, now and then, never over another. */
   private bark(m: Match, f: Fighter | undefined, line: string, chance: number, wait = 2.5, prio = 0) {
     if (!f || BODY[f.kind].h > 3) return; const mine = f.id === m.you, now = this.ctx.currentTime, k = f.id + line; if (Math.random() > chance * (mine ? 0.8 : 0.3) || now - (this.said.get(k) ?? -99) < wait) return
@@ -87,6 +87,7 @@ export class Sound {
       case 'bounce': this.at(m, m.f[e.who] && e.mag > 6 ? 'bounce' : 'stone_s', e.p, e.who, -2); return
       case 'tech': this.at(m, 'tech', e.p, e.who); return
       case 'clash': this.at(m, 'parry', e.p, e.who); this.press(m, e.p, 4, 0.35); return
+      case 'tandem': if (e.who === m.you || e.other === m.you) this.mix.play('gain', { delay: 0.15, gain: 0.6 }); return
       case 'slip': if (e.who === m.you) this.at(m, 'deflect', e.p, e.who); return
       case 'parry': this.at(m, 'parry', e.p, e.who, 1); this.press(m, e.p, 6, 0.45); this.bark(m, m.f[e.who], 'effort', 0.5); return
       case 'deflect': this.at(m, e.other === NOBODY && m.f[e.who]?.kind === 'wren' ? 'wren_throw' : 'deflect', e.p, e.who, Math.min(e.mag, 3) - 1, 1 + Math.min(e.mag, 4) * 0.04); return
@@ -106,7 +107,7 @@ export class Sound {
       case 'spawn': { const k = m.f[e.who]?.kind; if (k === 'titan') return; if (k === 'golem') { this.at(m, 'golem_wake', e.p, e.who, -2); return } this.at(m, 'spawn', e.p, e.who); if (m.t > 3) this.bark(m, m.f[e.who], 'spawn', 0.5, 20); return }
       case 'heal': if (e.mag > 3) this.at(m, 'heal', e.p, e.who); return
       case 'mend': if (e.mag > 3) this.at(m, 'heal', e.p, e.who); return
-      case 'geyser': this.at(m, 'geyser', e.p, e.who, 0, 0.9 + e.mag / 160); return
+      case 'geyser': if (m.zones.some((z) => z.kind === 'pylon' && Math.hypot(z.p.x - e.p.x, z.p.z - e.p.z) < 2)) { this.at(m, 'vane_boost', e.p, e.who); return } this.at(m, 'geyser', e.p, e.who, 0, 0.9 + e.mag / 160); return
       case 'rail': this.at(m, 'rail_on', e.p, e.who); return
       case 'hook': if (e.mag === 1) this.at(m, 'hook', e.p, e.who); else if (e.mag === 2) this.at(m, 'kael_reel', e.p, e.who); return
       case 'gem': if (e.who === m.you) this.mix.play('shard', { rate: 1 }); else this.at(m, 'shard', e.p, e.who, -4); return
@@ -165,7 +166,7 @@ export class Sound {
       case 'lead': this.mix.play(ours ? 'gain' : 'loss'); this.say(ours ? 'lead' : 'behind', 2, 2.5); return
       case 'minute': if (e.x === 10 || e.x === 5 || e.x === 1) { if (e.x !== 10) this.mix.play('bell'); this.say(e.x === 1 ? 'minute' : e.x === 5 ? 'five' : 'ten', e.x === 1 ? 9 : 4, 7); if (e.x === 5 && Math.abs(m.score[0] - m.score[1]) < 8) this.say('tie', 3, 9) } return
       case 'overtime': this.mix.play('bell'); this.score.cue(key + 'Act'); this.say('overtime', 10); return
-      case 'end': { this.over = true; this.lines.length = 0; this.won = ours; const n = this.score.cue(key + (ours ? 'Win' : 'Lose'), true); this.after = n ? n + 0.5 : 8; this.say(e.team < 0 ? 'draw' : ours ? 'win' : 'lose', 10); if (ours) { this.winT = 4.2; this.winner = () => this.over && this.bark(m, m.f[m.you], 'win', 1, 5, 3) } return }
+      case 'end': { this.over = true; this.lines.length = 0; this.won = ours; const n = this.score.cue(key + (ours ? 'Win' : 'Lose'), true); this.after = n ? n - 3 : 6; this.say(e.team < 0 ? 'draw' : ours ? 'win' : 'lose', 10); if (ours) { this.winT = 4.2; this.winner = () => this.over && this.bark(m, m.f[m.you], 'win', 1, 5, 3) } return }
       case 'multiKo': this.say(e.x === 2 ? 'double' : e.x >= m.size && m.size > 2 ? 'wipe' : 'triple', 6, 2.5); return
       case 'shutdown': this.say(ours ? 'shutdown' : 'shutdownUs', 5); return
       case 'firstKo': this.say('first', 5); return

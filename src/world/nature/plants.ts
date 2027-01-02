@@ -77,16 +77,18 @@ export function shape(kind: PlantKind, lod: number, seed = 1): THREE.BufferGeome
 
 // ---------- materials ----------
 const ex = attribute('ex', 'vec4') as N
+/** From here on half the flowers stand for all of them. */
+const THIN = 30
 /** World place of a swaying copy; it shrinks away near the end of its range. */
-export const livePlace = (far: N, tall: number, soft = 1) => Fn(() => {
-  const d = length(cameraPosition.sub(copy.at.xyz)), k = smoothstep(far, far.mul(0.78), d.add(copy.rand.x.mul(far).mul(0.12))).mul(smoothstep(0.6, 2.7, d)), w = place(positionGeometry.mul(k)).toVar(), b = bendAt(copy.at.xz).toVar(), s = ex.x.mul(copy.at.w).mul(tall)
+export const livePlace = (far: N, tall: number, soft = 1, thin = false) => Fn(() => {
+  const d = length(cameraPosition.sub(copy.at.xyz)), k = smoothstep(far, far.mul(0.78), d.add(copy.rand.x.mul(far).mul(0.12))).mul(smoothstep(0.6, 2.7, d)).mul(thin ? copy.rand.x.lessThan(0.5).select(smoothstep(THIN - 9, THIN, d).mul(0.3).add(1), smoothstep(THIN, THIN - 9, d)) : 1), w = place(positionGeometry.mul(k)).toVar(), b = bendAt(copy.at.xz).toVar(), s = ex.x.mul(copy.at.w).mul(tall)
   return w.add(sway(copy.at.xyz.add(positionGeometry.mul(0.6)), s).mul(soft)).add(vec3(b.x, b.z.mul(-0.7), b.y).mul(s).mul(0.8))
 })() as N
 let flowerMat: LeafMaterial | null = null, sheetMat: LeafMaterial | null = null
 const far = uniform(60) as N
 function flowers() {
   if (flowerMat) return flowerMat; const m = (flowerMat = new LeafMaterial({ side: THREE.DoubleSide, roughness: 0.7 })); m.name = 'flowers'; const c = varying(attribute('color', 'vec3')) as N, e = varying(ex) as N, t = varying(copy.rand) as N
-  m.positionNode = livePlace(far, 0.9); m.normalNode = worldNormal(normalize(varying(placeDir(normalGeometry)))); const k = mix(c, c.mul(vec3(1.18, 0.9, 1.05)), fract(t.x.mul(7.7)).mul(0.6)).mul(t.x.mul(0.3).add(0.85)).mul(smoothstep(-0.25, 0.35, e.x).mul(0.5).add(0.5)).toVar()
+  m.positionNode = livePlace(far, 0.9, 1, true); m.normalNode = worldNormal(normalize(varying(placeDir(normalGeometry)))); const k = mix(c, c.mul(vec3(1.18, 0.9, 1.05)), fract(t.x.mul(7.7)).mul(0.6)).mul(t.x.mul(0.3).add(0.85)).mul(smoothstep(-0.25, 0.35, e.x).mul(0.5).add(0.5)).toVar()
   m.colorNode = k; m.through = k.mul(e.z).mul(1.1); m.wrap = 0.8; m.emissiveNode = c.mul(e.w).mul(pal.glow).mul(sin(air.time.mul(1.3).add(t.x.mul(40))).mul(0.18).add(0.9)).add(k.mul(poolLight(positionWorld)).mul(float(1).sub(e.w.min(1)))); m.maskNode = clearWay().greaterThan(0); m.maskShadowNode = T.bool(true) as N; return m
 }
 /** Cards cut from the leaf sheet. Cut-out keeps its thickness far off by lowering the bar. */
@@ -106,6 +108,6 @@ function sheet() {
 const SHEETED: PlantKind[] = ['fern', 'shrub', 'ivy'], CAST: PlantKind[] = ['shrub', 'fern', 'lupin', 'heather']
 /** Strews one kind of plant at given spots. */
 export function plants(kind: PlantKind, spots: Spot[], q: Level, seed = 1) {
-  far.value = q.plantFar; const mat = SHEETED.includes(kind) ? sheet() : flowers(), cast = CAST.includes(kind) && q.shadowPlants, n = kind === 'shrub' ? 12 : 6.5, thin = /^(daisy|buttercup|lupin|heather|herb|seed|bell)$/.test(kind) && spots.length > 60
-  return new Copies([{ geo: shape(kind, 0, seed), mat, to: n, cast }, { geo: shape(kind, 1, seed), mat, to: thin ? 16 : q.plantFar, cast: cast && kind === 'shrub' }, ...(thin ? [{ geo: shape(kind, 2, seed), mat, to: q.plantFar }] : [])], spots, 4, 2)
+  far.value = q.plantFar; const mat = SHEETED.includes(kind) ? sheet() : flowers(), cast = CAST.includes(kind) && q.shadowPlants, n = kind === 'shrub' ? 11 : kind === 'daisy' ? 6.5 : 4.5, thin = /^(daisy|buttercup|lupin|heather|herb|seed|bell)$/.test(kind) && spots.length > 60
+  return new Copies([{ geo: shape(kind, 0, seed), mat, to: n, cast }, { geo: shape(kind, 1, seed), mat, to: thin ? 11 : q.plantFar, cast: cast && kind === 'shrub' }, ...(thin ? [{ geo: shape(kind, 2, seed), mat, to: q.plantFar }] : [])], spots, 4, 2, SHEETED.includes(kind) ? 1e9 : THIN)
 }

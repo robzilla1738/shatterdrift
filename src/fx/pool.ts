@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { T, type N } from '../render/tsl'
 import { air } from '../render/air'
-const { dot, Fn, attribute, float, fwidth, max, min, mix, renderGroup, smoothstep, texture, uniform, uniformArray, vec3, vec4 } = T
+const { cameraPosition, dot, Fn, attribute, float, length, positionWorld, fwidth, max, min, mix, renderGroup, smoothstep, texture, uniform, uniformArray, vec3, vec4 } = T
 /** The effects' own clock in seconds (slows with the match) and how crowded the air is, 0..1: glare steps back as it fills. */
 export const clock = uniform(0).setGroup(renderGroup) as N, crowd = uniform(0).setGroup(renderGroup) as N
 export const now = () => clock.value as number
@@ -50,23 +50,29 @@ export const lay = (rgb: N, a: N, solid: N | number = 1): N => { const m = max(r
 export const daylight = (up: N): N => air.skyColor.mul(0.27).add(air.groundColor.mul(0.08)).add(air.sunColor.mul(0.13).mul(smoothstep(0.42, 0.5, up)))
 export const noise = (uv: N): N => texture(air.noise, uv).level(0)
 export const aa = (v: N, at: N | number, soft: N | number = 1): N => { const w = fwidth(v).mul(soft).max(0.002); return smoothstep(float(at).sub(w), float(at).add(w), v) }
+/** What hangs in the air between the lens and the hero it follows thins to a veil, so no storm of your own ever hides you or what you are fighting. */
+const veil = () => { const h = air.hero as N, s = h.xyz.sub(cameraPosition), q = (positionWorld as N).sub(cameraPosition), l = length(s).max(0.1).toVar(), t = q.dot(s).div(l.mul(l)).toVar(), off = length(q.sub(s.mul(t))), r = h.w.mul(2.1) as N; return mix(float(1), max(smoothstep(r.mul(0.5), r, off).mul(0.75), smoothstep(0.84, 1, t)).mul(0.84).add(0.16), smoothstep(0, 0.2, h.w)).mul(mix(1, smoothstep(0.4, 2.6, length(q)).mul(0.8).add(0.2), smoothstep(0, 0.2, h.w))) as N }
 /** The one see-through material: rgb already multiplied by cover. */
 export function glass(name: string, pos: N, frag: N, side: THREE.Side = THREE.DoubleSide) {
-  const m = new THREE.MeshBasicNodeMaterial({ side, transparent: true, depthWrite: false, fog: false }); m.name = 'fx ' + name; m.positionNode = pos; m.fragmentNode = frag
+  const m = new THREE.MeshBasicNodeMaterial({ side, transparent: true, depthWrite: false, fog: false }); m.name = 'fx ' + name; m.positionNode = pos; m.fragmentNode = name === 'shells' || name === 'blades' ? frag.mul(veil()) : frag
   m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation; m.blendSrc = m.blendSrcAlpha = THREE.OneFactor; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; return m
 }
 
 // ---------- many copies, written once ----------
 /** A ring of instances in one buffer, each written at birth and never again; the first `live` places are rewritten every frame for things that move by rule. Rows are vec4s; row 0 is (x, y, z, birth) and `lifeAt` tells which number is the life. */
 export class Batch {
-  mesh: THREE.Mesh; data: Float32Array; private buf: THREE.InstancedInterleavedBuffer; private stride: number; private head: number; private lo = 1e9; private hi = -1; private wrapped = false; private liveN = 0; private liveWas = 0; private ends = 0; private top = 0; readonly geo: THREE.InstancedBufferGeometry; o = 0
+  mesh: THREE.Mesh; data: Float32Array; private buf: THREE.InstancedInterleavedBuffer; private stride: number; private head: number; private lo = 1e9; private hi = -1; private till: Float64Array; private liveN = 0; private liveWas = 0; private ends = 0; private top = 0; readonly geo: THREE.InstancedBufferGeometry; o = 0
   constructor(shape: THREE.BufferGeometry, readonly rows: number, readonly cap: number, readonly live: number, readonly lifeAt: number) {
-    this.stride = rows * 4; this.data = new Float32Array(cap * this.stride); this.head = live; this.top = live; const g = (this.geo = new THREE.InstancedBufferGeometry()); for (const k in shape.attributes) g.setAttribute(k, shape.attributes[k]); g.setIndex(shape.index); g.instanceCount = 0
+    this.stride = rows * 4; this.data = new Float32Array(cap * this.stride); this.till = new Float64Array(cap).fill(-1); this.head = live; this.top = live; const g = (this.geo = new THREE.InstancedBufferGeometry()); for (const k in shape.attributes) g.setAttribute(k, shape.attributes[k]); g.setIndex(shape.index); g.instanceCount = 0
     this.buf = new THREE.InstancedInterleavedBuffer(this.data, this.stride); this.buf.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < rows; i++) g.setAttribute('a' + i, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4)); this.mesh = new THREE.Mesh(g); this.mesh.frustumCulled = false
   }
   row(i: number): N { return attribute('a' + i, 'vec4') }
-  /** Room for one that is born now and looks after itself. Returns where to write; `end` is when it is over. */
-  take(end: number) { const i = this.head; this.head++; if (this.head >= this.cap) { this.head = this.live; this.wrapped = true } if (i < this.lo) this.lo = i; if (i > this.hi) this.hi = i; if (end > this.ends) this.ends = end; this.top = this.wrapped ? this.cap : Math.max(this.top, i + 1); return (this.o = i * this.stride) }
+  /** Room for one that is born now and looks after itself: the lowest place whose tenant is gone, so that only the living are drawn. Returns where to write; `end` is when it is over. */
+  take(end: number) {
+    const T = this.till, t = now(); let i = this.head; while (i < this.cap && T[i] >= t) i++; if (i >= this.cap) { i = this.over >= this.cap ? (this.over = this.live) : this.over; this.over++; this.head = this.cap } else this.head = i + 1 // when all is taken the oldest place gives way
+    T[i] = end; if (i < this.lo) this.lo = i; if (i > this.hi) this.hi = i; if (end > this.ends) this.ends = end; if (i >= this.top) this.top = i + 1; return (this.o = i * this.stride)
+  }
+  private over = 1e9
   /** Room for one that is rewritten every frame, or -1 when full. */
   hold() { if (this.liveN >= this.live) return -1; return (this.o = this.liveN++ * this.stride) }
   flush(t: number) {
@@ -76,14 +82,16 @@ export class Batch {
     for (let i = n; i < this.liveWas; i++) this.data[i * s + this.lifeAt] = 0
     const l = Math.max(n, this.liveWas); if (l) { b.addUpdateRange(0, l * s); any = true } this.liveWas = n; this.liveN = 0
     if (this.hi >= 0) { b.addUpdateRange(this.lo * s, (this.hi - this.lo + 1) * s); any = true; this.lo = 1e9; this.hi = -1 }
-    if (any) b.needsUpdate = true; const on = t < this.ends; if (!on && this.head !== this.live) { this.head = this.top = this.live; this.wrapped = false }
+    if (any) b.needsUpdate = true; const on = t < this.ends, T = this.till; this.head = this.live; if (!on) this.top = this.live; else while (this.top > this.live && T[this.top - 1] < t) this.top--
     this.mesh.visible = on || n > 0; this.geo.instanceCount = on ? this.top : n
   }
-  clear() { this.data.fill(0); this.head = this.top = this.live; this.wrapped = false; this.ends = 0; this.liveN = 0; this.liveWas = 0; this.lo = 0; this.hi = this.cap - 1 }
+  clear() { this.data.fill(0); this.till.fill(-1); this.head = this.top = this.live; this.ends = 0; this.liveN = 0; this.liveWas = 0; this.lo = 0; this.hi = this.cap - 1 }
   dispose() { this.geo.dispose(); (this.mesh.material as THREE.Material).dispose() }
 }
+/** How finely sheets that bend are cut: 1 on strong machines, less on weaker ones. Set before anything is made. */
+export const grain = { k: 1 }
 /** A flat sheet of w by h cells over uv 0..1. */
-export function sheet(w: number, h: number) { const g = new THREE.BufferGeometry(), p: number[] = [], u: number[] = [], ix: number[] = []; for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { p.push(i / w, j / h, 0); u.push(i / w, j / h) } for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = j * (w + 1) + i; ix.push(a, a + 1, a + w + 2, a, a + w + 2, a + w + 1) } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix); return g }
+export function sheet(w: number, h: number) { if (w * h > 20) { w = Math.round(w * grain.k); h = Math.max(3, Math.round(h * grain.k)) } const g = new THREE.BufferGeometry(), p: number[] = [], u: number[] = [], ix: number[] = []; for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { p.push(i / w, j / h, 0); u.push(i / w, j / h) } for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = j * (w + 1) + i; ix.push(a, a + 1, a + w + 2, a, a + w + 2, a + w + 1) } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix); return g }
 let seed = 91
 export const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 export const between = (a: number, b: number) => a + (b - a) * rnd()

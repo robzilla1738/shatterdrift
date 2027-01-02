@@ -65,7 +65,7 @@ export class Guide {
     const q = this.s!; flag(this.root, 'on', true); const g = q.at?.(m, f); if (g) { const w = this.where; w.p.x = g.p.x; w.p.y = g.p.y + ('r' in g ? 0 : BODY[(g as Fighter).kind].h); w.p.z = g.p.z; w.key = 'r' in g ? goalMark(m, g as Goal) || (g as Goal).kind : 'foe'; this.at = w } const mark = g && 'r' in g ? goalMark(m, g as Goal) : ''; text(this.h, COACH[q.id][0].replace('{at}', mark ? 'Well ' + mark : 'the well')); if (q.part) fill(this.u, clamp(q.part(this, m, f)))
   }
   private show(s: Step, f: Fighter) {
-    this.s = s; this.t = 0; const i = FIRST.indexOf(s); this.ic.innerHTML = icon(s.icon[0] === '.' ? f.kind + s.icon : s.icon); text(this.no, i < 0 ? 'New' : `First steps, ${FIRST.filter((q) => this.has(q.id)).length + 1} of ${FIRST.length}`); text(this.p, COACH[s.id][1]); this.keys(); this.br.style.display = s.part ? '' : 'none'; fill(this.u, 0); flag(this.root, 'ok', false); this.root.style.animation = 'none'; void this.root.offsetWidth; this.root.style.animation = ''
+    this.s = s; this.t = 0; const i = FIRST.indexOf(s); this.ic.innerHTML = icon(s.icon[0] === '.' ? f.kind + s.icon : s.icon); text(this.no, i < 0 ? 'New' : `First steps, ${FIRST.filter((q) => this.has(q.id)).length + 1} of ${FIRST.length}`); text(this.p, COACH[s.id][1]); this.keys(); this.br.style.display = s.part ? '' : 'none'; fill(this.u, 0); flag(this.root, 'ok', false); this.root.parentNode?.insertBefore(this.root, this.root.nextSibling)
   }
   /** The caps of the device in hand. */
   keys() { const k = this.s?.keys ? this.caps(this.s.keys) : ''; this.ks.innerHTML = k; this.ks.style.display = k ? '' : 'none' }

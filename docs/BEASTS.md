@@ -6,7 +6,7 @@ Everything here is made by `tools/blender/hewn.py`: slabs that know their own pl
 `public/props/props.glb` (one picture for all) with `props_n.webp` (fine relief), made by `tools/blender/props.py`.
 ```
 OUT=<folder> <python with bpy> tools/blender/props.py x        # or only some: props.py anvil crown
-cp <OUT>/props_n.webp public/props/; node tools/heroes/pack.mjs <OUT>/props_raw.glb public/props/props.glb .8 .35 .1
+cp <OUT>/props_n.webp public/props/; node tools/heroes/pack.mjs <OUT>/props_raw.glb public/props/props.glb .8 .35 .1; node tools/heroes/slim.mjs public/props/props.glb public/props/props.glb .4 .12
 ```
 ```ts
 const P = await Props.load()                         // src/world/props.ts
@@ -36,4 +36,4 @@ Names: `relic crystal anvil wellstone_a|b|c wellhead crown shrine boon_stone|win
 
 **Look.** `?scene=beast&kind=titan&men=1`, `&pose=wake&t=1.4`, `&act=slam&actT=54`, `&v=4.4`, a strip over time with `&n=7&span=1&yaw=65&turn=0&fov=16`, `&build=small,plain,brute,elder&n=4`, `&team=0`. With effects: `?scene=fx&what=wake|titan|golem&at=tick`.
 
-Triangles (near / mid / far): golem 34k / 28k / 5k, titan 49k / 41k / 8k.
+Triangles (near / mid / far): golem 34k / 14k / 5k, titan 49k / 24k / 9k (`slim.mjs`, titan with .42 .15).
