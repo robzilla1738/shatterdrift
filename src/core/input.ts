@@ -46,8 +46,8 @@ export class Input {
   on(a: Action, f: (down: boolean) => void) { const l = this.hears.get(a) ?? []; l.push(f); this.hears.set(a, l); return () => { l.splice(l.indexOf(f), 1) } }
   /** The next key, button or wheel turn, for a rebinding screen. Escape answers null. */
   listen(): Promise<string | null> { return new Promise((r) => { this.next = (c) => r(c === 'Escape' ? null : c) }) }
-  /** Gives `code` to `a` and takes it from whatever fighting action had it. Replaces the key of the same device. */
-  bind(a: Action, code: string) { const pad = code.startsWith('Pad'); for (const k in this.binds) { const q = this.binds[k as Action]; if (k !== a && !k.startsWith('pick') && q.includes(code)) q.splice(q.indexOf(code), 1) } this.binds[a] = [...this.binds[a].filter((c) => c.startsWith('Pad') !== pad), code]; this.index(); this.save() }
+  /** Gives `code` to `a` in place of its old key on the same device. Whatever fighting action had that key takes the old one, so nothing is left without a key. */
+  bind(a: Action, code: string) { const pad = code.startsWith('Pad'), same = (c: string) => c.startsWith('Pad') === pad, old = this.binds[a].find(same); for (const k in this.binds) { const q = this.binds[k as Action]; if (k !== a && !k.startsWith('pick') && q.includes(code)) { q.splice(q.indexOf(code), 1); if (old && old !== code && !q.some(same)) q.push(old) } } this.binds[a] = [...this.binds[a].filter((c) => !same(c)), code]; this.index(); this.save() }
   reset() { this.binds = structuredClone(BINDS); this.index(); this.save() }
   /** The label of the key for an action on the device in hand. */ label(a: Action) { const pad = this.device === 'pad', c = this.binds[a].find((x) => x.startsWith('Pad') === pad); return c ? keyName(c) : '' }
   /** Lets go of everything: after a menu, a respawn, a lost window. */ clear() { this.down.clear(); this.held = this.hit = 0; this.thumbs?.take() }

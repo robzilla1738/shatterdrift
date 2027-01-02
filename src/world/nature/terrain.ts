@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { T, type N } from '../../render/tsl'
-import { air, fbm2, maps, meadow, pal, turf, worldNormal, sstep, type Area, type Mask } from './kit'
+import { air, fbm2, maps, meadow, pal, poolLight, turf, worldNormal, sstep, type Area, type Mask } from './kit'
 import { wrap } from './stone'
 const { Fn, float, max, mix, normalWorldGeometry, normalize, positionWorld, positionGeometry, smoothstep, texture, uniform, vec2, vec3, vec4, varying, sin } = T
 /** What lies on the ground at a place, each 0..1. `grass` scales the sward's height and thickness. */
@@ -52,7 +52,7 @@ export class Terrain {
     const wet = L.z.max(pal.wet).toVar(), rough = mix(float(0.95), float(0.36), smoothstep(0.45, 1, wet))
     let c = mix(mix(mix(mix(g, moss, wm.mul(0.8)), dirt, wd), peb, wp), rock, wr).mul(mix(float(1), float(0.42), wet)) as N
     const d = (s: N, k: number) => vec3(s.x.sub(0.5), 0, s.y.sub(0.5).negate()).mul(k), flat = n.add(mix(mix(d(tu, 1.3), d(di, 1.5), wd), d(pe, 1.9), wp))
-    m.colorNode = c; m.roughnessNode = rough; m.normalNode = worldNormal(normalize(mix(flat, st.xyz, wr))); return m
+    m.colorNode = c; m.emissiveNode = c.mul(poolLight(p)); m.roughnessNode = rough; m.normalNode = worldNormal(normalize(mix(flat, st.xyz, wr))); return m
   }
   /** Where blades grow densest in a box, for skipping bare tiles. */
   peak(x: number, z: number, w: number) { let b = 0, lo = 1e9, hi = -1e9; const s = this.step, i0 = Math.max(0, Math.floor((x - this.area.x) / s)), i1 = Math.min(this.nx - 1, Math.ceil((x + w - this.area.x) / s)), j0 = Math.max(0, Math.floor((z - this.area.z) / s)), j1 = Math.min(this.nz - 1, Math.ceil((z + w - this.area.z) / s)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * this.nx + i; b = Math.max(b, this.dens[k]); lo = Math.min(lo, this.H[k]); hi = Math.max(hi, this.H[k]) } return { b, lo, hi } }

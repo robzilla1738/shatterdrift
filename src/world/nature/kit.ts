@@ -61,6 +61,20 @@ export const turf = (xz: N, t: N, m: N = meadow(xz)) => {
   return mix(mix(pal.root, body, smoothstep(0, 0.45, t)), tip, smoothstep(0.35, 1, t)).mul(m.z.mul(0.3).add(0.85))
 }
 
+// ---------- small lights that never move ----------
+const dark = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); dark.needsUpdate = true
+/** Glowing flowers, mushrooms and the like light what stands round them: all of them painted once into one picture seen from above (rgb light, a = its height), which every ground, blade and stone reads. Costs one look-up, however many there are. */
+export const pools = { tex: texture(dark) as N, box: uniform(new THREE.Vector4(0, 0, 1, 1)).setGroup(renderGroup) as N }
+/** Light of the pools at a world place. Multiply by the surface's colour. `flat` for the vertex stage. */
+export const poolLight = (p: N, flat = false): N => { const q = pools.tex.sample(p.xz.sub(pools.box.xy).mul(pools.box.zw)), s = (flat ? q.level(0) : q) as N; return s.rgb.mul(p.y.sub(s.a).abs().mul(-0.75).exp()) }
+export type Pool = { x: number; y: number; z: number; /** Reach in metres. */ r: number; c: readonly [number, number, number] }
+/** Paints the lights of a place. Returns how to put them out again. */
+export function paintPools(l: Pool[], A: Area, floor: Mask, N = 256) {
+  const C = new Float32Array(N * N * 4), sx = A.w / N, sz = A.d / N; for (const q of l) { const i0 = Math.max(1, Math.floor((q.x - q.r - A.x) / sx)), i1 = Math.min(N - 2, Math.ceil((q.x + q.r - A.x) / sx)), j0 = Math.max(1, Math.floor((q.z - q.r - A.z) / sz)), j1 = Math.min(N - 2, Math.ceil((q.z + q.r - A.z) / sz)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(A.x + (i + 0.5) * sx - q.x, A.z + (j + 0.5) * sz - q.z) / q.r; if (d >= 1) continue; const k = (1 - d * d) ** 2 / (1 + d * d * 5), o = (j * N + i) * 4; for (let n = 0; n < 3; n++) C[o + n] += q.c[n] * k; C[o + 3] += q.y * k * (q.c[0] + q.c[1] + q.c[2]) } }
+  const H = new Uint16Array(N * N * 4), f = THREE.DataUtils.toHalfFloat; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 4, w = C[o] + C[o + 1] + C[o + 2]; for (let n = 0; n < 3; n++) H[o + n] = f(C[o + n]); H[o + 3] = f(w > 1e-4 ? C[o + 3] / w : floor(A.x + (i + 0.5) * sx, A.z + (j + 0.5) * sz)) }
+  const t = new THREE.DataTexture(H, N, N, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; pools.tex.value = t; pools.box.value.set(A.x, A.z, 1 / A.w, 1 / A.d); return () => { pools.tex.value = dark; t.dispose() }
+}
+
 // ---------- leaves: light comes through them ----------
 class LeafLight extends THREE.PhysicalLightingModel {
   through: N; wrap: number

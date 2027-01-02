@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { BODY, TICK, type Ev, type Fighter, type Kind } from '../core/types'
 import { loadGLB } from '../render/load'
-import { addInk, celMaterial, makeLook, type CelMaterial, type CelKind, type Look } from '../render/cel'
+import { addInk, celMaterial, makeLook, type CelMaterial, type CelKind, type Look, veilOf } from '../render/cel'
 import { T as N } from '../render/tsl'
 import { BONES, NB, PARENT, PP, at, blend, loadClips, makePose, sample, type Clip } from './clips'
 import { IDLE, SHOW, WIN, playOf, type Play } from './moves'
@@ -64,7 +64,7 @@ export class Actor {
     for (const n of ['wp_gun_l', 'wp_gun_r']) { const b = fig.getObjectByName(n); if (b) this.guns.push({ b, q: b.quaternion.clone() }) }
     if (this.kind === 'bastion') for (const v of VENT) { this.ventAt.push(this.bones[S3].worldToLocal(fig.localToWorld(new THREE.Vector3(v[0], v[1], v[2])))); this.vents.push(new THREE.Vector3()) }
     fig.traverse((x) => { const n = /^mid_(.+)$/.exec(x.name)?.[1]; if (!n || !(x as THREE.Bone).isBone) return; const of = at(n), arm = n.startsWith('upperarm'), side = n.endsWith('_l') ? 1 : -1; this.mids.push({ b: x, of, q: x.quaternion.clone(), rest: this.bones[of].quaternion.clone(), w: arm ? 0.4 : 0.5, hang: arm ? new THREE.Vector3(side * 0.3, -0.95, 0.05).normalize().applyQuaternion(x.parent!.getWorldQuaternion(tmpQ).invert()) : null }) })
-    if (o.ink !== false) addInk(fig)
+    for (const m of meshes) m.renderOrder = 1; if (o.ink !== false) addInk(fig); const plain = this.lod[2].length ? this.lod[2] : this.lod[0]; if (plain.length) { this.veil = veilOf(plain as THREE.SkinnedMesh[], this.look); plain[0].parent!.add(this.veil) }
     if (eyes.length) { this.face = new Face(this.kind, this.bones[HEAD], meshes.filter((m) => /_L0$/.test(m.name))); eyes.forEach((m) => { m.userData.gaze = this.face!.gaze; balls(m.geometry); m.userData.ball = m.geometry.userData.ball }) }
     const b = (n: string) => this.bones[at(n)], k = this.scale, bars: Bar[] = [{ a: b('thigh_l'), b: b('calf_l'), r: 0.088 * k }, { a: b('thigh_r'), b: b('calf_r'), r: 0.088 * k }, { a: b('calf_l'), b: b('foot_l'), r: 0.066 * k }, { a: b('calf_r'), b: b('foot_r'), r: 0.066 * k }, { a: b('pelvis'), b: b('spine_02'), r: 0.118 * k }, { a: b('spine_02'), b: b('neck_01'), r: 0.112 * k }]
     fig.traverse((x) => { if ((x as THREE.Bone).isBone && /^orbit_\d$/.test(x.name)) this.orbs.push(x) })
@@ -73,6 +73,9 @@ export class Actor {
   /** 0 near, 1 middle, 2 far. Or call watch(eye) each frame. */
   setLevel(l: number) { this.level = l; this.lod.forEach((ms, i) => ms.forEach((m) => (m.visible = i === l))) }
   watch(eye: THREE.Vector3, fov = 60) { const d = eye.distanceTo(this.root.position) * fov / 60, l = this.level; const n = d > (l === 2 ? 36 : 42) ? 2 : d > (l >= 1 ? 13 : 16) ? 1 : 0; if (n !== l) this.setLevel(n) }
+  /** What shows of it through cover; made by load, switched by whoever knows who may be seen. */ protected veil: THREE.SkinnedMesh | null = null
+  /** How much the eye is helped to find it, 0..1, and whether it may show through cover. */
+  find(mark: number, through: boolean) { this.look.mark = mark; if (this.veil) this.veil.visible = through && mark > 0.2 && this.look.dissolve < 0.1 }
   bone(n: string) { return this.model.getObjectByName(n) }
   /** Tell it what happened (it only minds its own): hits rock it, flips turn it over. */
   on(e: Ev, me: number) {
@@ -121,7 +124,7 @@ export class Actor {
       const w = act === 'basic' ? (f.seq === 2 ? 10 : 9) : act === 'alt' ? 11 : act === 'q' ? 10 : 0, t = f.actT, low = f.stance === 'dead' ? -0.9 : f.stance === 'stun' ? -0.45 - 0.25 * Math.sin(this.loopT * 31) * Math.sin(this.loopT * 7) : 0
       const l = w ? (t < w ? t / w * 0.9 : Math.max(0, 2.4 - (t - w) * 0.16)) : act === 'e' ? 0.5 : act === 'r' ? (t < 16 ? t * 0.1 : 2.6) : 0, r = act === 'shift' ? 1.8 : act === 'r' ? (t < 16 ? 0.4 + t * 0.08 : 2.2) : act === 'e' ? (t < 14 ? 0.5 : 1.4) : w ? 0.35 : 0
       L.left = ease(this.warm.l, l + low, l > this.warm.l ? 40 : 7, dt); L.right = ease(this.warm.r, r + low, r > this.warm.r ? 26 : 5, dt); this.warm.l = L.left; this.warm.r = L.right }
-    this.look.flash = Math.max(0, this.look.flash - dt * 7); for (let k = 0; k < 3; k++) { const l = k === 2 ? this.lookH : k ? this.lookR : this.lookL, gl = k === 2 ? this.glow.hair : k ? this.glow.right : this.glow.left, h = k === 2 ? L.hair : k ? L.right : L.left, o = this.look; l.flash = o.flash; l.flashColor = o.flashColor; l.team = o.team; l.teamAmt = o.teamAmt * (k === 2 ? 1 : 0.3); l.dissolve = o.dissolve; l.dissolveColor = o.dissolveColor; l.fade = o.fade; l.ink = o.ink; l.lift = o.lift; l.liftColor = o.liftColor; l.glow = o.glow * (gl + h + Math.sin(this.loopT * (k ? 2.6 : 1.9)) * 0.08) }
+    this.look.flash = Math.max(0, this.look.flash - dt * 7); for (let k = 0; k < 3; k++) { const l = k === 2 ? this.lookH : k ? this.lookR : this.lookL, gl = k === 2 ? this.glow.hair : k ? this.glow.right : this.glow.left, h = k === 2 ? L.hair : k ? L.right : L.left, o = this.look; l.flash = o.flash; l.flashColor = o.flashColor; l.team = o.team; l.teamAmt = o.teamAmt * (k === 2 ? 1 : 0.3); l.mark = o.mark * (k === 2 ? 1 : 0.35); l.dissolve = o.dissolve; l.dissolveColor = o.dissolveColor; l.fade = o.fade; l.ink = o.ink; l.lift = o.lift; l.liftColor = o.liftColor; l.glow = o.glow * (gl + h + Math.sin(this.loopT * (k ? 2.6 : 1.9)) * 0.08) }
     this.nextBlink -= dt; if (this.nextBlink < -0.16) this.nextBlink = 1.4 + Math.abs(Math.sin(this.loopT * 7.3)) * 3.4; const off = wrap(Math.atan2(f.aim.x, f.aim.z) - this.yaw), turned = Math.max(this.upper, 0.55); if (this.face) { this.face.scene = this.pose; this.face.sceneT = this.showT } this.face?.update(f, dt, this.aiming && !this.pose && Math.abs(off) < 2 ? off - this.aimX * turned : 0, this.aiming && !this.pose ? Math.asin(clamp(f.aim.y, -1, 1)) - this.aimY * turned : 0)
     const shut = f.stance === 'dead' ? 1 : (this.face?.lids ?? 0) > 0.1 ? Math.max(this.face!.lids, this.nextBlink < 0 ? 1 : 0) : this.look.flash > 0.3 ? 0.8 : this.nextBlink < 0 ? Math.sin(clamp(-this.nextBlink / 0.16, 0, 1) * Math.PI) : REST[this.kind] ?? 0; this.lids.v = ease(this.lids.v, shut, 60, dt)
   }

@@ -9,16 +9,17 @@ export type CelKind = 'skin' | 'cloth' | 'leather' | 'metal' | 'hair' | 'crystal
 export type Look = {
   /** White-hot blink on a hit, 0..1, and its colour. */ flash: number; flashColor: THREE.Color
   /** Team colour on the rim and, faintly, over the whole. */ team: THREE.Color; teamAmt: number
+  /** How hard the eye must be helped to find it, 0..1: a team-coloured edge, and a little light off the ground tone. */ mark: number
   /** 0 whole .. 1 gone, with a burning edge. */ dissolve: number; dissolveColor: THREE.Color
   /** 0 unseen .. 1 solid (dithered). Nearness to the lens fades by itself. */ fade: number
   /** Multiplies emissive parts. */ glow: number; /** Multiplies the ink width. */ ink: number
   /** Extra light all over, for select screens and charge-ups. */ lift: number; liftColor: THREE.Color
 }
-export const makeLook = (o: Partial<Look> = {}): Look => ({ flash: 0, flashColor: new THREE.Color(1, 0.97, 0.9), team: new THREE.Color(0x4aa8ff), teamAmt: 0, dissolve: 0, dissolveColor: new THREE.Color(0x7fe0ff), fade: 1, glow: 1, ink: 1, lift: 0, liftColor: new THREE.Color(1, 1, 1), ...o })
+export const makeLook = (o: Partial<Look> = {}): Look => ({ flash: 0, flashColor: new THREE.Color(1, 0.97, 0.9), team: new THREE.Color(0x4aa8ff), teamAmt: 0, mark: 0, dissolve: 0, dissolveColor: new THREE.Color(0x7fe0ff), fade: 1, glow: 1, ink: 1, lift: 0, liftColor: new THREE.Color(1, 1, 1), ...o })
 export const setLook = (root: THREE.Object3D, look: Look) => root.traverse((o) => { o.userData.look = look })
 const PLAIN = makeLook()
 const own = (k: keyof Look): N => uniform(PLAIN[k]).onObjectUpdate(({ object }: any) => (object.userData.look ?? PLAIN)[k])
-const look = { flash: own('flash'), flashColor: own('flashColor'), team: own('team'), teamAmt: own('teamAmt'), dissolve: own('dissolve'), dissolveColor: own('dissolveColor'), fade: own('fade'), glow: own('glow'), ink: own('ink'), lift: own('lift'), liftColor: own('liftColor') }
+const look = { flash: own('flash'), flashColor: own('flashColor'), team: own('team'), teamAmt: own('teamAmt'), mark: own('mark'), dissolve: own('dissolve'), dissolveColor: own('dissolveColor'), fade: own('fade'), glow: own('glow'), ink: own('ink'), lift: own('lift'), liftColor: own('liftColor') }
 
 // threshold of light, softness of the edge, warmth of the edge, second light band, gloss, rim width, rim strength
 type K = { at: number; soft: number; warm: [number, number, number]; hi: number; spec: number; rim: number; rimUp: number; sat: number }
@@ -87,7 +88,9 @@ class CelLighting extends (THREE.LightingModel as any) {
     }
     const f = float(1).sub(ndv), rw = fwidth(f).clamp(0.004, 0.1), rim = smoothstep(float(1 - k.rim).sub(rw), float(1 - k.rim).add(rw.mul(1.5)), f).mul(mix(0.25, 1, smoothstep(-0.3, 0.6, n.dot(mix(l, vec3(0, 1, 0), 0.4))))).mul(mix(0.45, 1, ao))
     const rc = mix(air.skyColor.mul(0.75), sun.mul(0.9), lit).mul(a.mul(0.8).add(0.18)), tm = look.team.mul(0.9)
-    col.addAssign(rim.mul(k.rimUp).mul(mix(rc, tm, look.teamAmt.mul(0.75))))
+    col.addAssign(rim.mul(k.rimUp).mul(mix(rc, tm, max(look.teamAmt.mul(0.75), look.mark.mul(0.9)))))
+    // far off or in the thick of the grass, the whole edge takes the squad's colour, lit or not
+    const mw = mix(0.94, 0.72, look.mark), edgeM = smoothstep(mw, mw.add(0.1).add(rw), f).mul(look.mark).toVar(); if (this.m.kind !== 'eye') col.assign(mix(col, look.team.mul(1.15).add(0.05).mul(air.skyColor.g.mul(0.5).add(0.5).min(1)), edgeM.mul(0.66)))
     // the star or any second great light
     const sv = air.starPos.sub(positionWorld).toVar(), sd = max(sv.length(), 1), sn = normalWorld.dot(sv.div(sd)), sl = smoothstep(float(0.05).sub(w), float(0.05).add(w), sn).mul(0.7).add(smoothstep(0.55, 0.66, f).mul(smoothstep(-0.2, 0.2, sn)))
     col.addAssign(a.add(0.03).mul(air.starColor).mul(sl).div(sd.mul(sd).mul(0.004).add(1)))
@@ -122,7 +125,7 @@ export class CelMaterial extends THREE.NodeMaterial {
   setupLightingModel() { return new CelLighting(this) as any }
   customProgramCacheKey() { return super.customProgramCacheKey() + this.kind + (this.ao ? 1 : 0) + (this.metalNode ? 1 : 0) + (this.bend ? 'b' : '') }
   setupOutput(b: any, out: N) {
-    const f = look.flash, c = out.rgb, team = mix(c, c.mul(look.team).mul(1.5).add(look.team.mul(0.03)), look.teamAmt.mul(0.12)).add(look.liftColor.mul(look.lift).mul(0.5))
+    const f = look.flash, c = out.rgb.mul(look.mark.mul(0.22).add(1)).add(look.mark.mul(0.012)), team = mix(c, c.mul(look.team).mul(1.5).add(look.team.mul(0.03)), look.teamAmt.mul(0.12)).add(look.liftColor.mul(look.lift).mul(0.5))
     return super.setupOutput(b, vec4(mix(team, look.flashColor.mul(1.6).mul(c.dot(vec3(0.3, 0.6, 0.1)).mul(0.35).add(0.75)), f), out.a) as any)
   }
 }
@@ -137,7 +140,7 @@ class InkMaterial extends THREE.NodeMaterial {
     super(); this.lights = false; this.side = THREE.BackSide; this.w = uniform(o.width ?? 2.6)
     const c: N = o.color !== undefined ? uniform(new THREE.Color(o.color)) : (src as CelMaterial)?.inkColor ?? uniform((src as any)?.color ?? new THREE.Color(0x333333)), k = o.dark ?? 0.8
     const deep = sat((c as N).rgb ?? c, 1.25).mul(mix(0.3, 0.06, k)).add(vec3(0.006, 0.007, 0.013)).mul(mix(vec3(1), air.shade.mul(1.3), 0.4)).mul(air.skyColor.g.mul(0.9).add(0.25).min(1))
-    this.colorNode = deep.add(look.dissolveColor.mul(burn()).mul(4)).add(look.team.mul(look.teamAmt).mul(0.05)); this.maskNode = shows()
+    this.colorNode = deep.add(look.dissolveColor.mul(burn()).mul(4)).add(look.team.mul(look.teamAmt).mul(0.05)).add(look.team.mul(look.mark).mul(0.42)); this.maskNode = shows()
   }
   customProgramCacheKey() { return super.customProgramCacheKey() + (this.tapered ? 't' : '') }
   setupPositionView() {
@@ -145,7 +148,7 @@ class InkMaterial extends THREE.NodeMaterial {
     // pixels to metres at this depth; thinner far away, never under 0.8 of a real pixel
     const perPx = z.mul(2).div(cameraProjectionMatrix.element(1).element(1)), far = smoothstep(5, 45, z), px = max(this.w.mul(mix(1, 0.42, far)).div(1080), float(0.8).div(screenSize.y))
     const taper = this.tapered ? attribute('color', 'vec4').a : float(1), off = vec3(nv.xy, min(nv.z, 0).sub(0.35)).normalize()
-    return p.add(off.mul(px.mul(perPx).mul(look.ink).mul(taper))).sub(vec3(0, 0, px.mul(perPx).mul(0.5))) as any
+    return p.add(off.mul(px.mul(perPx).mul(look.ink).mul(look.mark.mul(0.55).add(1)).mul(taper))).sub(vec3(0, 0, px.mul(perPx).mul(0.5))) as any
   }
   setupOutput(b: any, out: N) { return super.setupOutput(b, vec4(mix(out.rgb, look.flashColor, look.flash.mul(0.6)), out.a) as any) }
 }
@@ -184,6 +187,26 @@ export function addInk(root: THREE.Object3D, o: InkOptions = {}) {
     h.userData.isInk = true; h.userData.look = m.userData.look; h.frustumCulled = m.frustumCulled; h.name = m.name + ' ink'; h.renderOrder = m.renderOrder; m.add(h); out.push(h)
   }
   return out
+}
+/** A figure behind something, drawn as an inker would: a hatch in the squad's colour and a firm edge. Solid lines and no blending, so that parts lying over each other never add up. */
+class VeilMaterial extends THREE.NodeMaterial {
+  static get type() { return 'VeilMaterial' }
+  constructor() {
+    super(); this.lights = false; this.fog = false; this.depthWrite = false; this.depthFunc = THREE.GreaterDepth; const s = screenCoordinate.xy.mul(float(1080).div(screenSize.y)).toVar(), f = float(1).sub(normalView.dot(positionViewDirection).abs()), on = look.mark.mul(look.fade).toVar()
+    const hatch = s.x.add(s.y).div(7).fract(), edge = f.greaterThan(mix(1.05, 0.74, on))
+    this.maskNode = look.dissolve.lessThan(0.1).and(edge.or(hatch.lessThan(smoothstep(0.15, 0.8, on).mul(0.48)))); this.colorNode = look.team.mul(0.8).add(0.03).mul(air.skyColor.g.mul(0.6).add(0.4).min(1))
+  }
+}
+const veils = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>(); let veilMat: VeilMaterial | null = null
+/** One plain skin over all `parts` (they share a skeleton), for the time the figure is hidden. Hidden itself until told otherwise. */
+export function veilOf(parts: THREE.SkinnedMesh[], look: Look) {
+  const first = parts[0]; let g = veils.get(first.geometry)
+  if (!g) {
+    let n = 0, t = 0; for (const p of parts) { n += p.geometry.getAttribute('position').count; t += p.geometry.index!.count } const P = new Float32Array(n * 3), N3 = new Float32Array(n * 3), I = new Uint16Array(n * 4), W = new Float32Array(n * 4), X = new Uint32Array(t); let v = 0, x = 0
+    for (const p of parts) { const q = p.geometry, a = q.getAttribute('position'), b = q.getAttribute('normal'), c = q.getAttribute('skinIndex'), d = q.getAttribute('skinWeight'), ix = q.index!; for (let i = 0; i < a.count; i++) for (let j = 0; j < 4; j++) { if (j < 3) { P[(v + i) * 3 + j] = a.getComponent(i, j); N3[(v + i) * 3 + j] = b.getComponent(i, j) } I[(v + i) * 4 + j] = c.getComponent(i, j); W[(v + i) * 4 + j] = d.getComponent(i, j) } for (let i = 0; i < ix.count; i++) X[x++] = ix.getX(i) + v; v += a.count }
+    g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N3, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); g.setIndex(new THREE.BufferAttribute(X, 1)); veils.set(first.geometry, g)
+  }
+  const m = new THREE.SkinnedMesh(g, (veilMat ??= new VeilMaterial())); m.bind(first.skeleton, first.bindMatrix); m.name = 'veil'; m.userData.look = look; m.userData.isInk = true; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.renderOrder = 0.5; m.visible = false; return m
 }
 /** Redraws a loaded model in cel: every standard material becomes a CelMaterial with its pictures, kind taken from `kindOf(name)` or the material's name. */
 export function celify(root: THREE.Object3D, kindOf?: (name: string) => CelKind | undefined) {

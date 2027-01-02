@@ -1,7 +1,8 @@
 import { WILD, type MapData, type Match, type V3 } from '../core/types'
 import { iconImage } from './icons'
 const N = 512, G = 128
-const TINT = [[104, 128, 66], [142, 146, 138], [122, 92, 60], [74, 190, 124], [72, 138, 170]]
+// Muted by day; by night slate and moonlight, so that the signs upon it are what one sees.
+const TINT = [[98, 112, 74], [146, 148, 142], [118, 94, 68], [84, 168, 128], [78, 130, 156]], NIGHT = [[62, 76, 92], [104, 116, 134], [80, 76, 82], [70, 148, 128], [60, 112, 150]]
 /** The land seen from above, drawn once from its solid triangles, and a coarse grid that knows where there is floor. North is +Z; east is -X, since yaw turns toward +X. */
 export class Atlas {
   pic = document.createElement('canvas'); x1: number; z1: number; size: number; top = new Float32Array(G * G).fill(-1e9)
@@ -28,8 +29,8 @@ export class Atlas {
       const g = (y * G / N | 0) * G + (x * G / N | 0); if (h > this.top[g]) this.top[g] = h
       let edge = 0, rim = 0
       for (let r = 1; r <= 4; r++) { const a = H[i - r] ?? -1e9, b = H[i + r] ?? -1e9, e = H[i - r * N] ?? -1e9, f = H[i + r * N] ?? -1e9; if (Math.min(a, b, e, f) < h - 4) { edge = 1 - (r - 1) / 5; rim = Math.max(e, a) < h - 4 ? 1 : 0; break } }
-      const q = S[i], w = TINT[q] ?? TINT[0], step = Math.abs((h / 2.5) % 1) < 0.1 ? 0.93 : 1, m = (0.5 + 0.62 * Math.min(1.25, Math.max(0, L[i])) + 0.3 * (h - lo) / (hi - lo + 1)) * step * (1 - edge * 0.5) + edge * rim * 0.5, grain = 0.95 + 0.1 * (((x * 73 ^ y * 151) % 17) / 17)
-      for (let j = 0; j < 3; j++) D[i * 4 + j] = Math.min(255, w[j] * m * grain * (night ? [0.62, 0.74, 0.86][j] : 1) * 0.9)
+      const q = S[i], L0 = night ? NIGHT : TINT, w = L0[q] ?? L0[0], step = Math.abs((h / 2.5) % 1) < 0.1 ? 0.93 : 1, m = (0.5 + 0.62 * Math.min(1.25, Math.max(0, L[i])) + 0.3 * (h - lo) / (hi - lo + 1)) * step * (1 - edge * 0.5) + edge * rim * 0.5, grain = 0.95 + 0.1 * (((x * 73 ^ y * 151) % 17) / 17)
+      for (let j = 0; j < 3; j++) D[i * 4 + j] = Math.min(255, w[j] * m * grain * 0.9)
       D[i * 4 + 3] = 255
     }
     c.putImageData(im, 0, 0)
