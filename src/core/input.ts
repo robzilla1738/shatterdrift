@@ -28,17 +28,20 @@ export class Input {
   constructor(private el: HTMLElement) {
     this.index(); const L = <K extends keyof WindowEventMap>(t: EventTarget, k: K, f: (e: WindowEventMap[K]) => void, o?: AddEventListenerOptions) => { t.addEventListener(k, f as EventListener, o); this.off.push(() => t.removeEventListener(k, f as EventListener, o)) }
     L(window, 'keydown', (e) => { if (e.repeat) { if (this.mine(e.code)) e.preventDefault(); return } if ((e.target as HTMLElement)?.matches?.('input,textarea,select')) return; if (this.press(e.code)) e.preventDefault() }); L(window, 'keyup', (e) => this.lift(e.code))
-    L(window, 'mousedown', (e) => { if (!this.locked && !this.next) { if (this.on_ && this.wants && e.target === el) this.lock(); return } this.press('Mouse' + e.button); e.preventDefault() }); L(window, 'mouseup', (e) => this.lift('Mouse' + e.button))
+    L(window, 'mousedown', (e) => { if (!this.locked && !this.next) { if (!this.on_ || !this.wants || e.target !== el || this.device === 'touch') return; this.lock(); if (!this.free) return } this.press('Mouse' + e.button); e.preventDefault() }); L(window, 'mouseup', (e) => this.lift('Mouse' + e.button))
     // Browsers now and then report one wild jump of the pointer; no hand moves that far in an event.
-    L(window, 'mousemove', (e) => { if (!this.locked || !this.on_ || Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return; this.look(e.movementX * 0.0021 * this.sens, e.movementY * 0.0021 * this.sens); if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.device = 'keys' })
-    L(window, 'wheel', (e) => { const c = e.deltaY < 0 ? 'WheelUp' : 'WheelDown'; if (this.next || this.locked) { this.press(c); this.lift(c) } }, { passive: true })
-    L(window, 'contextmenu', (e) => { if (this.locked || e.target === el) e.preventDefault() }); L(window, 'blur', () => this.clear()); L(window, 'pointerdown', (e) => { if (e.pointerType === 'touch') this.device = 'touch' })
-    const f = () => { if (!this.locked) { this.clear(); if (this.on_ && this.wants) this.say('pause', true) } }; document.addEventListener('pointerlockchange', f); this.off.push(() => document.removeEventListener('pointerlockchange', f))
+    L(window, 'mousemove', (e) => { if (!this.turns || !this.on_ || Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return; this.look(e.movementX * 0.0021 * this.sens, e.movementY * 0.0021 * this.sens); if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.device = 'keys'; if (this.free) { const x = e.clientX / innerWidth * 2 - 1, y = e.clientY / innerHeight * 2 - 1, z = (v: number) => Math.sign(v) * Math.min(Math.max(Math.abs(v) - 0.84, 0) / 0.14, 1); this.ex = z(x); this.ey = z(y) } }); L(document.documentElement, 'mouseleave' as 'mousemove', () => { this.ex = this.ey = 0 })
+    L(window, 'wheel', (e) => { const c = e.deltaY < 0 ? 'WheelUp' : 'WheelDown'; if (this.next || this.turns) { this.press(c); this.lift(c) } }, { passive: true })
+    L(window, 'contextmenu', (e) => { if (this.turns || e.target === el) e.preventDefault() }); L(window, 'blur', () => this.clear()); L(window, 'pointerdown', (e) => { if (e.pointerType === 'touch') this.device = 'touch' })
+    const f = () => { this.el.style.cursor = ''; if (this.locked) { this.free = false; this.ex = this.ey = 0 } else { this.clear(); if (this.on_ && this.wants) this.say('pause', true) } }; document.addEventListener('pointerlockchange', f); this.off.push(() => document.removeEventListener('pointerlockchange', f))
   }
+  /** The page may not take the mouse (a sandboxed frame, a pad player): the pointer turns the view as it moves, and keeps turning it near the edge. */
+  free = false; private ex = 0; private ey = 0
+  /** The mouse turns the view just now. */ get turns() { return this.locked || (this.free && this.wants && this.on_) }
   get locked() { return document.pointerLockElement === this.el }
   /** Takes the mouse. Must follow a click or key. From then on, losing it says `pause`. */
-  lock() { this.wants = true; if (this.locked) return; const go = (o?: object) => { try { return Promise.resolve((this.el as any).requestPointerLock(o)) } catch (e) { return Promise.reject(e) } }; go({ unadjustedMovement: true }).catch(() => go()).catch(() => {}) }
-  unlock() { this.wants = false; if (this.locked) document.exitPointerLock() }
+  lock() { this.wants = true; if (this.locked) return; const go = (o?: object) => { try { return Promise.resolve((this.el as any).requestPointerLock(o)) } catch (e) { return Promise.reject(e) } }; go({ unadjustedMovement: true }).catch(() => go()).catch(() => { if (!this.locked && this.wants) { this.free = true; this.el.style.cursor = 'none' } }) }
+  unlock() { this.wants = false; this.ex = this.ey = 0; this.el.style.cursor = ''; if (this.locked) document.exitPointerLock() }
   /** Hears an action that is not for the fighter (or any other): `scores`, `pause`, `pick1`… Returns how to stop. */
   on(a: Action, f: (down: boolean) => void) { const l = this.hears.get(a) ?? []; l.push(f); this.hears.set(a, l); return () => { l.splice(l.indexOf(f), 1) } }
   /** The next key, button or wheel turn, for a rebinding screen. Escape answers null. */
@@ -52,6 +55,7 @@ export class Input {
   look(dx: number, dy: number) { const k = 1 - 0.45 * this.drag; this.yaw -= dx * k; if (this.yaw > Math.PI) this.yaw -= Math.PI * 2; if (this.yaw < -Math.PI) this.yaw += Math.PI * 2; this.pitch = Math.min(Math.max(this.pitch - dy * k * (this.invertY ? -1 : 1), -TILT), TILT) }
   /** Once a drawn frame, before the sim: reads sticks and thumbs, which have no events of their own. */
   frame(dt: number) {
+    if (this.turns && (this.ex || this.ey)) this.look(this.ex * dt * 3.4 * this.sens, this.ey * dt * 1.9 * this.sens)
     const T = this.thumbs; if (T) { if (this.on_) { this.look(T.lookX * 0.0052 * this.padSens, T.lookY * 0.0044 * this.padSens); this.hit |= T.hit } T.take() }
     const g = pads(); this.px = this.py = 0; if (!g) { if (this.was.length) { this.was.length = 0; this.clear() } return }
     for (let i = 0; i < g.buttons.length && i < 17; i++) { const on = g.buttons[i].value > 0.35 || g.buttons[i].pressed; if (on !== !!this.was[i]) { this.was[i] = on; if (on) { this.device = 'pad'; this.press('Pad' + i) } else this.lift('Pad' + i) } }
