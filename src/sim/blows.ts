@@ -55,7 +55,7 @@ export function blame(f: Body, who: number, what: Act) { if (f.by !== who) { f.a
 export const slowMo = (m: Sim, pace: number, s: number) => { m.pace = pace; m.slowT = s }
 
 /** How much of a blow the minds let a person feel: the gentle pull their punches, the fair a little, the fierce not at all. */
-export const PULL = [0.55, 0.9, 1]
+export const PULL = [0.58, 0.78, 1]
 const D = v3(), W = v3(), P = v3(), A = v3()
 function flatten(m: Sim, o: Body, att: Body | null, up: number) {
   let x = W.x, z = W.z, l = Math.sqrt(x * x + z * z); if (l < 0.05) { const c = att ?? { p: m.data.blast.c }; x = o.p.x - c.p.x; z = o.p.z - c.p.z; l = Math.sqrt(x * x + z * z); if (l < 0.05) { x = att ? att.dir.x : 0; z = att ? att.dir.z : 1; l = Math.sqrt(x * x + z * z) || 1 } }
@@ -78,6 +78,7 @@ export function strike(m: Sim, att: Body | null, o: Body, h: Hit): number {
   const gust = me && att && !h.quiet && att.mods.gust && att.x.gust > 0 ? 1 : 0; if (gust) att!.x.gust = 0 // Out of the wind and into the blow.
   // Two of a side on one foe: whoever was set up by a friend a moment ago flies further for it.
   const pal = me && att && !h.quiet && o.by >= 0 && o.by !== att.id && o.byT < TANDEM_T && m.f[o.by].team === att.team ? o.by : -1
+  if (me) o.x.lifts = 0
   let dmg = h.dmg * (am ? am.dmg : 1) * (1 + 0.2 * gust) * (me ? BITE * long * (1 - 0.5 * worn) * (o.x.hot > 0 ? 1.1 : 1) * grit(o.x.rush) * (att?.bot && !o.bot ? PULL[att.tier] : 1) : 1) // On the gentlest level the minds pull their punches against a person.
   if (att) {
     att.dealt += dmg
