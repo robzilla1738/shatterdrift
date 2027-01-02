@@ -16,14 +16,14 @@ export function kael(m: Sim, f: Body, p: Pad) {
     case 'shift':
       if (t === 2) { way(f.dir, f, p); if (!f.grounded) f.dir.y = Math.max(f.dir.y, 0.05); f.from.x = f.flying ? 11 : len(f.v); f.safe = Math.max(f.safe, 6); f.flying = false; fire(m, f, mid(A, f), f.dir, f.power > 0.5 ? 3 : 1) }
       if (t >= 2 && t <= 9) { mul(f.v, f.dir, mix(Math.max(30, f.from.x), Math.max(13, f.from.x * 0.9), smooth(4, 9, t))); if (f.dir.y > 0.1) f.grounded = false; f.drive = true
-        if (cleave(m, f, mid(A, f), f.dir, 1.4, -1.1, { dmg: 6, base: f.power > 0.5 ? 13 : 7, scale: f.power > 0.5 ? 4 : 0.8, stun: 0.25, dir: lifted(D, f.dir, 50), what: 'shift', el: 'fire', far: true }) > 0) f.x.stacks = Math.min(f.x.stacks + 1, 3) } return
+        if (cleave(m, f, mid(A, f), f.dir, 1.4, -1.1, { dmg: 8, base: f.power > 0.5 ? 13 : 7, scale: f.power > 0.5 ? 4 : 0.8, stun: 0.25, dir: lifted(D, f.dir, 50), what: 'shift', el: 'fire', far: true }) > 0) f.x.stacks = Math.min(f.x.stacks + 1, 3) } return
     case 'r': return comet(m, f)
   }
 }
 function fists(m: Sim, f: Body) {
   const t = f.actT, w = f.act === 'basic' && f.seq === 2 ? 5 : 4; if (t < w) stepIn(f); if (t === w + 1 && f.power > 0.5) mul(f.v, f.v, 0.4); if (t !== w) return
-  const air = !f.grounded, h: Hit = f.act === 'riposte' ? { dmg: 17, base: 13, scale: 8.6, dir: lifted(D, f.dir, 18), freeze: 5, what: 'riposte', el: 'fire' } : f.act === 'knee' ? { dmg: 11, base: 9, scale: 7.4, dir: lifted(D, f.dir, 52), freeze: 1, what: 'knee', el: 'fire' }
-    : f.seq === 0 ? { dmg: 6, base: 4, scale: 0.6, stun: 0.12, dir: lifted(D, f.dir, 20), what: 'basic', el: 'fire' } : f.seq === 1 ? { dmg: 6, base: 4.2, scale: 0.7, stun: 0.12, dir: lifted(D, f.dir, 24), what: 'basic', el: 'fire' } : { dmg: 12, base: 8.5, scale: 8.6, dir: lifted(D, f.dir, 36), freeze: 1, what: 'basic', el: 'fire' }
+  const air = !f.grounded, h: Hit = f.act === 'riposte' ? { dmg: 17, base: 13, scale: 8.6, dir: lifted(D, f.dir, 18), freeze: 5, what: 'riposte', el: 'fire' } : f.act === 'knee' ? { dmg: 12, base: 9, scale: 8.4, dir: lifted(D, f.dir, 52), freeze: 1, what: 'knee', el: 'fire' }
+    : f.seq === 0 ? { dmg: 7, base: 4, scale: 0.6, stun: 0.12, dir: lifted(D, f.dir, 20), what: 'basic', el: 'fire' } : f.seq === 1 ? { dmg: 7, base: 4.2, scale: 0.7, stun: 0.12, dir: lifted(D, f.dir, 24), what: 'basic', el: 'fire' } : { dmg: 14, base: 9, scale: 9.4, dir: lifted(D, f.dir, 36), freeze: 1, what: 'basic', el: 'fire' }
   set(A, f.p.x, f.p.y + 1.1, f.p.z); fire(m, f, mad(C, A, f.dir, 1), f.dir, f.seq === 2 || f.act !== 'basic' ? 2 : 1)
   if (cleave(m, f, A, f.dir, 2.45, 0.15, h) > 0 && air) { f.x.stacks = Math.min(f.x.stacks + 1, 3); f.v.y = Math.max(f.v.y, 4.5) }
 }

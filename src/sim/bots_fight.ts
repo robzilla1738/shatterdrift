@@ -52,7 +52,7 @@ export function tactics(m: Sim, f: Body, w: Mind) {
   const o = m.f[best], ground = past(m, best, s.react, P, V); sub(D, P, f.p); const d = flen(D), up = D.y; w.far = d; set(A, f.p.x, f.p.y + BODY[f.kind].h * 0.85, f.p.z); set(C, P.x, P.y + BODY[o.kind].h * 0.6, P.z); w.see = d < 46 && m.g.open(A, C)
   if (m.tick - w.them.t > 20 || w.on !== best) survey(m, P, w.them); w.on = best
   w.over = !ground && !m.g.below(T, P.x, P.y, P.z, 1, 14); const me = hero(o), pct = shaken(o), ripe = me ? sat((pct - 90) / 60) : 0, reel = o.stun > 8 && o.stanceT > s.react * 0.5, prey = me && (reel && d < 12 || w.over || pct > 145)
-  if (prey && w.easy && w.beat > 15 && d < 14) w.beat = 15
+  if (prey && w.easy && (f.tier || o.bot) && w.beat > 15 && d < 14) w.beat = 15
   let want = WANT[f.kind]; const shy = f.hp < f.hpMax * (0.45 - 0.35 * w.nerve); if (melee(f)) want += BODY[o.kind].r; else want *= 0.85 + 0.2 * Math.sin(m.t * 0.4 + f.idx * 2); if (shy) want += 4.5; if (w.easy && me && !prey) want += melee(f) ? 6 : 3.5; if (o.safe > 30) want = Math.max(want, 6.5)
   if (o.kind === 'titan') want = melee(f) ? 4.4 : 15
   const good = exit(w.them, f.p, P, ripe, OUT), pull = s.herd * good * (d < 22 ? 1 : 0); level(D, D); set(D, D.x + OUT.x * pull, 0, D.z + OUT.z * pull); level(D, D); put(w.free2, OUT)
