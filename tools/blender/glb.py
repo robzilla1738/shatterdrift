@@ -29,7 +29,9 @@ def corner_normals(p):
     F = p.F; V = p.V; c = np.cross(V[F[:, 1]]-V[F[:, 0]], V[F[:, 2]]-V[F[:, 0]]); q = F[:, 3] >= 0; c[q] += np.cross(V[F[q, 2]]-V[F[q, 0]], V[F[q, 3]]-V[F[q, 0]]); u = unit(c); W, inv = weld(V); k = np.where(F >= 0, inv[F], -1); fi, ci = np.nonzero(F >= 0); vi = k[fi, ci]; o = np.argsort(vi, kind='stable'); fi, ci, vi = fi[o], ci[o], vi[o]; st = np.searchsorted(vi, np.arange(len(W)+1)); N = np.zeros((*F.shape, 3)); lim = np.cos(np.radians(p.crease))
     for a, b in zip(st[:-1], st[1:]):
         f = fi[a:b]; U = u[f]; A = c[f]; m = (U@U.T) >= lim; N[f, ci[a:b]] = m@A
-    return unit(N)
+    N = unit(N)
+    if getattr(p, 'soft', None) is not None: n, k = p.soft; q = np.maximum(F, 0); N = unit(N*(1-k[q])[..., None]+n[q]*k[q][..., None])  # a drawn face: shading follows a simple ball, not every hollow
+    return N
 def figure(path, name, parts, rig, img, mats=None, morphs=()):
     """parts need .uv and .W; img is an encoded WebP path."""
     o = Out(); J = o.rig(rig); n = len(rig.names); M = np.zeros((n, 16), np.float32)

@@ -19,6 +19,7 @@ export default async function (canvas: HTMLCanvasElement) {
   const w = window as any; w.engine = e; w.actors = acts; w.setLook = setLook; if (a.has('lod')) acts.forEach((x) => x.a.setLevel(+g('lod', '0'))); const t0 = +g('t', '0'), span = +g('span', '0.5'), warm = +g('warm', '40')
   // settle the cloth, each copy a little further on than the last
   acts.forEach(({ a: A, f }, i) => { const go = (many > 1 && view === 'strip' ? t0 + span * i / many : t0), n = warm + Math.round(go * 60); const act = f.act, at = f.actT; for (let k = 0; k < n; k++) { if (act) { f.act = k < warm ? '' : act; f.actT = k < warm ? 0 : Math.min(many > 1 ? k - warm : k - warm + at, 9999) } A.update(f, 1 / 60, 1) } if (act) { f.act = act; f.actT = many > 1 ? Math.round(go * 60) : at; for (let k = 0; k < (many > 1 ? 1 : at); k++) { if (many === 1) f.actT = k + 1; A.update(f, 1 / 60, 1) } } })
+  if (a.has('blink')) acts.forEach((x) => (x.a.lids.v = +g('blink', '0')))
   const draw = (dt: number) => e.render(s, c, dt); w.step = async (dt: number) => { if (a.has('run')) acts.forEach((x) => x.a.update(x.f, dt, 1)); draw(dt) }; w.grab = (W: number, H: number) => e.grab(s, c, W, H); w.backend = e.backend
   if (a.has('live')) { let l = performance.now(), yaw = 0; const loop = (n: number) => { const dt = Math.min(0.05, (n - l) / 1000); l = n; yaw += dt * 0.6; acts.forEach((x) => { if (!a.has('yaw')) x.f.yaw = yaw; x.a.update(x.f, dt, 1) }); draw(dt); requestAnimationFrame(loop) }; requestAnimationFrame(loop) }
   w.ready = true
