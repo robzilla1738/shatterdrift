@@ -3,7 +3,7 @@ import { air } from '../render/air'
 import { Batch, HUE, aa, bands, between, clock, daylight, glass, ink, lay, noise, now, rnd, sheet, type Hue } from './pool'
 import { MARK, atlas, type Mark } from './atlas'
 import type { V3 } from '../core/types'
-const { Fn, attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, exp, float, length, max, min, mix, normalize, select, sin, smoothstep, step, texture, uv, varying, vec2, vec3, vec4 } = T
+const { fwidth, Fn, attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, exp, float, length, max, min, mix, normalize, select, sin, smoothstep, step, texture, uv, varying, vec2, vec3, vec4 } = T
 /** How a mark is shaded: alight (bands of its hue), lit by the day (dust, smoke), or flat ink. */
 export type BitOpts = {
   n?: number; mark?: Mark; hue?: Hue; /** Metres across, and how many times that at the end. */ size?: [number, number]; grow?: number; life?: [number, number]
@@ -27,14 +27,14 @@ export class Bits {
       const spun = R.mul(q.x.mul(cos(a)).sub(q.y.mul(sin(a)))).add(U.mul(q.x.mul(sin(a)).add(q.y.mul(cos(a))))).mul(sz.mul(0.5)), drawn = along.mul(q.x.mul(max(sz.mul(0.5), st.mul(0.5))).sub(st.mul(0.4))).add(side.mul(q.y.mul(sz).mul(0.5))), lying = select(rest.greaterThan(0.5), vec3(q.x, 0.04, q.y.negate()).mul(sz.mul(0.5)), spun); void sp
       // Never smaller than a pixel: dimmer instead.
       const d = length(cameraPosition.sub(p)), px = d.mul(0.0011).div(cameraProjectionMatrix.element(1).element(1)), thin = min(sz.div(max(px.mul(4), 1e-5)), 1)
-      vk.assign(vec4(k.clamp(0, 1), D.w, E.z.floor().div(64), thin)); vu.assign(attribute('uv', 'vec2')); vm.assign(vec4(E.x, flag, smoothstep(0.25, 1.1, d), a))
+      vk.assign(vec4(k.clamp(0, 1), D.w, E.z.floor().div(64), thin)); vu.assign(attribute('uv', 'vec2')); vm.assign(vec4(E.x, flag, smoothstep(0.5, 2, d), a))
       return select(D.z.greaterThan(1e-4), p.add(drawn), p.add(lying))
     })() as N
     const frag = Fn(() => {
-      const c = vm.x.add(0.5).floor(), cell = vec2(c.mod(4), c.div(4).floor()), f = texture(atlas(), vu.mul(0.985).add(0.0075).add(cell).div(4)).toVar(), lit = vm.y.mod(2), solid = vm.y.div(2).floor().div(8)
-      const kk = vk.x, n = noise(vu.mul(0.16).add(vec2(vk.y, vk.y.mul(7.3)))).toVar(), gone = smoothstep(vk.z, 1, kk).toVar(), tear = gone.mul(1.06), v = f.r.sub(tear.mul(n.a.mul(0.85).add(0.28))).toVar(), a = aa(v, 0.035).toVar()
-      const glow = bands(v.div(mix(float(1), float(0.45), gone)), h2, h1, h0, float(0.16), float(0.52)), up = f.g.add(n.b.sub(0.5).mul(0.25)), day = mix(mix(h2, h1, aa(up, 0.36, 2)), h0, aa(up, 0.64, 2)).mul(daylight(up)).mul(2.1)
-      const rgb = mix(glow, day, lit), halo = h3.mul(f.r.sub(0.02).max(0).pow(1.5)).mul(gone.oneMinus()).mul(0.28).mul(lit.oneMinus()).mul(solid.oneMinus()), body = lay(rgb, a.mul(vk.w).mul(mix(float(1), vm.z, lit.mul(0.8).add(0.2))), solid)
+      const c = vm.x.add(0.5).floor(), cell = vec2(c.mod(4), c.div(4).floor()), flick = noise(vec2(vu.y.mul(0.2).sub(clock.mul(0.9)), vk.y.mul(5.1))).b.sub(0.5).mul(vu.y).mul(vm.x.sub(3).abs().lessThan(0.5).select(0.75, 0)), f = texture(atlas(), vec2(vu.x.add(flick), vu.y).clamp(0, 1).mul(0.985).add(0.0075).add(cell).div(4)).toVar(), flag0 = vm.y.add(0.5).floor(), lit = flag0.mod(2), solid = flag0.div(2).floor().div(8)
+      const thread = vm.x.sub(4.5).abs().lessThan(0.9).select(1, 0), small = max(smoothstep(0.035, 0.11, fwidth(vu.y)), thread), kk = vk.x, n = noise(vu.mul(0.16).add(vec2(vk.y, vk.y.mul(7.3)))).toVar(), gone = smoothstep(vk.z, 1, kk).toVar(), tear = gone.mul(1.06), v = f.r.sub(tear.mul(mix(n.a.mul(0.85).add(0.28), float(0.9), small))).sub(lit.max(vm.x.sub(3).abs().lessThan(0.5).select(0.7, 0)).mul(n.b.mul(0.85).sub(0.18).max(0))).toVar(), a = aa(v, 0.035).toVar()
+      const glow = bands(v.div(mix(float(1), float(0.45), gone)), mix(h2, h1, small), h1, h0, float(0.16), float(0.52)), up = f.g.add(n.b.sub(0.5).mul(0.25)), day = mix(mix(h2, h1, aa(up, 0.36, 2)), h0, aa(up, 0.64, 2)).mul(daylight(up)).mul(2.1)
+      const rgb = mix(glow, day, lit), halo = h3.mul(f.r.sub(0.02).max(0).pow(1.5)).mul(gone.oneMinus()).mul(0.28).mul(lit.oneMinus()).mul(solid.oneMinus()), body = lay(rgb, a.mul(vk.w).mul(vm.z).mul(mix(float(1), solid.mul(smoothstep(0, 0.45, v).mul(0.5).add(0.5)), lit)), mix(solid, float(1), lit))
       return vec4(body.rgb.add(halo.mul(vk.w).mul(a.oneMinus())), body.a)
     })() as N
     b.mesh.material = glass('bits', pos, frag); b.mesh.renderOrder = 14
