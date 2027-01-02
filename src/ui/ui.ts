@@ -103,7 +103,8 @@ export class UI {
     this.cue('back'); if (s === 'pause') { this.show('hud'); this.emit('resume', undefined); return } if (s === 'results') { this.act('quit'); return } const p = this.back.pop() ?? 'title'; this.screen = 'none'; this.show(p)
   }
   /** Asks the game to stop for a moment and opens the pause screen. */
-  ask() { if (this.screen !== 'hud') return; this.emit('pause', undefined); this.show('pause') }
+  /** Opens the pause, but never over the last look at a finished match: letting the mouse go there is ours, not the player's. */
+  ask() { if (this.screen !== 'hud' || this.m?.phase === 'over') return; this.emit('pause', undefined); this.show('pause') }
   private act(a: string) {
     this.cue(a === 'start' || a === 'again' ? 'start' : a === 'back' ? 'back' : 'press')
     switch (a) {
