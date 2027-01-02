@@ -1,0 +1,12 @@
+// The sim's whole public face.
+export { createMatch, tickMatch, chooseRelic, surrender, type Setup } from './match'
+export { viewOf, snapshot, type View } from './view'
+export { flatMap, Shape } from './testmap'
+export { MOVES, HERO_INFO, RUN, moveOf, type Move } from './moves'
+export { RELICS, relicOf, xpNeed, MAX_LEVEL, type Relic } from './relics'
+export { Ground, SOLID, risen, touch, type Touch } from './ground'
+export { shaken, type Body, type Sim } from './core'
+export { HAND } from './things'
+export { MATCH_SECONDS, ACT2, ACT3, SURGE, POINTS } from './modes'
+export { aimPad, Steady } from './aim'
+export { trace } from './blows'
