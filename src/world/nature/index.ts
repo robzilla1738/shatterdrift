@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { Quality } from '../../core/types'
-import { Copies, LEVELS, noise2, SMALL, Spot, frustumOf, onlySmall, loadKit, rng, stones, type Area, type Level, type Mask } from './kit'
+import { Copies, FAR, LEVELS, MID, NEAR, noise2, SMALL, Spot, frustumOf, onlySmall, loadKit, rng, stones, type Area, type Level, type Mask } from './kit'
 import { fine, stoneMaterial, type StoneOpts } from './stone'
 import { Terrain, type TerrainOpts } from './terrain'
 import { Grass, type GrassOpts } from './grass'
@@ -11,7 +11,7 @@ import { cliffSpots, titanBone, type BoneOpts, type CliffOpts } from './cliff'
 import { makeWater, type WaterOpts } from './water'
 import { birds, crystalBoulder, mistCards, motes, type MoteKind } from './drift'
 export { press, blast } from './bend'
-export { pal, fbm2, noise2, pathDist, sstep, lerp, rng, Spot, LEVELS } from './kit'
+export { pal, fbm2, noise2, pathDist, sstep, lerp, rng, Spot, LEVELS, stones, loadStones } from './kit'
 export type { Area, Mask } from './kit'
 export type { PlantKind } from './plants'
 export { brook } from './water'
@@ -31,12 +31,12 @@ export class Nature {
   grass(o: GrassOpts = {}, land = this.land) { const g = this.own(new Grass(land, this.q, o)); onlySmall(g.root); return g }
   stone(o: StoneOpts = {}) { const k = JSON.stringify(o); if (o.carve) return stoneMaterial(o); let m = this.mats.get(k); if (!m) this.mats.set(k, (m = stoneMaterial(o))); return m }
   /** Stones of one shape at given spots. Names: col0-4, outcrop0-2, boulder0-3, slab0-2, shard0-1, stone0-2, crag0-1, scan0-3, tooth0-2. */
-  rocks(name: string, spots: Spot[], o: StoneOpts & { solid?: boolean | ((s: Spot) => boolean) } = {}) {
-    const { solid = !name.startsWith('stone'), ...look } = o, k = stones[name], mat = this.stone({ copies: true, ...look }), R = this.q.rockNear, bb = k[0].geo.boundingBox ?? (k[0].geo.computeBoundingBox(), k[0].geo.boundingBox!), wide = Math.min(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 0.43
+  rocks(name: string, spots: Spot[], o: StoneOpts & { solid?: boolean | ((s: Spot) => boolean); /** Always the finest shape: for one great thing far away. */ full?: boolean } = {}) {
+    const { solid = !name.startsWith('stone'), full = false, ...look } = o, k = stones[name], mat = this.stone({ copies: true, ...look }), R = this.q.rockNear, bb = k[0].geo.boundingBox ?? (k[0].geo.computeBoundingBox(), k[0].geo.boundingBox!), wide = Math.min(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 0.43
     if (!name.startsWith('col')) for (const s of spots) this.keepOut(s.x, s.z, s.s * wide)
     if (solid) for (const s of spots) { if (typeof solid === 'function' && !solid(s)) continue; const m = new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s.yaw, 0)), new THREE.Vector3(s.s, s.s, s.s)); this.solids.push({ g: k[2].geo, m, surf: 1 }) }
     if ((o.moss ?? 0.6) > 0.25 && !/^(col|stone|slab)/.test(name)) this.turf(k[1].geo, spots, o.moss ?? 0.6)
-    const f = name.startsWith('col') ? 0.75 : name.startsWith('stone') ? 0.35 : 0.85; return this.own(new Copies([{ geo: k[0].geo, mat, to: R * f, cast: true }, { geo: k[1].geo, mat, to: R * f * 2.2, cast: true }, { geo: k[2].geo, mat, to: name.startsWith('stone') ? R * 4 : 1e4, cast: !name.startsWith('stone') }], spots, 7, 12), name)
+    const f = name.startsWith('col') ? 0.75 : name.startsWith('stone') ? 0.35 : 0.85; return this.own(new Copies(full ? [{ geo: k[0].geo, mat, to: 1e4, cast: false }] : [{ geo: k[0].geo, mat, to: R * f, cast: true }, { geo: k[1].geo, mat, to: R * f * 1.9, cast: true }, { geo: k[2].geo, mat, to: name.startsWith('stone') ? R * 4 : 1e4, cast: !name.startsWith('stone') }], spots, 7, 12), name)
   }
   /** Strews a kind over an area: `density` per square metre where the mask is 1. Plants keep to ground that bears grass unless `bare`. */
   scatter(kind: PlantKind | 'fir', mask: Mask, density: number, area: Area = this.land.area, o: { size?: [number, number]; seed?: number; bare?: boolean; gap?: number; clump?: number } = {}) { const s = this.spots(mask, density * (kind === 'fir' ? 1 : this.q.plants), area, { ...o, lean: kind === 'fir' ? 0 : 0.6, sink: kind === 'fir' ? 0.1 : 0.01, bare: o.bare ?? kind === 'fir' }); return this.plant(kind, s) }
@@ -90,7 +90,7 @@ export class Nature {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(ix, 1)); return { ground: g, surf }
   }
   addSolid(g: THREE.BufferGeometry, m = new THREE.Matrix4(), surf = 1) { this.solids.push({ g, m, surf }) }
-  update(camera: THREE.Camera, t: number, dt: number) { camera.layers.enable(SMALL); camera.updateMatrixWorld(); frustumOf(camera, this.fr, this.m); this.eye.setFromMatrixPosition(camera.matrixWorld); tickBend(dt, this.eye); for (const l of this.live) l.update?.(this.eye, this.fr, t, dt) }
+  update(camera: THREE.Camera, t: number, dt: number) { for (const l of [NEAR, MID, FAR, SMALL]) camera.layers.enable(l); camera.updateMatrixWorld(); frustumOf(camera, this.fr, this.m); this.eye.setFromMatrixPosition(camera.matrixWorld); tickBend(dt, this.eye); for (const l of this.live) l.update?.(this.eye, this.fr, t, dt) }
   tris() { return this.live.reduce((s, l) => s + (l.tris?.() ?? 0), 0) }
   dispose() { for (const l of this.live) l.dispose?.() }
 }

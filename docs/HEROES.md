@@ -15,7 +15,7 @@ Files: `skel.py` skeleton and fitting, `body.py` base body and face styling, `li
 ## The standard
 - Space: metres, +Y up, **+Z is the way the figure faces**, +X its left. Soles at y = 0. Same as the game.
 - **Skeleton**: the 53 Quaternius bones in their UE names (`root pelvis spine_01..03 neck_01 Head clavicle_l upperarm_l lowerarm_l hand_l index_01_l ... thigh_l calf_l foot_l ball_l`, and `_r`). Every hero keeps the library's rest *turns*; only joint *places* differ. Clips carry turns (plus the pelvis place, scaled by leg length), so one clip file fits all. `skel.fit(J)` does this from joint places. Never rename, re-roll or re-orient these bones.
-- **Extra bones** swing by themselves: `sp_<group>_<column>_<row>`, each column ending in `_end`, made by `chains()`. Groups: `cloak`, `skirt`, `tab`, `hair`, `hood`; new group names work too (see `SPRING` in `src/heroes/actor.ts` for stiffness). Weapons: one bone `wp_<name>` on the hand.
+- **Extra bones** swing by themselves: `sp_<group>_<column>_<row>`, each column ending in `_end`, made by `chains()`. Groups: `cloak`, `mantle` (a half cape that may not fold over the shoulder), `skirt`, `tab`, `hair`, `hood`; new group names work too (see `SPRING` in `src/heroes/actor.ts` for stiffness). Weapons: one bone `wp_<name>` on the hand.
 - **Materials**, by name: `skin cloth leather metal hair crystal stone eye glow`. The cel factory decides how each takes light. One picture (2048 WebP) serves the whole figure.
 - **`_INK`** (vec4, `_ink` in three): xyz is a smooth normal to push the outline along (skin it as you would a normal), w is outline width 0..1 (0 on eyes, lashes, linings and gems). Always displace by `_ink.xyz`, never by `normal`, or hard edges tear.
 - 25-45 thousand triangles at level 0; levels 1 and 2 are made by `pack.mjs` (about 45 % and 15 %) and named `<kind>_<material>_L0|L1|L2`.
@@ -42,6 +42,7 @@ Files: `skel.py` skeleton and fitting, `body.py` base body and face styling, `li
 - Lights: material `glow` follows `a.glow.right`, `crystal` and `glowl` follow `a.glow.left`, and hair of a kind listed in `EMBER` (actor.ts) burns at its bright tips by `a.glow.hair`.
 - `src/heroes/moves.ts` says which clip an act plays and the second its blow lands (`hit`). Windup and length come from the sim's own `MOVES`, so the hand is where the rules say. A new hero needs a row in `KITS`, and in `SHOW`, `WIN` if wanted.
 
+- **Vane** (`vane.py`, `clips_vane.py`): his clips have one frame to a tick, so a shot at tick 5 is key 5 (`T(...)` in moves.ts). `grip_vane` is the closed hand laid over every clip (any hero with a `grip_<kind>` gets this). Pistols hang on `wp_gun_l` and `wp_gun_r`; `TWIRL` in actor.ts spins them about the trigger finger in chosen seconds of a clip. Lights: left pistol `glowl`, all else `glow`; stored charge (`f.x.charge`) warms both and each round flares the hand that fired.
 - **A hero's own clips go in a file of their own**, so that people working side by side never fight over one binary: `tools/blender/clips_<kind>.py` (imports `motion`, ends with `write('clips_<kind>', C)`), packed to `public/heroes/clips_<kind>.glb`, listed in `ownClips` in `actor.ts`. A clip named `idle_vane` stands in for `idle` when Vane plays it, and so for any shared name.
 
 ## In the game
@@ -59,3 +60,7 @@ Scenes: `scene=actor&kind=&clip=|act=&actT=&v=x,y,z|stance=&view=front|back|thre
 - Parts are lifted to the floor just before painting: a painter that compares places with the body must add `h.floor` back.
 - `part.soft = (normals, weight)` gives shading a simpler shape than the surface. Faces and hoods need it, or the hard light edge shows every triangle.
 - Judge cloth while the body really travels: the turntable moves the figure by `v`.
+
+## Sera
+
+`sera.py` and `clips_sera.py`. Bones `orbit_0..2` carry her astrolabe orbs; any figure with `orbit_<n>` bones at the root gets them sent round the chest, drawn in to the hands by an act (`orbit` in `actor.ts`). Her sleeve ribbons and waist streamers are the spring group `ribbon`, her skirt `gown`. Orbs light with `glow.right`, jade with `glow.left`.

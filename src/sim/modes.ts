@@ -9,7 +9,7 @@ import { loot } from './things'
 import { clamp, fdist2, own } from './vec'
 
 export const MATCH_SECONDS = 1800, ACT2 = 1200, ACT3 = 600, SURGE = 180
-export const POINTS = { ko: 5, shutdown: 5, camp: 8, wellEvery: 6 }
+export const POINTS = { ko: 5, shutdown: 5, camp: 5, wellEvery: 6 }
 /** The rules' own memory. Add to it freely. */
 export type Rules = { count: number; camps: number[]; drip: number; first: boolean; lead: number; minute: number; surge: boolean; relics: number; multi: { n: number; t: number }[]; over: number; x: Record<string, number>; acts: Acts; /** Where each side's points came from. */ src: Record<string, [number, number]> }
 const say = (m: Sim, what: MatchEv, team = -1, x = 0, p?: V3) => tell(m, { k: 'match', what, team, x, ...(p ? { p: own(p) } : {}) })
@@ -68,6 +68,7 @@ export function rulesAfter(m: Sim) {
 function well(m: Sim, g: Goal) {
   const r: Rules = m.rules
   let a = 0, b = 0; for (const f of m.f) if (hero(f) && living(f) && fdist2(f.p, g.p) < g.r * g.r && Math.abs(f.p.y - g.p.y) < 5) { if (f.team === 0) a++; else if (f.team === 1) b++; if (f.team === g.team && f.hurtT > 2) { mend(f, 5 * TICK); f.energy = Math.min(f.energy + 6 * TICK, 100) } }
+  const k0 = r.acts?.titan ?? -1, t = k0 >= 0 ? m.f[k0] : null; if (t && living(t) && t.team < 2 && fdist2(t.p, g.p) < (g.r + 3) ** 2) t.team ? b++ : a++ // The Titan takes ground for its masters.
   const was = g.t; g.t = a && b ? 1 : 0; if (g.t && !was && m.t - (r.x['c' + g.id] ?? -99) > 10) { r.x['c' + g.id] = m.t; say(m, 'goalContested', -1, 0, g.p) }
   if (!a && !b) { const home = g.team === 0 ? 1 : g.team === 1 ? -1 : 0; g.hold += clamp(home - g.hold, -TICK / 12, TICK / 12); return } if (g.t) return
   const k = a ? 1 : -1, n = a || b; g.hold = clamp(g.hold + k * TICK / 7 * (0.7 + 0.3 * n), -1, 1); if (g.team >= 0 && (g.team === 0 ? g.hold <= 0 : g.hold >= 0)) g.team = -1
@@ -80,7 +81,7 @@ function fell(m: Sim, o: Body, by: Body | null) {
   if (!hero(o)) {
     if (greatFell(m, o, by)) return
     const w = m.minds[o.idx] as Beast; loot(m, o.p, 4); if (w.camp < 0) return
-    if (!m.f.some((f) => f !== o && !hero(f) && living(f) && (m.minds[f.idx] as Beast).camp === w.camp)) { r.camps[w.camp] = 70; if (by && hero(by)) { say(m, 'campDown', by.team, w.camp, o.p); award(m, by.team, POINTS.camp, 'camps'); gainAll(m, by.team, 30); by.score += POINTS.camp } } return
+    if (!m.f.some((f) => f !== o && !hero(f) && living(f) && (m.minds[f.idx] as Beast).camp === w.camp)) { r.camps[w.camp] = 130; if (by && hero(by)) { say(m, 'campDown', by.team, w.camp, o.p); award(m, by.team, POINTS.camp, 'camps'); gainAll(m, by.team, 30); by.score += POINTS.camp } } return
   }
   o.backT = downTime(m, o); if (m.phase === 'over') return
   const team = by ? by.team : 1 - o.team; award(m, team, POINTS.ko, 'knock-outs'); loot(m, o.home, 2 + Math.round(3 * behind(m, 1 - o.team))); if (!by || !hero(by)) return
