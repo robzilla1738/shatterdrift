@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { T, type N } from '../render/tsl'
 import { air } from '../render/air'
-const { dot, Fn, attribute, float, fwidth, max, min, mix, renderGroup, smoothstep, texture, uniform, uniformArray, vec3, vec4 } = T
+const { cameraPosition, dot, Fn, attribute, float, length, positionWorld, fwidth, max, min, mix, renderGroup, smoothstep, texture, uniform, uniformArray, vec3, vec4 } = T
 /** The effects' own clock in seconds (slows with the match) and how crowded the air is, 0..1: glare steps back as it fills. */
 export const clock = uniform(0).setGroup(renderGroup) as N, crowd = uniform(0).setGroup(renderGroup) as N
 export const now = () => clock.value as number
@@ -50,9 +50,11 @@ export const lay = (rgb: N, a: N, solid: N | number = 1): N => { const m = max(r
 export const daylight = (up: N): N => air.skyColor.mul(0.27).add(air.groundColor.mul(0.08)).add(air.sunColor.mul(0.13).mul(smoothstep(0.42, 0.5, up)))
 export const noise = (uv: N): N => texture(air.noise, uv).level(0)
 export const aa = (v: N, at: N | number, soft: N | number = 1): N => { const w = fwidth(v).mul(soft).max(0.002); return smoothstep(float(at).sub(w), float(at).add(w), v) }
+/** What hangs in the air between the lens and the hero it follows thins to a veil, so no storm of your own ever hides you or what you are fighting. */
+const veil = () => { const h = air.hero as N, s = h.xyz.sub(cameraPosition), q = (positionWorld as N).sub(cameraPosition), l = length(s).max(0.1).toVar(), t = q.dot(s).div(l.mul(l)).toVar(), off = length(q.sub(s.mul(t))), r = h.w.mul(2.1) as N; return mix(float(1), max(smoothstep(r.mul(0.5), r, off).mul(0.75), smoothstep(0.84, 1, t)).mul(0.84).add(0.16), smoothstep(0, 0.2, h.w)).mul(mix(1, smoothstep(0.4, 2.6, length(q)).mul(0.8).add(0.2), smoothstep(0, 0.2, h.w))) as N }
 /** The one see-through material: rgb already multiplied by cover. */
 export function glass(name: string, pos: N, frag: N, side: THREE.Side = THREE.DoubleSide) {
-  const m = new THREE.MeshBasicNodeMaterial({ side, transparent: true, depthWrite: false, fog: false }); m.name = 'fx ' + name; m.positionNode = pos; m.fragmentNode = frag
+  const m = new THREE.MeshBasicNodeMaterial({ side, transparent: true, depthWrite: false, fog: false }); m.name = 'fx ' + name; m.positionNode = pos; m.fragmentNode = name === 'shells' || name === 'blades' ? frag.mul(veil()) : frag
   m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation; m.blendSrc = m.blendSrcAlpha = THREE.OneFactor; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; return m
 }
 

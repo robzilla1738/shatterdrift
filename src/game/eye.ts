@@ -12,7 +12,7 @@ export const MOURN = 1.7
 export class Eye {
   /** Whom it follows. */ who: number; /** Where a body in the air will come down. */ readonly spot = { on: false, p: { x: 0, y: 0, z: 0 } as V3, n: { x: 0, y: 1, z: 0 } as V3, high: 0 }
   private outT = 0; private last: V3 = { x: 0, y: 0, z: 0 }; private intro: number; private t = touch(); private course = 0; private drift = 0; private ended = 0; private thrown = false; private calm = 0; private wasY = 0; private wasP = 0; /** How far the hand-over in mid-air tipped the view, still to be given back. */ private owed = 0; private turned = 0
-  constructor(private m: Sim, private arm: ActionCamera, private cam: THREE.PerspectiveCamera, private input: Input, private feel: Feel) { this.who = m.you; this.intro = m.phase === 'count' ? 0 : 9; arm.slide = arm.loft = arm.lean = arm.tall = 0 }
+  constructor(private m: Sim, private arm: ActionCamera, private cam: THREE.PerspectiveCamera, private input: Input, private feel: Feel) { this.who = m.you; this.intro = m.phase === 'count' ? 0 : 9; arm.slide = arm.grand = arm.loft = arm.lean = arm.tall = 0 }
   /** Skips the opening. */ awake() { this.intro = 9 }
   fell(at: V3) { this.outT = 0; this.last = { ...at }; this.arm.watch(at, MOURN) }
   /** Back in play: always facing the fight. */
@@ -51,6 +51,7 @@ export class Eye {
     } else if (this.who !== m.you) { this.who = m.you; arm.cut() }
     f = m.f[this.who]; const live = f.stance !== 'dead', wild = live && f.flying && f.stun > 0 && f.stop === 0, a = live && this.who === m.you ? you.act : ''
     arm.aim += ((a === 'beam' || (a === 'alt' && (you.kind === 'vane' || you.kind === 'wren')) ? 0.45 : 0) - arm.aim) * damp(7, dt)
+    const big = live && this.who === m.you && (you.act === 'r' || m.zones.some((z) => z.kind === 'hand' && z.who === you.id && z.step === 0)); arm.grand += ((big ? 1 : 0) - arm.grand) * damp(big ? 5 : 2.5, dt)
     // Thrown, or high above everything with nobody steering the eye: sky-line and landing place are kept together in the picture. The first touch of the hand takes over from just there.
     this.fore(f, wild); const S = this.spot, h = BODY[f.kind].h, air = live && !f.grounded && f.stance !== 'rail', mine = this.who === m.you && !you.bot
     const moved = Math.abs(wrap(input.yaw - this.wasY)) + Math.abs(input.pitch - this.wasP) > 1e-4; if (Math.abs(this.owed) > 0) { const g = input.pitch - this.wasP; this.turned += Math.abs(g); if (this.turned > 0.12 || !live) this.owed = 0; else if (f.grounded) { const b = this.owed * damp(5, dt); input.pitch += b; this.owed -= b; if (Math.abs(this.owed) < 0.004) this.owed = 0 } } this.wasY = input.yaw; this.wasP = input.pitch; this.calm = moved || (a !== '' && a !== 'dodge') ? 0 : this.calm + dt
