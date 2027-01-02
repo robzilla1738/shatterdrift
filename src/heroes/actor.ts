@@ -5,11 +5,14 @@ import { loadGLB } from '../render/load'
 import { addInk, celMaterial, makeLook, type CelKind, type Look } from '../render/cel'
 import { T as N } from '../render/tsl'
 import { BONES, NB, PARENT, PP, at, blend, loadClips, makePose, sample, type Clip } from './clips'
-import { IDLE, OWN, READY, SHOW, WIN, playOf, type Play } from './moves'
+import { IDLE, SHOW, WIN, playOf, type Play } from './moves'
 import { Springs, type Bar } from './springs'
 import { clamp, ease, mix, qaxis, qdiv, qmix, qmul, qrot, qswing, step, wrap } from './math'
 
 const files: Partial<Record<Kind, string>> = { wren: 'heroes/wren.glb', vane: 'heroes/vane.glb', bastion: 'heroes/bastion.glb', sera: 'heroes/sera.glb', kael: 'heroes/kael.glb', golem: 'heroes/golem.glb', titan: 'heroes/titan.glb' }
+/** Heroes with clips of their own beside the shared file (tools/blender/clips_<kind>.py). */
+const ownClips: Partial<Record<Kind, string>> = {
+}
 /** Colleagues' figures join here: path under public/. */
 export const setHeroFile = (k: Kind, url: string) => { files[k] = url }
 const PEL = at('pelvis'), S1 = at('spine_01'), S2 = at('spine_02'), S3 = at('spine_03'), NECK = at('neck_01'), HEAD = at('Head')
@@ -38,10 +41,10 @@ export class Actor {
   private yaw = 0; private lean = 0; private rush = 0; private pitch = 0; private lastV = new THREE.Vector3(); private seen = new THREE.Vector3(NaN, 0, 0); private from = new THREE.Vector3(); private wasGrounded = true; private fallV = 0
   private dip = 0; private dipV = 0; private spin = 0; private spinTo = 0; private spinAx = new THREE.Vector3(1, 0, 0); private tumbleA = 0; private kick = new THREE.Vector3(); private kickV = new THREE.Vector3(); private aimY = 0; private aimX = 0; private heat = { left: 0, right: 0, hair: 0 }; private loopT = 0
   constructor(readonly kind: Kind, team?: THREE.ColorRepresentation) { this.root.name = 'actor ' + kind; this.root.add(this.model); this.root.rotation.order = 'YXZ'; if (team !== undefined) { this.look.team.set(team); this.look.teamAmt = 0.5 } this.spinTo = this.spin = 0 }
-  static async preload(kinds: Kind[]) { await Promise.all(kinds.flatMap((k) => [loadClips(OWN.has(k) ? k : undefined), loadGLB(files[k]!)])) }
+  static async preload(kinds: Kind[]) { await Promise.all(kinds.flatMap((k) => [loadClips(ownClips[k], k), loadGLB(files[k]!)] as Promise<unknown>[])) }
 
   async load(o: { ink?: boolean } = {}) {
-    const [clips, g] = await Promise.all([loadClips(OWN.has(this.kind) ? this.kind : undefined), loadGLB(files[this.kind]!)]); this.clips = clips; const fig = clone(g.scene); fig.name = this.kind; this.model.add(fig); fig.updateMatrixWorld(true)
+    const [clips, g] = await Promise.all([loadClips(ownClips[this.kind], this.kind), loadGLB(files[this.kind]!)]); this.clips = clips; const fig = clone(g.scene); fig.name = this.kind; this.model.add(fig); fig.updateMatrixWorld(true)
     this.bones = BONES.map((n) => fig.getObjectByName(n) as THREE.Bone); this.bones.forEach((b, i) => b.position.toArray(this.T, i * 3)); this.scale = (this.T[LEGS[1] * 3 + 1] + this.T[LEGS[2] * 3 + 1]) / 0.8274
     let sk: THREE.Skeleton | null = null; const meshes: THREE.SkinnedMesh[] = []; fig.traverse((x) => { if ((x as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(x as THREE.SkinnedMesh) })
     for (const m of meshes) {
@@ -119,7 +122,7 @@ export class Actor {
     }
     if (st === 'crouch') { this.enter('crouch', 0.16); sample(B_, this.clip('crouch'), this.clock, true); if (flat > 0.4) { this.phase = (this.phase + d * flat / 1.5) % 1; const c = this.clip('crouch_f'); sample(this.A, c, this.phase * c.dur, true); blend(B_, this.A, step(0.3, 1.2, flat)) } return 1 }
     const moving = flat > 0.35; if (this.state !== 'run' || !moving) this.enter(moving ? 'run' : 'idle', moving ? 0.14 : 0.24)
-    if (!moving) { const fight = f.act !== '' || f.combo > 0 || (f.x.calm ?? 9) < 4; sample(B_, this.clip(fight ? READY[this.kind] ?? 'ready' : IDLE[this.kind] ?? 'idle'), this.clock, true); return 1 }
+    if (!moving) { const fight = f.act !== '' || f.combo > 0 || (f.x.calm ?? 9) < 4; sample(B_, this.clip(fight ? 'ready' : IDLE[this.kind] ?? 'idle'), this.clock, true); return 1 }
     // running: pick the two gaits either side of the way it goes, in step with each other, feet as fast as the ground
     const k = this.scale, deg = Math.atan2(vr, vf) * 180 / Math.PI; let i = 0; while (i < 7 && deg > GAITS[i + 1][0]) i++; const t = clamp((deg - GAITS[i][0]) / 45, 0, 1), ahead = step(40, 12, Math.abs(deg))
     const w = step(1.2, 4.2, flat), sp = step(6.4, 8.2, flat) * ahead, native = mix(mix(1.15, mix(6.6, 5.9, ahead), w), 9.1, sp) * k, turn = mix(mix(40 / 30, 28 / 30, w), 20 / 30, sp)
