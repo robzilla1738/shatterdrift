@@ -108,13 +108,13 @@ export class Hud {
     if (e.k === 'hit') {
       if (e.other < 64 && e.other >= 0 && e.who === you) this.near[e.other] = 0
       if (e.who === you && e.other !== you) {
-        const c = this.cmb; c.n = c.t < 2.4 ? c.n + 1 : 1; c.sum = c.t < 2.4 ? c.sum + e.dmg : e.dmg; c.t = 0; T.combo = Math.max(T.combo, c.n); T.hardest = Math.max(T.hardest, e.mag); if (c.n > 1) { num(this.comboB, c.n); kick(this.comboB, 'pop'); flag(this.combo, 'hot', c.n >= 8); flag(this.combo, 'wild', c.n >= 15) }
+        const c = this.cmb, soft = e.what === 'beam' && e.dmg < 3; c.n = c.t < 2.4 ? c.n + (soft ? 0 : 1) : 1; c.sum = c.t < 2.4 ? c.sum + e.dmg : e.dmg; c.t = 0; T.combo = Math.max(T.combo, c.n); T.hardest = Math.max(T.hardest, e.mag); if (c.n > 1 && !soft) { num(this.comboB, c.n); kick(this.comboB, 'pop'); flag(this.combo, 'hot', c.n >= 8); flag(this.combo, 'wild', c.n >= 15) }
         const heavy = e.mag > 22; this.mark.classList.remove('hit', 'mbig', 'ko'); void this.mark.getBoundingClientRect(); this.mark.classList.add(heavy ? 'mbig' : 'hit'); this.say('hit', e.mag); this.dmg(m, e.other, e.p, e.dmg, e.mag, e.el); if (c.n >= 3) this.done('strike')
       }
       if (e.other === you) { const o = this.ouch.reduce((a, b) => b.t > a.t ? b : a), f = m.f[e.who], p = m.f[you].p; o.t = 0; o.w = clamp(0.4 + e.mag / 35); if (f) { o.d.x = f.p.x - p.x; o.d.z = f.p.z - p.z } else { o.d.x = -e.d.x; o.d.z = -e.d.z } if (e.who >= 0 && e.who < 64) this.near[e.who] = 0; if (e.mag > 4) kick(this.vit, 'hurt') }
     } else if (e.k === 'ko') {
       const f = m.f[e.other]; if (!f) return
-      if (isHero(f.kind) || f.kind === 'titan') { const r = this.feed.reduce((a, b) => b.t > a.t ? b : a); r.t = 0; r.n.innerHTML = `${e.who === e.other || e.who === NOBODY ? '' : this.who(m, e.who)}${icon(e.how)}${this.who(m, e.other)}`; flag(r.n, 'me', e.who === you || e.other === you); flag(r.n, 'on', true); r.n.parentElement!.prepend(r.n) }
+      if (isHero(f.kind) || f.kind === 'titan') { const r = this.feed.reduce((a, b) => b.t > a.t ? b : a); r.t = 0; r.n.innerHTML = `${e.who === e.other || e.who === NOBODY ? '' : this.who(m, e.who)}${icon(e.how)}${this.who(m, e.other)}`; flag(r.n, 'yours', e.who === you || e.other === you); flag(r.n, 'on', true); r.n.parentElement!.prepend(r.n) }
       if (e.other === you) { this.killer = { who: e.who, how: e.how, id: this.killer.id + 1 }; this.cmb.t = 9; this.streak.n = 0 }
       if (e.who === you && e.other !== you) {
         this.mark.classList.remove('hit', 'mbig', 'ko'); void this.mark.getBoundingClientRect(); this.mark.classList.add('ko'); this.say('ko')
@@ -274,6 +274,7 @@ export class Hud {
     const o = f.offer; if (o !== this.seenOffer) { this.seenOffer = o; if (o) this.offerRelics(o.ids, o.t); else if (o === null && this.offers.length) this.hushOffer() }
     if (this.offers.length) { this.offerAge += dt; fill(this.offerT, 1 - this.offerAge / this.offerLife) }
     const gone = f.stance === 'dead' && m.phase !== 'over'
+    flag(this.root, 'gone', gone); flag(this.root, 'choosing', this.offer.classList.contains('on'))
     if (gone) { const b = this.deadBox; if (!this.dead || this.killer.id !== this.mourned) { this.dead = true; this.mourned = this.killer.id; this.mourn(m, f) } const left = Math.max(0, f.backT), n = $(b, '.sec'); if (n) { text(n, String(Math.max(1, Math.ceil(left)))); const full = +(b.dataset.full ?? 5); css($(b, '.arc') as unknown as SVGElement, 'stroke-dashoffset', (283 * (1 - clamp(left / full))).toFixed(0)) } } else if (this.dead) { this.dead = false; flag(this.deadBox, 'on', false) }
   }
   private mourn(m: Match, f: Fighter) {

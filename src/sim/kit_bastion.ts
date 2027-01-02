@@ -13,7 +13,7 @@ export function bastion(m: Sim, f: Body, p: Pad) {
     case 'basic': {
       const w = f.seq === 2 ? 10 : 9; if (t < w) stepIn(f); if (t === w + 1 && f.power > 0.5) mul(f.v, f.v, 0.35); if (t !== w) return
       const s = f.seq === 0 ? 0.35 : f.seq === 1 ? -0.35 : 0; set(E, f.dir.x - f.dir.z * s, 0, f.dir.z + f.dir.x * s)
-      const h: Hit = f.seq === 2 ? { dmg: 16, base: 10, scale: 9.6, dir: lifted(D, f.dir, 34), freeze: 2, what: 'basic', el: 'stone' } : { dmg: 9 + f.seq * 2, base: 5.5, scale: 0.85, stun: 0.24, dir: lifted(D, E, 22), what: 'basic', el: 'steel' }
+      const h: Hit = f.seq === 2 ? { dmg: 18, base: 11, scale: 9.8, dir: lifted(D, f.dir, 34), freeze: 2, what: 'basic', el: 'stone' } : { dmg: 10 + f.seq * 2, base: 5.5, scale: 0.85, stun: 0.24, dir: lifted(D, E, 22), what: 'basic', el: 'steel' }
       set(A, f.p.x, f.p.y + 1.15, f.p.z); fire(m, f, mad(C, A, f.dir, 1.6), f.dir, f.seq === 2 ? 2 : 1); cleave(m, f, A, f.dir, f.seq === 2 ? 3.6 : 3.2, 0.2, h); return
     }
     case 'alt': {

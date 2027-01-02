@@ -34,6 +34,7 @@ export class UI {
     try { for (const k of JSON.parse(localStorage.getItem('shatterdrift.known') ?? '[]')) this.h.known.add(k) } catch { /* fine */ }
     this.h.root.style.display = 'none'; this.root.append(this.h.root, this.t.root, this.brd)
     for (const s of MENUS) { const n = el(`<section class="scr ${s}${s === 'play' || s === 'settings' || s === 'controls' ? ' dim' : ''}"></section>`); this.scr.set(s, n); this.root.append(n) }
+    this.brd.addEventListener('click', () => { if (this.device === 'touch') this.board(false) })
     this.root.append(el('<div class="turn"><div>Turn your phone sideways</div></div>'))
     this.root.addEventListener('click', (e) => this.click(e)); this.root.addEventListener('pointerover', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-nav]'); if (b && e.pointerType === 'mouse' && document.activeElement !== b && !b.contains(document.activeElement)) { b.focus({ preventScroll: true }); this.cue('hover') } })
     this.root.addEventListener('pointerdown', (e) => this.drag(e)); this.root.addEventListener('focusin', (e) => this.focus(e.target as HTMLElement))
@@ -70,7 +71,7 @@ export class UI {
   note(icon: string, title: string, sub = '', hue?: string) { this.h.note(icon, title, sub, hue) }
   banner(over: string, title: string, sub: string, hue?: string) { this.h.banner(over, title, sub, hue) }
   progress(x: number, say?: string) { const n = this.scr.get('loading')!, b = n.querySelector<HTMLElement>('.pb u'); if (b) b.style.transform = `scaleX(${clamp(x)})`; const s = n.querySelector('.st'); if (s && say) s.textContent = say }
-  board(on: boolean) { if (this.screen !== 'hud' || !this.m) on = false; if (on === this.brdOn) return; this.brdOn = on; if (on) { this.brdT = 0; this.brd.innerHTML = M.scores(this.m!); this.cue('tab') } flag(this.brd, 'on', on) }
+  board(on: boolean) { if (this.screen !== 'hud' || !this.m) on = false; if (on === this.brdOn) return; this.brdOn = on; if (on) { this.brdT = 0; this.brd.innerHTML = M.scores(this.m!); this.cue('tab') } flag(this.brd, 'on', on); flag(this.root, 'boarding', on) }
 
   // ---- screens
   show(s: Screen, d?: { map?: MapId; match?: Match; tab?: number }) {

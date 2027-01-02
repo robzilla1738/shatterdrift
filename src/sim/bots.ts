@@ -8,8 +8,8 @@ import { moveOf } from './moves'
 import { orbOf } from './kit_sera'
 import { boulderNear } from './things'
 import { clamp, dist2, fdist2, flen, len, level, mad, mix, mul, norm, put, set, sub, v3 } from './vec'
-export type Mind = { to: V3; foe: number; goal: number; look: number; act: number; side: number; sideT: number; err: V3; node: number; hop: number; stuck: number; was: V3; tech: number; hold: number; holdT: number }
-export const mind = (): Mind => ({ to: v3(), foe: -1, goal: -1, look: 0, act: 0, side: 1, sideT: 0, err: v3(), node: -1, hop: 0, stuck: 0, was: v3(), tech: 0, hold: 0, holdT: 0 })
+export type Mind = { to: V3; foe: number; goal: number; look: number; act: number; side: number; sideT: number; err: V3; node: number; hop: number; stuck: number; was: V3; tech: number; hold: number; holdT: number; /** Seconds left of running straight at them. */ rush: number }
+export const mind = (): Mind => ({ to: v3(), foe: -1, goal: -1, look: 0, act: 0, side: 1, sideT: 0, err: v3(), node: -1, hop: 0, stuck: 0, was: v3(), tech: 0, hold: 0, holdT: 0, rush: 0 })
 const A = v3(), C = v3(), D = v3(), T = touch()
 /** Next step from any waypoint to any other. */
 const roads = new WeakMap<object, Int16Array>()
@@ -29,7 +29,7 @@ export function botMind(m: Sim, f: Body, w: Mind) {
   const p = m.pads[f.idx], s = SKILL[f.tier]; p.hit = 0; let held = 0; const press = (b: number) => { p.hit |= b; held |= b }
   if (!living(f) || m.phase === 'count') { p.held = 0; set(p.go, 0, 0, 0); return }
   if (m.mode === 'range') { p.held = 0; set(p.go, 0, 0, 0); return }
-  w.look -= TICK; w.act -= TICK; w.sideT -= TICK; w.holdT -= TICK; if (w.holdT > 0) held |= w.hold
+  w.look -= TICK; w.act -= TICK; w.sideT -= TICK; w.holdT -= TICK; w.rush -= TICK; if (w.holdT > 0) held |= w.hold
   if (w.look <= 0) { w.look = 0.35 + rand(m) * 0.2; decide(m, f, w); w.node = -1; set(w.err, rand(m) - 0.5, rand(m) - 0.5, rand(m) - 0.5) }
   if (w.sideT <= 0) { w.sideT = 0.6 + rand(m) * 1.3; w.side = rand(m) < 0.5 ? -1 : rand(m) < 0.85 ? 1 : 0 }
   const o = w.foe >= 0 && living(m.f[w.foe]) ? m.f[w.foe] : null
@@ -44,8 +44,8 @@ export function botMind(m: Sim, f: Body, w: Mind) {
   const see = o && far < 30 && m.g.open(mid(A, f), C)
   if (o && see && far < 22) {
     sub(D, o.p, f.p); level(D, D); const want = f.hp < 25 && f.kind !== 'kael' ? WANT[f.kind] + 5 : WANT[f.kind] + BODY[o.kind].r, k = clamp((far - want) / 3, -1, 1)
-    set(p.go, D.x * k - D.z * w.side * 0.7, 0, D.z * k + D.x * w.side * 0.7); if (!hero(o) && o.act !== '' && o.actT < 40 && far < 7) set(p.go, -D.x, 0, -D.z)
-  } else { travel(m, f, w); sub(D, w.to, f.p); if (flen(D) > 1) { level(D, D); put(p.go, D) } else set(p.go, 0, 0, 0) }
+    { const q = w.side * (far > want * 1.8 + 1 ? 0.3 : 0.7); set(p.go, D.x * k - D.z * q, 0, D.z * k + D.x * q) }; if (w.rush > 0) put(p.go, D); if (!hero(o) && o.act !== '' && o.actT < 40 && far < 7) set(p.go, -D.x, 0, -D.z)
+  } else { travel(m, f, w); sub(D, w.to, f.p); const l = flen(D); level(D, D); if (l > 2.6) put(p.go, D); else { const k = (l - 1.6) * 0.5, q = w.side * 0.55; set(p.go, D.x * k - D.z * q, 0, D.z * k + D.x * q) } } // Whoever holds a place paces it.
   const gl = flen(p.go); if (gl > 1) mul(p.go, p.go, 1 / gl)
   // ── aim ──
   if (o && see) { const sp = f.kind === 'vane' ? 84 : f.kind === 'sera' ? 36 : f.kind === 'wren' ? 60 : 40, t = Math.min(far / sp, 0.5); mad(C, C, o.v, t * (0.6 + 0.2 * f.tier)); mad(C, C, w.err, s.err * far * 0.1 * (o.stun > 0 ? 0.4 : 1)) } else { mad(C, mid(A, f), flen(p.go) > 0.1 ? p.go : f.aim, 20); C.y = mix(C.y, f.p.y + 1, 0.5) }
@@ -70,14 +70,14 @@ function fight(m: Sim, f: Body, o: Body, d: number, w: Mind, press: (b: number) 
   let hold = 0; const air = !o.grounded, aimed = (o.p.x - f.p.x) * f.aim.x + (o.p.z - f.p.z) * f.aim.z > 0.8 * d, far = f.kind === 'vane' ? 30 : f.kind === 'wren' || f.kind === 'sera' ? 23 : 4.5
   if (aimed && d < far && !(o.safe > 0)) hold |= B.ATTACK
   if (w.act > 0 || !aimed || o.safe > 20) return hold
-  const go = (k: 'alt' | 'q' | 'e' | 'r' | 'shift', b: number, when: boolean, chance = 1) => { if (!when || !ready(f, k) || rand(m) > chance) return false; press(b); w.act = SKILL[f.tier].act * (0.7 + rand(m) * 0.6); return true }
+  const go = (k: 'alt' | 'q' | 'e' | 'r' | 'shift', b: number, when: boolean, chance = 1) => { if (!when || !ready(f, k) || rand(m) > chance) return false; press(b); w.act = SKILL[f.tier].act * (0.7 + rand(m) * 0.6); if (k === 'shift' && !(f.kind === 'sera' && d < 6)) { level(D, sub(D, o.p, f.p)); set(m.pads[f.idx].go, D.x, 0, D.z); w.rush = 0.35 } return true }
   const weak = o.hp < 55, ult = weak || o.stun > 15
   switch (f.kind) {
-    case 'wren': go('r', B.R, d < 24 && ult && o.grounded, 0.5) || go('q', B.Q, d < 26 && (air || o.stun > 8 || rand(m) < 0.3)) || go('e', B.E, d < 16 && o.grounded, 0.7) || go('alt', B.ALT, d < 9) || (go('shift', B.SHIFT, d > 7 && d < 20 || o.stun > 10) && (w.hold = B.SHIFT, w.holdT = 0.5, true)) || (f.energy > 10 && boulderNear(m, f, f.p, 20, 0.2) && rand(m) < 0.5 && (press(B.Q), (w.act = 0.4), true)); break
+    case 'wren': (d > 5 && d < 15 && go('shift', B.SHIFT, true, 0.35) && (w.hold = B.SHIFT, w.holdT = 0.5, true)) || go('r', B.R, d < 24 && ult && o.grounded, 0.5) || go('q', B.Q, d < 26 && (air || o.stun > 8 || rand(m) < 0.3)) || go('e', B.E, d < 16 && o.grounded, 0.7) || go('alt', B.ALT, d < 9) || (f.energy > 10 && boulderNear(m, f, f.p, 20, 0.2) && rand(m) < 0.5 && (press(B.Q), (w.act = 0.4), true)); break
     case 'vane': go('r', B.R, d < 18 && ult, 0.6) || go('alt', B.ALT, d > 8 && (f.x.charge > 0.5 || o.stun > 8)) || go('q', B.Q, d < 20) || go('shift', B.SHIFT, d < 5 || d > 18) || go('e', B.E, d < 14, 0.1); break
-    case 'bastion': go('r', B.R, d < 12 && (air || ult), 0.5) || go('q', B.Q, d > 5 && d < 20) || go('alt', B.ALT, d < 4 || (!f.grounded && d < 8)) || go('e', B.E, d < 5 && weak, 0.5) || go('shift', B.SHIFT, d > 4 && d < 14); break
+    case 'bastion': go('shift', B.SHIFT, d > 4 && d < 12, 0.5) || go('r', B.R, d < 12 && (air || ult), 0.5) || go('q', B.Q, d > 5 && d < 20) || go('alt', B.ALT, d < 4 || (!f.grounded && d < 8)) || go('e', B.E, d < 5 && weak, 0.5); break
     case 'sera': go('r', B.R, ult && (orbOf(m, f) ? dist2(orbOf(m, f)!.p, o.p) < 100 : d < 9), 0.7) || go('alt', B.ALT, (o.flying && d < 15) || d < 4) || go('q', B.Q, d < 22) || go('e', B.E, d < 3.4) || go('shift', B.SHIFT, d < 5, 0.5); break
-    case 'kael': go('r', B.R, d < 16 && ult, 0.6) || go('q', B.Q, d < 13 && o.grounded) || go('shift', B.SHIFT, d > 4 && d < 13) || go('alt', B.ALT, d < 4 && o.act === 'basic', 0.3); break
+    case 'kael': go('shift', B.SHIFT, d > 3.5 && d < 12, 0.6) || go('r', B.R, d < 16 && ult, 0.6) || go('q', B.Q, d < 13 && o.grounded) || go('alt', B.ALT, d < 4 && o.act === 'basic', 0.3); break
   }
   return hold
 }
