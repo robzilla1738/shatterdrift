@@ -14,8 +14,8 @@ type Preset = { el: number; /** Where the moon is seen, when that is lower than 
 export const PRESETS: Record<SkyName, Preset> = {
   crest: { el: 38.3, sun: 0xffe2b0, power: 4.7, sky: 0xbfc9dc, ground: 0x8a8450, shade: 0xa9abc6, lift: 1.06, fog: 0xa3bcd6, fogSun: 0xffe6bc, haze: 0.0013, hazeY: 0, hazeH: 60, hazeMax: 0.9, mistC: 0xe4e8ee, mist: 0.03, mistY: -16, mistH: 7, cloudShade: 0.32, env: 0.72, wind: 1.1,
     grade: { exposure: 1.42, contrast: 1.09, saturation: 1.17, shadows: [0.99, 1.0, 1.03], lights: [1.06, 1.03, 0.965], vignette: 0.17, bloom: 0.5, bloomAt: 1.05, shafts: 0.5, ao: 1 } },
-  hollow: { el: 30.2, disc: 20.5, sun: 0xa8c6ff, power: 2.7, sky: 0x8fb0e0, ground: 0x46604f, shade: 0x9ba6cc, lift: 1.6, fog: 0x1b3050, fogSun: 0x5878a8, haze: 0.0075, hazeY: -2, hazeH: 26, hazeMax: 0.93, mistC: 0x3c5a86, mist: 0.03, mistY: -3, mistH: 2.6, cloudShade: 0.25, env: 2.9, wind: 0.6,
-    grade: { exposure: 1.42, contrast: 1.1, saturation: 1.1, shadows: [0.9, 1.0, 1.14], lights: [1.03, 1.0, 0.97], vignette: 0.28, bloom: 0.75, bloomAt: 0.9, shafts: 0.55, ao: 1 } },
+  hollow: { el: 47, disc: 20.5, sun: 0xa4c8ff, power: 4.1, sky: 0x8fb0e0, ground: 0x46604f, shade: 0x9ba6cc, lift: 1.25, fog: 0x30475f, fogSun: 0x6f8cb0, haze: 0.0078, hazeY: -2, hazeH: 26, hazeMax: 0.93, mistC: 0x46607a, mist: 0.03, mistY: -3, mistH: 2.6, cloudShade: 0.5, env: 4.2, wind: 0.6,
+    grade: { exposure: 1.42, contrast: 1.12, saturation: 1.1, shadows: [0.92, 1.0, 1.1], lights: [1.03, 1.0, 0.97], vignette: 0.24, bloom: 0.75, bloomAt: 0.9, shafts: 0.55, ao: 1 } },
 }
 const decode = (v: N) => { const q = v.mul(v).min(0.985); return q.div(float(1).sub(q)) }
 
@@ -97,14 +97,14 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
     const low = smoothstep(0.02, -0.25, d.y).mul(forEnv); return vec4(mix(c, vec3(air.groundColor).mul(night ? 0.5 : 0.55), low), 1)
   })()
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat); dome.scale.setScalar(1800); dome.frustumCulled = false; dome.renderOrder = -1000; root.add(dome)
-  const bits = night ? moonBits(face, mx, my, MR) : null; if (bits) root.add(bits.mesh)
+  const bits = night ? moonBits(face, mx, my, MR, uOver) : null; if (bits) root.add(bits.mesh)
   const sea = night ? null : wisps(); if (sea) root.add(sea)
   let env: THREE.Texture | null = null, pm: THREE.PMREMGenerator | null = null
   if (o.env !== false) { const s = new THREE.Scene(), e = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), mat); e.scale.setScalar(10); s.add(e); forEnv.value = 1; pm = new THREE.PMREMGenerator(renderer as any); env = (pm as any).fromScene(s, 0.01, 0.1, 50).texture; forEnv.value = 0; e.geometry.dispose() }
   const look = new THREE.Vector3(), eye = new THREE.Vector3(), G = { ...p.grade }, mood = new Mood(name, { ...p, ...p.grade, over: 0, late: 0, veil: 0, wet: 0 } as Feel), way = new THREE.Vector2(0.86, 0.5); let home: THREE.Scene | null = null; A.wet.value = 0; A.windDir.value.copy(way)
   const lay = () => {
     const v = mood.now, c = (u: N, k: keyof Feel) => u.value.fromArray(v, AT[k]); c(A.skyColor, 'sky'); c(A.groundColor, 'ground'); c(A.shade, 'shade'); c(A.fogColor, 'fog'); c(A.fogSun, 'fogSun'); c(A.mistColor, 'mistC'); A.haze.value = v[AT.haze]; A.hazeMax.value = v[AT.hazeMax]; A.mist.value = v[AT.mist]; A.cloudShade.value = v[AT.cloudShade]; A.wind.value = v[AT.wind]; A.wet.value = v[AT.wet]
-    const f = mood.flash; if (f > 0) { A.skyColor.value.r += f * 0.5; A.skyColor.value.g += f * 0.6; A.skyColor.value.b += f * 0.8 } C.fromArray(v, AT.sun); sun.set(C, v[AT.power]); uOver.value = v[AT.over]; uLate.value = v[AT.late]; uVeil.value = v[AT.veil]; uFlash.value = f; if (home) home.environmentIntensity = v[AT.env] * (1 + f * 0.7)
+    const f = mood.flash; if (f > 0) { A.skyColor.value.r += f * 0.5; A.skyColor.value.g += f * 0.6; A.skyColor.value.b += f * 0.8 } C.fromArray(v, AT.sun); sun.set(C, v[AT.power]); uOver.value = v[AT.over]; if (bits) bits.mesh.visible = v[AT.over] < 0.95; uLate.value = v[AT.late]; uVeil.value = v[AT.veil]; uFlash.value = f; if (home) home.environmentIntensity = v[AT.env] * (1 + f * 0.7)
     G.exposure = v[AT.exposure] * (1 + f * 0.12); G.contrast = v[AT.contrast]; G.saturation = v[AT.saturation]; G.vignette = v[AT.vignette]; G.shafts = v[AT.shafts]; for (let i = 0; i < 3; i++) { G.shadows[i] = v[AT.shadows + i]; G.lights[i] = v[AT.lights + i] }
   }
   return {
@@ -118,7 +118,7 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
 
 const C = new THREE.Color()
 /** Pieces of the moon, drifting off its broken side; real stones, turning. */
-function moonBits(dir: THREE.Vector3, mx: THREE.Vector3, my: THREE.Vector3, R: number) {
+function moonBits(dir: THREE.Vector3, mx: THREE.Vector3, my: THREE.Vector3, R: number, over: N) {
   const g = new THREE.IcosahedronGeometry(1, 1), pos = g.getAttribute('position') as THREE.BufferAttribute; let s = 77; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
   const push = new Map<string, number>(); for (let i = 0; i < pos.count; i++) { const k = [pos.getX(i), pos.getY(i), pos.getZ(i)].map((x) => x.toFixed(2)).join(); if (!push.has(k)) push.set(k, 0.62 + rnd() * 0.6); const f = push.get(k)!; pos.setXYZ(i, pos.getX(i) * f, pos.getY(i) * f * 1.25, pos.getZ(i) * f * 0.8) } g.computeVertexNormals()
   const n = 46, D = 1700, m = new THREE.MeshBasicNodeMaterial({ fog: false, depthWrite: false }), mesh = new THREE.InstancedMesh(g, m, n), at = new Float32Array(n * 4), M = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3()
@@ -126,7 +126,7 @@ function moonBits(dir: THREE.Vector3, mx: THREE.Vector3, my: THREE.Vector3, R: n
   g.setAttribute('spin', new THREE.InstancedBufferAttribute(at, 4)); const sp = T.attribute('spin', 'vec4')
   const a = sp.x.add(air.time.mul(sp.y)), rot = (p: N) => vec3(p.x.mul(a.cos()).add(p.z.mul(a.sin())), p.y, p.z.mul(a.cos()).sub(p.x.mul(a.sin())))
   // instancing has already placed the vertex: turn it about its own centre by adding the difference
-  m.positionNode = positionLocal; const nn = rot(T.normalLocal), lit = nn.dot(uniform(new THREE.Vector3().addScaledVector(mx, -0.8).addScaledVector(my, -0.2).addScaledVector(dir, -0.45).normalize())); m.colorNode = vec3(0.86, 0.93, 1).mul(smoothstep(-0.15, 0.75, lit.toVarying()).mul(1.5).add(0.05))
+  m.positionNode = positionLocal; const nn = rot(T.normalLocal), lit = nn.dot(uniform(new THREE.Vector3().addScaledVector(mx, -0.8).addScaledVector(my, -0.2).addScaledVector(dir, -0.45).normalize())); m.colorNode = mix(vec3(0.86, 0.93, 1).mul(smoothstep(-0.15, 0.75, lit.toVarying()).mul(1.5).add(0.05)), vec3(0.05, 0.075, 0.115), smoothstep(0.2, 0.9, over)) // lost behind storm cloud
   mesh.frustumCulled = false; mesh.renderOrder = -999; return { mesh }
 }
 

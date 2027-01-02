@@ -79,6 +79,13 @@ class Figure:
         for sd, sg, foot, pole, orient, toe in (('_l', 1, lf, lk, lfoot, ltoe), ('_r', -1, rf, rk, rfoot, rtoe)):
             a, b, c = I('thigh'+sd), I('calf'+sd), I('foot'+sd); fk(a); t = np.array(foot, float)+orient@np.array([0, .104, -.036]); fwd = orient@np.array([0, 0, 1.]); two(a, b, c, X, W, put, fk, t, np.array(pole, float) if pole is not None else _u(fwd*[1, 0, 1]+turn@np.array([sg*.12, 0, .6]))); put(c, orient@REST[c]); i = I('ball'+sd); put(i, orient@rot(x=-toe)@REST[i])
         s.Q = m2q(np.array(L))
+def reeling(hands, T=1.5, base=None, n=8):
+    """A body that has lost the floor: it circles over its feet, knees soft, the head a beat behind. hands(sin, cos, head's place) gives arms and whatever else differs."""
+    K = []
+    for i in range(n+1):
+        a = 2*np.pi*i/n; s, c = np.sin(a), np.cos(a); s1, c1 = np.sin(a-.9), np.cos(a-.9); d = {**dict(hips=(.055*s, .80+.014*np.cos(2*a), -.05+.035*c), turn=rot(x=7+4*c, y=10*s, z=-6*s), spine=rot(17+9*c, 7*s, -7*s), look=rot(24+15*c1, -12*s1, -17*s1), lf=(.19, 0, .11), rf=(-.18, 0, -.12), lfoot=rot(y=-6), rfoot=rot(y=4), lk=(-.12, 0, 1), rk=(.14, 0, 1)), **(base(s, c) if base else {})}
+        f = Figure(**d); h = world(f.Q[None], f.P[None])[1][0, I('Head')]; h = h+world(f.Q[None], f.P[None])[0][0, I('Head')]@np.array([0, .09, .05]); K.append((T*i/n, Figure(**{**d, **hands(s, c, h)}), 'line'))
+    return play(K, True, .3)
 def _root(R, n): q = mat_quat(R); a = 2*np.arctan2(np.linalg.norm(q[:3]), q[3]); return axis_rot(q[:3], a/n) if a > 1e-6 else np.eye(3)
 def two(a, b, c, X, W, put, fk, t, pole):
     """Two-bone reach: joints a, b and end c to place t, bending toward pole."""

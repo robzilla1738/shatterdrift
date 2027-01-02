@@ -2,9 +2,9 @@
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from lib import *
-import paint as pt, glb, look
+import paint as pt, glb, look, face
 from paint import line, over, shade
-NAVY, SILVER, SHIRT, TROU, LEA, BLACK, BRASS, COPPER, STEEL, SKIN = '#26314e', '#65738b', '#7f8490', '#2d303c', '#48352e', '#252730', '#856a45', '#74382a', '#454e5d', '#dab1a0'
+NAVY, SILVER, SHIRT, TROU, LEA, BLACK, BRASS, COPPER, STEEL, SKIN = '#26314e', '#65738b', '#7f8490', '#2d303c', '#48352e', '#252730', '#856a45', '#74382a', '#454e5d', '#cf9c86'
 FLOOR = [0.]; INK = rgb('#12141c'); CY0, CY1, CY2 = '#0a5f86', '#22c4f0', '#d2fbff'
 Q = os.environ.get('QUICK'); ONLY = os.environ.get('ONLY', '')
 turn = lambda t: np.arctan2(t.x['sa'], t.x['ca'])  # the angle round a sleeve, sound across its join
@@ -76,7 +76,7 @@ def p_lash(t): return tone(t, '#15131a')
 def p_lens(t):
     x, y = t.x['lx'], t.x['ly']; r = np.hypot(x, y); c = mix(rgb('#9fc4d6'), rgb('#2f6384'), step(-.5, .9, y+.25*x)[:, None]); d = x*.8+y*.6; c = over(c, rgb('#eefcff'), (step(.06, .10, d)*step(.40, .36, d)+.8*step(.50, .53, d)*step(.62, .59, d))*step(.92, .80, r)*.75); return over(c, rgb('#14202c'), step(.80, .98, r)*.9)
 def p_eye(t):
-    x, y = t.x['ex'], t.x['ey']; r = np.hypot(x, y*.95); c = tone(t, '#eeeae8')*1.; c = shade(c, .62+.42*step(.72, -.10, y)); c = over(c, rgb('#cf9a8e'), step(.66, 1., np.abs(x))*.30); a = np.arctan2(y, x); I_ = .485; f = noise(np.stack([a*8, r*3, a*0], 1), 1.7, 3)
+    x, y = t.x['ex'], t.x['ey']; r = np.hypot(x, y*.95); c = tone(t, '#d6d0cf')*1.; c = shade(c, .62+.42*step(.72, -.10, y)); c = over(c, rgb('#cf9a8e'), step(.66, 1., np.abs(x))*.30); a = np.arctan2(y, x); I_ = .55; f = noise(np.stack([a*8, r*3, a*0], 1), 1.7, 3)
     k = mix(rgb('#0c4a86'), rgb('#69dcff'), (step(.45, -.45, y)*.85+.15*f)[:, None]); k = over(k, rgb('#c9f7ff'), line(r-.215, .05)*.45*(.5+f)); k = over(k, rgb('#0a1c38'), step(I_-.10, I_, r)); k = over(k, INK*.5, 1-step(.165, .20, r)); k = shade(k, 1-.40*step(.10, .42, y)); c = over(c, k, 1-step(I_-.01, I_+.015, r)); c = over(c, V3(1, 1, 1), 1-step(.095, .115, np.hypot(x+.15, y-.17))); return over(c, V3(.85, .97, 1), (1-step(.045, .065, np.hypot(x-.17, y+.18)))*.85)
 def p_flesh(t): n = fbm(t.P, 20, 3, 61)-.5; c = shade(tone(t, SKIN), (1+.08*n)*mix(.74, 1.03, t.ao)); c = over(c, rgb('#c97f6c'), t.x.get('nail', t.ao*0)*.25); return shade(c, 1-.16*np.clip(t.hol, 0, 1))
 
@@ -93,9 +93,7 @@ def p_face(h):
         for s, (u, d) in zip((1, -1), lc):
             m = (x*s > 0)&(fr > 0); xs, o = u[:, 0]*s, np.argsort(u[:, 0]*s); X = x[m]*s; yu = np.interp(X, xs[o], u[o, 1]); yd = np.interp(X, xs[o], d[o, 1]); w = (X-xs.min())/np.ptp(xs); ins = step(-.10, .05, w)*step(1.22, 1.0, w); q = np.zeros(len(x)); put = lambda v: q.__setitem__(m, v)
             put(ins*step(.0095, .001, y[m]-yu)*(y[m] > yu-.003)*.46*(.4+.6*w)); c = over(c, rgb('#6d3f42'), np.clip(q, 0, 1)); put(ins*line(y[m]-yu-.0062-.002*np.sin(np.clip(w, 0, 1)*np.pi), .0008, .7)*.8); c = over(c, rgb('#53302d'), q); put(step(.05, .45, w)*step(1.10, .95, w)*line(y[m]-yd+.0006, .0010, .7)*.6); c = over(c, rgb('#5d3632'), q)
-        # the mouth: a line that climbs to his right corner, parted there
-        hwl, hwr = cl[0]*1.0, -cr[0]*1.0; u = np.where(x > 0, x/hwl, x/hwr); k = np.clip(np.abs(u), 0, 1.3); cy = np.where(x > 0, cl[1], cr[1]); sm = My+(cy-My)*k**1.7+.0008*np.cos(k*6); H = top_-bot_; up_ = sm+H*.36*np.clip(1-k*k, 0, 1)**.75*(1-.28*np.exp(-(u/.15)**2)); lo_ = sm-H*.44*np.clip(1-k*k, 0, 1)**.65; l = step(.0010, -.0006, y-up_)*step(-.0010, .0006, y-lo_)*(k < 1)*fr; c = over(c, rgb('#cf9083')*(.93+.09*(y < sm)+.1*n)[:, None], l*np.where(y < sm, .34, .30))
-        gap = .0036*np.clip(1-((u+.38)/.50)**2, 0, 1)**.7; teeth = step(.0006, -.0006, y-sm-gap*.45)*step(-.0006, .0006, y-sm+gap*.55)*(gap > .0008)*fr; c = over(c, rgb('#f1ece6'), teeth); edge_ = np.minimum(np.abs(y-sm-gap*.45), np.abs(y-sm+gap*.55)); c = over(c, rgb('#5a2a2a'), line(edge_, .0009, .6)*step(1.10, .96, k)*fr*.9); c = over(c, rgb('#8d4e43'), (np.exp(-((x-cr[0]+.0035)/.0018)**2-((y-cr[1]-.001)/.005)**2)*.45+np.exp(-((x-cl[0]-.003)/.0020)**2-((y-cl[1])/.0045)**2)*.5)*fr); c = over(c, rgb('#f0bfae'), l*(y < sm)*np.exp(-((x+.004)/.010)**2-((y-sm+H*.24)/.0018)**2)*.5)
+        c = face.dark(face.draw_lips(c, h, x, y, fr, '#b97468', '#54241f', '#f3c0ab', .42, 1.15, .0010), t)
         # hair cropped close: a soft edge at the brow, temples, before the ears, and to the nape
         hl = np.interp(z, [-.06, .0, .030, .060, .078, .098, .125, .17], [-.080, -.060, -.052, -.030, -.036, .040, .078, .092]); behind = (z < .028)|(ax < .080)|(Y > .018); e = Y-hl+.006*(noise(np.stack([ax*300, z*300, Y*30], 1), 1, 3)-.5); cap = step(-.003, .004, e)*behind; s_ = noise(np.stack([z*700+Y*260, Y*120, x*90], 1), 1, 7); c = over(c, mix(rgb('#1e2029'), rgb('#3b3f4e'), (s_*.7)[:, None]), cap*.97); c = over(c, rgb('#8a7269'), line(e+.0045, .003)*behind*.30*(Y > -.05)); return c
     return f
@@ -119,7 +117,7 @@ def trail(name, mat, S, pts, width, off, n=24, th=.003, closed=False, **k):
 class Kit:
     """What every part needs: the body, its rig and weights, and the pile of finished pieces."""
     def __init__(k):
-        k.h = figure(); FLOOR[0] = k.h.floor; k.J = k.h.joints()
+        k.h = figure(); face.express(k.h, figure); FLOOR[0] = k.h.floor; k.J = k.h.joints()
         for s in ('_l', '_r'): k.J['ball'+s][1] = k.h.floor+.022
         k.rig = skel.fit(k.J); k.W, _ = body.body_weights(k.h, k.rig); k.tree = bvh(k.h.v, k.h.tris); k.P = []; k.E = k.h.j('eye.L____head'); k.dom = k.W.argmax(1); k.arm = np.array([any(q in k.rig.names[d] for q in ('arm', 'hand', 'index', 'middle', 'ring', 'pinky', 'thumb')) for d in k.dom])
     def add(k, p, *bones, skin=0, n=2):
@@ -131,7 +129,7 @@ class Kit:
 
 # ---- head --------------------------------------------------------------------------------------------------------
 def head(k):
-    h, E, W, rig = k.h, k.E, k.W, k.rig; ny_ = h.j('neck01____head')[1]; hv = np.zeros(len(h.v), bool); hv[h.body] = True; hv &= (h.v[:, 1] > ny_-.045) & ~k.arm & (np.abs(h.v[:, 0]) < .125); hf = h.tris[hv[h.tris].all(1)]; V, F, ix = cut(h.v, hf[body.outside(h.v, hf)], hv); sk = Part('face', 'skin', V, F, paint=p_face(h), dens=3.0, ink=.8); cylinder_uv(sk, (0, V[:, 1].min(), .03), (0, 1.9, .03), (0, 0, 1)); sk.X['top'] = np.hypot(V[:, 0], V[:, 2]-.03); hd = np.clip((V[:, 1]-(E[1]-.13))/.03, 0, 1)[:, None]; sk.W = W[ix]*(1-hd)+blend(rig, len(V), ('Head', 1.))*hd
+    h, E, W, rig = k.h, k.E, k.W, k.rig; ny_ = h.j('neck01____head')[1]; hv = np.zeros(len(h.v), bool); hv[h.body] = True; hv &= (h.v[:, 1] > ny_-.045) & ~k.arm & (np.abs(h.v[:, 0]) < .125); hf = h.tris[hv[h.tris].all(1)]; V, F, ix = cut(h.v, hf[face.seen(h, hf)], hv); sk = Part('face', 'skin', V, F, paint=p_face(h), dens=3.0, ink=.8); cylinder_uv(sk, (0, V[:, 1].min(), .03), (0, 1.9, .03), (0, 0, 1)); sk.X['top'] = np.hypot(V[:, 0], V[:, 2]-.03); hd = np.clip((V[:, 1]-(E[1]-.13))/.03, 0, 1)[:, None]; sk.W = W[ix]*(1-hd)+blend(rig, len(V), ('Head', 1.))*hd
     ball = unit((V-V3(0, E[1]-.012, E[2]-.085))*[1, .55, 1.]); nose = np.exp(-(V[:, 0]/.017)**2)*step(E[1]-.072, E[1]-.045, V[:, 1])*step(E[1]+.02, E[1]-.01, V[:, 1]); kk = (.66-.46*nose+.28*np.exp(-((np.abs(V[:, 0])-E[0])/.032)**2-((V[:, 1]-E[1]+.006)/.026)**2))*hd[:, 0]*step(-.02, .03, V[:, 2]-E[2]+.06); sk.soft = (ball, kk); k.add(sk)
     V, T = body.eye_parts(h)
     for s in (1, -1):
@@ -336,13 +334,14 @@ def build():
     if ONLY != 'head': clothes(k); legs(k); arms(k); gear(k)
     hair_weights(k)
     if ONLY != 'head': tails(k)
+    face.finish(k.h, k.P, k.rig)
     for p in k.P: p.W = pad(p.W, k.rig); p.V = p.V-[0, k.h.floor, 0]
     for q in k.rig.P[1:]: q -= [0, k.h.floor, 0]
     return k.P, k.rig, k.h
 
 if __name__ == '__main__':
     import time; T0 = time.time(); look.clear(); P, rig, h = build(); print('built', round(time.time()-T0, 1), 's', len(P), 'parts', sum(len(p.tris()) for p in P), 'triangles', len(rig.names), 'bones'); pt.occlusion(P, 12 if Q else 48, .16); S = 1024 if Q else 2048
-    img = pt.sheet(P, S, 1 if Q else 2); out = os.environ.get('OUT', '.'); tex = pt.save(img, f'{out}/vane_base.webp', 92); png = pt.save(img, f'{out}/vane_base.png'); print('painted', round(time.time()-T0, 1)); glb.figure(f'{out}/vane_raw.glb', 'vane', P, rig, tex)
+    img = pt.sheet(P, S, 1 if Q else 2); out = os.environ.get('OUT', '.'); tex = pt.save(img, f'{out}/vane_base.webp', 92); png = pt.save(img, f'{out}/vane_base.png'); print('painted', round(time.time()-T0, 1)); glb.figure(f'{out}/vane_raw.glb', 'vane', P, rig, tex, morphs=face.FACES)
     for a in sys.argv[2:]:
         for i, p in enumerate(P): look.to_obj(f'{p.name}{i}', p.V, p.F, p.uv*[1, -1]+[0, 1], png)
         V = {'body': [(0, .08, 4.8, (0, .96, 0), 24), (35, .1, 4.8, (0, .96, 0), 24), (90, .08, 4.8, (0, .96, 0), 24), (180, .15, 4.8, (0, .96, 0), 24), (215, .2, 4.8, (0, .96, 0), 24)], 'face': [(0, 0, 1.3, (0, 1.78, .04), 22), (-32, 0, 1.3, (0, 1.78, .04), 22), (80, 0, 1.3, (0, 1.78, .04), 22), (165, .2, 1.3, (0, 1.78, 0), 22)], 'arms': [(60, .3, 1.2, (.46, 1.2, .1), 24), (-60, .3, 1.2, (-.46, 1.2, .1), 24), (-150, .3, 1.2, (-.46, 1.2, .1), 24), (150, .3, 1.2, (.46, 1.2, .1), 24)], 'legs': [(25, .2, 2, (0, .38, 0), 24), (160, .2, 2, (0, .38, 0), 24), (80, .2, 1.3, (.1, .2, 0), 24)], 'torso': [(0, .1, 1.8, (0, 1.35, 0), 24), (40, .2, 1.8, (0, 1.35, 0), 24), (180, .2, 1.8, (0, 1.35, 0), 24), (140, .3, 1.8, (0, 1.35, 0), 24)]}[a]

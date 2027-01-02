@@ -42,7 +42,10 @@ export const air = {
   /** Slow cloud shadows on the ground, 0..1. */ cloudShade: f(0.35),
   /** A second bright thing in the world (the star in the hands): place, and colour times power. */
   starPos: v3(0, 1e5, 0), starColor: c(0x000000),
+  /** The four brightest lights of magic just now, so water can throw them back: place and power, then colour. */
+  lampAt: uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4(0, -1e4, 0, 0))).setGroup(renderGroup) as N, lampHue: uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4())).setGroup(renderGroup) as N,
   noise: makeNoise(),
+  /** The body the eye follows: the heart of it, and how wide a way is kept clear to it (0 = none). */ hero: uniform(new THREE.Vector4(0, -1e4, 0, 0)).setGroup(renderGroup) as N,
   /** Bodies that press the grass down: xyz, radius (0 = none). Use setActor. */
   actors: uniformArray(Array.from({ length: 12 }, () => new THREE.Vector4(0, -1e4, 0, 0))).setGroup(renderGroup) as N,
 }
@@ -79,7 +82,7 @@ export const fogAt = Fn(([p]: N) => {
   const n = (texture(air.noise, p.xz.mul(0.016).add(vec2(p.y.mul(0.03))).sub(air.blown.mul(0.0087))).level(0) as N).toVar()
   const puff = n.r.mul(0.65).add(n.g.mul(0.35)).sub(0.22).mul(2.1).clamp(0.12, 1.5)
   const ms = float(1).sub(exp(layer(air.mist, air.mistY, air.mistH, cameraPosition.y, to.y, d).mul(puff).negate())).mul(0.96).toVar()
-  const s = dir.dot(air.sunDir).max(0).toVar(), warm = mix(air.fogColor, air.fogSun, s.pow(5).mul(0.55).add(s.pow(40).mul(0.35)))
+  const s = dir.dot(air.sunDir).max(0).toVar(), warm = mix(air.fogColor, air.fogSun, s.pow(5).mul(0.55).add(s.pow(40).mul(0.35))).add(air.starColor.mul(dir.dot(normalize(air.starPos.sub(cameraPosition))).max(0).pow(14).mul(0.028)))
   const a = float(1).sub(float(1).sub(hz).mul(float(1).sub(ms))).toVar()
   return vec4(mix(warm, air.mistColor, ms.div(hz.add(ms).max(1e-4)).mul(0.85)), a)
 }) as N

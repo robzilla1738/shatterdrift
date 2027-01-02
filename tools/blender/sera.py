@@ -2,7 +2,7 @@
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from lib import *
-import paint as pt, glb, look
+import paint as pt, glb, look, face
 from paint import line, over, shade
 GOLD, GOLDHI, GOLDLO, SILK, SILKDK, TEAL, LINING, TROU, LEA, SKIN, HAIR, HAIRHI, TIP = '#b3823c', '#dcb96c', '#5a3b1a', '#17744c', '#0c4a3c', '#124b49', '#1f7264', '#3a2a27', '#553826', '#cf9f86', '#33201d', '#86553d', '#17595c'
 INK = rgb('#15120f')
@@ -39,7 +39,7 @@ def p_skin(h):
         for s, (u, d) in zip((1, -1), lc):  # shadow on the lid, liner, a fine crease
             m = (x*s > 0)&(fr > 0); xs, o = u[:, 0]*s, np.argsort(u[:, 0]*s); X = x[m]*s; yu = np.interp(X, xs[o], u[o, 1]); yd = np.interp(X, xs[o], d[o, 1]); w = (X-xs.min())/np.ptp(xs); ins = step(-.10, .08, w)*step(1.16, .98, w); q = np.zeros(len(x)); q[m] = ins*step(.0115, .001, y[m]-yu)*(y[m] > yu-.003)*.58*(.35+.65*w); c = over(c, rgb('#6a3f45'), np.clip(q, 0, 1)); q[:] = 0; q[m] = ins*step(1.02, .80, w)*line(y[m]-yu-.0072-.002*np.sin(np.clip(w, 0, 1)*np.pi), .0008, .7)*.75; c = over(c, rgb('#5b2f2c'), q); q[:] = 0; q[m] = step(.25, .7, w)*step(1.0, .86, w)*line(y[m]-yd+.0005, .0012, .7)*.85; c = over(c, rgb('#3b1d20'), q)
         bx, by = np.array([(.0115, .0236), (.022, .0268), (.037, .0300), (.051, .0288), (.0630, .0214)]).T; q = np.interp(ax, np.linspace(bx[0], bx[-1], 40), spline(np.stack([bx, by], 1), 40)[:, 1])+np.where(x < 0, .0016*step(.02, .05, ax), 0); w = (ax-bx[0])/(bx[-1]-bx[0]); hair = noise(np.stack([ax*900-y*500, y*90, 0*y], 1), 1, 5)-.5; th = .0043*(1-step(.45, 1.02, w)*.88)*step(-.08, .12, w)*(1+.22*hair); c = over(c, rgb('#35211c'), (1-step(.72, 1.05, np.abs(dy-q-.0012)/np.maximum(th, 1e-5)))*(w > -.03)*(w < 1.02)*fr*.96)
-        xl = x-lipx; hw = np.ptp(lp[:, 0])/2*1.02; My = lp.mean(0)[1]+.0010; u = np.clip(np.abs(xl)/hw, 0, 1.4); sm = My+.0020*u**2+xl*.035; H_ = np.ptp(lp[:, 1]); top = sm+H_*(.33*np.clip(1-u*u, 0, 1)**.75*(1-.32*np.exp(-(u/.15)**2))); bot = sm-H_*.44*np.clip(1-u*u, 0, 1)**.7; l = step(.0009, -.0006, y-top)*step(-.0009, .0006, y-bot)*(u < 1)*step(1, .9, u)*(z > E[2]); c = over(c, rgb('#bf6664')*(.97+.10*(y < sm))[:, None], l*.62); c = over(c, rgb('#4f2027'), line(y-sm, .0009, .6)*step(1.10, .92, u)*(z > E[2])*.9); c = over(c, rgb('#f7c3b6'), l*np.exp(-((ax-.005)/.0065)**2-((y-My+.0056)/.0020)**2)*.65)
+        c = face.dark(face.draw_lips(c, h, x, y, fr*(z > E[2]), '#bd5f62', '#4a1c26', '#fbcabb', .66), t)
         # the tide mark: a small drop between two curling waves
         X, Y = ax, dy-.050; m = np.minimum.reduce([(X*1.5+np.abs(Y-.001)*.75)/.0038, np.abs(np.hypot(X-.0055, Y+.0015)-.0036)/.0008+9*((Y > .0005)&(X < .0055)), np.abs(np.hypot(X-.0028, Y+.0062)-.0022)/.0007+9*(Y > -.0058)]); return over(c, mix(rgb('#a87a2c'), rgb('#f3dc96'), step(-.006, .006, Y)[:, None]), (1-step(.8, 1.1, m))*fr*.9)
     return f
@@ -49,7 +49,7 @@ def p_arm(t): n = fbm(t.P, 20, 3, 61)-.5; return shade(np.broadcast_to(rgb(SKIN)
 class Kit:
     """What every piece needs: the body, its rig and weights, and ways to hang things on it."""
     def __init__(k):
-        h = k.h = human(); J = h.joints()
+        h = k.h = human(); face.express(h, human); J = h.joints()
         for s in ('_l', '_r'): J['ball'+s][1] = h.floor+.022
         k.rig = skel.fit(J); k.W, _ = body.body_weights(h, k.rig); k.tree = bvh(h.v, h.tris); k.P = []; k.dom = k.W.argmax(1); nm = k.rig.names; k.arm = np.array([any(a in nm[d] for a in ('arm', 'hand', 'index', 'middle', 'ring', 'pinky', 'thumb')) for d in k.dom]); k.E = h.j('eye.L____head'); k.late = []
     def add(k, p): k.P.append(p); return p
@@ -59,7 +59,7 @@ class Kit:
 
 def head(k):
     h, rig, tree, E, add, on = k.h, k.rig, k.tree, k.E, k.add, k.on; cy = E[1]
-    top = np.zeros(len(h.v), bool); top[h.body] = True; top &= (h.v[:, 1] > rig.pos('neck_01')[1]-.045)&~k.arm&(np.abs(h.v[:, 0]) < .13); hf = h.tris[top[h.tris].all(1)]; V, F, ix = cut(h.v, hf[body.outside(h.v, hf)], top); sk = Part('face', 'skin', V, F, paint=p_skin(h), dens=3.4, ink=.7); cylinder_uv(sk, (0, V[:, 1].min(), .02), (0, 1.8, .02), (0, 0, 1)); sk.X['top'] = np.hypot(V[:, 0], V[:, 2]-.02); hd = np.clip((V[:, 1]-(cy-.115))/.03, 0, 1)[:, None]; sk.W = k.W[ix]*(1-hd)+blend(rig, len(V), ('Head', 1.))*hd
+    top = np.zeros(len(h.v), bool); top[h.body] = True; top &= (h.v[:, 1] > rig.pos('neck_01')[1]-.045)&~k.arm&(np.abs(h.v[:, 0]) < .13); hf = h.tris[top[h.tris].all(1)]; V, F, ix = cut(h.v, hf[face.seen(h, hf)], top); sk = Part('face', 'skin', V, F, paint=p_skin(h), dens=3.4, ink=.7); cylinder_uv(sk, (0, V[:, 1].min(), .02), (0, 1.8, .02), (0, 0, 1)); sk.X['top'] = np.hypot(V[:, 0], V[:, 2]-.02); hd = np.clip((V[:, 1]-(cy-.115))/.03, 0, 1)[:, None]; sk.W = k.W[ix]*(1-hd)+blend(rig, len(V), ('Head', 1.))*hd
     # light falls on a simpler head than the real one
     ball = unit((V-V3(0, cy-.012, E[2]-.075))*[1, .62, 1.]); nose = np.exp(-(V[:, 0]/.016)**2)*step(cy-.07, cy-.045, V[:, 1])*step(cy+.02, cy-.01, V[:, 1]); q = (.80-.45*nose+.18*np.exp(-((np.abs(V[:, 0])-E[0])/.030)**2-((V[:, 1]-cy+.006)/.024)**2))*hd[:, 0]*step(-.02, .03, V[:, 2]-E[2]+.06); sk.soft = (ball, q); add(sk)
     V, T = body.eye_parts(h)
@@ -318,10 +318,11 @@ def build():
     k = Kit(); k.orbs, k.ribbons, k.tails, k.sheets = [], [], [], []; head(k)
     if ONLY != 'head': dress(k); arms(k); legs(k); skirts(k)
     jewels(k); springs(k)
+    face.finish(k.h, k.P, k.rig)
     for p in k.P: p.W = pad(p.W, k.rig); p.V = p.V-[0, k.h.floor, 0]
     for q in k.rig.P[1:]: q -= [0, k.h.floor, 0]
     return k.P, k.rig, k.h
 
 if __name__ == '__main__':
     import time; T0 = time.time(); look.clear(); P, rig, h = build(); print('built', round(time.time()-T0, 1), 's', len(P), 'parts', sum(len(p.tris()) for p in P), 'triangles', len(rig.names), 'bones'); pt.occlusion(P, 10 if Q else 48, .16); print('light', round(time.time()-T0, 1)); S = 1024 if Q else 2048
-    img = pt.sheet(P, S, 1 if Q else 2); out = os.environ.get('OUT', '.'); tex = pt.save(img, f'{out}/sera_base.webp', 92); print('painted', round(time.time()-T0, 1)); glb.figure(f'{out}/sera_raw.glb', 'sera', P, rig, tex); print('done', round(time.time()-T0, 1))
+    img = pt.sheet(P, S, 1 if Q else 2); out = os.environ.get('OUT', '.'); tex = pt.save(img, f'{out}/sera_base.webp', 92); print('painted', round(time.time()-T0, 1)); glb.figure(f'{out}/sera_raw.glb', 'sera', P, rig, tex, morphs=face.FACES); print('done', round(time.time()-T0, 1))

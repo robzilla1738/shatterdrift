@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { T, type N } from '../../render/tsl'
 import { air, gust } from '../../render/air'
 import { copy, Copies, Heap, LeafMaterial, lerp, maps, pal, place, placeDir, rng, worldNormal, type Level, type Spot } from './kit'
-import { card, clearView, sheetCut } from './plants'
+import { card, clearView, clearWay, sheetCut } from './plants'
 const { Fn, attribute, cameraPosition, float, length, mix, normalGeometry, normalize, positionGeometry, smoothstep, sin, texture, uv, varying, vec2, vec3, positionWorld } = T
 /** Height of the model fir before its copy's size. */
 export const FIR_H = 12
@@ -41,7 +41,7 @@ let near: LeafMaterial | null = null
 export function firMaterial() {
   if (near) return near; const m = (near = new LeafMaterial({ side: THREE.DoubleSide, roughness: 0.75 })); m.name = 'fir'; const e = varying(ex) as N, t = varying(copy.rand) as N, s = (texture(maps.leaf, uv()) as N).toVar(), bk = (texture(maps.bark, uv()) as N).toVar(), isBark = e.w.greaterThan(0.5)
   m.positionNode = Fn(() => { const w = place(positionGeometry).toVar(), g = gust(copy.at.xyz).toVar(), k = copy.at.w, lean = ex.x.mul(k).mul(g.mul(1.3).add(0.25)).mul(air.wind), f = sin(air.time.mul(2.1).add(copy.rand.x.mul(40)).add(positionGeometry.y.mul(0.9)).add(positionGeometry.x.mul(1.1))).mul(ex.x).mul(0.22).mul(g.add(0.4)).mul(air.wind); return w.add(vec3(air.windDir.x.mul(lean), f, air.windDir.y.mul(lean))) })() as N
-  m.normalNode = worldNormal(normalize(varying(placeDir(normalGeometry)).add(vec3(s.g.sub(0.12).mul(0.9), 0, s.g.sub(0.12).mul(-0.5))))); m.maskNode = e.w.greaterThan(0.9).or(isBark.or(sheetCut(s.a).greaterThan(0)).and(clearView(2.8, 5.8).greaterThan(0))); m.maskShadowNode = (varying(ex) as N).w.greaterThan(0.5).or((texture(maps.leaf, uv()) as N).a.greaterThan(0.3))
+  m.normalNode = worldNormal(normalize(varying(placeDir(normalGeometry)).add(vec3(s.g.sub(0.12).mul(0.9), 0, s.g.sub(0.12).mul(-0.5))))); m.maskNode = isBark.select(e.w.greaterThan(0.9).select(clearWay(), clearWay().min(clearView(2.8, 5.8))), sheetCut(s.a).min(clearView(2.8, 5.8))).greaterThan(0); m.maskShadowNode = (varying(ex) as N).w.greaterThan(0.5).or((texture(maps.leaf, uv()) as N).a.greaterThan(0.3))
   const { leaf, bark: bk2 } = firTone(s, bk, e), bark = e.w.lessThan(0.9).select(vec3(0.075, 0.115, 0.05).mul(e.y), bk2), lf = leaf.mul(mix(vec3(0.84, 1.0, 1.06), vec3(1.16, 1.05, 0.80), t.y)).mul(pal.fir)
   const c = isBark.select(bark, lf).toVar(); m.colorNode = c; m.through = isBark.select(vec3(0), c.mul(vec3(1.1, 1.25, 0.5))); m.wrap = 0.55; m.aoNode = e.y.mul(0.45).add(0.55).clamp(0, 1); return m
 }

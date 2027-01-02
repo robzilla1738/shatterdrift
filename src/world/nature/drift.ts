@@ -8,13 +8,14 @@ const inst = (g: THREE.BufferGeometry, n: number, seed: number, f: (r: () => num
 const A = attribute('iA', 'vec4') as N, Bq = attribute('iB', 'vec4') as N
 
 /** Soft banks of mist lying on low ground. They sink into the land and thin out before the lens. */
-export function mistCards(land: Terrain, spots: { x: number; z: number; s: number; y?: number }[], o: { color?: number; strength?: number; height?: number } = {}) {
+export function mistCards(land: Terrain, spots: { x: number; z: number; s: number; y?: number }[], o: { color?: number; strength?: number; height?: number; /** How much the heads of the banks catch the moon and the star: 0 flat, 1 silver. */ lit?: number } = {}) {
   const root = new THREE.Group(); if (!spots.length) return { root, dispose() {} }
   const g = inst(new THREE.PlaneGeometry(1, 1), spots.length, 5, (r, i) => { const s = spots[i]; return [s.x, s.y ?? land.height(s.x, s.z), s.z, s.s, r(), r(), r(), 0] }), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }), tint = uniform(new THREE.Color(o.color ?? 0xffffff)) as N, k = float(o.strength ?? 0.5), hh = o.height ?? 0.34; m.name = 'mist'
   m.positionNode = Fn(() => { const t = air.time.mul(0.05).add(Bq.x.mul(20)), c = A.xyz.add(vec3(sin(t).mul(A.w.mul(0.22)), A.w.mul(hh * 0.28).add(sin(t.mul(1.7)).mul(0.15)), cos(t.mul(0.8)).mul(A.w.mul(0.22)))), to = cameraPosition.sub(c), s = normalize(vec3(to.z, 0, to.x.negate())), up = normalize(mix(vec3(0, 1, 0), normalize(to).cross(s), 0.35)); return c.add(s.mul(positionGeometry.x.mul(A.w))).add(up.mul(positionGeometry.y.mul(A.w).mul(hh))) })() as N
   const p = positionWorld as N, u = uv() as N, b = varying(Bq) as N, n = texture(air.noise, u.mul(vec2(0.42, 0.2)).add(b.xy).add(air.time.mul(vec2(0.006, 0.002)))) as N, n2 = texture(air.noise, u.mul(vec2(0.9, 0.45)).add(b.yz).sub(air.time.mul(vec2(0.009, 0)))) as N
   const e = smoothstep(0.5, 0.06, length(u.sub(0.5).mul(vec2(1, 1)))), body = smoothstep(0.32, 0.82, n.r.mul(0.6).add(n2.g.mul(0.4))), ground = (texture(land.field, land.toUv(p.xz)) as N).x, sink = smoothstep(0, 1.1, p.y.sub(ground)), eye = smoothstep(2, 9, length(cameraPosition.sub(p)))
-  m.colorNode = vec4(air.mistColor.mul(tint).mul(n2.b.mul(0.3).add(0.85)), e.mul(body).mul(sink).mul(eye).mul(k)); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 4; root.add(mesh); return { root, dispose: () => g.dispose() }
+  const head = smoothstep(0.1, 0.95, u.y.add(n.r.sub(0.5).mul(0.9)).add(n2.g.sub(0.5).mul(0.5))), sd = air.starPos.sub(p), silver = o.lit ? mix(float(1), head.mul(1.9).add(0.55), o.lit) : float(1), gold = o.lit ? air.starColor.mul(head.mul(0.7).add(0.3)).mul(o.lit * 0.30).div(sd.dot(sd).mul(0.006).add(1)) : vec3(0)
+  m.colorNode = vec4(air.mistColor.mul(tint).mul(n2.b.mul(0.3).add(0.85)).mul(silver).add(gold), e.mul(body).mul(sink).mul(eye).mul(k)); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 4; root.add(mesh); return { root, dispose: () => g.dispose() }
 }
 
 export type MoteKind = 'petal' | 'leaf' | 'pollen' | 'firefly'
