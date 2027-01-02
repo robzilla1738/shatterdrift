@@ -1,0 +1,97 @@
+// The contract every module shares. Metres, seconds, radians, +Y up; yaw 0 looks down +Z and turns toward +X. A body's place is the soles of its feet.
+// The sim (src/sim) owns Match and is the only writer; it is deterministic at 60 Hz. Everything else reads it and listens to `events`.
+import type { BufferGeometry, Object3D } from 'three/webgpu'
+export type V3 = { x: number; y: number; z: number }
+export const TICK = 1 / 60
+
+export const KINDS = ['wren', 'vane', 'bastion', 'sera', 'kael', 'golem', 'titan'] as const
+export type Kind = (typeof KINDS)[number]
+export type Hero = 'wren' | 'vane' | 'bastion' | 'sera' | 'kael'
+export const HEROES: Hero[] = ['wren', 'vane', 'bastion', 'sera', 'kael']
+/** Radius, height and mass of each body. */
+export const BODY: Record<Kind, { r: number; h: number; mass: number }> = {
+  wren: { r: 0.42, h: 1.78, mass: 1.0 }, vane: { r: 0.42, h: 1.82, mass: 0.9 }, bastion: { r: 0.72, h: 2.45, mass: 1.35 }, sera: { r: 0.4, h: 1.76, mass: 0.95 },
+  kael: { r: 0.46, h: 1.9, mass: 1.08 }, golem: { r: 1.05, h: 3.1, mass: 3 }, titan: { r: 2.6, h: 8.4, mass: 30 },
+}
+export type MapId = 'crest' | 'hollow' | 'range'
+export type ModeId = 'war' | 'range'
+export type Tier = 0 | 1 | 2
+/** Team 0 is always yours. WILD creatures are nobody's friend. */
+export const WILD = 15
+export const NOBODY = -1
+
+// Bits of Pad.held / Pad.hit.
+export const B = { ATTACK: 1, Q: 2, E: 4, R: 8, SHIFT: 16, ALT: 32, JUMP: 64, CROUCH: 128, USE: 256, RELIC: 512 } as const
+/** One player's wishes for a tick: `go` over the ground in world space (length 0..1), `aim` a unit vector through the crosshair, `at` the point under it. */
+export type Pad = { go: V3; aim: V3; at: V3; held: number; hit: number }
+
+export type Act = '' | 'basic' | 'alt' | 'q' | 'e' | 'r' | 'shift' | 'dodge' | 'mantle' | 'riposte' | 'knee' | 'tech' | 'slam' | 'sweep' | 'roar' | 'beam'
+export type Stance = 'ground' | 'air' | 'slide' | 'crouch' | 'tumble' | 'stun' | 'rail' | 'grapple' | 'glide' | 'held' | 'dead'
+export type Fighter = {
+  id: number; kind: Kind; team: number; bot: boolean; tier: Tier; name: string
+  p: V3; v: V3; yaw: number; aim: V3; at: V3
+  stance: Stance; stanceT: number; grounded: boolean; n: V3
+  /** Vitality 0..100 shown as the green bar. Every blow throws harder the lower it is; at 0 the body is `broken`: the next heavy blow is the last. */
+  hp: number; hpMax: number; broken: boolean
+  /** 0..100, the blue bar: spent by abilities, regained by landing blows and with time. */
+  energy: number
+  act: Act; /** Ticks into the act. */ actT: number; /** Which blow of a chain. */ seq: number; dir: V3
+  /** Seconds left and full length, per ability. */
+  cd: { q: number; e: number; r: number; shift: number; alt: number; relic: number }; cdMax: { q: number; e: number; r: number; shift: number; alt: number; relic: number }
+  /** R fills by fighting, 0..1. */
+  ult: number
+  stop: number; stun: number; mag: number; combo: number
+  level: number; xp: number; relics: string[]; shards: number
+  hook: V3 | null; carrying: string
+  kos: number; falls: number; assists: number; rescues: number; dealt: number; streak: number; score: number
+  backT: number; safe: number
+  /** Free numbers a kit keeps (charge, stacks ...). */
+  x: Record<string, number>
+}
+export const alive = (f: Fighter) => f.stance !== 'dead'
+
+/** A thing in the air or on the ground; `kind` names it, e.g. 'bolt', 'shard', 'boulder', 'wall', 'dome', 'orb', 'updraft', 'tell'. */
+export type Proj = { id: number; kind: string; who: number; team: number; p: V3; v: V3; r: number; t: number; life: number; power: number; dead: boolean }
+export type Zone = { id: number; kind: string; who: number; team: number; p: V3; r: number; dir: V3; t: number; life: number; power: number }
+
+/** What just happened this tick. */
+export type Ev =
+  | { k: 'hit'; who: number; other: number; p: V3; d: V3; mag: number; dmg: number; what: Act; el: Element }
+  | { k: 'ko'; who: number; other: number; p: V3; how: 'ring' | 'abyss' | 'shatter' | 'sky' | 'broken' }
+  | { k: 'cast' | 'fire'; who: number; what: Act; seq: number; p: V3; d: V3 }
+  | { k: 'wall' | 'shatter' | 'tech' | 'bounce'; who: number; p: V3; d: V3; mag: number }
+  | { k: 'jump' | 'airjump' | 'walljump' | 'land' | 'slide' | 'dodge' | 'mantle' | 'step' | 'glide' | 'spawn' | 'parry' | 'deflect' | 'rescue' | 'level' | 'relic' | 'heal' | 'geyser' | 'hook' | 'break'; who: number; p: V3; mag: number; other?: number }
+  | { k: 'zone' | 'zoneEnd' | 'projEnd'; id: number; kind: string; who: number; p: V3 }
+  | { k: 'match'; what: MatchEv; team: number; x: number; p?: V3 }
+export type MatchEv = 'count' | 'go' | 'act' | 'goalOpen' | 'goalTaken' | 'goalContested' | 'campDown' | 'titanWakes' | 'titanFalls' | 'cliffBreaks' | 'surge' | 'lead' | 'minute' | 'overtime' | 'end' | 'multiKo' | 'shutdown' | 'firstKo'
+export type Element = 'stone' | 'ice' | 'bolt' | 'aether' | 'wind' | 'water' | 'fire' | 'steel' | 'void'
+
+/** A place worth fighting over, as the rules see it. */
+export type Goal = { id: string; kind: 'well' | 'crown' | 'shrine' | 'camp' | 'anvil' | 'titan'; p: V3; r: number; team: number; /** -1..1 toward team 1..0 */ hold: number; open: boolean; t: number; value: number }
+export type Match = {
+  mode: ModeId; map: MapId; size: 1 | 2 | 3; seed: number; tick: number; t: number
+  /** Seconds left of the thirty minutes; counts down after the opening count. */
+  clock: number; phase: 'count' | 'play' | 'overtime' | 'over'; act: 1 | 2 | 3; score: [number, number]; winner: number
+  f: Fighter[]; pads: Pad[]; proj: Proj[]; zones: Zone[]; goals: Goal[]; events: Ev[]
+  /** Time runs this fast (slow motion below 1). */
+  pace: number; you: number
+}
+
+/** What a map hands over: the sim needs `ground`, `spots` and limits; the renderer needs `build`. */
+export type Rail = { pts: V3[] }
+export type MapData = {
+  id: MapId; name: string; sky: string
+  /** Solid triangles, world space, indexed, low detail; `surf` per triangle: 0 grass 1 stone 2 wood 3 crystal 4 water-shallow. */
+  ground: BufferGeometry; surf: Uint8Array
+  spawns: { team: number; p: V3; yaw: number }[]; goals: Omit<Goal, 'team' | 'hold' | 'open' | 't'>[]; camps: { p: V3; yaw: number; n: number }[]
+  rails: Rail[]; geysers: { p: V3; v: V3; r: number }[]
+  /** Past these a body is gone. */
+  blast: { c: V3; r: number; lo: number; hi: number }
+  /** Waypoints for bots and the links between them. */
+  nav: { p: V3; to: number[] }[]
+  /** Pieces of cliff that fall away in act 3: triangles [from, to) of ground and the scene node that goes with them. */
+  breaks: { id: string; tris: [number, number]; at: number; p: V3 }[]
+}
+/** A view of a map: added to the scene once, then updated each frame. */
+export type MapView = { root: Object3D; update(t: number, dt: number, eye: V3, m: Match | null): void; dispose(): void }
+export type Quality = 'low' | 'medium' | 'high' | 'ultra'

@@ -1,3 +1,7 @@
+node_modules/
 dist/
 .blood/
 *.log
+.env*
+*.curl
+/private/
