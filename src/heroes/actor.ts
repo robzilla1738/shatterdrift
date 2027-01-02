@@ -10,6 +10,9 @@ import { Springs, type Bar } from './springs'
 import { clamp, ease, mix, qaxis, qdiv, qmix, qmul, qrot, qswing, step, wrap } from './math'
 
 const files: Partial<Record<Kind, string>> = { wren: 'heroes/wren.glb', vane: 'heroes/vane.glb', bastion: 'heroes/bastion.glb', sera: 'heroes/sera.glb', kael: 'heroes/kael.glb', golem: 'heroes/golem.glb', titan: 'heroes/titan.glb' }
+/** Heroes with clips of their own beside the shared file (tools/blender/clips_<kind>.py). */
+const ownClips: Partial<Record<Kind, string>> = {
+}
 /** Colleagues' figures join here: path under public/. */
 export const setHeroFile = (k: Kind, url: string) => { files[k] = url }
 const PEL = at('pelvis'), S1 = at('spine_01'), S2 = at('spine_02'), S3 = at('spine_03'), NECK = at('neck_01'), HEAD = at('Head')
@@ -38,10 +41,10 @@ export class Actor {
   private yaw = 0; private lean = 0; private rush = 0; private pitch = 0; private lastV = new THREE.Vector3(); private seen = new THREE.Vector3(NaN, 0, 0); private from = new THREE.Vector3(); private wasGrounded = true; private fallV = 0
   private dip = 0; private dipV = 0; private spin = 0; private spinTo = 0; private spinAx = new THREE.Vector3(1, 0, 0); private tumbleA = 0; private kick = new THREE.Vector3(); private kickV = new THREE.Vector3(); private aimY = 0; private aimX = 0; private heat = { left: 0, right: 0 }; private loopT = 0
   constructor(readonly kind: Kind, team?: THREE.ColorRepresentation) { this.root.name = 'actor ' + kind; this.root.add(this.model); this.root.rotation.order = 'YXZ'; if (team !== undefined) { this.look.team.set(team); this.look.teamAmt = 0.5 } this.spinTo = this.spin = 0 }
-  static async preload(kinds: Kind[]) { await Promise.all([loadClips(), ...kinds.map((k) => loadGLB(files[k]!))]) }
+  static async preload(kinds: Kind[]) { await Promise.all(kinds.flatMap((k) => [loadClips(ownClips[k], k), loadGLB(files[k]!)] as Promise<unknown>[])) }
 
   async load(o: { ink?: boolean } = {}) {
-    const [clips, g] = await Promise.all([loadClips(), loadGLB(files[this.kind]!)]); this.clips = clips; const fig = clone(g.scene); fig.name = this.kind; this.model.add(fig); fig.updateMatrixWorld(true)
+    const [clips, g] = await Promise.all([loadClips(ownClips[this.kind], this.kind), loadGLB(files[this.kind]!)]); this.clips = clips; const fig = clone(g.scene); fig.name = this.kind; this.model.add(fig); fig.updateMatrixWorld(true)
     this.bones = BONES.map((n) => fig.getObjectByName(n) as THREE.Bone); this.bones.forEach((b, i) => b.position.toArray(this.T, i * 3)); this.scale = (this.T[LEGS[1] * 3 + 1] + this.T[LEGS[2] * 3 + 1]) / 0.8274
     let sk: THREE.Skeleton | null = null; const meshes: THREE.SkinnedMesh[] = []; fig.traverse((x) => { if ((x as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(x as THREE.SkinnedMesh) })
     for (const m of meshes) {
