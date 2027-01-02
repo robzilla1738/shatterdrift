@@ -5,7 +5,7 @@ import { wrap } from './stone'
 const { Fn, float, max, mix, normalWorldGeometry, normalize, positionWorld, positionGeometry, smoothstep, texture, uniform, vec2, vec3, vec4, varying, sin } = T
 /** What lies on the ground at a place, each 0..1. `grass` scales the sward's height and thickness. */
 export type Paint = { grass: number; dirt: number; moss: number; wet: number; pebble: number }
-export type TerrainOpts = { area: Area; /** Metres between points. */ step?: number; height: Mask; paint?: (x: number, z: number, p: Paint) => void; /** True where there is no ground at all. */ hole?: (x: number, z: number) => boolean; /** Glints of light under water: surface height. */ water?: Mask; /** Rock shows where the normal's y falls under this. */ steep?: number; cast?: boolean; /** Softer ground colour for places without blades. */ far?: boolean }
+export type TerrainOpts = { area: Area; /** Metres between points. */ step?: number; height: Mask; paint?: (x: number, z: number, p: Paint) => void; /** True where there is no ground at all. */ hole?: (x: number, z: number) => boolean; /** Glints of light under water: surface height. */ water?: Mask; /** Rock shows where the normal's y falls under this. */ steep?: number; /** Ground throws shadows too (dear; only for steep land without cliffs). */ cast?: boolean; /** Softer ground colour for places without blades. */ far?: boolean }
 /** Ground from a height function, with the maps grass and plants stand on. */
 export class Terrain {
   root = new THREE.Group(); nx: number; nz: number; step: number; area: Area; H: Float32Array; field: THREE.DataTexture; look: THREE.DataTexture; dens: Float32Array
@@ -27,7 +27,7 @@ export class Terrain {
     for (let cj = 0; cj < nz - 1; cj += C) for (let ci = 0; ci < nx - 1; ci += C) {
       const ix: number[] = []; for (let j = cj; j < Math.min(cj + C, nz - 1); j++) for (let i = ci; i < Math.min(ci + C, nx - 1); i++) { const q = j * nx + i; if (holes[q] || holes[q + 1] || holes[q + nx] || holes[q + nx + 1]) continue; Math.abs(H[q] - H[q + nx + 1]) < Math.abs(H[q + 1] - H[q + nx]) ? ix.push(q, q + nx, q + nx + 1, q, q + nx + 1, q + 1) : ix.push(q, q + nx, q + 1, q + 1, q + nx, q + nx + 1) }
       if (!ix.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', P); g.setAttribute('normal', NN); g.setIndex(ix); const b = new THREE.Box3(), v = new THREE.Vector3(); for (const q of ix) b.expandByPoint(v.fromBufferAttribute(P, q)); g.boundingBox = b; g.boundingSphere = b.getBoundingSphere(new THREE.Sphere())
-      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = o.cast ?? true; this.root.add(m)
+      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = o.cast ?? false; this.root.add(m)
     }
   }
   /** Ground height at a place, between the points. */
@@ -44,7 +44,7 @@ export class Terrain {
     const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 }), o = this.opt, p = positionWorld as N, n = normalize(normalWorldGeometry).toVar(), L = (texture(this.look, this.toUv(p.xz)) as N).toVar(), steep = o.steep ?? 0.72; m.name = 'terrain'
     const near = (k: Parameters<typeof wrap>[0], s: number) => { const u = p.xz.mul(s), a = texture(maps[k], u) as N, b = texture(maps[k], vec2(u.y.negate(), u.x).mul(0.31).add(0.2)) as N; return mix(a, b, 0.4).toVar() }
     const big = (texture(air.noise, p.xz.mul(0.033)) as N).toVar(), sm = (texture(air.noise, p.xz.mul(0.21)) as N).toVar(), md = meadow(p.xz).toVar(), tu = near('turf', 0.55), di = near('dirt', 0.36), pe = near('pebble', 0.3)
-    const g = turf(p.xz, tu.z.mul(0.42).add(sm.g.mul(0.16)).add(o.far ? 0.3 : 0.14), md).mul(o.far ? 0.95 : 0.9)
+    const close = o.far ? float(0) : smoothstep(4, 30, T.length(T.cameraPosition.sub(p))).oneMinus().mul((texture(this.field, this.toUv(p.xz)) as N).w), g = turf(p.xz, tu.z.mul(0.42).add(sm.g.mul(0.16)).add(o.far ? 0.3 : 0.14).mul(close.mul(-0.55).add(1)), md).mul(close.mul(-0.3).add(1)).mul(o.far ? 0.95 : 0.9)
     const dirt = mix(pal.dirtLo, pal.dirtHi, di.z.mul(0.8).add(sm.r.mul(0.3))), peb = mix(pal.rockLo.mul(0.8), pal.rockHi.mul(0.85), pe.z).mul(mix(vec3(1), vec3(1.05, 0.95, 0.78), big.g)), st = wrap('rock', p, n, 0.3).toVar()
     const edge = (a: N, h: N) => smoothstep(0.36, 0.64, a.add(h.sub(0.5).mul(0.5))), wd = edge(L.x, di.z.mul(0.6).add(sm.b.mul(0.5))).toVar(), wp = edge(L.w, pe.z.mul(0.7).add(0.15)).toVar(), wr = smoothstep(steep + 0.07, steep - 0.07, n.y.add(st.w.sub(0.5).mul(0.22)).add(sm.g.sub(0.5).mul(0.2))).toVar()
     const moss = mix(pal.moss.mul(0.6), pal.mossHi, tu.z), wm = smoothstep(0.35, 0.65, L.y.add(tu.z.sub(0.5).mul(0.5)))

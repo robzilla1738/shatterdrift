@@ -12,9 +12,12 @@ export function cliffSpots(path: readonly { x: number; z: number }[], o: CliffOp
     for (; d < L; d += step * (0.8 + r() * 0.35)) {
       const x = a.x + dx * d, z = a.z + dz * d, y = top(x, z), big = noise2(x * 0.13 + 9, z * 0.13), face = Math.atan2(ox, oz)
       const put = (u: number, yy: number, s: number, dep: number) => { let at = yy; for (let k = 0; at > y - dep; k++) { const q = s * (1 + k * 0.1), X = x + ox * (u + k * 0.25 * s) + dx * (r() - 0.5) * 0.7, Z = z + oz * (u + k * 0.25 * s) + dz * (r() - 0.5) * 0.7; at -= H * q * (k ? 0.9 : 0.985); blocks[(r() * 5) | 0].push(new Spot(X, at, Z, q, r() * 6.283, (r() - 0.5) * 0.06, (r() - 0.5) * 0.06, r(), r())) } }
-      put(-0.55 * S, y - 0.06 - r() * 0.16, S * (0.95 + r() * 0.25), depth)
-      if (r() < sh * (0.35 + big)) { const drop = 0.5 + r() * 1.5 * S + (big > 0.5 ? r() * 2.4 : 0), u = (0.75 + r() * 0.5) * S, s = S * (0.72 + r() * 0.35); put(u, y - drop, s, depth); ledge.push(new Spot(x + ox * u, y - drop - 0.03, z + oz * u, 0.7 + r() * 0.5, r() * 6.28, 0, 0, r(), r())) }
-      if (r() < sh * big * 0.9) { const drop = 2.2 + r() * 3.4 * S, u = (1.7 + r() * 0.9) * S; put(u, y - drop, S * (0.7 + r() * 0.4), depth); ledge.push(new Spot(x + ox * u, y - drop - 0.03, z + oz * u, 0.7 + r() * 0.5, r() * 6.28, 0, 0, r(), r())) }
+      put((-0.6 + big * 0.35) * S, y - 0.06 - r() * 0.16, S * (0.95 + r() * 0.25), depth)
+      // Shelves run on for a few blocks at one height, then step.
+      const run = noise2(x * 0.17 + 31, z * 0.17 + 4), step1 = Math.floor(noise2(x * 0.11 + 60, z * 0.11) * 4), step2 = Math.floor(noise2(x * 0.09 + 90, z * 0.09) * 4), shelf = (u: number, drop: number, s: number) => { put(u, y - drop, s, depth); ledge.push(new Spot(x + ox * u, y - drop - 0.03, z + oz * u, 0.7 + r() * 0.5, r() * 6.28, 0, 0, r(), r())) }
+      if (run > 0.72 - sh * 0.42) shelf((0.8 + r() * 0.3) * S, 0.45 + step1 * 0.75 * S + r() * 0.3, S * (0.8 + r() * 0.3))
+      if (run > 0.86 - sh * 0.38 && r() < 0.85) shelf((1.9 + r() * 0.5) * S, 2.3 + step1 * 0.75 * S + step2 * 0.9 * S + r() * 0.35, S * (0.78 + r() * 0.35))
+      if (run > 0.98 - sh * 0.36 && r() < 0.7) shelf((3.0 + r() * 0.6) * S, 5.2 + step2 * 1.3 * S + r() * 0.5, S * (0.8 + r() * 0.35))
       if (r() < 0.5) hang.push(new Spot(x + ox * 0.62 * S, y - 0.1, z + oz * 0.62 * S, 0.7 + r() * 0.8, face, 0, 0, r(), r()))
     }
     carry = d - L

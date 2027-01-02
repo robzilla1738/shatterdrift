@@ -14,6 +14,7 @@ export function wrap(map: Surf, p: N, n: N, scale: number, bump = 1, sharp = 5):
   return vec4(normalize(n.add(off)), X.z.mul(w.x).add(Y.z.mul(w.y)).add(Z.z.mul(w.z)))
 }
 export type StoneOpts = { copies?: boolean; map?: Surf; /** 0 bare, 1 as in a damp wood. */ moss?: number; /** Always wet, as by a stream. */ wet?: number; /** Texture repeats per metre. */ scale?: number; /** Masks in the vertex colour (the stone kit has them). */ masks?: boolean; lift?: number; /** Extra shaping of colour or normal: gets world place, normal, tone; returns (colour factor, depth). */ carve?: (p: N, n: N) => { dark: N; normal?: N; glow?: N } }
+const sm = (p: N): N => (texture(air.noise, p.xz.mul(0.35)) as N).g
 /** The one stone of this world: warm grey, dark cracks, pale worn edges, moss wherever it faces the sky. */
 export function stoneMaterial(o: StoneOpts = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 }); m.name = 'stone'
@@ -22,7 +23,9 @@ export function stoneMaterial(o: StoneOpts = {}) {
   if (o.copies) { m.positionNode = place(positionGeometry); n = varying(placeDir(normalGeometry)) } else n = normalWorldGeometry
   n = normalize(n).toVar(); const vc = (o.masks === false ? vec3(1, 0, 0) : varying(attribute('color', 'vec3'))) as N
   const s = wrap(o.map ?? 'rock', p, n, sc, 0.95).toVar(), big = (texture(air.noise, p.xz.mul(0.045).add(p.y.mul(0.031))) as N).toVar(), big2 = (texture(air.noise, vec2(p.x.add(p.z), p.y).mul(0.11)) as N).toVar(), cv = o.carve?.(p, n)
-  let tone = s.w.mul(0.7).add(big2.g.mul(0.3)).add(vc.y.mul(0.3)).sub(vc.z.mul(0.3)).add((o.lift ?? 0) + 0.02)
+  const side = vec2(p.x.add(p.z).mul(0.78), p.y.negate()), duo = (k: Surf, f: number): N => mix(texture(maps[k], side.mul(f)), texture(maps[k], p.xz.mul(f)), smoothstep(0.45, 0.75, n.y)), det = duo('face', 1.35).toVar()
+  const broad = (texture(maps.rock, vec2(p.x.add(p.z).mul(0.8), p.y.negate()).mul(0.13)) as N).z
+  let tone = s.w.sub(0.5).mul(0.72).add(det.z.sub(0.5).mul(0.34)).add(broad.sub(0.5).mul(0.5)).add(0.42).add(big2.g.sub(0.5).mul(0.25)).add(vc.y.mul(0.22)).sub(vc.z.mul(0.3)).add((o.lift ?? 0) + 0.02)
   if (cv) tone = tone.sub(cv.dark.mul(0.4))
   tone = tone.clamp(0, 1).toVar()
   const wet = float(o.wet ?? 0).max(pal.wet).toVar()
@@ -30,14 +33,14 @@ export function stoneMaterial(o: StoneOpts = {}) {
   let rock = mix(pal.rockLo, pal.rockHi, smoothstep(0.02, 1.02, tone)) as N
   rock = mix(rock, pal.rockTint.mul(tone.mul(1.25).add(0.25)), smoothstep(0.42, 0.75, big.g).mul(0.55)).mul(streak.mul(-0.3).add(1))
   // Moss lies on what faces up, creeps down cracks, and is soft.
-  const ms = smoothstep(0.56, 0.74, n.y.mul(0.62).add(big.b.mul(0.42)).add(s.w.oneMinus().mul(0.2)).add(vc.z.mul(0.22)).sub(vc.y.mul(0.22)).add((moss - 0.6) * 0.75)).mul(moss > 0 ? 1 : 0).toVar(), tt = (texture(maps.turf, p.xz.mul(0.8).add(p.y.mul(0.5))) as N).toVar()
-  const mossCol = mix(pal.moss.mul(0.45), mix(pal.mossHi, turf(p.xz, 0.55, meadow(p.xz)), 0.35), smoothstep(0.1, 0.95, tt.z.mul(0.75).add(big2.r.mul(0.3))))
+  const tt = duo('turf', 1.7).toVar(), ms = smoothstep(0.58, 0.72, n.y.mul(0.62).add(big.b.mul(0.42)).add(s.w.oneMinus().mul(0.16)).add(tt.z.sub(0.5).mul(0.14)).add(vc.z.mul(0.22)).sub(vc.y.mul(0.22)).add((moss - 0.6) * 0.75)).mul(moss > 0 ? 1 : 0).toVar()
+  const mossCol = mix(pal.moss.mul(0.4), mix(pal.mossHi, turf(p.xz, 0.6, meadow(p.xz)), 0.4), smoothstep(0.15, 1.05, tt.z.mul(0.7).add(sm(p).mul(0.4))))
   const ao = vc.x.mul(0.75).add(0.25)
   let c = mix(rock.mul(mix(float(1), float(0.4), wet)), mossCol, ms).mul(ao.mul(0.55).add(0.45)) as N
   if (cv) c = c.mul(cv.dark.mul(-0.5).add(1))
   m.colorNode = c; m.aoNode = ao.mul(smoothstep(0, 0.35, tone).mul(0.5).add(0.5))
   m.roughnessNode = mix(mix(float(0.92), tone.mul(-0.16).add(0.34), wet), float(0.96), ms.mul(0.85))
-  let nn = normalize(mix(s.xyz, n.add(vec3(tt.x.sub(0.5), 0, tt.y.sub(0.5).negate()).mul(0.9)), ms.mul(0.75))) as N
+  let nn = normalize(mix(s.xyz.add(vec3(det.x.sub(0.5), det.y.sub(0.5), det.x.sub(0.5)).mul(0.5)), n.add(vec3(tt.x.sub(0.5), 0, tt.y.sub(0.5).negate()).mul(0.9)), ms.mul(0.75))) as N
   if (cv?.normal) nn = normalize(nn.add(cv.normal.mul(ms.mul(-0.6).add(1)))); m.normalNode = worldNormal(nn)
   if (cv?.glow) m.emissiveNode = cv.glow
   return m

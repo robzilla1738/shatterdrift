@@ -56,8 +56,8 @@ function plain(g: THREE.BufferGeometry, m: THREE.Matrix4) {
 // ---------- colours of the land: change these for another mood or season ----------
 const col = (r: number, g: number, b: number) => uniform(new THREE.Color(r, g, b)).setGroup(renderGroup) as N
 export const pal = {
-  root: col(0.030, 0.058, 0.010), leaf: col(0.108, 0.168, 0.020), tip: col(0.330, 0.385, 0.088), dry: col(0.400, 0.320, 0.125), lush: col(0.052, 0.140, 0.026),
-  moss: col(0.105, 0.150, 0.022), mossHi: col(0.250, 0.290, 0.050), rockLo: col(0.075, 0.074, 0.074), rockHi: col(0.560, 0.520, 0.450), rockTint: col(0.340, 0.290, 0.205), dirtLo: col(0.055, 0.040, 0.024), dirtHi: col(0.270, 0.205, 0.125), fir: col(1, 1, 1),
+  root: col(0.030, 0.058, 0.010), leaf: col(0.104, 0.146, 0.018), tip: col(0.285, 0.325, 0.066), dry: col(0.370, 0.315, 0.110), lush: col(0.064, 0.118, 0.020),
+  moss: col(0.070, 0.092, 0.014), mossHi: col(0.165, 0.185, 0.034), rockLo: col(0.052, 0.050, 0.050), rockHi: col(0.440, 0.405, 0.345), rockTint: col(0.275, 0.228, 0.155), dirtLo: col(0.055, 0.040, 0.024), dirtHi: col(0.270, 0.205, 0.125), fir: col(0.98, 0.9, 0.78),
   /** Rain on everything, 0..1. */ wet: uniform(0).setGroup(renderGroup) as N,
   /** How strongly night flowers burn. */ glow: uniform(0).setGroup(renderGroup) as N,
 }
@@ -68,7 +68,7 @@ export const meadow = Fn(([xz]: N) => {
 }) as N
 /** Colour of turf at a height in the sward (0 root, 1 tip). */
 export const turf = (xz: N, t: N, m: N = meadow(xz)) => {
-  const body = mix(mix(pal.leaf, pal.lush, m.y.mul(0.75)), pal.dry.mul(0.62), m.x.mul(0.5)), tip = mix(mix(pal.tip, pal.lush.mul(2.1), m.y.mul(0.5)), pal.dry, m.x.mul(0.65))
+  const body = mix(mix(pal.leaf, pal.lush, m.y.mul(0.75)), pal.dry.mul(0.62), m.x.mul(0.4)), tip = mix(mix(pal.tip, pal.lush.mul(2.1), m.y.mul(0.5)), pal.dry, m.x.mul(0.45))
   return mix(mix(pal.root, body, smoothstep(0, 0.45, t)), tip, smoothstep(0.35, 1, t)).mul(m.z.mul(0.3).add(0.85))
 }
 
