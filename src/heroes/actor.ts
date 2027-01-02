@@ -12,6 +12,7 @@ import { clamp, ease, mix, qaxis, qdiv, qmix, qmul, qrot, qswing, step, wrap } f
 const files: Partial<Record<Kind, string>> = { wren: 'heroes/wren.glb', vane: 'heroes/vane.glb', bastion: 'heroes/bastion.glb', sera: 'heroes/sera.glb', kael: 'heroes/kael.glb', golem: 'heroes/golem.glb', titan: 'heroes/titan.glb' }
 /** Heroes with clips of their own beside the shared file (tools/blender/clips_<kind>.py). */
 const ownClips: Partial<Record<Kind, string>> = {
+  kael: 'heroes/clips_kael.glb',
 }
 /** Colleagues' figures join here: path under public/. */
 export const setHeroFile = (k: Kind, url: string) => { files[k] = url }
@@ -114,7 +115,7 @@ export class Actor {
       case 'slide': if (f.act !== 'shift') { this.enter('slide', 0.14); sample(B_, this.clip('slide'), this.clock, true); return 0 } break
       case 'rail': this.enter('rail', 0.16); sample(B_, this.clip('rail'), this.clock, true); return 0
       case 'glide': this.enter('glide', 0.22); sample(B_, this.clip('glide'), this.clock, true); return 0
-      case 'grapple': this.enter('grapple', 0.15); sample(B_, this.clip('rise'), this.clock, true); return 0
+      case 'grapple': this.enter('grapple', 0.15); sample(B_, this.clip(this.kind === 'kael' ? 'swing_kael' : 'rise'), this.clock, true); return 0
     }
     if (!f.grounded) {
       if (this.spin > 0.12) { this.enter('tuck', 0.07); sample(B_, this.clip('tuck'), this.clock, true); return 0 }
@@ -200,7 +201,7 @@ const LID: Partial<Record<Kind, [number, number, number]>> = { wren: [0.4, 0.17,
 /** One material per name and figure, shared by every copy. */
 function dress(kind: Kind, name: string, map: THREE.Texture | null) {
   const k = kind + ' ' + name; let m = mats.get(k); if (m) return m; if (map) { map.anisotropy = 8 }
-  let eyeColor: any = null; const tex = map ? (N.texture(map) as any).rgb : N.vec3(0.5), cel: CelKind = name.startsWith('glow') ? 'crystal' : (name as CelKind), rough: Record<string, number> = { metal: 0.34, leather: 0.55, hair: 0.45, crystal: 0.2 }
+  let eyeColor: any = null; const tex = map ? (N.texture(map) as any).rgb : N.vec3(0.5), cel: CelKind = name.startsWith('glow') ? 'crystal' : name === 'lacquer' ? 'leather' : (name as CelKind), rough: Record<string, number> = { metal: 0.34, leather: 0.55, hair: 0.45, crystal: 0.2, lacquer: 0.24 }
   if (name === 'eye' && map) { const y = (N.attribute('color', 'vec4') as any).a, lid = blink.mul(1.16).sub(0.2).oneMinus(), fold = (N.smoothstep as any)(lid.sub(0.03), lid.add(0.03), y), edge = (N.smoothstep as any)(0.03, 0.13, y.sub(lid).abs()).oneMinus(); eyeColor = N.mix(N.mix(tex, N.vec3(...(LID[kind] ?? [0.4, 0.17, 0.095])), fold), N.vec3(0.012, 0.008, 0.012), edge.mul((N.smoothstep as any)(0.02, 0.12, blink))) }
   m = celMaterial({ map, ...(name === 'eye' && eyeColor ? { colorNode: eyeColor } : {}), kind: cel, roughness: rough[name] ?? 0.6, ...(name.startsWith('glow') ? { emissiveNode: tex.mul(tex).mul(1.4), emissivePower: 3.6 } : name === 'crystal' ? { emissiveNode: tex.mul(tex).mul(0.3), emissivePower: 1 } : name === 'eye' ? { emissiveNode: (eyeColor ?? tex).mul(0.22), emissivePower: 1 } : name === 'skin' ? { emissiveNode: tex.mul(0.13), emissivePower: 1 } : name === 'hair' && EMBER[kind] ? { emissiveNode: tex.mul((N.smoothstep as any)(0.1, 0.5, tex.g)).mul(0.75), emissivePower: 1 } : {}) }); m.name = name; mats.set(k, m); return m
 }
