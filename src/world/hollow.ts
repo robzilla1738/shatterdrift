@@ -7,7 +7,7 @@ import { makeSky } from '../render/sky'
 import { makeNature, fbm2, lerp, loadStones, noise2, pal, pathDist, rng, sstep, Spot } from './nature/index'
 import { cliffSpots } from './nature/chance'
 import { dressing } from './dressing'
-import { crystalMaterial, makeFall, makeStar, mirrored, rootBundle, rootMaterial, still } from './hollow_parts'
+import { crystalMaterial, makeFall, makeStar, mirrored, wallSheet, rootBundle, rootMaterial, still } from './hollow_parts'
 import { stoneMaterial } from './nature/stone'
 import { CRYSTAL, GOALS, CAMPS, HANDS, PIECES, ROOTS, ROOT_R, SLABS, SPAWNS, STACKS, STONES, firm, ground, hollowData, landY, lips, loose, room, spotOf, stream, turfY } from './hollow_land'
 
@@ -39,14 +39,13 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   // Rock: lips of the gulf, walls of the ravine, and the great far faces.
   const wallsN = lips((x, z) => -ravine(x, z), 0.9, { x: -58, z: -46, w: 116, d: 102 }, 1), gulf = lips(firm, -0.15, { x: -50, z: -50, w: 100, d: 82 }, 1).map((l) => l.filter((p) => ravine(p.x, p.z) > -1.5)).filter((l) => l.length > 3)
   const back0 = lips((x, z) => -ravine(x, z), 1.5, { x: -110, z: -165, w: 220, d: 125 }, 2.5).map((l) => l.filter((p) => p.z < -42)).filter((l) => l.length > 3)
-  const foot = (c: ReturnType<typeof cliffSpots>, y: (x: number, z: number) => number) => { c.blocks.forEach((b, i) => (c.blocks[i] = b.filter((s) => s.y + 4.5 * s.s > y(s.x, s.z)))); return c }
   const near = [...gulf.map((l) => cliffSpots(l, { depth: 10.5, size: 1.22, shelves: 0.62 }, (x, z) => turfY(x, z) + 0.03)), ...STACKS.map((s) => cliffSpots(Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * -6.2832; return { x: s.x + Math.cos(a) * s.r * 0.55, z: s.z + Math.sin(a) * s.r * 0.55 } }), { depth: 12, size: 0.95, loop: true, shelves: 0.3 }, () => s.y + 0.05))]
   n.face(near, { wet: 0.4, moss: 0.62, dress: 0.6 * rich, kinds: 4 })
-  const high = wallsN.map((l) => foot(cliffSpots(l, { depth: 46, size: 2.15, shelves: 0.55, seed: 5 }, (x, z) => rim(x, z) - 0.1), (x, z) => (z > -27 ? turfY(x, z) + 0.2 : -16))), deep = back0.map((l) => foot(cliffSpots(l, { depth: 44, size: 3.3, shelves: 0.75, seed: 9 }, (x, z) => rim(x, z) - 0.1), () => -20)); for (const c of deep) c.ledge = c.hang = []
-  n.face([...high, ...deep], { wet: 0.2, moss: 0.57, dress: 0.5 * rich, seed: 5 })
-  // Buttresses break the walls: great torn blocks leaning out of them at every height.
-  { const R = rng(52), by: Record<string, Spot[]> = {}; for (const l of [...wallsN, ...back0]) { let gone = 6; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], L = hyp(b.x - a.x, b.z - a.z); gone += L; if (gone < 9 + R() * 11) continue; gone = 0; const far = b.z < -46, k = ['outcrop0', 'crag1', 'outcrop2', 'outcrop1'][(R() * 4) | 0], s = (far ? 5.5 : 3.1) + R() * (far ? 4 : 2.2), ox = -(b.z - a.z) / L, oz = (b.x - a.x) / L, u = 0.4 - (k === 'crag1' ? 1.7 : 2.05) * s, x = b.x + ox * u, z = b.z + oz * u, y0 = far || z < -26 ? -14 + R() * 20 : turfY(b.x, b.z) - 1 + (R() < 0.45 ? R() * 7 : 0); (by[k] ??= []).push(new Spot(x, y0, z, s, R() * 6.283, (R() - 0.5) * 0.16, (R() - 0.5) * 0.16, R(), R())) } }
-    for (const k in by) n.rocks(k, by[k], { moss: 0.6, wet: 0.2, solid: false }) }
+  const wallMat = stoneMaterial({ moss: 0.6, scale: 0.17, wet: 0.12 }), sheets: THREE.BufferGeometry[] = [], ledges: V3[] = []; wallMat.shadowSide = THREE.DoubleSide
+  const sheet = (l: { x: number; z: number }[], step: number, foot: (x: number, z: number) => number, big: number, seed: number, cast: boolean) => { for (const g of wallSheet(l, (x, z) => rim(x, z) - 0.2, foot, { step, slab: 6.2 * big, storey: 8.5 * big, seed, ledges: cast ? ledges : undefined })) { const m = new THREE.Mesh(g, wallMat); m.castShadow = cast; m.receiveShadow = true; m.name = 'wall'; sheets.push(g); root.add(m) } }
+  wallsN.forEach((l, i) => sheet(l, 0.62, (x, z) => (z > -27 ? turfY(x, z) - 1 : -20), 1, 3 + i, true)); back0.forEach((l, i) => sheet(l, 1.5, () => -24, 1.7, 40 + i, false))
+  { const R = rng(8), tuft = ledges.flatMap((s) => Array.from({ length: R() < 0.4 ? 3 : 0 }, () => new Spot(s.x + (R() - 0.5), s.y - 0.1, s.z + (R() - 0.5), 0.8 + R() * 0.9, R() * 6, 0, 0, R(), R()))); n.plant('tuft', tuft); n.plant('fern', ledges.filter(() => R() < 0.09).map((s) => new Spot(s.x, s.y - 0.1, s.z, 0.9 + R() * 0.5, R() * 6, 0, 0, R(), R()))); n.plant('ivy', ledges.filter(() => R() < 0.12).map((s) => { let b = wallsN[0][0], q = 1e9; for (const l of wallsN) for (const p of l) { const d = hyp(p.x - s.x, p.z - s.z); if (d < q) { q = d; b = p } } return new Spot(s.x + (s.x - b.x) * 0.15, s.y - 0.1, s.z + (s.z - b.z) * 0.15, 0.9 + R() * 0.9, Math.atan2(s.x - b.x, s.z - b.z), 0, 0, R(), R()) })) }
+  const crown = { x: -110, z: -165, w: 220, d: 235 }, up = n.spots((x, z) => sstep(-3.2, -6, ravine(x, z)) * sstep(-34, -14, ravine(x, z)) * (0.35 + 0.65 * sstep(0.4, 0.6, fbm2(x * 0.05, z * 0.05, 2))), 0.034, crown, { size: [0.9, 1.9], gap: 3.4, bare: true, seed: 77 }).filter((s) => s.x > -108); for (const s of up) s.y = seen(s.x, s.z) - 0.3; n.plant('fir', up)
   // Stones of the place, by kind and look.
   const sets = new Map<string, { n: string; moss: number; wet: number; l: Spot[] }>(); for (const s of [...STONES, ...SLABS]) { const k = `${s.n}|${s.moss ?? 0.6}|${s.wet ?? 0}`, g = sets.get(k) ?? { n: s.n, moss: s.moss ?? 0.6, wet: s.wet ?? 0, l: [] }; g.l.push(spotOf(s)); sets.set(k, g) }
   for (const g of sets.values()) n.rocks(g.n, g.l, { moss: g.moss, wet: g.wet, solid: false })
@@ -55,7 +54,7 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
     sl.forEach((l, i) => n.rocks(`slab${i}`, l, { wet: 0.95, moss: 0.34, solid: false })); st.forEach((l, i) => n.rocks(`stone${i}`, l, { wet: 0.9, moss: 0.3, solid: false })) }
 
   // The hands and their star.
-  const M = new THREE.Matrix4(), hs = stoneMaterial({ moss: 0.66, scale: 0.34, lift: 0.1 }), hy = turfY(HANDS.x, HANDS.z); hs.shadowSide = THREE.DoubleSide
+  const M = new THREE.Matrix4(), hs = stoneMaterial({ moss: 0.74, scale: 0.3, lift: 0.1, calm: 0.8 }), hy = turfY(HANDS.x, HANDS.z); hs.shadowSide = THREE.DoubleSide
   root.add(still('hand', hs, M.makeScale(HANDS.s, HANDS.s, HANDS.s).setPosition(-HANDS.x, hy, HANDS.z), [34, 80])); root.add(still('hand_r', hs, M.makeScale(HANDS.s, HANDS.s, HANDS.s).setPosition(HANDS.x, hy, HANDS.z), [34, 80])); for (const s of [-1, 1]) n.keepOut(s * HANDS.x, HANDS.z, 2.9)
   const star = makeStar(HANDS.star); root.add(star.root)
   const cm = crystalMaterial(), cy = turfY(CRYSTAL.x, CRYSTAL.z); root.add(still('crystal', cm, M.makeRotationY(CRYSTAL.yaw).setPosition(CRYSTAL.x, cy - 0.1, CRYSTAL.z), [30, 70])); n.keepOut(CRYSTAL.x, CRYSTAL.z, 3.9)
@@ -64,30 +63,29 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   // Thin falls feeding the stream and leaving it.
   const falls = [makeFall({ x: 0.3, y: rim(0.3, 46) + 0.4, z: 44.6 }, 3.2, rim(0.3, 46) - 1.1, Math.PI, 0.8), ...[-1, 1].map((s) => makeFall({ x: s * 11.5, y: -0.2, z: -9.6 }, 4.2, 22, s < 0 ? Math.PI + 0.75 : Math.PI - 0.75, 1.1)), makeFall({ x: -58, y: rim(-64, -74) - 2, z: -76 }, 4, 50, 0.9, 1.5)]; for (const f of falls) root.add(f)
 
-  n.grass({ height: 0.6 })
-  n.water({ area: { x: -16, z: -12, w: 32, d: 58 }, level: stream.level, where: (x, z) => (stream.edge(x, z) < 1 && ground(x, z) > -0.4 ? 1 : 0), step: 0.35, flow: stream.flow, mirrorY: 0.02, calm: 0.55 })
+  n.grass({ height: 0.6, density: 0.8 })
+  n.water({ area: { x: -16, z: -12, w: 32, d: 58 }, level: stream.level, where: (x, z) => (stream.edge(x, z) < 1 && ground(x, z) > -0.4 ? 1 : 0), step: 0.35, flow: stream.flow, mirrorY: 0.02, calm: 0.85 })
   // Growing things.
   const A = { x: -46, z: -50, w: 92, d: 96 }, dry = (m: (x: number, z: number) => number) => (x: number, z: number) => (ravine(x, z) > 1 && ground(x, z) > 0.5 ? m(x, z) * sstep(0.5, 1.2, stream.edge(x, z)) : 0), patch = (f: number, o: number, a: number, b: number) => dry((x, z) => sstep(a, b, fbm2(x * f + o, z * f - o, 2))), open = (x: number, z: number) => GOALS.every((g) => hyp(x - g.x, z - g.z) > g.r + 0.6) && CAMPS.every((g) => hyp(x - g.x, z - g.z) > 5) && SPAWNS.every(([a, b]) => hyp(Math.abs(x) - a, z - b) > 3)
-  n.scatter('glowflower', patch(0.25, 3, 0.52, 0.64), 0.62, A); n.scatter('bell', patch(0.22, 13, 0.54, 0.68), 0.62, A); n.scatter('daisy', patch(0.22, 23, 0.58, 0.7), 0.45, A); n.scatter('herb', patch(0.3, 41, 0.45, 0.7), 0.9, A); n.scatter('seed', patch(0.2, 51, 0.52, 0.72), 0.4, A)
+  n.scatter('glowflower', patch(0.25, 3, 0.52, 0.64), 0.62, A); n.scatter('bell', patch(0.22, 13, 0.54, 0.68), 0.62, A); n.scatter('daisy', patch(0.22, 23, 0.58, 0.7), 0.45, A); n.scatter('herb', patch(0.3, 41, 0.45, 0.7), 0.9, A); n.scatter('seed', patch(0.2, 51, 0.55, 0.75), 0.16, A, { size: [0.5, 0.75] })
   const nook = dry((x, z) => Math.max(sstep(7, 2.5, ravine(x, z)), sstep(3.4, 1.2, stream.edge(x, z)) * 0.8, sstep(3, 1, ground(x, z)) * 0.5) * (open(x, z) ? 1 : 0)); n.scatter('fern', nook, 0.3, A, { size: [0.85, 1.55], gap: 0.85 })
   n.scatter('fir', (x, z) => (open(x, z) && ground(x, z) > 3 ? sstep(6.5, 3.2, ravine(x, z)) * (ravine(x, z) > 2.2 ? 1 : 0) * (z > -24 ? 1 : 0) * sstep(8, 14, Math.abs(x)) : 0), 0.07, A, { size: [0.75, 1.45], gap: 3.1, seed: 12 })
-  const crown = { x: -110, z: -165, w: 220, d: 235 }, up = n.spots((x, z) => sstep(-3.2, -6, ravine(x, z)) * sstep(-34, -14, ravine(x, z)) * (0.35 + 0.65 * sstep(0.4, 0.6, fbm2(x * 0.05, z * 0.05, 2))), 0.034, crown, { size: [0.9, 1.9], gap: 3.4, bare: true, seed: 77 }).filter((s) => s.x > -108); for (const s of up) s.y = seen(s.x, s.z) - 0.3; n.plant('fir', up)
 
   // Loose pieces: each its own ground and rock, ready to go.
   const pieces = PIECES.map((p, i) => {
-    const g = new THREE.Group(), keep = n.root.children.length, L = 2 * p.r + 5, t = n.terrain({ area: { x: p.x - L / 2, z: p.z - L / 2, w: L, d: L }, step: 0.5, steep: 0.7, height: (x, z) => turfY(x, z) + 0.02 - 30 * sstep(-0.55, -2.4, loose(p, x, z)), hole: (x, z) => loose(p, x, z) < -2.2, paint: (x, z, q) => { q.grass = sstep(0.1, 1, loose(p, x, z)); q.moss = sstep(0.5, 0.75, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.8 } }, false); n.grass({ height: 0.6 }, t)
+    const g = new THREE.Group(), keep = n.root.children.length, L = 2 * p.r + 5, t = n.terrain({ area: { x: p.x - L / 2, z: p.z - L / 2, w: L, d: L }, step: 0.5, steep: 0.7, height: (x, z) => turfY(x, z) + 0.02 - 30 * sstep(-0.55, -2.4, loose(p, x, z)), hole: (x, z) => loose(p, x, z) < -2.2, paint: (x, z, q) => { q.grass = sstep(0.1, 1, loose(p, x, z)); q.moss = sstep(0.5, 0.75, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.8 } }, false); n.grass({ height: 0.6, density: 0.8, far: 45 }, t)
     for (const l of lips((x, z) => loose(p, x, z), -0.2, { x: p.x - 10, z: p.z - 10, w: 20, d: 20 }, 1)) n.face([cliffSpots(l.slice(0, -1), { depth: 9, size: 1.15, loop: true, shelves: 0.45, seed: i + 20 }, turfY)], { wet: 0.4, dress: 0, kinds: 2 })
     for (const c of n.root.children.slice(keep)) g.add(c); g.position.set(p.x, 0, p.z); for (const c of g.children) c.position.set(-p.x, 0, -p.z); root.add(g); return { g, v: 0, t: 0, s: 0, side: p.x < 0 ? 1 : -1 }
   })
 
-  n.mist((x, z) => (ravine(x, z) > 2 ? sstep(1, -5, firm(x, z)) * 0.9 + 0.05 : 0), 0.022, { x: -55, z: -118, w: 110, d: 158 }, { size: [9, 20], strength: 0.42, color: 0x8ea6c8 }); n.motes('firefly', 130); n.motes('pollen', 110)
+  n.mist((x, z) => (ravine(x, z) > 2 ? sstep(1, -5, firm(x, z)) * 0.9 + 0.05 : 0), 0.034, { x: -55, z: -118, w: 110, d: 158 }, { size: [9, 20], strength: 0.5, color: 0x8ea6c8 }); n.motes('firefly', 130); n.motes('pollen', 110)
   const dress = dressing(data, (x, z) => turfY(x, z), { glow: 0.62, moss: 0.66 }); root.add(dress.root); star.set(1)
     return {
     root, update(t, dt, _eye, m) {
       star.set(1 + Math.sin(t * 0.9) * 0.05 + Math.sin(t * 2.3) * 0.03); dress.update(t, dt, m); fallDown(pieces, m, t, dt)
       if (e.camera) n.update(e.camera, t, dt)
     },
-    dispose() { back(); n.dispose(); dress.dispose(); sky.dispose?.(); for (const g of roots) g.dispose(); for (const f of falls) f.geometry.dispose(); for (const m of [hs, cm, rm]) m.dispose() },
+    dispose() { back(); n.dispose(); dress.dispose(); sky.dispose?.(); for (const g of [...roots, ...sheets]) g.dispose(); wallMat.dispose(); for (const f of falls) f.geometry.dispose(); for (const m of [hs, cm, rm]) m.dispose() },
   }
 }
 type Piece = { g: THREE.Group; v: number; t: number; s: number; side: number }

@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu'
 import { T, type N } from '../render/tsl'
 import { air } from '../render/air'
 import { curve } from './land'
-import { maps, pal, rng, stones, worldNormal } from './nature/kit'
+import { noise2, maps, pal, rng, stones, worldNormal } from './nature/kit'
 import { stoneMaterial, wrap } from './nature/stone'
 import type { V3 } from '../core/types'
 const { Fn, attribute, cameraPosition, cameraWorldMatrix, abs, atan, exp, float, fract, length, max, mix, normalWorldGeometry, normalize, positionGeometry, positionWorld, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } = T
@@ -14,6 +14,30 @@ export function still(name: string, mat: THREE.Material, at: THREE.Matrix4, near
 /** A mirrored copy: same shape, sides swapped, faces still looking outward. */
 export function mirrored(name: string, as: string) {
   stones[as] = stones[name].map((s) => { const g = s.geo.clone(), I = (g.index!.array as Uint16Array | Uint32Array).slice(); for (let i = 0; i < I.length; i += 3) { const k = I[i]; I[i] = I[i + 1]; I[i + 1] = k } for (const a of ['position', 'normal']) { const q = g.attributes[a].clone() as THREE.BufferAttribute; for (let i = 0; i < q.count; i++) q.setX(i, -q.getX(i)); g.setAttribute(a, q) } g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); return { geo: g, tris: s.tris } })
+}
+// ---------- walls ----------
+const hash = (a: number, b: number, c = 0) => { let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 2147001325); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 }
+/** Which slab a place along a wall belongs to, and how near its border: widths vary, `w` metres in the mean. */
+const slab = (u: number, w: number, k: number) => { const q = u / w, i = Math.floor(q); let a = -1e9, b = 1e9, id = 0; for (let n = i - 1; n <= i + 2; n++) { const e = (n + (hash(n, k) - 0.5) * 0.78) * w; if (e <= u && e > a) { a = e; id = n } if (e > u && e < b) b = e } return { id, a, b, d: Math.min(u - a, b - u), t: (u - a) / (b - a) } }
+/** A sheer wall in one skin along a lip (the drop on the right hand): tall broken slabs in storeys, each storey standing a little further out, split by deep joints. `ledges` gets places where things may grow. */
+export function wallSheet(line: readonly { x: number; z: number }[], top: (x: number, z: number) => number, foot: (x: number, z: number) => number, o: { step: number; rise?: number; slab?: number; storey?: number; seed?: number; ledges?: V3[] }) {
+  const S = o.step, V = S * (o.rise ?? 1.15), W = o.slab ?? 6, ST = o.storey ?? 9, sd = o.seed ?? 0, pts: { x: number; z: number; u: number }[] = []; let carry = 0, u0 = 0
+  for (let i = 0; i + 1 < line.length; i++) { const a = line[i], b = line[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z); for (let d = carry; d < L; d += S) pts.push({ x: a.x + ((b.x - a.x) * d) / L, z: a.z + ((b.z - a.z) * d) / L, u: u0 + d }); carry = (carry - L) % S; if (carry < 0) carry += S; u0 += L }
+  const n = pts.length, R = Math.max(2, Math.round(3 / S)), nor = pts.map((_, i) => { const a = pts[Math.max(0, i - R)], b = pts[Math.min(n - 1, i + R)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: -(b.z - a.z) / l, z: (b.x - a.x) / l } })
+  const hi = Math.max(...pts.map((p) => top(p.x, p.z))), lo = Math.min(...pts.map((p) => foot(p.x, p.z))), rows = Math.ceil((hi - lo) / V) + 3, P = new Float32Array(n * rows * 3), C = new Float32Array(n * rows * 3), D = new Float32Array(n * rows), part = Math.round(44 / S), ix: number[][] = Array.from({ length: Math.ceil((n - 1) / part) }, () => [])
+  const out = (u: number, y: number, yt: number, at: { s: number }) => { // metres outward at a place on the wall
+    const A = slab(u + (fbm(u * 0.05, y * 0.05) - 0.5) * 2.4, W, sd), k = (yt - y) / ST + hash(A.id, sd + 5) * 0.55 - 0.1, st = Math.max(0, Math.floor(k)), f = k - st, B = slab(u + y * 0.05 * (hash(A.id, st, 3) - 0.5), W * 0.42, sd + 11 + st * 7), E = slab(y + hash(B.id, st, 9) * 9 + (u - B.a) * 0.12, 3.6, sd + 31 + (B.id % 7))
+    at.s = st; return st * 1.05 + (hash(A.id, st, sd) - 0.42) * 2.3 + (A.t - 0.5) * (hash(A.id, st, 8) - 0.5) * 1.5 + (hash(B.id, st, sd + 2) - 0.5) * 0.95 + (B.t - 0.5) * (hash(B.id, st, 4) - 0.5) * 0.7 + (hash(E.id, B.id, sd + 3) - 0.5) * 0.36 - 0.75 * Math.exp(-((A.d / 0.45) ** 2)) - 0.34 * Math.exp(-((B.d / 0.3) ** 2)) - 0.16 * Math.exp(-((E.d / 0.25) ** 2)) + f * 0.28 + (fbm(u * 0.35 + 9, y * 0.3) - 0.5) * 0.7
+  }
+  const fbm = (a: number, b: number) => noise2(a + sd, b) * 0.6 + noise2(a * 2.1, b * 2.1 + sd) * 0.4, at = { s: 0 }
+  for (let i = 0; i < n; i++) { const p = pts[i], q = nor[i], yt = top(p.x, p.z), cap = 0.35 + 0.9 * hash(slab(p.u, W, sd).id, 77, sd); const yf = foot(p.x, p.z); let was = -1, lift = 0
+    for (let j = 0; j < rows; j++) { const k = i * rows + j; let y = yt - Math.max(0, j - 2) * V + (j < 3 ? cap : cap * Math.max(0, 1 - ((j - 2) * V) / 4)), d = out(p.u, y, yt, at); if (j < 2) d = out(p.u, yt, yt, at) - (2 - j) * 2.2
+      if (j > 2 && was >= 0 && at.s > was) { lift = 1; if (o.ledges && hash(i, j, sd) < S * 0.55) o.ledges.push({ x: p.x + q.x * (d - 0.45), y: y + V * 0.75, z: p.z + q.z * (d - 0.45) }) } if (lift > 0) { y += V * 0.72 * lift; lift = 0 } was = at.s
+      D[k] = d; P[k * 3] = p.x + q.x * d; P[k * 3 + 1] = j === 0 ? yt - 1.2 : y; P[k * 3 + 2] = p.z + q.z * d
+      if (i && j && y > yf - V * 2) ix[Math.floor((i - 1) / part)].push(k - rows - 1, k - rows, k, k - rows - 1, k, k - 1) } }
+  for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) { const k = i * rows + j, g = (a: number, b: number) => D[Math.min(n - 1, Math.max(0, a)) * rows + Math.min(rows - 1, Math.max(0, b))]; let m = 0; for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-2, 0], [2, 0]]) m += g(i + a, j + b); const c = D[k] - m / 6; C[k * 3] = Math.min(1, Math.max(0.12, 0.86 + c * 0.9)); C[k * 3 + 1] = Math.min(1, Math.max(0, c * 1.5)); C[k * 3 + 2] = Math.min(1, Math.max(0, -c * 1.9)) }
+  const g = new THREE.BufferGeometry(), pa = new THREE.BufferAttribute(P, 3), v = new THREE.Vector3(); g.setAttribute('position', pa); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(ix.flat()); g.computeVertexNormals()
+  return ix.filter((l) => l.length).map((l) => { const q = new THREE.BufferGeometry(); for (const k of ['position', 'color', 'normal']) q.setAttribute(k, g.attributes[k]); q.setIndex(l); const b = new THREE.Box3(); for (const k of l) b.expandByPoint(v.fromBufferAttribute(pa, k)); q.boundingBox = b; q.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); return q })
 }
 // ---------- the star ----------
 export function makeStar(at: V3) {
