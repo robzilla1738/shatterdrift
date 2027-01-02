@@ -12,6 +12,7 @@ import { clamp, ease, mix, qaxis, qdiv, qmix, qmul, qrot, qswing, step, wrap } f
 const files: Partial<Record<Kind, string>> = { wren: 'heroes/wren.glb', vane: 'heroes/vane.glb', bastion: 'heroes/bastion.glb', sera: 'heroes/sera.glb', kael: 'heroes/kael.glb', golem: 'heroes/golem.glb', titan: 'heroes/titan.glb' }
 /** Heroes with clips of their own beside the shared file (tools/blender/clips_<kind>.py). */
 const ownClips: Partial<Record<Kind, string>> = {
+  sera: 'heroes/clips_sera.glb',
   kael: 'heroes/clips_kael.glb',
   vane: 'heroes/clips_vane.glb',
 }

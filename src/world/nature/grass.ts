@@ -24,7 +24,7 @@ export class Grass {
   constructor(private land: Terrain, q: Level, o: GrassOpts = {}) {
     const dens = q.grass * (o.density ?? 1), far = o.far ?? q.grassFar, tall = o.height ?? 0.52, A = land.area; this.gw = Math.ceil(A.w / TILE); this.gd = Math.ceil(A.d / TILE); this.peaks = new Float32Array(this.gw * this.gd * 3)
     for (let j = 0; j < this.gd; j++) for (let i = 0; i < this.gw; i++) { const p = land.peak(A.x + i * TILE, A.z + j * TILE, TILE), k = (j * this.gw + i) * 3; this.peaks[k] = p.b; this.peaks[k + 1] = p.lo; this.peaks[k + 2] = p.hi }
-    const near = 34 * dens, mid = 17 * dens, low = 5 * dens, a = Math.min(10, far * 0.3), b = Math.min(30, far * 0.5)
+    const near = 34 * dens, mid = 15 * dens, low = 5 * dens, a = Math.min(7.5, far * 0.3), b = Math.min(26, far * 0.5)
     const add = (blades: number, segs: number, w: number, per: number, to: number, max: number, lod: number) => {
       const g = tuft(blades, segs, w, 5 + lod), k = Math.round(per * TILE * TILE), tiles = Array.from({ length: max }, () => new THREE.Vector4()), u = uniformArray(tiles) as N, m = new THREE.Mesh(g, this.material(u, k, lod, { near, mid, low, a, b, far, tall })); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = -1; this.root.add(m); this.rings.push({ mesh: m, g, tiles, k, to, max, n: 0, tris: g.index!.count / 3 })
     }

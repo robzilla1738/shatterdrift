@@ -8,11 +8,11 @@ import { Steady, aimPad, chooseRelic, createMatch, moveOf, surrender, tickMatch,
 import type { Sound } from '../audio'
 import type { UI, View as Seen } from '../ui/ui'
 import type { Cast } from './cast'
-import type { FxLike } from './fx'
+import type { Fx } from './fx'
 import type { Feel } from './feel'
 import { Lessons } from './lessons'
 import type { World } from './world'
-export type Tools = { engine: Engine; cam: THREE.PerspectiveCamera; arm: ActionCamera; input: Input; cast: Cast; fx: FxLike; feel: Feel; sound: Sound; ui: UI }
+export type Tools = { engine: Engine; cam: THREE.PerspectiveCamera; arm: ActionCamera; input: Input; cast: Cast; fx: Fx; feel: Feel; sound: Sound; ui: UI }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt), clamp = THREE.MathUtils.clamp, smooth = THREE.MathUtils.smoothstep
 const ZERO: V3 = { x: 0, y: 0, z: 0 }, V = new THREE.Vector3(), W = new THREE.Vector3()
 export class Fight {
