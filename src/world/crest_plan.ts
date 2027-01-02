@@ -161,6 +161,11 @@ export function crestData(): MapData {
   for (const k of [-1, 1]) s.drum(SHELF.x * k, SHELF.y - 3, SHELF.z * k, SHELF.r, 3, 9, 1)
   for (const [n, l] of stones) for (const p of l) s.stone(n, p); for (const b of blocks) s.block(b.x, b.y, b.z, b.w, b.h, b.d, b.yaw, 1)
   for (const r of ribs) s.tube(curve(r.pts, 3), r.r0, r.r1, 16, 8); for (const r of lying) s.tube(r.pts, r.r0, r.r1, 1e9, 7); for (const f of firs) s.drum(f.x, f.y - 0.3, f.z, 0.3 * f.s, 7 * f.s, 5, 2, false, 0, 0.16 * f.s)
+  // The stonework of the places, as dressing.ts sets it up.
+  for (const g of GOALS) { const y = (x: number, z: number) => height(x, z), a = Math.atan2(-g.x, -g.z), c = Math.cos(a), q = Math.sin(a), b = y(g.x, g.z)
+    if (g.kind === 'shrine') { const X = g.x - q * 1.9, Z = g.z - c * 1.9; for (const k of [-1.25, 1.25]) s.block(X + c * k, y(X, Z) - 0.25, Z - q * k, 0.31, 3.1, 0.31, a, 1); s.block(X, y(X, Z) + 2.72, Z, 1.75, 0.62, 0.39, a, 1); s.block(g.x, b - 0.1, g.z, 0.62, 0.72, 0.47, a, 1) }
+    if (g.kind === 'anvil') { s.block(g.x, b - 0.14, g.z, 1.25, 0.42, 0.95, a, 1); s.block(g.x, b + 0.22, g.z, 0.5, 0.76, 0.38, a, 1); s.block(g.x, b + 0.94, g.z, 0.87, 0.42, 0.37, a, 1) }
+    if (g.kind === 'crown' && g.r <= 5.2) for (let k = 0; k < 5; k++) { const w = (k / 5) * 6.2832 + 0.3, x = g.x + Math.sin(w) * (g.r + 0.35), z = g.z + Math.cos(w) * (g.r + 0.35); s.block(x, y(x, z) - 0.3, z, 0.37, 0.95, 0.24, w, 1) } }
   const breaks: MapData['breaks'] = BREAKS.map((b, k) => { const a = s.tris; cell(k); const c = cliffs.falling[k]; s.wall(c.path, { top: c.top, foot: down(8) }); const x = b.x * (1 - (b.r * 0.45) / Math.hypot(b.x, b.z)), z = b.z * (1 - (b.r * 0.45) / Math.hypot(b.x, b.z)); return { id: b.id + b.half, tris: [a, s.tris], at: b.at, p: { x, y: height(x, z), z } } })
   darn(s, (x, z) => I[Math.round(z / C + N / 2) * (N + 1) + Math.round(x / C + N / 2)]); const P = (x: number, z: number, up = 0): V3 => ({ x, y: height(x, z) + up, z }), goals = GOALS.map((g) => ({ id: g.id, kind: g.kind, p: P(g.x, g.z), r: g.r, value: g.value }))
   made = {

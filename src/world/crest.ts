@@ -23,13 +23,14 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
     const w = way(x, z) + (noise2(x * 0.5, z * 0.5) - 0.5) * 1.6, i = inland(x, z), r = rillAt(x, z), s = scar(x, z); let ring = 0
     for (const g of GOALS) if (g.kind !== 'titan') { const q = Math.hypot(x - g.x, z - g.z); if (q < g.r + 2) ring = Math.max(ring, sstep(1.1, 0.35, Math.abs(q - g.r)), g.kind === 'anvil' || g.kind === 'shrine' ? sstep(g.r + 0.6, g.r - 0.8, q) * 0.7 : sstep(1.7, 0.9, q)) } for (const c of CAMPS) ring = Math.max(ring, sstep(4.6, 2.6, Math.hypot(x - c.x, z - c.z)) * 0.75); for (const g of geysers) ring = Math.max(ring, sstep(2.5, 1.3, Math.hypot(x - g.p.x, z - g.p.z)) * 0.8)
     p.dirt = Math.min(1, sstep(1.9, 0.3, w) * sstep(0.44, 0.62, fbm2(x * 0.24, z * 0.24 + 7, 3)) * 0.92 + ring * 0.8 + sstep(0.5, 0.1, s) * (i > 0 ? 0.55 : 0)); p.pebble = sstep(1.15, 0.6, r) * 0.75; p.wet = sstep(2.2, 1, r)
-    p.moss = Math.max(sstep(0.6, 0.85, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.7, sstep(2.6, 1.2, r)); p.grass = lerp(1, 0.52, sstep(0.45, 0.75, fbm2(x * 0.11 + 20, z * 0.11, 2))) * lerp(1, 0.72, sstep(3, 0.8, w)) * sstep(-0.35, 1.1, i) * (1 - ring) * sstep(0.1, 0.8, s)
+    p.moss = Math.max(sstep(0.6, 0.85, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.7, sstep(2.6, 1.2, r)); p.grass = lerp(1, 0.52, sstep(0.45, 0.75, fbm2(x * 0.11 + 20, z * 0.11, 2))) * lerp(1, 0.72, sstep(3, 0.8, w)) * sstep(-0.35, 1.1, i) * (1 - ring) * sstep(0.35, 1.0, s)
   }
   const area = { x: -74, z: -89, w: 148, d: 178 }, hole = (x: number, z: number) => inland(x, z) < -0.25
   n.terrain({ area, height, step: quality === 'low' ? 0.8 : 0.6, hole, paint, steep: 0.66, cell: (x, z) => broken(x, z) < 0 }, false); n.grass({ height: 0.5 })
   // ── stone ──
   for (const [k, l] of stones) n.rocks(k, l, { solid: false, moss: k.startsWith('scan') ? 0.5 : 0.6 })
   n.face([...cliffs.coast, ...cliffs.pits, ...cliffs.bridges, ...cliffs.steps].map((c) => c.spots), { dress: 0.8, seed: 5 })
+  n.root.add(belly(n.stone({ masks: false, moss: 0.1 })))
   const V = (l: readonly { x: number; y: number; z: number }[]) => l.map((p) => new THREE.Vector3(p.x, p.y, p.z))
   for (const r of ribs) n.bone(V(r.pts), { r0: r.r0, r1: r.r1, block: r.block, seed: r.seed, moss: 0.74, glyphs: r.signs.map((s) => ({ at: s, len: r.block * 0.6, face: r.face, wide: r.block * 0.34 })), segs: 110, sides: 32 })
   for (const r of lying) n.bone(V(r.pts), { r0: r.r0, r1: r.r1, block: 2.6, seed: r.seed, moss: 0.8, broken: true, glyphs: [{ at: 1, len: 2, face: { x: 0, y: 1, z: 0.5 }, wide: 1.2 }], sides: 22 })
@@ -78,6 +79,12 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
     dispose() { n.dispose(); marks.dispose(); sky.dispose(); for (const p of pieces) { p.terrain.dispose(); p.crack.mesh.geometry.dispose() } root.removeFromParent() },
   }
 }
+/** The underside of the headland, for those who have been thrown off it and look back. */
+function belly(mat: THREE.Material) {
+  const w = 3.5, nx = 43, nz = 52, P: number[] = [], ix: number[] = [], ok: boolean[] = []; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = -75 + i * w, z = -91 + j * w, k = inland(x, z), cut = Math.min(...BREAKS.map((b) => Math.hypot(x - b.x, z - b.z) - b.r)); ok.push(k > -0.5 && cut > 0.5); P.push(x + (noise2(x, z) - 0.5) * 1.6, -7 - Math.min(24, Math.max(0, Math.min(k, cut + 2)) * 1.15) - Math.abs(fbm2(x * 0.09, z * 0.09, 3) - 0.5) * 26, z + (noise2(z, x) - 0.5) * 1.6) }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, e = c + 1; if (ok[a] && ok[b] && ok[c] && ok[e]) ix.push(a, b, e, a, e, c) }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setIndex(ix); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'belly'; return m
+}
 /** The great sleeper lies far out in the cloud; only its eyes ever stir, when its lesser kin wakes on the crest. */
 const TITAN = { x: -92, y: -30, z: -176, s: 30, yaw: 0.48 }
 function sleeper() {
@@ -90,7 +97,7 @@ function sleeper() {
 const EYES = [[-0.261, 1.585, 0.88, -0.024], [0.276, 1.532, 0.88, -0.024]]
 /** A jagged dark line opening along a path, with a cold light deep in it. */
 function crack(l: { x: number; z: number }[]) {
-  const p = curve(l.map((q) => ({ x: q.x, y: 0, z: q.z })), 0.5), P: number[] = [], U: number[] = [], ix: number[] = []; p.forEach((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], L = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L, j = (noise2(i * 0.7, l[0].x) - 0.5) * 0.7; for (const e of [-1, 0, 1]) { const x = q.x + nx * (j + e * 0.55), z = q.z + nz * (j + e * 0.55); P.push(x, height(x, z) + 0.05, z); U.push(i * 0.5, e) } if (i) { const k = i * 3; ix.push(k - 3, k - 2, k, k, k - 2, k + 1, k - 2, k - 1, k + 1, k + 1, k - 1, k + 2) } })
+  const p = curve(l.map((q) => ({ x: q.x, y: 0, z: q.z })), 0.5), P: number[] = [], U: number[] = [], ix: number[] = []; p.forEach((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], L = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L, j = (noise2(i * 0.7, l[0].x) - 0.5) * 0.7; for (const e of [-1, 0, 1]) { const x = q.x + nx * (j + e * 0.85), z = q.z + nz * (j + e * 0.85); P.push(x, height(x, z) + 0.05, z); U.push(i * 0.5, e) } if (i) { const k = i * 3; ix.push(k - 3, k - 2, k, k, k - 2, k + 1, k - 2, k - 1, k + 1, k + 1, k - 1, k + 2) } })
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(U), 2)); g.setIndex(ix); const u = uniform(0) as N, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); m.name = 'crack'
   const q = uv() as N, w = (texture(air.noise, vec2(q.x.mul(0.05), q.y.mul(0.05).add(0.3))) as N).a.mul(0.55).add(0.25).mul(u), v = q.y.abs(); m.colorNode = Fn(() => { const a = smoothstep(w, w.mul(0.72), v), glow = smoothstep(w.mul(0.45), 0, v).mul(u); return vec4(mix(vec3(0.012, 0.01, 0.012), vec3(0.2, 0.75, 0.6), glow.mul(0.5)), a.mul(smoothstep(0, 0.08, u))) })() as N
   const mesh = new THREE.Mesh(g, m); mesh.visible = false; mesh.renderOrder = 1; return { mesh, u }
