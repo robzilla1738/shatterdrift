@@ -165,7 +165,7 @@ export class Sound {
       case 'lead': this.mix.play(ours ? 'gain' : 'loss'); this.say(ours ? 'lead' : 'behind', 2, 2.5); return
       case 'minute': if (e.x === 10 || e.x === 5 || e.x === 1) { if (e.x !== 10) this.mix.play('bell'); this.say(e.x === 1 ? 'minute' : e.x === 5 ? 'five' : 'ten', e.x === 1 ? 9 : 4, 7); if (e.x === 5 && Math.abs(m.score[0] - m.score[1]) < 8) this.say('tie', 3, 9) } return
       case 'overtime': this.mix.play('bell'); this.score.cue(key + 'Act'); this.say('overtime', 10); return
-      case 'end': { this.over = true; this.lines.length = 0; this.won = ours; const n = this.score.cue(key + (ours ? 'Win' : 'Lose'), true); this.after = n ? n + 0.5 : 8; this.say(e.team < 0 ? 'draw' : ours ? 'win' : 'lose', 10); if (ours) { this.winT = 4.2; this.winner = () => this.over && this.bark(m, m.f[m.you], 'win', 1, 5, 3) } return }
+      case 'end': { this.over = true; this.lines.length = 0; this.won = ours; const n = this.score.cue(key + (ours ? 'Win' : 'Lose'), true); this.after = n ? n - 3 : 6; this.say(e.team < 0 ? 'draw' : ours ? 'win' : 'lose', 10); if (ours) { this.winT = 4.2; this.winner = () => this.over && this.bark(m, m.f[m.you], 'win', 1, 5, 3) } return }
       case 'multiKo': this.say(e.x === 2 ? 'double' : e.x >= m.size && m.size > 2 ? 'wipe' : 'triple', 6, 2.5); return
       case 'shutdown': this.say(ours ? 'shutdown' : 'shutdownUs', 5); return
       case 'firstKo': this.say('first', 5); return
