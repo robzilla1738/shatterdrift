@@ -2,6 +2,7 @@
 // South (+z) is the blue side. From a spawn hill a slope runs through a gate of ribs to a meadow, then up the crest. West lies the big quarter with a well and a wood, east the small one with a Crown place; a pit and a land bridge part them from the other side.
 import type { MapData, V3 } from '../core/types'
 import { cliffSpots, fbm2, noise2, pathDist, rng, Spot, sstep } from './nature/chance'
+import { Ground, touch } from '../sim/ground'
 import { Solid, curve, inside, outline, walkNet, type P2 } from './land'
 type XZ = [number, number]
 const neg = (l: XZ[]): XZ[] => l.map(([x, z]) => [-x, -z])
@@ -136,6 +137,15 @@ export const firs: Spot[] = []
 
 // ---------- what the rules stand on ----------
 let made: MapData | null = null
+/** Patches every spot of firm land that the coarse pieces left open or too low, so nobody ever drops through a seam. */
+function darn(s: Solid, near: (x: number, z: number) => number) {
+  const g = new Ground({ ground: s.geometry(), surf: Uint8Array.from(s.surf) } as MapData), t = touch(), H = (x: number, z: number): V3 => ({ x, y: height(x, z) - 0.02, z })
+  const go = (x0: number, x1: number, z0: number, z1: number, w: number) => { for (let x = x0; x < x1; x += w) for (let z = z0; z < z1; z += w) {
+    const q = near(x, z), up = x * x + z * z < 700; if (q < -2 || (q > 4 && !up)) continue; const i = inland(x, z); if (i < 0.2 || (i > 3 && !up)) continue; const y = height(x, z); if (g.below(t, x, y + 0.5, z, 0, 1.15) || broken(x, z) >= 0) continue
+    const r = Math.max(0.35, w * 0.7), c = [H(x - r, z - r), H(x - r, z + r), H(x + r, z + r), H(x + r, z - r)], ys = c.map((p) => p.y); if (Math.max(...ys) - Math.min(...ys) < (up ? 1.9 : 1.2)) s.quad(c[0], c[1], c[2], c[3], 0)
+  } }
+  go(-71.5, 72, -88, 88, 0.5); for (const k of [-1, 1]) go(k < 0 ? -52.5 : 47.5, k < 0 ? -47.5 : 52.5, k < 0 ? -21.5 : 7.5, k < 0 ? -7.5 : 21.5, 0.2) // the second look is for the narrow seams at the land bridges
+}
 export function crestData(): MapData {
   if (made) return made; const s = new Solid(), C = 1.6, N = 110, at = (i: number) => (i - N / 2) * C, Hs = new Float32Array((N + 1) * (N + 1)), I = new Float32Array((N + 1) * (N + 1)), q = (i: number, j: number): V3 => ({ x: at(i), y: Hs[j * (N + 1) + i], z: at(j) })
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = at(i), z = at(j), k = j * (N + 1) + i; I[k] = Math.abs(x) < 74 && Math.abs(z) < 89 ? inland(x, z) : -9; if (I[k] > -2) Hs[k] = height(x, z, 1.3) }
@@ -152,7 +162,7 @@ export function crestData(): MapData {
   for (const [n, l] of stones) for (const p of l) s.stone(n, p); for (const b of blocks) s.block(b.x, b.y, b.z, b.w, b.h, b.d, b.yaw, 1)
   for (const r of ribs) s.tube(curve(r.pts, 3), r.r0, r.r1, 16, 8); for (const r of lying) s.tube(r.pts, r.r0, r.r1, 1e9, 7); for (const f of firs) s.drum(f.x, f.y - 0.3, f.z, 0.3 * f.s, 7 * f.s, 5, 2, false, 0, 0.16 * f.s)
   const breaks: MapData['breaks'] = BREAKS.map((b, k) => { const a = s.tris; cell(k); const c = cliffs.falling[k]; s.wall(c.path, { top: c.top, foot: down(8) }); const x = b.x * (1 - (b.r * 0.45) / Math.hypot(b.x, b.z)), z = b.z * (1 - (b.r * 0.45) / Math.hypot(b.x, b.z)); return { id: b.id + b.half, tris: [a, s.tris], at: b.at, p: { x, y: height(x, z), z } } })
-  const P = (x: number, z: number, up = 0): V3 => ({ x, y: height(x, z) + up, z }), goals = GOALS.map((g) => ({ id: g.id, kind: g.kind, p: P(g.x, g.z), r: g.r, value: g.value }))
+  darn(s, (x, z) => I[Math.round(z / C + N / 2) * (N + 1) + Math.round(x / C + N / 2)]); const P = (x: number, z: number, up = 0): V3 => ({ x, y: height(x, z) + up, z }), goals = GOALS.map((g) => ({ id: g.id, kind: g.kind, p: P(g.x, g.z), r: g.r, value: g.value }))
   made = {
     id: 'crest', name: "Titan's Crest", sky: 'crest', ground: s.geometry(), surf: Uint8Array.from(s.surf), goals, camps: CAMPS.map((c) => ({ p: P(c.x, c.z), yaw: c.yaw, n: c.n })),
     spawns: ([[0, 76.5], [-4.5, 74.5], [4.5, 74.5], [0, 70.5], [-15.5, 71], [16, 71.5]] as XZ[]).flatMap(([x, z]) => pair(x, z, (X, Z, k) => ({ team: k, p: P(X, Z, 0.05), yaw: k ? 0 : Math.PI }))),
