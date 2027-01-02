@@ -21,23 +21,27 @@ export type Events = {
   /** One setting changed; `all` is the whole set. */ setting: { key: keyof Prefs; value: unknown; all: Prefs }
   /** A sound the interface would like. */ cue: { cue: Cue; x: number }
   device: Dev
+  /** A key or button for an action, by its code; nothing means put them all back. */ bind: { a: string; code: string } | undefined
 }
 const MENUS: Screen[] = ['title', 'play', 'select', 'loading', 'pause', 'settings', 'controls', 'results']
 /** The whole interface. It reads the match and asks for things through events; it never changes the game. */
 export class UI {
   prefs: Prefs = loadPrefs(); device: Dev = 'keys'; screen: Screen = 'none'; pick: M.Pick = { mode: 'war', map: 'crest', size: 3, tier: 1, hero: 'wren' }
-  private root: HTMLElement; private scr = new Map<Screen, HTMLElement>(); private h: Hud; private t: Touch; private brd = el('<div class="brd pl"></div>'); private back: Screen[] = []; private ons = new Map<string, Set<(d: any) => void>>(); private m: Match | null = null; private tab = 0; private brdOn = false; private brdT = 0; private padWas: boolean[] = []; private padAx = 0; private raf = 0; private again: Hero | '' = ''; private stuck = true
+  private root: HTMLElement; private scr = new Map<Screen, HTMLElement>(); private h: Hud; private t: Touch; private brd = el('<div class="brd pl"></div>'); private back: Screen[] = []; private ons = new Map<string, Set<(d: any) => void>>(); private m: Match | null = null; private tab = 0; private brdOn = false; private brdT = 0; private padWas: boolean[] = []; private padAx = 0; private raf = 0; private again: Hero | '' = ''; private ear: { a: string; pad: boolean; till: number } | null = null; private stuck = true
   constructor(host: HTMLElement) {
     this.root = el('<div class="ui"></div>'); host.append(this.root)
     try { this.pick = { ...this.pick, ...JSON.parse(localStorage.getItem('shatterdrift.pick') ?? '{}') } } catch { /* first visit */ }
     this.h = new Hud((c, x) => this.cue(c, x), () => this.prefs, (id, i) => this.emit('relic', { id, i })); this.t = new Touch((a) => a === 'pause' ? this.ask() : this.board(!this.brdOn))
     try { for (const k of JSON.parse(localStorage.getItem('shatterdrift.known') ?? '[]')) this.h.known.add(k) } catch { /* fine */ }
-    this.h.root.style.display = 'none'; this.root.append(this.h.root, this.t.root, this.brd)
+    this.h.onLearn = () => this.store(); this.h.root.style.display = 'none'; this.root.append(this.h.root, this.t.root, this.brd)
     for (const s of MENUS) { const n = el(`<section class="scr ${s}${s === 'play' || s === 'settings' || s === 'controls' ? ' dim' : ''}"></section>`); this.scr.set(s, n); this.root.append(n) }
     this.brd.addEventListener('click', () => { if (this.device === 'touch') this.board(false) })
     this.root.append(el('<div class="turn"><div>Turn your phone sideways</div></div>'))
     this.root.addEventListener('click', (e) => this.click(e)); this.root.addEventListener('pointerover', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-nav]'); if (b && e.pointerType === 'mouse' && document.activeElement !== b && !b.contains(document.activeElement)) { b.focus({ preventScroll: true }); this.cue('hover') } })
     this.root.addEventListener('pointerdown', (e) => this.drag(e)); this.root.addEventListener('focusin', (e) => this.focus(e.target as HTMLElement))
+    // A key being chosen: the next one pressed is it, before anything else hears of it.
+    const take = (e: Event, code: string) => { if (!this.ear) return; e.preventDefault(); e.stopImmediatePropagation(); if (code === 'Escape' || this.ear.pad) this.heard(''); else this.heard(code) }
+    addEventListener('keydown', (e) => take(e, e.code), true); addEventListener('mousedown', (e) => take(e, 'Mouse' + e.button), true); addEventListener('wheel', (e) => take(e, e.deltaY < 0 ? 'WheelUp' : 'WheelDown'), { capture: true, passive: false }); addEventListener('contextmenu', (e) => { if (this.screen === 'controls') e.preventDefault() })
     addEventListener('keydown', (e) => this.key(e)); addEventListener('keyup', (e) => { if (e.code === 'Tab') this.board(false) }); addEventListener('blur', () => { this.board(false); this.t.clear() })
     addEventListener('pointerdown', (e) => this.use(e.pointerType === 'touch' ? 'touch' : 'keys'), true); addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2 && this.device === 'pad') this.use('keys') }); addEventListener('resize', () => this.fit())
     // Escape frees a locked pointer without reaching the page as a key, so losing the lock means the same thing.
@@ -88,14 +92,14 @@ export class UI {
   private ctx() { return { dev: this.device, pick: this.pick, prefs: this.prefs, has: { full: !!document.documentElement.requestFullscreen } } }
   private fill(map?: MapId) {
     const n = this.scr.get(this.screen); if (!n) return; const c = this.ctx()
-    n.innerHTML = this.screen === 'title' ? M.title(c) : this.screen === 'play' ? M.play(c) : this.screen === 'select' ? M.select(c) : this.screen === 'loading' ? M.loading(c, map ?? (this.pick.mode === 'range' ? 'range' : this.pick.map)) : this.screen === 'pause' ? M.pause(c, this.m) : this.screen === 'settings' ? M.settings(c, this.tab) : this.screen === 'controls' ? M.controls(c) : this.m ? M.results(c, this.m, this.h.tale) : ''
+    n.innerHTML = this.screen === 'title' ? M.title(c) : this.screen === 'play' ? M.play(c) : this.screen === 'select' ? M.select(c) : this.screen === 'loading' ? M.loading(c, map ?? (this.pick.mode === 'range' ? 'range' : this.pick.map)) : this.screen === 'pause' ? M.pause(c, this.m) : this.screen === 'settings' ? M.settings(c, this.tab) : this.screen === 'controls' ? M.controls(c, this.ear) : this.m ? M.results(c, this.m, this.h.tale, this.best(this.m)) : ''
   }
   private navs() { const n = this.scr.get(this.screen); return n ? [...n.querySelectorAll<HTMLElement>('[data-nav]')].filter((b) => b.offsetParent) : [] }
   private first() { const n = this.scr.get(this.screen); const b = n?.querySelector<HTMLElement>('[data-first]') ?? this.navs()[0]; b?.focus({ preventScroll: true }) }
   /** Redraws the open screen and puts the focus back where it was. */
-  private redo() { const a = document.activeElement as HTMLElement | null, d = a?.dataset ?? {}, n = this.scr.get(this.screen)!, top = n.querySelector('.rows')?.scrollTop ?? 0; const q = d.set ? `[data-set="${d.set}"][data-v="${d.v}"]` : d.act ? `[data-act="${d.act}"][data-nav]` : d.tab ? `[data-tab="${d.tab}"]` : d.slide ? `[data-slide="${d.slide}"]` : d.cyc ? `[data-cyc="${d.cyc}"]` : ''; this.fill(); const r = n.querySelector('.rows'); if (r) r.scrollTop = top; n.style.animation = 'none'; const b = q ? n.querySelector<HTMLElement>(q) : null; if (b) b.focus({ preventScroll: true }); else this.first() }
+  private redo() { const a = document.activeElement as HTMLElement | null, d = a?.dataset ?? {}, n = this.scr.get(this.screen)!, top = n.querySelector('.rows,.sheet')?.scrollTop ?? 0; const q = d.set ? `[data-set="${d.set}"][data-v="${d.v}"]` : d.bind ? `[data-bind="${d.bind}"][data-pad="${d.pad}"]` : d.act ? `[data-act="${d.act}"][data-nav]` : d.tab ? `[data-tab="${d.tab}"]` : d.slide ? `[data-slide="${d.slide}"]` : d.cyc ? `[data-cyc="${d.cyc}"]` : ''; this.fill(); const r = n.querySelector('.rows,.sheet'); if (r) r.scrollTop = top; n.style.animation = 'none'; const b = q ? n.querySelector<HTMLElement>(q) : null; if (b) b.focus({ preventScroll: true }); else this.first() }
   goBack() {
-    const s = this.screen; if (s === 'hud') return this.ask(); if (s === 'title' || s === 'loading' || s === 'none') return
+    this.ear = null; const s = this.screen; if (s === 'hud') return this.ask(); if (s === 'title' || s === 'loading' || s === 'none') return
     this.cue('back'); if (s === 'pause') { this.show('hud'); this.emit('resume', undefined); return } if (s === 'results') { this.act('quit'); return } const p = this.back.pop() ?? 'title'; this.screen = 'none'; this.show(p)
   }
   /** Asks the game to stop for a moment and opens the pause screen. */
@@ -112,11 +116,24 @@ export class UI {
       case 'quit': this.emit('quit', undefined); this.show('title'); break
       case 'back': this.goBack(); break
       case 'full': if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.(); setTimeout(() => this.screen === 'settings' && this.redo(), 300); break
+      case 'keysback': this.emit('bind', undefined); this.redo(); break
       case 'defaults': this.prefs = { ...DEFAULTS }; this.apply(); savePrefs(this.prefs); for (const k of Object.keys(DEFAULTS) as (keyof Prefs)[]) this.emit('setting', { key: k, value: this.prefs[k], all: this.prefs }); this.redo(); break
     }
   }
-  private keep() { try { localStorage.setItem('shatterdrift.pick', JSON.stringify(this.pick)); localStorage.setItem('shatterdrift.known', JSON.stringify([...this.h.known])) } catch { /* private window */ } }
+  private judged = new WeakMap<Match, Record<string, boolean>>()
+  /** Which of your own records fell in this match; asked once, then remembered. */
+  private best(m: Match) {
+    let r = this.judged.get(m); if (r) return r; r = {}; this.judged.set(m, r); if (m.mode !== 'war' || m.f[m.you].bot) return r; const T = this.h.tale as unknown as Record<string, number>
+    try { const was = JSON.parse(localStorage.getItem('shatterdrift.best') ?? '{}'); for (const k of ['combo', 'hardest', 'longest']) if (T[k] > (was[k] ?? 0)) { r[k] = was[k] !== undefined; was[k] = T[k] } localStorage.setItem('shatterdrift.best', JSON.stringify(was)) } catch { /* private window */ } return r
+  }
+  private keep() { try { localStorage.setItem('shatterdrift.pick', JSON.stringify(this.pick)) } catch { /* private window */ } this.store() }
+  /** What the player has learned is kept at once: nobody is taught twice. */
+  private store() { try { localStorage.setItem('shatterdrift.known', JSON.stringify([...this.h.known])) } catch { /* private window */ } }
+  private listen(a: string, pad: boolean) { this.ear = { a, pad, till: performance.now() + 6000 }; this.cue('tab'); this.redo() }
+  private heard(code: string) { const q = this.ear; this.ear = null; if (q && code) this.emit('bind', { a: q.a, code }); this.cue(code ? 'press' : 'back'); this.deaf = performance.now() + 250; if (this.screen === 'controls') this.redo() }
+  private deaf = 0
   private click(e: Event) {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-bind]'); if (b && this.screen === 'controls') { if (performance.now() > this.deaf) this.listen(b.dataset.bind!, b.dataset.pad === '1'); return }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act],[data-set],[data-tab],[data-pref],[data-cyc],[data-ab]'); if (!t || !this.menu) return; const d = t.dataset
     if (d.act) this.act(d.act); else if (d.set) this.choice(d.set, d.v!); else if (d.tab) { this.tab = +d.tab; this.cue('tab'); this.redo() } else if (d.pref) { this.setPref(d.pref as keyof Prefs, d.v!); this.redo() } else if (d.cyc && (e as PointerEvent).detail === 0) { this.nudge(t, 1) }
   }
@@ -125,8 +142,8 @@ export class UI {
     if (k === 'hero' && same && this.again === v && this.device !== 'touch') { this.act('start'); return } this.again = k === 'hero' ? v as Hero : ''
     if (k === 'map' && same && this.device !== 'touch') { this.act('select'); return } p[k] = n; if (k === 'map') this.pick.size = v === 'hollow' && !same ? 2 : this.pick.size; this.cue('press'); this.emit('pick', { ...this.pick }); this.redo()
   }
-  setPref(k: keyof Prefs, v: unknown) { const was = this.prefs[k], n = typeof was === 'number' ? +(v as number) : typeof was === 'boolean' ? v === true || v === 'true' : v; (this.prefs as Record<string, unknown>)[k] = n; savePrefs(this.prefs); this.apply(); this.cue('slide', typeof n === 'number' ? n : 0); this.emit('setting', { key: k, value: n, all: this.prefs }) }
-  private apply() { const p = this.prefs, [a, b] = TEAMS[p.teams]; css(this.root, '--us', a); css(this.root, '--them', b); flag(this.h.root, 'centre', p.hudPlace === 'centre'); this.fit(); this.h.device(this.device) }
+  setPref(k: keyof Prefs, v: unknown) { const was = this.prefs[k], n = typeof was === 'number' ? +(v as number) : typeof was === 'boolean' ? v === true || v === 'true' : v; (this.prefs as Record<string, unknown>)[k] = n; savePrefs(this.prefs); if (k === 'hints' && n === true && was !== true) { this.h.known.clear(); this.store() } this.apply(); this.cue('slide', typeof n === 'number' ? n : 0); this.emit('setting', { key: k, value: n, all: this.prefs }) }
+  private apply() { const p = this.prefs, [a, b] = TEAMS[p.teams]; css(this.root, '--us', a); css(this.root, '--them', b); flag(this.h.root, 'centre', p.hudPlace === 'centre'); flag(this.root, 'calm', p.calm); this.h.calm = p.calm; this.fit(); this.h.device(this.device) }
   /** Moves a setting one step. */
   private nudge(n: HTMLElement, dir: number) {
     const k = (n.dataset.slide ?? n.dataset.cyc) as keyof Prefs, r = M.rowOf(k); if (!r) return
@@ -148,7 +165,7 @@ export class UI {
     if (dx && (a.dataset.slide || a.dataset.cyc)) { this.nudge(a, dx); return }
     const r = a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; let best: HTMLElement | null = null, bd = 1e9
     for (const b of all) { if (b === a) continue; const q = b.getBoundingClientRect(), ox = q.left + q.width / 2 - x, oy = q.top + q.height / 2 - y, edge = dx > 0 ? q.left - r.right : dx < 0 ? r.left - q.right : dy > 0 ? q.top - r.bottom : r.top - q.bottom; if (edge < -12 || ox * dx + oy * dy < 4) continue; const gap = dx ? Math.max(0, Math.max(q.top - r.bottom, r.top - q.bottom)) : Math.max(0, Math.max(q.left - r.right, r.left - q.right)), side = Math.abs(dx ? oy : ox), d = Math.max(0, edge) + gap * 3 + side * 0.3; if (d < bd) { bd = d; best = b } }
-    if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); this.cue('hover'); if (best.dataset.set === 'hero') this.choice('hero', best.dataset.v!) }
+    if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); this.cue('hover'); this.again = ''; if (best.dataset.set === 'hero' && best.dataset.v !== this.pick.hero) this.choice('hero', best.dataset.v!) /* coming back to a hero only looks; it must never start the fight */ }
   }
   private key(e: KeyboardEvent) {
     this.use('keys')
@@ -169,9 +186,10 @@ export class UI {
   private flip(d: number) { if (this.screen !== 'settings') return; this.tab = (this.tab + d + M.TABS.length) % M.TABS.length; this.cue('tab'); this.fill(); this.first() }
   private ok() { const a = document.activeElement as HTMLElement | null; if (!a || !this.root.contains(a)) { this.first(); return } if (a.dataset.cyc) { this.nudge(a, 1); return } if (a.dataset.ab) { this.act('start'); return } if (a.dataset.slide) return; if (a.dataset.set === 'hero') this.again = a.dataset.v as Hero; a.click() }
   private gamepad() {
-    const g = navigator.getGamepads?.().find((q) => q?.connected && q.mapping === 'standard'); if (!g) return; const b = g.buttons, w = this.padWas, hit = (i: number) => !!b[i]?.pressed && !w[i]
+    const g = navigator.getGamepads?.().find((q) => q?.connected && q.mapping === 'standard'); if (this.ear && performance.now() > this.ear.till) this.heard(''); if (!g) return; const b = g.buttons, w = this.padWas, hit = (i: number) => !!b[i]?.pressed && !w[i]
     const x = g.axes[0] ?? 0, y = g.axes[1] ?? 0, now = performance.now(); let dx = 0, dy = 0
     if (Math.hypot(x, y, g.axes[2] ?? 0, g.axes[3] ?? 0) > 0.5 || b.some((q) => q.pressed)) this.use('pad')
+    if (this.ear) { const i = b.findIndex((_, k) => k < 16 && hit(k)); if (i >= 0) this.heard(this.ear.pad ? 'Pad' + i : ''); for (let k = 0; k < b.length; k++) w[k] = b[k].pressed; return }
     if (this.screen === 'hud') {
       if (hit(9)) this.ask(); if (!!b[8]?.pressed !== !!w[8]) this.board(!!b[8]?.pressed); if (this.h.offers.length) { if (hit(14)) this.h.choose(0); else if (hit(12)) this.h.choose(1); else if (hit(15)) this.h.choose(2) }
     } else if (this.menu) {

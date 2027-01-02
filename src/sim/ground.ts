@@ -86,7 +86,7 @@ export class Ground {
   feel(o: Touch, x: number, y: number, z: number, r: number) { this.gather(x - r, y - r, z - r, x + r, y + r, z + r); o.t = 1e-4; return this.ball(o, x, y, z, r) }
 
   /** First solid thing along a ray; `d` must be a unit vector. `o.t` is `far` if nothing is met. */
-  ray(o: Touch, x: number, y: number, z: number, dx: number, dy: number, dz: number, far: number) {
+  ray(o: Touch, x: number, y: number, z: number, dx: number, dy: number, dz: number, far: number, any = false) {
     const B = this.box, N = this.nodes, t = this.t, ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12); let i = 0, best = far, tri = -1
     while (i < N) {
       const b = i * 6
@@ -100,11 +100,14 @@ export class Ground {
         if (det > -1e-12 && det < 1e-12) continue
         const s = 1 / det, ex = x - t[p], ey = y - t[p + 1], ez = z - t[p + 2], u = (ex * cx + ey * cy + ez * cz) * s; if (u < -1e-7 || u > 1 + 1e-7) continue
         const fx = ey * uz - ez * uy, fy = ez * ux - ex * uz, fz = ex * uy - ey * ux, v = (dx * fx + dy * fy + dz * fz) * s; if (v < -1e-7 || u + v > 1 + 1e-7) continue
-        const h = (wx * fx + wy * fy + wz * fz) * s; if (h >= 0 && h < best) { best = h; tri = q }
+        const h = (wx * fx + wy * fy + wz * fz) * s; if (h >= 0 && h < best) { best = h; tri = q; if (any) { o.hit = true; o.t = h; return true } }
       }
       i++
     }
-    o.hit = tri >= 0; o.t = best; o.raised = 0
+    return this.met(o, x, y, z, dx, dy, dz, best, tri, ix, iy, iz)
+  }
+  private met(o: Touch, x: number, y: number, z: number, dx: number, dy: number, dz: number, best: number, tri: number, ix: number, iy: number, iz: number) {
+    void ix; void iz; o.hit = tri >= 0; o.t = best; o.raised = 0
     if (tri >= 0) { const g = this.m[tri * 3] * dx + this.m[tri * 3 + 1] * dy + this.m[tri * 3 + 2] * dz > 0 ? -1 : 1; set(o.n, this.m[tri * 3] * g, this.m[tri * 3 + 1] * g, this.m[tri * 3 + 2] * g); o.surf = this.s[tri] }
     for (const w of this.solids) {
       const s = SOLID[w.kind]!, X = w.dir.z, Z = -w.dir.x, px = x - w.p.x, py = y - w.p.y, pz = z - w.p.z, h = risen(w), a = px * X + pz * Z, b = px * w.dir.x + pz * w.dir.z, da = dx * X + dz * Z, db = dx * w.dir.x + dz * w.dir.z
@@ -118,10 +121,24 @@ export class Ground {
   }
   sight(o: Touch, p: V3, d: V3, far: number) { return this.ray(o, p.x, p.y, p.z, d.x, d.y, d.z, far) }
   /** The floor under a point, looked for from `up` above it to `down` below. */
-  below(o: Touch, x: number, y: number, z: number, up: number, down: number) { return this.ray(o, x, y + up, z, 0, -1, 0, up + down) }
+  below(o: Touch, x: number, y: number, z: number, up: number, down: number) {
+    // Asked hundreds of times a tick, so it has its own short way: a point in a flat triangle, seen from above.
+    const B = this.box, N = this.nodes, t = this.t, top = y + up, low = y - down; let i = 0, h = low, tri = -1
+    while (i < N) {
+      const b = i * 6; if (B[b] > x || B[b + 3] < x || B[b + 2] > z || B[b + 5] < z || B[b + 1] > top || B[b + 4] < h) { i = this.skip[i]; continue }
+      for (let k = this.from[i], e = k + this.num[i]; k < e; k++) {
+        const q = this.order[k]; if (this.gone[q]) continue
+        const p = q * 9, ux = t[p + 3] - t[p], uz = t[p + 5] - t[p + 2], wx = t[p + 6] - t[p], wz = t[p + 8] - t[p + 2], det = ux * wz - uz * wx; if (det > -1e-12 && det < 1e-12) continue
+        const s = 1 / det, ex = x - t[p], ez = z - t[p + 2], u = (ex * wz - ez * wx) * s; if (u < -1e-7 || u > 1 + 1e-7) continue; const v = (ux * ez - uz * ex) * s; if (v < -1e-7 || u + v > 1 + 1e-7) continue
+        const a = t[p + 1] + u * (t[p + 4] - t[p + 1]) + v * (t[p + 7] - t[p + 1]); if (a <= top && a > h) { h = a; tri = q }
+      }
+      i++
+    }
+    return this.met(o, x, top, z, 0, -1, 0, tri < 0 ? up + down : top - h, tri, 1e12, -1, 1e12)
+  }
   /** Whether nothing solid stands between two points. */
   open(a: V3, b: V3) { return this.clear(a.x, a.y, a.z, b.x, b.y, b.z) }
-  clear(x: number, y: number, z: number, X: number, Y: number, Z: number) { const dx = X - x, dy = Y - y, dz = Z - z, l = Math.sqrt(dx * dx + dy * dy + dz * dz); return l < 0.01 || !this.ray(SEE, x, y, z, dx / l, dy / l, dz / l, l - 0.05) }
+  clear(x: number, y: number, z: number, X: number, Y: number, Z: number) { const dx = X - x, dy = Y - y, dz = Z - z, l = Math.sqrt(dx * dx + dy * dy + dz * dz); return l < 0.01 || !this.ray(SEE, x, y, z, dx / l, dy / l, dz / l, l - 0.05, true) }
 }
 const SEE = touch()
 

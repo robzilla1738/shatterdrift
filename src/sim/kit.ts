@@ -54,8 +54,9 @@ function choose(m: Sim, f: Body) {
       if (f.wantT === 0) tell(m, { k: 'dry', who: f.id, p: own(f.p), mag: k !== 'r' && f.cd[k] <= 0 ? 1 : 0, what: k })
     }
   }
+  // A held strike does not take the ice from under her: it waits for a landed sweep, or a fresh press.
   const pressed = (p.held & B.ATTACK) !== 0 || (f.wantT <= KEEP && f.want === B.ATTACK)
-  if (!pressed || f.carrying !== '' || !(open || (f.act === 'dodge' && t >= 9) || (f.act === 'shift' && t >= mv.c) || (f.act !== 'basic' && f.act !== 'beam' && past))) return
+  if (!pressed || f.carrying !== '' || !(open || (f.act === 'dodge' && t >= 9) || (f.act === 'shift' && t >= mv.c && (f.kind !== 'wren' || f.landed > 0 || (p.hit & B.ATTACK) !== 0)) || (f.act !== 'basic' && f.act !== 'beam' && (f.act !== 'shift' || f.kind !== 'wren') && past))) return
   const seq = f.act === 'basic' ? (f.seq + 1) % 3 : f.chainT < 24 && f.seq < 2 ? f.seq + 1 : 0
   if (f.kind === 'kael' && !f.grounded && (f.chainT < 32 || f.act === 'basic') && f.jumpT < 34 && f.seq < 2) return begin(m, f, 'knee', 2)
   if (f.kind === 'wren' && !target(m, f, f.aim, 3.9, 0.2) && !boulderNear(m, f, mad(A, mid(A, f), f.aim, 1.2), 2.8)) return begin(m, f, 'beam', f.act === 'beam' ? f.seq + 1 : 0)
@@ -92,7 +93,7 @@ function dodge(m: Sim, f: Body) {
   else { f.dodges--; set(D, p.go.x, p.held & B.JUMP ? 0.75 : p.held & B.CROUCH ? -0.8 : gl > 0.2 ? 0.18 : 0, p.go.z); if (len(D) > 0.2) norm(f.dir, D); else norm(f.dir, f.aim) }
   // Speed along the dash is kept. Most of what a blow was still carrying is not shaken off.
   const along = dot(f.v, f.dir); if (f.flying) { mad(f.from, f.v, f.dir, -Math.max(along, 0)); mul(f.from, f.from, 0.7) } else set(f.from, 0, 0, 0)
-  f.power = clamp(Math.max(along, 0), 8, 24); f.act = 'dodge'; f.actT = 0; f.done = 0; f.seq = f.grounded ? 0 : 1; f.wantT = 99; f.safe = Math.max(f.safe, 11); f.flying = false; f.landed = 0; pose(f, f.grounded ? 'ground' : 'air')
+  f.power = clamp(Math.max(along, 0), 8, 24); f.act = 'dodge'; f.actT = 0; f.done = 0; f.struck = 0; f.seq = f.grounded ? 0 : 1; f.wantT = 99; f.safe = Math.max(f.safe, 11); f.flying = false; f.landed = 0; pose(f, f.grounded ? 'ground' : 'air')
   tell(m, { k: 'dodge', who: f.id, p: own(mid(A, f)), mag: f.seq })
 }
 /** Quick off the mark, then handing its speed back to the legs. */

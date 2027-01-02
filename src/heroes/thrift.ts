@@ -22,11 +22,11 @@ const skin = (g: THREE.BufferGeometry, m: THREE.Material, like: THREE.SkinnedMes
 /** One line round all of these. Widths in `userData.ink.width`; those with `noInk` are left out. */
 export function outline(key: string, ms: THREE.SkinnedMesh[], src: THREE.Material, look: unknown) {
   const l = ms.filter((m) => !m.userData.noInk); if (!l.length) return null; const most = Math.max(...l.map((m) => m.userData.ink?.width ?? 2.6)), s = skin(joined(key + ' ink', l.map((m) => ({ g: m.geometry, w: (m.userData.ink?.width ?? 2.6) / most })), false, true), inkMaterial(src, { width: most }, true), l[0], key + ' ink', look)
-  s.userData.isInk = true; s.layers.set(SMALL); return s
+  s.userData.isInk = true; s.layers.set(SMALL); s.renderOrder = 1; return s
 }
 /** Everything in one cloth-like skin, for far away. The meshes it stands for are taken off. */
 export function fold(key: string, ms: THREE.SkinnedMesh[], mat: THREE.Material, look: unknown) {
-  if (ms.length < 2) return ms; const s = skin(joined(key, ms.map((m) => ({ g: m.geometry })), true, false), mat, ms[0], key, look); s.receiveShadow = true; for (const m of ms) m.removeFromParent(); return [s]
+  if (ms.length < 2) return ms; const s = skin(joined(key, ms.map((m) => ({ g: m.geometry })), true, false), mat, ms[0], key, look); s.receiveShadow = true; s.renderOrder = 1; for (const m of ms) m.removeFromParent(); return [s]
 }
 let dark: THREE.Material | null = null
 /** The body the sun sees: no colour, one draw. Only shadow maps look at its layer. */

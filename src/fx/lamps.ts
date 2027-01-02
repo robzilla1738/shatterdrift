@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { HUE, LAMP, now, type Hue } from './pool'
 import type { V3 } from '../core/types'
+import { air } from '../render/air'
 type Lamp = { l: THREE.PointLight; t0: number; life: number; power: number; rise: number; score: number }
 /** A few real lights, lent to whatever shines most. They are in the scene from the start, so no shader is ever rebuilt. */
 export class Lamps {
@@ -17,8 +18,9 @@ export class Lamps {
       let best = -1, top = 0.02; for (let i = 0; i < this.n; i++) { const w = this.want[i]; if (w.on) continue; const v = w.power / (1 + w.p.distanceTo(this.eye) * 0.07); if (v > top) { top = v; best = i } }
       if (best < 0) { s.l.intensity = 0; continue } const w = this.want[best]; w.on = true; s.l.position.copy(w.p); s.l.color.copy(LAMP[w.hue]); s.l.intensity = w.power * 9; s.l.distance = w.r
     }
+    for (let i = 0; i < 4; i++) { const l = this.all[i]?.l, a = (air.lampAt.array as THREE.Vector4[])[i], c = (air.lampHue.array as THREE.Vector4[])[i]; if (!l || !l.intensity) { a.w = 0; continue } a.set(l.position.x, l.position.y, l.position.z, l.intensity); c.set(l.color.r, l.color.g, l.color.b, 0) } // for the water
     this.n = 0
   }
-  clear() { for (const q of this.flashes) q.t = -99 }
-  dispose() { for (const s of this.all) { s.l.removeFromParent(); s.l.dispose() } }
+  clear() { for (const q of this.flashes) q.t = -99; for (const a of air.lampAt.array as THREE.Vector4[]) a.w = 0 }
+  dispose() { this.clear(); for (const s of this.all) { s.l.removeFromParent(); s.l.dispose() } }
 }

@@ -16,13 +16,13 @@ export type BeatKind = 'kindle' | 'elder' | 'crown' | 'shrine' | 'weather' | 'ti
 export type Beat = { at: number; what: BeatKind; len: number }
 const B = (at: number, what: BeatKind, len: number): Beat => ({ at, what, len })
 export const WAR: Beat[] = [
-  B(195, 'kindle', 45), B(270, 'elder', 0), B(345, 'kindle', 45), B(420, 'elder', 0), B(495, 'kindle', 45), B(555, 'elder', 0),
+  B(60, 'kindle', 45), B(195, 'kindle', 45), B(270, 'elder', 0), B(345, 'kindle', 45), B(420, 'elder', 0), B(495, 'kindle', 45), B(555, 'elder', 0),
   B(675, 'crown', 75), B(750, 'shrine', 60), B(810, 'weather', 60), B(825, 'crown', 75), B(900, 'shrine', 60), B(975, 'crown', 75), B(1035, 'weather', 60), B(1050, 'shrine', 60), B(1125, 'crown', 75),
   B(1260, 'titan', 150), B(1440, 'crown', 70), B(1510, 'shrine', 60), B(1545, 'weather', 60), B(1575, 'elder', 0), B(1635, 'crown', 60), B(1700, 'kindle', 40), B(1740, 'crown', 60),
 ]
 /** Seconds left on the clock when a cliff goes, for maps that do not say, and how long before it cracks. */
 const CLIFFS = [480, 400, 285, 210, 130], WARN = 12
-export const TITAN_HP = 1500, SERVE = 70, CROWN_PAY = 1, BOON_TIME = 75
+export const TITAN_HP = 1500, SERVE = 70, CROWN_PAY = 1, BOON_TIME = 75, /** What the Crown of the last minute is worth to one that came before: enough that nobody who is behind has lost yet. */ LAST_CROWN = 2
 const GIFT: Record<(typeof BOONS)[number], Partial<Mods>> = { stone: { mass: 0.25, guard: 0.86 }, wind: { speed: 1.12, air: 1.2, extra: 1 }, storm: { haste: 0.7, ult: 1.5 }, tide: { leech: 0.12 } }
 const A = v3(), D = v3(), T = touch()
 const say = (m: Sim, what: MatchEv, team = -1, x = 0, p?: V3) => tell(m, { k: 'match', what, team, x, ...(p ? { p: own(p) } : {}) })
@@ -65,7 +65,7 @@ function begin(m: Sim, b: Beat) {
   const a: Acts = m.rules.acts
   switch (b.what) {
     case 'kindle': { const g = place(m, 'well', true); if (!g) return; const k = m.goals.indexOf(g); g.value = m.data.goals[k].value * 3; a.until['g' + k] = b.len; say(m, 'kindle', -1, b.len, g.p); break }
-    case 'crown': case 'shrine': { const g = place(m, b.what); if (!g) return; const k = m.goals.indexOf(g); g.open = true; g.team = -1; g.hold = 0; g.t = 0; a.until['g' + k] = b.len; if (b.what === 'shrine') g.value = pick(m, BOONS.length); say(m, 'goalOpen', -1, b.what === 'shrine' ? g.value : b.len, g.p); break }
+    case 'crown': case 'shrine': { const g = place(m, b.what); if (!g) return; const k = m.goals.indexOf(g); g.open = true; g.team = -1; g.hold = 0; g.t = 0; a.until['g' + k] = b.len; if (b.what === 'shrine') g.value = pick(m, BOONS.length); else g.value = b === WAR[WAR.length - 1] ? LAST_CROWN : 1; say(m, 'goalOpen', -1, b.what === 'shrine' ? g.value : b.len, g.p); break }
     case 'elder': { const f = m.f[a.elder]; if (!f || living(f)) return; const c = m.data.camps[pick(m, m.data.camps.length)], w = m.minds[f.idx] as Beast; w.home = { x: c.p.x + Math.sin(c.yaw) * 3.5, y: c.p.y + 0.1, z: c.p.z + Math.cos(c.yaw) * 3.5 }; if (!m.g.below(T, w.home.x, w.home.y, w.home.z, 2, 4)) put(w.home, c.p); w.yaw = c.yaw; w.target = -1; f.hpMax = 260 + 24 * Math.min(m.t / 60, 20); revive(m, f, w.home, w.yaw); say(m, 'elder', -1, 0, f.p); break }
     case 'weather': { const k = m.map === 'hollow' ? [1, 2, 1][m.act - 1 + (clockAt(m) > 1000 ? 1 : 0) - 1] ?? 2 : [0, 1, 2][(a.until.sky ?? 0) % 3]; a.until.sky = (a.until.sky ?? 0) + 1; m.weather = { kind: SKIES[k], dir: heading(v3(), rand(m) * 6.2832), t: b.len }; a.bolt = 2; light(m, k === 2); say(m, 'weather', -1, k); break }
     case 'titan': wake(m, b.len)
@@ -76,7 +76,7 @@ function crown(m: Sim, g: Goal, k: number) {
   const r: Rules = m.rules, a = r.acts; stand(m, g); const [x, y] = N, was = g.t; g.t = x && y ? 1 : 0; if (g.t && !was && m.t - (a.until['c' + k] ?? -99) > 10) { a.until['c' + k] = m.t; say(m, 'goalContested', -1, 0, g.p) }
   if (!g.t) { if (x || y) g.hold = clamp(g.hold + (x ? 1 : -1) * TICK / (3.4 - 0.5 * Math.max(x, y)), -1, 1); else g.hold -= clamp(g.hold, -TICK / 5, TICK / 5); if (g.team >= 0 && (g.team === 0 ? g.hold <= 0 : g.hold >= 0)) g.team = -1
     const now = g.hold >= 1 ? 0 : g.hold <= -1 ? 1 : -1; if (now >= 0 && now !== g.team) { g.team = now; gainAll(m, now, 10); say(m, 'goalTaken', now, 0, g.p); award(m, now, 3, 'crown') }
-    if (g.team >= 0 && N[g.team]) { a.until['p' + k] = (a.until['p' + k] ?? 0) + TICK; if (a.until['p' + k] >= 1) { a.until['p' + k] = 0; award(m, g.team, CROWN_PAY, 'crown'); for (const f of m.f) if (f.team === g.team && hero(f) && living(f) && fdist2(f.p, g.p) < g.r * g.r) f.score += 1 } } }
+    if (g.team >= 0 && N[g.team]) { a.until['p' + k] = (a.until['p' + k] ?? 0) + TICK; if (a.until['p' + k] >= 1) { a.until['p' + k] = 0; award(m, g.team, CROWN_PAY * g.value, 'crown'); for (const f of m.f) if (f.team === g.team && hero(f) && living(f) && fdist2(f.p, g.p) < g.r * g.r) f.score += 1 } } }
   if (m.phase === 'play' && (a.until['g' + k] -= TICK) <= 0) { g.open = false; say(m, 'goalClosed', g.team, 0, g.p); g.team = -1; g.hold = 0; g.t = 0 }
 }
 function shrine(m: Sim, g: Goal, k: number) {
@@ -162,7 +162,7 @@ export function greatFell(m: Sim, o: Body, by: Body | null): boolean {
 /** The last Crown settles a tie: everything else sleeps. */
 export function suddenDeath(m: Sim) {
   let best: Goal | null = null, top = 1e9; for (const g of m.goals) { g.open = false; if (g.kind === 'crown') { const d = fdist2(g.p, m.data.blast.c); if (d < top) { top = d; best = g } } } if (!best) return
-  best.open = true; best.team = -1; best.hold = 0; best.t = 0; say(m, 'goalOpen', -1, 0, best.p)
+  best.open = true; best.value = 1; best.team = -1; best.hold = 0; best.t = 0; say(m, 'goalOpen', -1, 0, best.p)
 }
 export function overtimeActs(m: Sim) { m.goals.forEach((g, k) => { if (g.open && g.kind === 'crown' && m.phase === 'overtime') crown(m, g, k) }); struck(m); sky(m) }
 

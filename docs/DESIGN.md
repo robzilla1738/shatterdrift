@@ -44,6 +44,6 @@ Blows: launch = (base + scale * f(lost vitality)) / mass, as in the older versio
 
 ## Rules
 - Only art we may ship: made here, ElevenLabs, or CC0 (Poly Haven, Quaternius, ambientCG, MakeHuman base data). List every outside piece with its licence in `docs/CREDITS.md`. No reference pictures, keys or private paths in the repository: it is public.
-- Budgets: first download under 25 MB, all of `public/` under 90 MB, at most 200 files. GLB with meshopt and WebP (KTX2 only if it decodes offline). 60 frames a second on a mid laptop at 1080p `high`: under 2.5 M triangles and 400 draws a frame; instancing and detail levels everywhere. Phones get `low`.
+- Budgets: first download under 25 MB, all of `public/` under 90 MB, at most 200 files. GLB with meshopt and WebP (KTX2 only if it decodes offline). In the busiest 3v3, shadow maps and mirror included: `high` under 2.2 M triangles and 350 draws a frame, `medium` half of that, `low` a quarter; check with `tools/count.mjs`. Phones and old laptops get `low`, shared graphics `medium`.
 - No per-frame allocation in hot paths. No network calls beyond our own files. All paths relative.
 - Each module exports a small surface, has a debug entry (`?scene=name`) so it can be looked at alone, and works when other modules are still stubs.

@@ -16,8 +16,8 @@ Units are metres. Masks are `(x, z) => 0..1`. `Area` is `{ x, z, w, d }` (corner
 | call | gives |
 |---|---|
 | `terrain({ area, height, step = 0.5, paint?, hole?, steep = 0.72 })` | A `Terrain`. `paint(x, z, p)` fills `p.grass, p.dirt, p.moss, p.wet, p.pebble` (0..1, they arrive as 1,0,0,0,0). Rock shows by itself where it is steep. `hole` = no ground there (use it past a cliff's lip). Also `height(x,z)`, `slope`, `grassAt`, `solid(k)`. Later calls make extra ground (far hills: `step: 2`) |
-| `grass({ height = 0.52, density = 1, far? })` | The sward over the land: three draws, no popping, bends under bodies |
-| `scatter(kind, mask, density, area?, { size:[lo,hi], gap, seed, bare })` | `daisy buttercup lupin heather glowflower bell herb seed tuft fern shrub ivy fir`. Only on grassy ground unless `bare` |
+| `grass({ height = 0.52, density = 1, far? })` | The sward over the land: up to six draws (rings, each only as dense and finely cut as its nearest blade needs), no popping, bends under bodies |
+| `scatter(kind, mask, density, area?, { size:[lo,hi], gap, seed, bare })` | `daisy buttercup lupin heather glowflower mushroom bell herb seed tuft fern shrub ivy fir`. Only on grassy ground unless `bare` |
 | `plant(kind, spots)` | The same at chosen `new Spot(x, y, z, size, yaw)`. Ivy hangs down from its spot; yaw points away from the wall |
 | `rock(name, x, z, size, yaw, sink, look)` / `rocks(name, spots, look)` | Names: `outcrop0-2` (4 m stepped slabs), `boulder0-3`, `scan0-3`, `tooth0-2` (2 m), `shard0-1` (3 m tall), `slab0-2` (flat stepping stones), `stone0-2` (pebbles; scale 0.1-0.3), `crag0-1` (6 m), `col0-4` (cliff blocks). `look`: `{ moss: 0..1, wet: 0..1, solid }` |
 | `keepOut(x, z, r)` | No plants here. Stones and bones do it by themselves, so **place stones before you scatter plants**. Mossy stones grow their own tufts |

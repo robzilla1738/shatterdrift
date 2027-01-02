@@ -52,15 +52,15 @@ export const EL_HUE: Record<Element, string> = { stone: '#d9b98a', ice: '#9fe6ff
 
 export type RelicText = { name: string; line: string; tier: 1 | 2 | 3; active?: boolean }
 export const RELIC: Record<string, RelicText> = {
-  greaves: { name: 'Quicksilver Greaves', line: 'Slides run faster, and your second jump climbs higher.', tier: 1 },
-  leadcore: { name: 'Titan-Lead Core', line: 'You are much heavier. Blows throw you less far, and you steer a little less in the air.', tier: 1 },
-  sash: { name: 'Windrunner Sash', line: 'Carve harder through the air and ride the wind faster.', tier: 1 },
-  feather: { name: 'Feather Ballast', line: 'The ground pulls at you a fifth less.', tier: 1 },
+  greaves: { name: 'Quicksilver Greaves', line: 'Slides run faster, and whoever you slide into is tripped into the air.', tier: 1 },
+  leadcore: { name: 'Titan-Lead Core', line: 'Much heavier. Crouch as you fall: you land like a boulder and throw everyone near.', tier: 1 },
+  sash: { name: 'Windrunner Sash', line: 'Carve harder through the air. Your first blow after a wall kick, a wind or a rail throws a third harder.', tier: 1 },
+  feather: { name: 'Feather Ballast', line: 'You fall a fifth slower, and slower still while you hold jump. Fight from above.', tier: 1 },
   prism: { name: 'Shatterprism Gauntlet', line: 'Foes shatter on stone far sooner, and every hard slam bursts outward.', tier: 2 },
-  cloak: { name: 'Gale-Rebound Cloak', line: 'A second dodge in the air. Kicking off a wall heals you.', tier: 2 },
+  cloak: { name: 'Gale-Rebound Cloak', line: 'A second dodge in the air. Dodge clean through a blow and your arts return sooner.', tier: 2 },
   mantle: { name: 'Recoil Mantle', line: 'Whoever strikes you up close is thrown back by part of their own blow.', tier: 2 },
-  anklets: { name: 'Twin-Star Anklets', line: 'One more jump.', tier: 2 },
-  crown: { name: 'Hunter’s Meteor Crown', line: 'Downward blows hit a quarter harder, and time slows for the clean ones.', tier: 3 },
+  anklets: { name: 'Twin-Star Anklets', line: 'One more jump, and each blow landed in the air gives a jump and a dodge back.', tier: 2 },
+  crown: { name: 'Hunter’s Meteor Crown', line: 'Downward blows hit a quarter harder, and the ground bursts where they land.', tier: 3 },
   zeropoint: { name: 'Zero-Point Heart', line: 'Wake it to mend a third of yourself and throw everyone near you away.', tier: 3, active: true },
   horizon: { name: 'Event Horizon Knuckle', line: 'Your blows throw a tenth farther and draw life out of whoever they hit.', tier: 3 },
   engine: { name: 'Perpetual Engine', line: 'The faster you move, the faster your arts return.', tier: 3 },
@@ -75,7 +75,7 @@ export const MODE: Record<ModeId, { name: string; line: string; facts: string[] 
   range: { name: 'Proving Ground', line: 'No clock and no score. Learn what your hands can do.', facts: ['No clock', 'Lessons', 'Dummies'] },
 }
 export const TIER: Record<Tier, Hint> = { 0: ['Initiate', 'They miss, and they forgive.'], 1: ['Challenger', 'They read you, and they work together.'], 2: ['Grandmaster', 'They will hunt you off the edge.'] }
-export const ACT: Record<1 | 2 | 3, Hint> = { 1: ['Claim', 'Hold the wells. Break the golem camps.'], 2: ['Awakening', 'The Crown opens. Be the last one standing in it.'], 3: ['Titanfall', 'The Titan wakes. Whoever fells it commands it.'] }
+export const ACT: Record<1 | 2 | 3, Hint> = { 1: ['Claim', 'Hold the wells. Break the golem camps.'], 2: ['Awakening', 'The Crown opens. Stand in it alone for a point every second.'], 3: ['Titanfall', 'The Titan wakes. Whoever fells it commands it.'] }
 export const ROMAN = ['', 'I', 'II', 'III']
 export const HOW: Record<string, Hint> = { ring: ['Ring-out', 'knocked off the edge'], abyss: ['Into the deep', 'dropped into the abyss'], shatter: ['Shattered', 'broken against the stone'], sky: ['Sky-out', 'sent past the clouds'], broken: ['Crushed', 'finished with one heavy blow'] }
 export const GOAL: Record<string, string> = { well: 'Well', crown: 'The Crown', shrine: 'Shrine', camp: 'Golem camp', anvil: 'Anvil', titan: 'The Titan' }
@@ -92,14 +92,32 @@ export const TIPS: Record<string, string[]> = {
 export const LOADING = ['Every blow throws harder the less vitality is left.', 'Walls are weapons. Knock someone into one.', 'The wells pay while you hold them. Visit often.', 'Wind spirals lift you. Jump at the top for more.', 'The Titan fights for whoever lands the last blow.', 'Press jump as you hit a wall to spring off it.']
 /** Small lessons, shown when they would help; `{x}` is replaced by the right key. */
 export const HINTS: Record<string, string> = {
-  move: '{move} to run. {look} to look around.', jump: '{jump} to jump. Press it again in the air.', slide: 'Hold {crouch} while running to slide.', strike: '{basic} to strike. Three blows make a chain.',
-  abilities: '{q} {e} {alt} are your abilities. They spend energy.', well: 'Stand in the glowing ring to claim a well.', ult: 'Your ultimate is ready. Press {r}.', frail: 'You are cracked. One heavy blow ends you. Get clear.', ripe: 'That foe is cracked. Hit hard.',
-  home: 'Get back. Follow the arrow and jump.', tech: 'Flying at a wall? {jump} as you touch it.', relic: 'Pick a relic. It lasts the whole match.', crown: 'The Crown is open. Hold it for points.', titan: 'The Titan is awake. Help bring it down.',
+  ult: 'Your ultimate is ready. Press {r}.', frail: 'You are cracked. One heavy blow ends you. Get clear.', ripe: 'That foe is cracked. Hit hard.',
+  home: 'Get back. Follow the arrow and jump.', tech: 'Flying at a wall? {jump} as you touch it.',
 }
+/** The side card of a first match: what to do, and why it matters. */
+export const COACH: Record<string, Hint> = {
+  go: ['Run to {at}', 'Follow the bright marker. Most points after thirty minutes wins, and wells are where points begin.'],
+  hold: ['Stand in the ring', 'It fills with your colour. A well you hold pays your squad a point every six seconds, even while you are away.'],
+  strike: ['Strike a foe', 'Blows drain the bar over their head. The emptier it is, the farther they fly.'],
+  arts: ['Use your abilities', 'They cost energy, the blue bar. Landing blows brings it back.'],
+  air: ['Jump, then jump again', 'The second jump, in the air, is how you come home when someone throws you.'],
+  ko: ['Knock someone out', 'Wear them down, then hit them off an edge or into stone. Every knock-out pays six points, and up to eleven while your squad is behind.'],
+  camp: ['Break a golem camp', 'Five points, and everyone in your squad grows stronger.'],
+  relic: ['Choose a relic', 'You get three in a match, and each one lasts to the end.'],
+  crown: ['Take the Crown', 'It opens for about a minute, each time in a new place. While only your squad stands in it, it pays a point every second.'],
+  shrine: ['Claim the shrine', 'Hold its ring for a few seconds. Six points, and a blessing for your whole squad.'],
+  titan: ['Bring down the Titan', 'The squad that hurts it most takes forty points, and the Titan fights for them.'],
+  ult: ['Your ultimate is ready', 'It fills as you fight. Save it for when two foes stand together, or to turn a lost fight.'],
+}
+/** Why the score just moved. */
+export const WHY: Record<string, string> = { wells: 'Wells', 'knock-outs': 'Knock-out', camps: 'Golem camp', crown: 'Crown', shrines: 'Shrine', titan: 'Titan', elders: 'Elder Golem' }
+export const WHY_LONG: [string, string, string][] = [['wells', 'Wells', '1 every 6 seconds each'], ['knock-outs', 'Knock-outs', '5 each'], ['crown', 'Crown', '1 a second alone in it'], ['camps', 'Golem camps', '5 each'], ['shrines', 'Shrines', '6 and a blessing'], ['elders', 'Elder Golems', '16 each'], ['titan', 'Titan', '40 to take it']]
 export type Dev = 'keys' | 'pad' | 'touch'
 export const KEYS: Record<Dev, Record<string, string>> = {
-  keys: { move: 'W A S D', look: 'Mouse', basic: 'LMB', alt: 'RMB', q: 'Q', e: 'E', r: 'R', shift: 'Shift', jump: 'Space', crouch: 'Ctrl', dodge: 'C', use: 'F', relic: 'X', board: 'Tab', pause: 'Esc', ok: 'Enter', back: 'Esc' },
+  keys: { move: 'W A S D', forward: 'W', back_: 'S', left: 'A', right: 'D', look: 'Mouse', basic: 'LMB', alt: 'RMB', q: 'Q', e: 'E', r: 'R', shift: 'Shift', jump: 'Space', crouch: 'Ctrl', dodge: 'C', use: 'F', relic: 'X', board: 'Tab', pause: 'Esc', ok: 'Enter', back: 'Esc' },
   pad: { move: 'Left stick', look: 'Right stick', basic: 'RT', alt: 'LT', q: 'LB', e: 'RB', r: 'Y', shift: 'X', jump: 'A', crouch: 'L3', dodge: 'B', use: 'Right', relic: 'Up', board: 'View', pause: 'Menu', ok: 'A', back: 'B' },
   touch: { move: 'Left thumb', look: 'Right thumb', basic: 'Strike', alt: '', q: '', e: '', r: '', shift: '', jump: 'Jump', crouch: 'Slide', dodge: 'Dodge', use: 'Use', relic: '', board: '', pause: '', ok: '', back: '' },
 }
-export const ACTIONS: [string, string][] = [['move', 'Move'], ['look', 'Look'], ['basic', 'Strike'], ['alt', 'Second ability'], ['q', 'First ability'], ['e', 'Third ability'], ['shift', 'Movement ability'], ['r', 'Ultimate'], ['jump', 'Jump, and again in the air'], ['crouch', 'Crouch, and slide at a run'], ['dodge', 'Dodge'], ['use', 'Use'], ['relic', 'Wake relic'], ['board', 'Scores'], ['pause', 'Pause']]
+/** Name on the key cap, what it does, and the action it can be given to (none: it stays). */
+export const ACTIONS: [string, string, string?][] = [['look', 'Look'], ['forward', 'Run forward', 'forward'], ['back_', 'Run back', 'back'], ['left', 'Run left', 'left'], ['right', 'Run right', 'right'], ['jump', 'Jump, and again in the air', 'jump'], ['crouch', 'Crouch, and slide at a run', 'crouch'], ['dodge', 'Dodge', 'dodge'], ['basic', 'Strike', 'attack'], ['q', 'First ability', 'q'], ['alt', 'Second ability', 'alt'], ['e', 'Third ability', 'e'], ['shift', 'Movement ability', 'shift'], ['r', 'Ultimate', 'r'], ['use', 'Use', 'use'], ['relic', 'Wake relic', 'relic'], ['board', 'Scores'], ['pause', 'Pause']]

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { T, type N } from '../../render/tsl'
 import { turn } from '../../render/lean'
 import { air } from '../../render/air'
-import { SMALL, type Area, type Level, type Mask } from './kit'
+import { pal, SMALL, type Area, type Level, type Mask } from './kit'
 import type { Terrain } from './terrain'
 export { brook } from './brook'
 const { Fn, attribute, cameraPosition, exp, float, fract, length, max, mix, normalize, positionWorld, reflect, reflector, sin, smoothstep, texture, varying, vec2, vec3, vec4, Loop } = T
@@ -26,8 +26,9 @@ export function makeWater(o: WaterOpts, q: Level) {
     const sky = mix(air.fogColor, air.skyColor.mul(0.55), smoothstep(0, 0.6, R.y)) as N; let rc = sky
     if (mirror) { mirror.uvNode = mirror.uvNode.add(n.xz.mul(vec2(0.17, 0.09))); rc = mirror.rgb }
     const spark = (L: N, c: N, k: number, a: number) => c.mul(R.dot(L).max(0).pow(k).mul(a)), star = normalize(air.starPos.sub(p)), sd = length(air.starPos.sub(p))
-    const light = spark(air.sunDir, air.sunColor, 420, 2.5).add(spark(air.sunDir, air.sunColor, 60, 0.12)).add(spark(star, air.starColor, 90, 0.5).add(spark(star, air.starColor, 700, 2.4)).mul(smoothstep(160, 20, sd)))
-    const d = wd.x.max(0).toVar(), net = float(1).sub(h.sub(0.5).abs().mul(9)).max(0).pow(3).add(float(1).sub(hgt(u.mul(1.7).add(3)).sub(0.5).abs().mul(10)).max(0).pow(3)).mul(smoothstep(0.02, 0.2, d)).mul(0.075), deep = float(1).sub(exp(d.mul(-3.6)))
+    const light = spark(air.sunDir, air.sunColor, 420, 2.5).add(spark(air.sunDir, air.sunColor, 60, 0.12)).add(spark(star, air.starColor, 90, 0.5).add(spark(star, air.starColor, 700, 2.4)).mul(smoothstep(160, 20, sd))).toVar()
+    Loop({ start: 0, end: 4 }, ({ i }: N) => { const a = air.lampAt.element(i), to = a.xyz.sub(p).toVar(), q = length(to).toVar(), k = R.dot(to.div(q)).max(0).toVar(); light.addAssign(air.lampHue.element(i).rgb.mul(a.w).mul(k.pow(420).mul(1.1).add(k.pow(46).mul(0.10))).div(q.mul(q).mul(0.035).add(1)).mul(a.w.greaterThan(0).select(1, 0))) })
+    const d = wd.x.max(0).toVar(), net = float(1).sub(h.sub(0.5).abs().mul(9)).max(0).pow(3).add(float(1).sub(hgt(u.mul(1.7).add(3)).sub(0.5).abs().mul(10)).max(0).pow(3)).mul(smoothstep(0.02, 0.2, d)).mul(pal.sheen.mul(0.045).add(0.03)), deep = float(1).sub(exp(d.mul(-3.6)))
     const body = mix(vec3(0.05, 0.085, 0.075), vec3(0.012, 0.035, 0.042), deep).mul(air.skyColor.add(air.sunColor.mul(0.2))).mul(0.9), shore = smoothstep(-0.015, 0.05, wd.x.add(h.sub(0.5).mul(0.05))).toVar()
     const rim = smoothstep(0.075, 0.03, wd.x.add(h.sub(0.5).mul(0.07))).mul(shore).mul(0.16)
     const cover = mix(float(0.16), float(0.86), deep).toVar(), a = cover.add(fr.mul(cover.oneMinus())).clamp(0, 1).toVar(), col = body.mul(cover).mul(fr.oneMinus()).add(rc.mul(fr.mul(1.15))).add(air.sunColor.mul(net).mul(fr.oneMinus())).add(air.skyColor.mul(rim))

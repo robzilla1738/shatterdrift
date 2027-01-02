@@ -10,7 +10,7 @@ class Human:
     """v: all 19158 points of the base (body, helpers, joint markers); tris: the body; lids, eyes: helper parts."""
     def __init__(s, mix, height=1.7):
         s.pack = json.load(open(f'{D}/hm08.json')); s.v = np.fromfile(f"{D}/{s.pack['positions']}", '<f4').reshape(-1, 3).astype(float)
-        for k, a in mix.items(): s.target(k, a)
+        for k, a in {**mix, **{k: mix.get(k, 0)+a for k, a in EXTRA.items()}}.items(): s.target(k, a)
         s.tris = np.fromfile(f"{D}/{s.pack['body']['triangles']}", '<u4').reshape(-1, 3).astype(int); s.body = np.unique(s.tris)
         s.lips = np.fromfile(f"{D}/{s.pack['regions']['lips']}", 'u1')
         lo, hi = s.v[s.body, 1].min(), s.v[s.body, 1].max(); s.v[:, 1] -= lo; s.v *= height/(hi-lo)
@@ -109,7 +109,7 @@ def lid_curves(h, side=1, n=40):
         if len(ys) > 1: up.append((x, ys[-1])); dn.append((x, ys[0]))
     o = []
     for c in (up, dn):
-        c = np.array(c); c = c if side > 0 else c[::-1]; x = np.linspace(c[0, 0], c[-1, 0], n); yy = np.interp(x if side > 0 else -x, c[:, 0] if side > 0 else -c[:, 0], np.convolve(np.pad(c[:, 1], 2, 'edge'), np.ones(5)/5, 'valid')); zz = []
+        c = np.array(c); c = c if side > 0 else c[::-1]; x = np.linspace(c[0, 0], c[-1, 0], n); yy = np.interp(x if side > 0 else -x, c[:, 0] if side > 0 else -c[:, 0], np.convolve(np.pad(c[:, 1], 7, 'edge'), np.ones(15)/15, 'valid')); zz = []
         for a, b in zip(x, yy): q, *_ = tb.find_nearest(Vector((a, b, hi[2]-.004))); zz.append(q.z)
         zz = np.convolve(np.pad(zz, 3, 'edge'), np.ones(7)/7, 'valid'); o.append(np.stack([x, yy, zz], 1))
     return o
@@ -119,6 +119,7 @@ def stretch_legs(h, k, hip=None):
 def scale_hands(h, k, side='L'):
     """Bigger hands for heavy gloves; the joints go with them."""
     w = h.j(f'wrist.{side}____head'); d = h.j(f'finger3-1.{side}____head')-w; l = np.linalg.norm(d); d /= l; s = 1 if side == 'L' else -1; q = (h.v-w)@d; n = np.linalg.norm(h.v-w, axis=1); f = np.clip((q+.01)/.04, 0, 1)*(n < .3)*(h.v[:, 0]*s > .2); h.v += (h.v-w)*((k-1)*f)[:, None]
+EXTRA = {}  # shape targets added to whatever a figure asks for, while its expressions are being taken
 def outside(V, F, rays=24):
     """Which faces a viewer could ever see: false for the mouth's inside, nostrils and sockets."""
     t = bvh(V, F); n = np.cross(V[F[:, 1]]-V[F[:, 0]], V[F[:, 2]]-V[F[:, 0]]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12); c = V[F].mean(1); i = np.arange(rays)+.5; z = 1-2*i/rays; a = i*2.399963; D = np.stack([np.sqrt(1-z*z)*np.cos(a), np.sqrt(1-z*z)*np.sin(a), z], 1); o = np.zeros(len(F), bool)
