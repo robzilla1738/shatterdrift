@@ -47,18 +47,19 @@ export class Game {
     this.world = await World.load(this.engine, id, this.level, say); this.bloom = this.engine.grade.bloom; this.glow()
   }
   private async warm() { const e = this.engine; await e.warm(this.world!.scene, this.cam).catch((x) => console.warn('warming', x)); this.watch.rest() }
+  private loading = false
   async start(p: Pick) {
-    if (this.state === 'busy' && this.fight) return; const run = ++this.asked, U = this.ui; this.state = 'busy'; this.input.on_ = false; const map: MapId = p.mode === 'range' ? 'range' : p.map; U.show('loading', { map }); U.progress(0.02, 'Carving the land'); if (!this.fight) this.sound.music('select'); await nap(); const t0 = performance.now()
+    if (this.loading) return; this.loading = true; this.wakeUp(); const run = ++this.asked, U = this.ui; this.state = 'busy'; this.input.on_ = false; const map: MapId = p.mode === 'range' ? 'range' : p.map; U.show('loading', { map }); U.progress(0.02, 'Carving the land'); if (!this.fight) this.sound.music('select'); await nap(); const t0 = performance.now()
     try {
       this.endFight(); await this.stand(map, (x, w) => U.progress(x * 0.5, w)); this.live.close(); const w = this.world!; await nap()
       const seed = this.q.get('seed') ? +this.q.get('seed')! : (Date.now() ^ (run * 7919)) & 0x7fffffff; U.progress(0.52, 'Laying the effects'); this.fx ??= await makeFx(this.engine, w.scene); U.progress(0.6, 'Calling the squads')
       const T = { engine: this.engine, cam: this.cam, arm: this.arm, input: this.input, cast: this.cast, fx: this.fx, feel: this.feel, sound: this.sound, ui: U }, f = new Fight(T, w, { mode: p.mode, size: p.size, hero: p.hero, tier: p.tier, seed, auto: this.q.has('auto') }); U.map(w.data); U.begin()
       await this.cast.enter(f.m, w.scene, p.mode === 'war' ? ['golem', 'golem', 'titan'] : [], (x) => U.progress(0.6 + x * 0.22, 'Calling the squads')); void this.sound.prepare(map, [...new Set(f.m.f.map((o) => o.kind))]); const skip = +(this.q.get('skip') ?? 0); if (skip) f.skip(skip); const c = this.q.get('cam'); if (c) f.still = c.split(',').map(Number)
       this.fight = f; this.settle(); f.frame(0); U.progress(0.86, 'Opening the sky'); await nap(); await this.warm(); this.engine.render(w.scene, this.cam, 0); U.progress(1, 'Ready'); if (!this.still) await wait(Math.max(0, 900 - (performance.now() - t0)))
-      if (run !== this.asked) return; this.sound.music(''); U.show('hud', { match: f.m }); this.state = 'fight'; this.input.clear(); this.input.on_ = true; if (this.input.device !== 'touch' && !f.m.f[f.m.you].bot) this.input.lock(); this.watch.rest()
-    } catch (e) { trouble('The land would not hold', 'This place could not be loaded. Check your connection, then try again.', e) }
+      this.sound.music(''); U.show('hud', { match: f.m }); this.state = 'fight'; this.input.clear(); this.input.on_ = true; if (this.input.device !== 'touch' && !f.m.f[f.m.you].bot) this.input.lock(); this.watch.rest()
+    } catch (e) { trouble('The land would not hold', 'This place could not be loaded. Check your connection, then try again.', e) } finally { this.loading = false }
   }
-  private endFight() { this.podium?.end(); if (!this.fight) return; this.cast.leave(); this.fight = null; this.sound.leave(); this.feel.reset(); this.input.unlock(); this.input.on_ = false; this.fx?.dispose(); this.fx = null }
+  private endFight() { this.podium?.end(); if (!this.fight) return; this.cast.leave(); this.fight.dispose(); this.fight = null; this.sound.leave(); this.feel.reset(); this.input.unlock(); this.input.on_ = false; this.fx?.dispose(); this.fx = null }
   private async home(shot: 'title' | 'select' = 'title') { this.state = 'busy'; this.endFight(); await this.live.open(this.world!, shot, this.ui.pick.hero); this.dim = 1; this.state = 'menu'; this.sound.music('menu') }
   private podium: Podium | null = null
   private async results() {

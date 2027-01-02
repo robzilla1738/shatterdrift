@@ -10,7 +10,7 @@ export type Shot = 'title' | 'select' | 'results'
 type Frame = { at: [number, number]; yaw: number; cam: [number, number, number]; to: [number, number, number]; fov: number; blur: number }
 const PLAIN: Record<Shot, Frame> = {
   title: { at: [-20, 20], yaw: 2.2, cam: [1.5, 2.1, -3.9], to: [-1.5, 1.5, 3], fov: 46, blur: 0 },
-  select: { at: [-20, 20], yaw: -0.9, cam: [0.75, 1.25, 4.9], to: [0, 1.0, 0], fov: 27, blur: 0.85 },
+  select: { at: [-20, 20], yaw: -0.9, cam: [0.75, 1.15, 5.3], to: [0, 0.84, 0], fov: 27, blur: 0.85 },
   results: { at: [-20, 20], yaw: -0.9, cam: [0.3, 0.8, 6.4], to: [0, 1.2, 0], fov: 36, blur: 0.5 },
 }
 export const SHOTS: Partial<Record<MapId, Partial<Record<Shot, Frame>>>> = {}
