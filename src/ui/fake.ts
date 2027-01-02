@@ -23,5 +23,6 @@ export class FakeEye {
   cam = new THREE.PerspectiveCamera(60, 1, 0.1, 400); yaw = 0; fov = 60; spread = 0; private v = new THREE.Vector3()
   constructor() { this.cam.position.set(-1.4, 3.1, -13); this.cam.lookAt(0, 1.3, 8); this.size() }
   size() { this.cam.aspect = innerWidth / innerHeight; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld() }
+  follow(p: V3, yaw: number) { this.yaw = yaw; const s = Math.sin(yaw), c = Math.cos(yaw); this.cam.position.set(p.x - s * 6 - c * 0.9, p.y + 3, p.z - c * 6 + s * 0.9); this.cam.lookAt(p.x + s * 10 - c * 0.9, p.y + 1.3, p.z + c * 10 + s * 0.9); this.cam.updateMatrixWorld() }
   project = (p: V3) => { this.v.set(p.x, p.y, p.z).project(this.cam); return { x: (this.v.x + 1) / 2 * innerWidth, y: (1 - this.v.y) / 2 * innerHeight, z: this.v.z } }
 }

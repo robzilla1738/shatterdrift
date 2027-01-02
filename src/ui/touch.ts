@@ -25,7 +25,9 @@ export class Touch {
       const a = n.dataset.a!, bit = BTN.find((q) => q[0] === a)?.[1] ?? 0; this.b.set(a, { n, sw: $(n, '.sw'), num: $(n, '.n'), rg: $(n, '.rg') })
       // A finger that lands on a button may also turn the view, so aim and strike share a thumb.
       let x = 0, y = 0
-      n.addEventListener('pointerdown', (e) => { e.preventDefault(); n.setPointerCapture(e.pointerId); n.classList.add('down'); x = e.clientX; y = e.clientY; if (bit) { T.held |= bit; T.hit |= bit } else tap(a) })
+      n.addEventListener('pointerdown', (e) => { e.preventDefault(); n.setPointerCapture(e.pointerId); n.classList.add('down'); x = e.clientX; y = e.clientY; if (bit) { T.held |= bit; T.hit |= bit } })
+      // On the click, not the press: a press would open the menu beneath the same finger, whose click then closes it.
+      if (!bit) n.addEventListener('click', () => tap(a))
       n.addEventListener('pointermove', (e) => { if (n.hasPointerCapture(e.pointerId) && bit) { T.lookX += e.clientX - x; T.lookY += e.clientY - y; x = e.clientX; y = e.clientY } })
       const end = () => { n.classList.remove('down'); T.held &= ~bit }; n.addEventListener('pointerup', end); n.addEventListener('pointercancel', end)
     }
