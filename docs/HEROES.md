@@ -45,6 +45,15 @@ Files: `skel.py` skeleton and fitting, `body.py` base body and face styling, `li
 - **Vane** (`vane.py`, `clips_vane.py`): his clips have one frame to a tick, so a shot at tick 5 is key 5 (`T(...)` in moves.ts). `grip_vane` is the closed hand laid over every clip (any hero with a `grip_<kind>` gets this). Pistols hang on `wp_gun_l` and `wp_gun_r`; `TWIRL` in actor.ts spins them about the trigger finger in chosen seconds of a clip. Lights: left pistol `glowl`, all else `glow`; stored charge (`f.x.charge`) warms both and each round flares the hand that fired.
 - **A hero's own clips go in a file of their own**, so that people working side by side never fight over one binary: `tools/blender/clips_<kind>.py` (imports `motion`, ends with `write('clips_<kind>', C)`), packed to `public/heroes/clips_<kind>.glb`, listed in `ownClips` in `actor.ts`. A clip named `idle_vane` stands in for `idle` when Vane plays it, and so for any shared name.
 
+- **Thrown, falling, dazed.** The actor turns a hurled body by what speed it has and lets it come out of the last turn softly (`turnQ`), `flail` swings arms and legs nobody is steering, and `stun_<kind>` (made with `motion.reeling`) is each hero's own way of losing the floor. Add such a clip and it is used.
+
+## Faces
+`tools/blender/face.py` gives a head seven expressions (`FACES`: brows up, in and down, smile, smirk, grit, open), from the base body's own shape targets, plus teeth and an inside to the mouth. A build script calls `face.express(h, figure)` after making the body, `face.seen` for the skin to keep, `face.finish(h, parts, rig)` before the soles go to zero, and `morphs=face.FACES` in `glb.figure`. They live on level 0 only.
+`src/heroes/face.ts` mixes them: `MOOD` names whole moods, `feel()` picks one from what the body is doing, `NATURE` is how each wears a face at rest, `SCENES` what crosses it during a pose or a win. Eyes turn in the material (`turnEye` in actor.ts) towards the aim, or `face.at` in menus, with small jumps of their own.
+Light runs over a face by smoothed normals (`p.soft`), so draw hollows with the brush.
+
+**Judging motion.** `?scene=reel&kind=wren&foe=kael`: `await reel((k, h) => {...}, {n, every})` plays the real rules in an empty room and lays the frames side by side; `await row({ kinds, clips, mood, head })` stands figures in the light of hero select.
+
 ## In the game
 ```ts
 const a = await new Actor('wren', teamColour).load(); scene.add(a.root)

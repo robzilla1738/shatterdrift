@@ -38,7 +38,7 @@ export class Guide {
   begin() { this.s = null; this.gap = 2.5; this.ok = this.t = this.hits = 0; this.used.clear(); this.told.clear(); this.at = null; flag(this.root, 'on', false) }
   private has(id: string) { return this.known.has('c.' + id) }
   /** Nothing left to teach about the start of a match. */ get grown() { return FIRST.every((s) => this.has(s.id)) }
-  private got(id: string) { if (this.has(id)) return; this.learn('c.' + id); if (this.s?.id === id && !this.ok) { this.ok = 1; fill(this.u, 1); flag(this.root, 'ok', true) } }
+  private got(id: string) { if (this.has(id)) return; this.learn('c.' + id); if (this.s?.id === id && this.ok <= 0) { this.ok = 1; fill(this.u, 1); flag(this.root, 'ok', true) } }
   hear(m: Match, e: Ev) {
     const you = m.you, f = m.f[you]
     if (e.k === 'hit' && e.who === you && e.other !== you) { if (++this.hits >= 4) this.got('strike') }

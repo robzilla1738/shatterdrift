@@ -60,7 +60,7 @@ export class Live {
     // one warm light before the figure and a cool one behind its shoulder
     const at = (o: THREE.PointLight, x: number, y: number, z: number, p: number) => { put(o.position, [x, y, z], big); o.intensity = p }; if (this.shot === 'title') { at(this.key, -2, 2.6, 2.5, 0); at(this.rim, 1.8, 2.4, -2, 0) } else { at(this.key, 1.9, 2.5, 2.8, 5); at(this.rim, -1.5, 2.5, -1.7, 14) }
     this.turn += this.spin; this.spin = 0; if (!this.held) this.turn *= Math.exp(-dt * 0.35)
-    for (const m of this.men) { m.t += dt; if (this.shot === 'select') { m.f.yaw = F.yaw + this.turn; m.a.look.dissolve = Math.max(0, 1 - m.t / 0.55) } m.a.watch(c.position, c.fov); m.a.update(m.f, dt) }
+    for (const m of this.men) { m.t += dt; if (this.shot === 'select') { m.f.yaw = F.yaw + this.turn; m.a.look.dissolve = Math.max(0, 1 - m.t / 0.55) } if (m.a.face) m.a.face.at = Math.sin(m.t * 0.9 + 1) > -0.72 ? c.position : null; m.a.watch(c.position, c.fov); m.a.update(m.f, dt) }
     for (let i = this.going.length - 1; i >= 0; i--) { const g = this.going[i]; g.t += dt; g.a.look.dissolve = Math.min(1, g.t / 0.22); if (g.t > 0.23) { this.cast.give(g.kind, g.a); this.going.splice(i, 1) } }
   }
   /** Just below the soles of the i-th figure, in CSS pixels. */
