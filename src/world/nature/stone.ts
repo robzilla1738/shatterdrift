@@ -46,7 +46,7 @@ export function stoneMaterial(o: StoneOpts = {}) {
   m.roughnessNode = mix(mix(float(0.92), hewn ? det.z.oneMinus().mul(0.26).add(big2.b.mul(0.22)).add(0.17).add(crack!.mul(0.5)) : tone.mul(-0.16).add(0.34), wet), float(0.96), ms.mul(0.85))
   let nn = normalize(mix(mix(n, s.xyz, hewn ? fine1.mul(0.6).add(0.4).mul(raw) : raw).add(vec3(det.x.sub(0.5), det.y.sub(0.5), det.x.sub(0.5)).mul(0.5 * raw).mul(fine1)), n.add(vec3(tt.x.sub(0.5), 0, tt.y.sub(0.5).negate()).mul(0.9)), ms.mul(0.75))) as N
   if (cv?.normal) nn = normalize(nn.add(cv.normal.mul(ms.mul(-0.6).add(1)))); m.normalNode = worldNormal(nn)
-  let near = c.mul(poolLight(p)).mul(hewn ? 0.5 : 1) as N
+  let near = c.mul(poolLight(p)).mul(hewn ? 0.34 : 1) as N
   // Wet faces leaning between eye and moon shine pale, in flakes.
   if (hewn) { const half = normalize(normalize(T.cameraPosition.sub(p)).add(air.sunDir)), sh = nn.dot(half).max(0).pow(18).mul(smoothstep(0.38, 0.72, det.z.mul(0.6).add(s.w.mul(0.5)))).mul(crack!.oneMinus()).mul(ms.mul(-0.85).add(1)).mul(ao) as N; near = near.add(air.sunColor.mul(sh).mul(wet).mul(0.055)) }
    m.emissiveNode = cv?.glow ? near.add(cv.glow) : near
