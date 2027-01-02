@@ -8,8 +8,12 @@ export const PARENT = BONES.map((n) => { const m = /^(index|middle|pinky|ring|th
 /** q: 53 turns a frame; p: pelvis place a frame, as shares of the library body. */
 export type Clip = { name: string; n: number; dur: number; q: Float32Array; p: Float32Array }
 export const FPS = 30
-let all: Promise<Map<string, Clip>> | null = null
-export const loadClips = (url = 'heroes/clips.glb') => (all ??= loadGLB(url).then((g) => {
+const files = new Map<string, Promise<Map<string, Clip>>>()
+/** The shared clips, and with a second file a hero's own: a clip named `<name>_<kind>` there stands in for `<name>`. */
+export async function loadClips(own?: string, kind = ''): Promise<Map<string, Clip>> {
+  const all = await read('heroes/clips.glb'); if (!own) return all; const m = new Map(all), mine = await read(own); for (const [k, c] of mine) { m.set(k, c); if (k.endsWith('_' + kind)) m.set(k.slice(0, -kind.length - 1), c) } return m
+}
+const read = (url: string) => { let p = files.get(url); if (!p) files.set(url, p = loadGLB(url).then((g) => {
   const m = new Map<string, Clip>(), node = (n: string) => g.scene.getObjectByName(n)!
   for (const a of g.animations) {
     const n = Math.max(2, Math.round(a.duration * FPS) + 1), c: Clip = { name: a.name, n, dur: (n - 1) / FPS, q: new Float32Array(n * NB * 4), p: new Float32Array(n * 3) }
@@ -21,7 +25,7 @@ export const loadClips = (url = 'heroes/clips.glb') => (all ??= loadGLB(url).the
     m.set(a.name, c)
   }
   return m
-}))
+})); return p }
 /** A whole-body pose: 53 turns then the pelvis place. */
 export const makePose = () => new Float32Array(NB * 4 + 3)
 export const PP = NB * 4

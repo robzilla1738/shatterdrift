@@ -105,3 +105,11 @@ def bend_gait(c, deg, wide=.05, twist=.38, stretch=1.12, lean=5.):
             a, b, e = I('thigh'+sd), I('calf'+sd), I('foot'+sd); fk(a); p = X[f, e]; z = (p[2]-pl[2]-.02)*fw*stretch; side = np.array([np.cos(th), 0, -np.sin(th)]); t = d*z+side*0+np.array([sg*(.089+wide*abs(np.sin(th))*.4), p[1], (sg*wide*np.sin(th))*-1.0]); fd = H@W[f, e]@REST[e].T; kn = H@(X[f, b]-(X[f, a]+X[f, e])/2); kn = kn+np.array([0, 0, .10])+d*.05*(0 if back else 1); two(a, b, e, Xn, Wn, put, fk, t, kn); put(e, fd@REST[e])
         out.Q[f] = m2q(L); out.P[f] = Wn[0].T@Xn[I('pelvis')]
     return out
+def write(name, C):
+    """Writes clips {name: Clip} as <OUT>/<name>_raw.glb, ready for pack.mjs."""
+    import glb, os; used = [b for b in BASE.names if b != 'root']; out = {}
+    for n, c in C.items():
+        Q = c.Q.copy()
+        for f in range(1, len(Q)): Q[f] = np.where((Q[f]*Q[f-1]).sum(1, keepdims=True) < 0, -Q[f], Q[f])
+        out[n] = (FPS, {b: Q[:, I(b)] for b in used}, {'pelvis': c.P})
+    p = os.environ.get('OUT', '.')+f'/{name}_raw.glb'; glb.clips(p, BASE, out); print(len(out), 'clips', os.path.getsize(p)//1024, 'KB')
