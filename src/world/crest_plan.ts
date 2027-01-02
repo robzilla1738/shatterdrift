@@ -1,5 +1,6 @@
 // Titan's Crest in numbers: the lie of the land, every stone, tree, rib and goal, and the light solids the rules run on. Half of it is written down; the other half is the same, half a turn about the middle.
 // South (+z) is the blue side. From a spawn hill a slope runs through a gate of ribs to a meadow, then up the crest. West lies the big quarter with a well and a wood, east the small one with a Crown place; a pit and a land bridge part them from the other side.
+import { standing, standSolids } from './standing'
 import type { MapData, V3 } from '../core/types'
 import { cliffSpots, fbm2, noise2, pathDist, rng, Spot, sstep } from './nature/chance'
 import { Ground, touch } from '../sim/ground'
@@ -23,6 +24,12 @@ const pair = <T,>(x: number, z: number, f: (x: number, z: number, k: number) => 
 const G = (id: string, kind: MapData['goals'][0]['kind'], x: number, z: number, r: number, value = 1) => ({ id, kind, x, z, r, value })
 export const GOALS = [G('A', 'well', -42, 17, 4.6), G('B', 'well', 0, 0, 4.6), G('C', 'well', 42, -17, 4.6), G('crest', 'crown', 0, 0, 5.5), G('south', 'crown', 38, 30.5, 5), G('north', 'crown', -38, -30.5, 5), G('east', 'crown', 57.5, -2, 5), G('west', 'crown', -57.5, 2, 5), G('dawn', 'shrine', 29, -1, 3.2), G('dusk', 'shrine', -29, 1, 3.2), G('anvil1', 'anvil', -10.5, 41, 2.6), G('anvil2', 'anvil', 10.5, -41, 2.6), G('titan', 'titan', 0, 0, 12)]
 export const CAMPS = [...pair(-52, 26, (x, z, k) => ({ x, z, yaw: k ? -0.9 : 2.2, n: 1 })), ...pair(25, 29.5, (x, z, k) => ({ x, z, yaw: k ? -0.3 : 2.8, n: 1 }))]
+/** How a well's four standing stones are turned, clear of walls and rails. */
+export const wellTurn = (id: string) => (id === 'B' ? 1.45 : 0.65)
+/** The carved things at the places, the same list for eyes and rules. */
+export const STANDS = standing(GOALS.map((g) => ({ ...g, turn: wellTurn(g.id) })), CAMPS)
+/** Long clear runs downhill, worn bare by sliding; the other half has them too, half a turn round. */
+export const SLIDES: [number, number][][] = [[[1.5, 11], [1, 20], [0.5, 27], [-0.5, 35]], [[-5.6, 62], [-7.6, 58.5], [-8.5, 54], [-7.5, 47], [-5, 41]]]
 const FLAT = [...GOALS.filter((g) => g.kind !== 'titan' && g.id !== 'crest' && g.id !== 'B').map((g) => ({ x: g.x, z: g.z, r: g.r })), ...CAMPS.map((c) => ({ x: c.x, z: c.z, r: 4 }))]
 const roll = (x: number, z: number) => (fbm2(x * 0.045 + 5, z * 0.045, 3) + fbm2(5 - x * 0.045, -z * 0.045, 3) - 1) * 1.7, mound = (x: number, z: number, cx: number, cz: number, r: number, h: number) => h * Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (r * r))
 const base = (x: number, z: number) => {
@@ -142,9 +149,9 @@ function darn(s: Solid, near: (x: number, z: number) => number) {
   const g = new Ground({ ground: s.geometry(), surf: Uint8Array.from(s.surf) } as MapData), t = touch(), H = (x: number, z: number): V3 => ({ x, y: height(x, z) - 0.02, z })
   const go = (x0: number, x1: number, z0: number, z1: number, w: number) => { for (let x = x0; x < x1; x += w) for (let z = z0; z < z1; z += w) {
     const q = near(x, z), up = x * x + z * z < 700; if (q < -2 || (q > 4 && !up)) continue; const i = inland(x, z); if (i < 0.2 || (i > 3 && !up)) continue; const y = height(x, z); if (g.below(t, x, y + 0.5, z, 0, 1.15) || broken(x, z) >= 0) continue
-    const r = Math.max(0.35, w * 0.7), c = [H(x - r, z - r), H(x - r, z + r), H(x + r, z + r), H(x + r, z - r)], ys = c.map((p) => p.y); if (Math.max(...ys) - Math.min(...ys) < (up ? 1.9 : 1.2)) s.quad(c[0], c[1], c[2], c[3], 0)
+    const r = Math.max(w < 0.2 ? 0.22 : 0.35, w * 0.7), c = [H(x - r, z - r), H(x - r, z + r), H(x + r, z + r), H(x + r, z - r)], ys = c.map((p) => p.y); if (Math.max(...ys) - Math.min(...ys) < (w < 0.2 ? 2.7 : up ? 1.9 : 1.2)) s.quad(c[0], c[1], c[2], c[3], 0)
   } }
-  go(-71.5, 72, -88, 88, 0.5); for (const k of [-1, 1]) go(k < 0 ? -52.5 : 47.5, k < 0 ? -47.5 : 52.5, k < 0 ? -21.5 : 7.5, k < 0 ? -7.5 : 21.5, 0.2) // the second look is for the narrow seams at the land bridges
+  go(-71.5, 72, -88, 88, 0.5); for (const k of [-1, 1]) go(k < 0 ? -52.5 : 47.5, k < 0 ? -47.5 : 52.5, k < 0 ? -21.5 : 7.5, k < 0 ? -7.5 : 21.5, 0.2); for (const k of [-1, 1]) { go(k * 45.5 - 0.9, k * 45.5 + 0.9, k * -40.25 - 0.9, k * -40.25 + 0.9, 0.12); go(k * 9.8 - 0.9, k * 9.8 + 0.9, k * -8.3 - 0.9, k * -8.3 + 0.9, 0.12) } // closer looks at the narrow seams: the land bridges, one turn of the coast, one step of the hill
 }
 export function crestData(): MapData {
   if (made) return made; const s = new Solid(), C = 1.6, N = 110, at = (i: number) => (i - N / 2) * C, Hs = new Float32Array((N + 1) * (N + 1)), I = new Float32Array((N + 1) * (N + 1)), q = (i: number, j: number): V3 => ({ x: at(i), y: Hs[j * (N + 1) + i], z: at(j) })
@@ -162,9 +169,7 @@ export function crestData(): MapData {
   for (const [n, l] of stones) for (const p of l) s.stone(n, p); for (const b of blocks) s.block(b.x, b.y, b.z, b.w, b.h, b.d, b.yaw, 1)
   for (const r of ribs) s.tube(curve(r.pts, 3), r.r0, r.r1, 16, 8); for (const r of lying) s.tube(r.pts, r.r0, r.r1, 1e9, 7); for (const f of firs) s.drum(f.x, f.y - 0.3, f.z, 0.3 * f.s, 7 * f.s, 5, 2, false, 0, 0.16 * f.s)
   // The stonework of the places, as dressing.ts sets it up.
-  for (const g of GOALS) { const y = (x: number, z: number) => height(x, z), a = Math.atan2(-g.x, -g.z), c = Math.cos(a), q = Math.sin(a), b = y(g.x, g.z)
-    if (g.kind === 'shrine') { const X = g.x - q * 1.9, Z = g.z - c * 1.9; for (const k of [-1.25, 1.25]) s.block(X + c * k, y(X, Z) - 0.25, Z - q * k, 0.31, 3.1, 0.31, a, 1); s.block(X, y(X, Z) + 2.72, Z, 1.75, 0.62, 0.39, a, 1); s.block(g.x, b - 0.1, g.z, 0.62, 0.72, 0.47, a, 1) }
-    if (g.kind === 'anvil') { s.block(g.x, b - 0.14, g.z, 1.25, 0.42, 0.95, a, 1); s.block(g.x, b + 0.22, g.z, 0.5, 0.76, 0.38, a, 1); s.block(g.x, b + 0.94, g.z, 0.87, 0.42, 0.37, a, 1) }
+  standSolids(s, STANDS, height); for (const g of GOALS) { const y = (x: number, z: number) => height(x, z)
     if (g.kind === 'crown' && g.r <= 5.2) for (let k = 0; k < 5; k++) { const w = (k / 5) * 6.2832 + 0.3, x = g.x + Math.sin(w) * (g.r + 0.35), z = g.z + Math.cos(w) * (g.r + 0.35); s.block(x, y(x, z) - 0.3, z, 0.37, 0.95, 0.24, w, 1) } }
   const breaks: MapData['breaks'] = BREAKS.map((b, k) => { const a = s.tris; cell(k); const c = cliffs.falling[k]; s.wall(c.path, { top: c.top, foot: down(8) }); const x = b.x * (1 - (b.r * 0.45) / Math.hypot(b.x, b.z)), z = b.z * (1 - (b.r * 0.45) / Math.hypot(b.x, b.z)); return { id: b.id + b.half, tris: [a, s.tris], at: b.at, p: { x, y: height(x, z), z } } })
   darn(s, (x, z) => I[Math.round(z / C + N / 2) * (N + 1) + Math.round(x / C + N / 2)]); const P = (x: number, z: number, up = 0): V3 => ({ x, y: height(x, z) + up, z }), goals = GOALS.map((g) => ({ id: g.id, kind: g.kind, p: P(g.x, g.z), r: g.r, value: g.value }))

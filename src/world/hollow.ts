@@ -9,6 +9,7 @@ import { makeNature, fbm2, lerp, loadStones, noise2, pal, pathDist, rng, sstep, 
 import { cliffSpots } from './nature/chance'
 import { mistCards } from './nature/drift'
 import { dressing } from './dressing'
+import { Props } from './props'
 import { crystalMaterial, makeFalls, type Fall, makeStar, mirrored, wallMaterial, wallSheet, type Carving, rootBundle, rootMaterial, wallRoots, still } from './hollow_parts'
 import { stoneMaterial } from './nature/stone'
 import { CRYSTAL, GOALS, CAMPS, HANDS, PIECES, ROOTS, ROOT_R, SLABS, SPAWNS, STACKS, STONES, firm, ground, hollowData, landY, lips, loose, room, spotOf, stream, turfY } from './hollow_land'
@@ -85,27 +86,32 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   const pieces = PIECES.map((p, i) => {
     const g = new THREE.Group(), keep = n.root.children.length, L = 2 * p.r + 5, t = n.terrain({ area: { x: p.x - L / 2, z: p.z - L / 2, w: L, d: L }, step: 0.5, steep: 0.7, height: (x, z) => turfY(x, z) + 0.02 - 30 * sstep(-0.55, -2.4, loose(p, x, z)), hole: (x, z) => loose(p, x, z) < -2.2, paint: (x, z, q) => { q.grass = sstep(0.1, 1, loose(p, x, z)); q.moss = sstep(0.5, 0.75, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.8 } }, false); n.grass({ height: 0.6, density: 0.8, far: 45 }, t)
     for (const l of lips((x, z) => loose(p, x, z), -0.2, { x: p.x - 10, z: p.z - 10, w: 20, d: 20 }, 1)) n.face([cliffSpots(l.slice(0, -1), { depth: 9, size: 1.15, loop: true, shelves: 0.45, seed: i + 20 }, turfY)], { wet: 0.4, dress: 0, kinds: 2 })
-    for (const c of n.root.children.slice(keep)) g.add(c); g.position.set(p.x, 0, p.z); for (const c of g.children) c.position.set(-p.x, 0, -p.z); root.add(g); return { g, v: 0, t: 0, s: 0, side: p.x < 0 ? 1 : -1 }
+    for (const c of n.root.children.slice(keep)) g.add(c); g.position.set(p.x, 0, p.z); for (const c of g.children) c.position.set(-p.x, 0, -p.z); root.add(g); const side = p.x < 0 ? 1 : -1; return { g, v: 0, t: 0, s: 0, side, x: p.x, z: p.z, r: p.r, out: (p.id.startsWith('tongue') ? [0, -1] : p.id.startsWith('brow') ? [-side, 0] : null) as [number, number] | null, a: 0, w: 0 }
   })
 
   // Mist: banks welling out of the gulf, and thin ones asleep on the turf under the walls.
   { const B = { x: -56, z: -112, w: 112, d: 152 }, R = rng(3), deep = n.spots((x, z) => (ravine(x, z) > 2 ? sstep(1.5, -2.5, firm(x, z)) : 0), 0.016, B, { size: [9, 19], bare: true, seed: 61 }), low = n.spots((x, z) => (ravine(x, z) > 1 && ground(x, z) > 0 ? 0.25 + 0.75 * Math.max(sstep(9, 2, ravine(x, z)), sstep(5, 0.5, ground(x, z))) : 0), 0.012 * n.q.mist, B, { size: [6, 12], bare: true, seed: 62 })
     for (const s of deep) s.y = -9 + R() * 8.5; for (const [i, f] of FALLS.entries()) for (let k = 0; k < 3; k++) { const q = new Spot(f.top.x + Math.sin(f.yaw) * (2 + k), Math.max(-9, f.top.y - f.drop) + k * 0.8 - 0.5, f.top.z + Math.cos(f.yaw) * (2 + k), i ? 9 : 5, 0); (i ? deep : low).push(q) } for (const [l, k] of [[deep, 0.72], [low, 0.32]] as const) { const o = n.own(mistCards(land, l, { strength: k, color: 0xc4d4ea, lit: 1 }), 'mist'); o.root.traverse((q) => q.layers.set(7)) } }
   n.motes('firefly', 130); n.motes('pollen', 45, { colors: [0x4f6f8c, 0x6a7f6a] })
-  const dress = dressing(data, (x, z) => (ground(x, z) < 0.3 ? -99 : turfY(x, z)), { glow: 0.5, moss: 0.66, wind: 0.17 }); root.add(dress.root); star.set(1)
+  const dress = dressing(data, (x, z) => (ground(x, z) < 0.3 ? -99 : turfY(x, z)), { glow: 0.5, moss: 0.66, wind: 0.17, props: await Props.load() }); root.add(dress.root); star.set(1)
     return {
-    root, update(t, dt, _eye, m) {
-      star.set(1 + Math.sin(t * 0.9) * 0.05 + Math.sin(t * 2.3) * 0.03); dress.update(t, dt, m); fallDown(pieces, m, t, dt)
+    root, update(t, dt, eye, m) {
+      sky.follow(m, dt)
+      star.set(1 + Math.sin(t * 0.9) * 0.05 + Math.sin(t * 2.3) * 0.03); dress.update(t, dt, m, eye); fallDown(pieces, m, t, dt)
       if (e.camera) n.update(e.camera, t, dt)
     },
     dispose() { back(); dark(); n.dispose(); dress.dispose(); sky.dispose?.(); for (const g of [...roots, ...sheets]) g.dispose(); wallMat.dispose(); falls.geometry.dispose(); (falls.material as THREE.Material).dispose(); for (const m of [hs, cm, rm]) m.dispose() },
   }
 }
-type Piece = { g: THREE.Group; v: number; t: number; s: number; side: number }
-/** They shudder while they crack, then tip over and go. */
+type Piece = { g: THREE.Group; v: number; t: number; s: number; side: number; /** Where it stands, its size and the way it tips, if it has room to. */ x: number; z: number; r: number; out: [number, number] | null; a: number; w: number }
+const AX = new THREE.Vector3()
+/** They shudder while they crack; then the outer end goes first, the piece swings over its inner edge, tears off and turns as it drops into the mist. */
 function fallDown(l: Piece[], m: Match | null, t: number, dt: number) {
   const gone = (m as any)?.rules?.acts?.gone as number[] | undefined; for (let k = 0; k < l.length; k++) {
-    const p = l[k], s = gone?.[k] ?? 0; if (s < p.s) { p.v = p.t = 0; p.g.visible = true; p.g.position.y = 0; p.g.rotation.set(0, 0, 0) } p.s = s; if (!s || !p.g.visible) continue; p.t += dt
-    if (s === 1) { const a = Math.min(1, p.t / 10) * 0.012; p.g.rotation.set(Math.sin(t * 31) * a * 0.5, 0, Math.sin(t * 37 + k) * a * 0.6); p.g.position.y = -Math.min(0.12, p.t * 0.01) } else { p.v += 17 * dt; p.g.position.y -= p.v * dt; p.g.rotation.x -= dt * 0.16 * Math.min(1, p.t); p.g.rotation.z += dt * 0.12 * p.side; if (p.g.position.y < -60) p.g.visible = false }
+    const p = l[k], s = gone?.[k] ?? 0; if (s < p.s) { p.v = p.t = p.a = p.w = 0; p.g.visible = true; p.g.position.set(p.x, 0, p.z); p.g.rotation.set(0, 0, 0) } else if (s > p.s) p.t = 0; p.s = s; if (!s || !p.g.visible) continue; p.t += dt
+    if (s === 1) { const a = Math.min(1, p.t / 10) * 0.012; p.g.rotation.set(Math.sin(t * 31) * a * 0.5, 0, Math.sin(t * 37 + k) * a * 0.6); p.g.position.y = -Math.min(0.12, p.t * 0.01); continue }
+    const o = p.out, free = o ? p.a > 0.42 : true; p.w = Math.min(0.75, p.w + (o ? 0.34 + p.a * 1.5 : 0.1) * dt); p.a += p.w * dt; if (free) p.v += 15 * dt; const drop = (p.v * p.v) / 30
+    if (o) { const c = p.r * (1 - Math.cos(p.a)), slide = drop * 0.16; p.g.quaternion.setFromAxisAngle(AX.set(o[1], 0, -o[0]), p.a); p.g.position.set(p.x + o[0] * (slide - c), -p.r * Math.sin(p.a) - drop, p.z + o[1] * (slide - c)) } else { p.g.rotation.set(p.a * 0.35, 0, p.a * 0.5 * p.side); p.g.position.y = -0.12 - drop }
+    if (drop > 70) p.g.visible = false
   }
 }

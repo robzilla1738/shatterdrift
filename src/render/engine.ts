@@ -70,9 +70,9 @@ export class Engine {
       const ao = exp(occ.mul(R).mul(-0.4)).mul(0.62).add(0.38), k = smoothstep(95, 35, z); return vec4(mix(1, ao, k), z.div(100).min(1), 0, 1)
     })())
     this.m.aoB = pass('ao blur', Fn(() => {
-      const q = uv(), t = u.texel.mul(2), z = at(this.aoT.texture, q).g.toVar(), s = float(0).toVar(), w = float(0).toVar()
+      const q = uv(), t = u.texel.mul(2), z = at(this.aoT.texture, q).g.toVar(), s = float(0.03).toVar(), w = float(0.03).toVar() // a speck that matches none of its neighbours stays lit, not black
       for (let y = -2; y < 2; y++) for (let x = -2; x < 2; x++) { const a = at(this.aoT.texture, q.add(t.mul(vec2(x + 0.5, y + 0.5)))).toVar(), k = exp(abs(a.g.sub(z)).mul(-260).div(z.mul(8).add(0.4))); s.addAssign(a.r.mul(k)); w.addAssign(k) }
-      return vec4(s.div(max(w, 1e-4)), 0, 0, 1)
+      return vec4(s.div(w), 0, 0, 1)
     })())
     // --- bloom: shrink, then spread back up
     this.down = []; this.up = []; this.downM = []; this.upM = []
@@ -126,7 +126,7 @@ export class Engine {
   }
   /** A blow lands: split colour, bright pop and lines from a world place (or the middle), 0..1. */
   hit(power: number, where?: THREE.Vector3, camera?: THREE.Camera) { this.lens.impact = Math.max(this.lens.impact, power); if (power > 0.8) this.lens.lines = Math.max(this.lens.lines, (power - 0.8) * 2.5); if (where && camera) { const v = where.clone().project(camera); this.lens.at.set(THREE.MathUtils.clamp(v.x * 0.5 + 0.5, 0.1, 0.9), THREE.MathUtils.clamp(0.5 - v.y * 0.5, 0.1, 0.9)) } }
-  setSky(s: Sky | null) { this.sky = s; if (s) this.grade = { ...s.grade } }
+  setSky(s: Sky | null) { this.sky = s; if (s) this.grade = s.grade }
   private q(m: THREE.NodeMaterial, t: THREE.RenderTarget | null) { quad.material = m; this.renderer.setRenderTarget(t); quad.render(this.renderer) }
   /** A blow's marks on the lens die away. `render` does this; call it only for moments that go undrawn. */
   calm(dt: number) { const l = this.lens; l.impact = l.impact < 0.01 ? 0 : l.impact * Math.exp(-dt * 11); l.lines = l.lines < 0.01 ? 0 : l.lines * Math.exp(-dt * 7) }

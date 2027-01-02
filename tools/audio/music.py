@@ -74,6 +74,8 @@ for m, k, bpm, mood, r in (('crest', 'D major', 100, ['heroic', 'bright'], 'them
 # The chosen take of each song (see the report this prints).
 PICK = {'theme': 0, 'crest1': 0, 'crest2': 0, 'crest3': 0, 'crestEnd': 1, 'hollow1': 2, 'hollow2': 1, 'hollow3': 3, 'hollowEnd': 3, 'crestWin': 2, 'crestLose': 0, 'crestAct': 0, 'crestCrown': 0, 'crestTitan': 2, 'hollowWin': 1, 'hollowLose': 2, 'hollowAct': 3, 'hollowCrown': 0, 'hollowTitan': 2}
 TAKES = 4
+# Sections borrowed from other takes, (take, which section), so that no battle is heard too often in ten minutes.
+MORE = {'crest1': [(1, 1), (1, 5), (1, 6)], 'crest2': [(1, 1), (1, 5), (1, 6)], 'crest3': [(3, 1), (3, 5), (3, 6)], 'crestEnd': [(2, 0), (2, 1), (2, 2)], 'hollow1': [(1, 1), (1, 5), (1, 6)], 'hollow2': [(2, 1), (2, 5), (2, 6)], 'hollow3': [(1, 1), (1, 5), (1, 6)], 'hollowEnd': [(2, 0), (2, 1), (2, 2)]}
 
 # A reference leads a song's key, tempo and band: 30 seconds from the chosen take of an earlier song.
 REF = {'theme': 38400, 'hollow1': 108000}
