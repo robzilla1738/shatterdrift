@@ -92,6 +92,7 @@ export function move(m: Sim, f: Body) {
   const mv = moveOf(f.kind, f.act, f.seq); let slow = f.act === '' ? 1 : mv.free; if (!me && f.act) slow = 0.05
   put(GO, (free && me) || !me ? p.go : NIL); const gl = flen(GO); if (gl > 1) mul(GO, GO, 1 / gl)
   if (f.coyote > 0 && !f.grounded) f.coyote--
+  if (f.grounded) f.x.lifts = 0
   f.airT = f.grounded ? 0 : Math.min(f.airT + 1, 9999)
   if (free && me) {
     if (f.press <= BUFFER && canJump(f) && !weighed) leap(m, f, GO)
@@ -300,7 +301,7 @@ function winds(m: Sim, f: Body) {
   if (k < 0) return
   const p = R[k].pts, a = lengths(p), end = a[a.length - 1]; railAt(p, s, A, D); let along = dot(f.v, D); if (Math.abs(along) < 2.5) along = dot(f.aim, D)
   f.rail = k; f.railS = s; f.railDir = along < 0 ? -1 : 1; if (!loops(p)) { if (s < 2) f.railDir = 1; else if (s > end - 2) f.railDir = -1 }
-  f.power = Math.max(Math.abs(along), 12); f.grounded = false; f.flying = false; f.act = ''; refresh(f); pose(f, 'rail'); tell(m, { k: 'rail', who: f.id, p: own(f.p), mag: f.power })
+  f.power = Math.max(Math.abs(along), 12); f.grounded = false; f.flying = false; f.act = ''; f.x.lifts = 0; refresh(f); pose(f, 'rail'); tell(m, { k: 'rail', who: f.id, p: own(f.p), mag: f.power })
 }
 function ride(m: Sim, f: Body) {
   const pad = m.pads[f.idx], p = m.data.rails[f.rail].pts, a = lengths(p), end = a[a.length - 1], hop = f.press <= BUFFER; let out = f.stun > 0
