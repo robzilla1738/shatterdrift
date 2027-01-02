@@ -12,6 +12,6 @@ p.on('console', (m) => { const t = m.text(); if (m.type() === 'error' || m.type(
 await p.goto(`http://localhost:${srv.address().port}/?${query}`); await p.waitForFunction('window.ready', null, { timeout: +(process.env.WAIT || 90000) }); console.log('ready', Date.now() - t0, 'ms', await p.evaluate('window.backend'))
 if (js) console.log('js', JSON.stringify(await p.evaluate(js)))
 if (process.env.RAW) await p.waitForTimeout(+process.env.RAW * 1000); else for (let i = 0; i < +steps; i++) await p.evaluate('window.step(1/60)')
-// Headless WebGPU canvases do not reach the page's own picture, so the canvas is copied in the same breath as it is drawn and laid under the interface.
-await p.evaluate(async () => { const c = document.getElementById('view'), d = document.createElement('canvas'); d.width = c.width; d.height = c.height; d.style.cssText = 'position:fixed;inset:0;width:100%;height:100%'; await window.step(0); d.getContext('2d').drawImage(c, 0, 0); c.after(d) })
+// Headless WebGPU has no screen to copy from, so the scene's window.grab(w, h) reads the picture out of graphics memory (rgba, top row first) and it is laid under the interface.
+await p.evaluate(async () => { const c = document.getElementById('view'), d = document.createElement('canvas'), a = await window.grab(c.width, c.height); d.width = c.width; d.height = c.height; d.style.cssText = 'position:fixed;inset:0;width:100%;height:100%'; d.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(a), c.width, c.height), 0, 0); c.after(d) })
 await p.screenshot({ path: out }); console.log('wrote', out, Date.now() - t0, 'ms'); await b.close(); srv.close(); process.exit(bad)
