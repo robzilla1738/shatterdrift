@@ -2,13 +2,12 @@ import { createMatch, flatMap, tickMatch } from '../sim'
 import type { Hero, MapId, Match } from '../core/types'
 import { Sound } from './index'
 import type { Bus } from './mix'
+import { eyeOf, meter } from './meter'
 const MIND: Record<string, string> = { core: 'Movement, blows, interface', wild: 'Golems, Titan, cliffs, goals', amb: 'Air', cues: 'Written cues' }
 const BUSES: Bus[] = ['music', 'fx', 'voice', 'amb', 'ui'], TINT = ['#e9b44c', '#e4572e', '#f4f1de', '#7fb7a3', '#8fb8de']
 const stage = (map: MapId, hero: Hero, seed: number) => createMatch({ mode: 'war', map: { ...flatMap(), id: map }, size: 3, seed, hero, tier: 2, auto: true })
-/** The camera the fight is heard from: behind the player, looking the way they look. */
-const eyeOf = (m: Match) => { const f = m.f[m.you], x = -Math.sin(f.yaw), z = -Math.cos(f.yaw); return { p: { x: f.p.x - x * 7, y: f.p.y + 3.4, z: f.p.z - z * 7 }, d: { x, y: -0.2, z } } }
 
-/** Every sound under a button, the score's moods, a fight between bots to listen to, and `meter()`, which renders such a fight faster than real time for tools/audio/measure.mjs. */
+/** Every sound under a button, the score's moods, a fight between bots to listen to, and `meter()`, which takes whole matches through the engine for tools/audio/measure.mjs. */
 export default async function (canvas: HTMLCanvasElement, ui: HTMLElement) {
   const s = new Sound(), w = window as any, g = canvas.getContext('2d', { willReadFrequently: true })!; canvas.width = innerWidth; canvas.height = innerHeight; let fight: Match | null = null, mood = '', song = ''
   const taps = BUSES.map((b) => { const a = s.ctx.createAnalyser(); a.fftSize = 1024; s.mix.bus[b].connect(a); return a }), all = s.ctx.createAnalyser(); all.fftSize = 4096; all.smoothingTimeConstant = 0.7; s.mix.tap.connect(all); const wave = new Float32Array(1024), bins = new Uint8Array(2048)
@@ -28,15 +27,6 @@ export default async function (canvas: HTMLCanvasElement, ui: HTMLElement) {
   let last = performance.now(), owed = 0; const loop = (t: number) => { requestAnimationFrame(loop); owed += Math.min((t - last) / 1000, 0.1); last = t; for (let n = 0; owed > 1 / 60; n++) { owed -= 1 / 60; if (n < 4) void w.step(1 / 60) } }; requestAnimationFrame(loop)
   w.grab = async (W: number, H: number) => new Uint8Array(g.getImageData(0, 0, W, H).data.buffer); w.sound = s; w.stage = stage; w.tick = tickMatch; w.backend = 'canvas'; w.ready = true
 
-  /** Renders `secs` of a real bot fight through the real engine. Twelve channels come back: the master, then each bus as it reaches the master. */
-  w.meter = async (o: { map: MapId; hero: Hero; seed: number; skip: number; secs: number; clock?: number; act?: number; format?: 'ogg' | 'mp3' }) => {
-    const R = 48000, c = new OfflineAudioContext({ numberOfChannels: 12, length: Math.round(o.secs * R), sampleRate: R }), join = c.createChannelMerger(12), m = stage(o.map, o.hero, o.seed), e = new Sound({ ctx: c, format: o.format }), put = (n: AudioNode, k: number) => { const sp = c.createChannelSplitter(2), f = c.createGain(); f.channelCount = 2; f.channelCountMode = 'explicit'; n.connect(f); f.connect(sp); sp.connect(join, 0, k); sp.connect(join, 1, k + 1) }
-    c.destination.channelInterpretation = 'discrete'; join.connect(c.destination); const end = c.createGain(); put(end, 0); put(e.mix.ducks.music.node, 2); put(e.mix.ducks.fx.node, 4); put(e.mix.bus.voice, 6); put(e.mix.ducks.amb.node, 8); put(e.mix.bus.ui, 10)
-    for (let i = 0; i < o.skip * 60; i++) tickMatch(m); if (o.clock) m.clock = o.clock; await e.load(end); await e.prepare(o.map, m.f.map((f) => f.kind)); const log: string[] = [], idle = async () => { for (let n = 0; n < 2 || (e.bank.busy && n < 2000); n++) await new Promise((r) => setTimeout(r, n < 2 ? 0 : 5)) }
-    let n = 0, was = '', most = 0; const tick = async () => { tickMatch(m); for (const q of m.events) if (q.k === 'match' || q.k === 'ko') log.push(`${(n / 60).toFixed(1)} ${q.k === 'match' ? q.what + ' ' + q.x : 'ko'}`); e.hear(m, eyeOf(m), 1 / 60); const l = e.score.state.replace(/ bar.*/, ''); if (l !== was) { log.push(`${(n / 60).toFixed(1)} music ${l}`); was = l } most = Math.max(most, e.mix.voices); n++; if (e.bank.busy) await idle() }
-    const go = () => { const t = Math.ceil((n + 1) / 60 * R / 128) * 128 / R; if (t < o.secs - 0.01) void c.suspend(t).then(async () => { await tick(); go(); void c.resume() }) }; await tick(); await idle(); go(); const a = await c.startRendering()
-    w.pcm = Array.from({ length: 12 }, (_, i) => a.getChannelData(i)); return { frames: a.length, most, log }
-  }
-  /** A slice of the last render, as interleaved 32-bit floats in base64. */
-  w.slice = (at: number, n: number) => { const d = w.pcm as Float32Array[], k = Math.min(n, d[0].length - at), f = new Float32Array(k * 12); for (let c = 0; c < 12; c++) for (let i = 0; i < k; i++) f[i * 12 + c] = d[c][at + i]; const u = new Uint8Array(f.buffer); let t = ''; for (let i = 0; i < u.length; i += 32768) t += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(t) }
+  /** Whole matches, heard by tools/audio/measure.mjs. */
+  w.meter = async (o: unknown) => { const h = document.createElement('div'); document.body.append(h); s.score.stop(0); fight = null; try { return await meter(h, o as never) } finally { h.remove() } }
 }

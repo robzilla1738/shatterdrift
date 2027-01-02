@@ -1,6 +1,6 @@
 // Sera: water that comes back to the crosshair, and wind that decides where everyone ends up.
 import { type Pad } from '../core/types'
-import { type Body, type Field, type Sim, living, mid, pose, refresh, tell } from './core'
+import { hoist, type Body, type Field, type Sim, living, mid, pose, refresh, tell } from './core'
 import { blame, strike } from './blows'
 import { BLOW, lay, lean, toss } from './things'
 import { touch } from './ground'
@@ -26,7 +26,7 @@ export function sera(m: Sim, f: Body, p: Pad) {
     }
     case 'e': if (t === 5) { const z = orbOf(m, f), on = z && dot(norm(E, sub(E, z.p, f.p)), f.aim) > 0.8 && p.held & 128 ? z.p : f.p; if (m.g.below(T, on.x, on.y, on.z, 0.5, 4)) put(A, T.p); else set(A, on.x, on.y - 0.8, on.z); fire(m, f, A, set(D, 0, 1, 0), 2); lay(m, f, 'updraft', A, 2.7, D, 1.2) } return
     case 'shift':
-      if (t === 1) { way(f.dir, f, p); f.dir.y = Math.max(f.dir.y, f.grounded ? 0 : 0.12); norm(f.dir, f.dir); f.power = f.flying ? 12 : len(f.v); f.safe = Math.max(f.safe, 8); f.flying = false; f.glide = 1; f.dodges = f.mods.dodges; fire(m, f, mid(A, f), f.dir, 1) }
+      if (t === 1) { way(f.dir, f, p); const k = f.grounded || f.flying ? 1 : hoist(f); f.dir.y = Math.max(f.dir.y, f.grounded ? 0 : 0.12); norm(f.dir, f.dir); if (f.dir.y > 0) f.dir.y *= k; f.power = f.flying ? 12 : len(f.v); f.safe = Math.max(f.safe, 8); f.flying = false; if (k > 0.5) { f.glide = 1; f.dodges = f.mods.dodges } fire(m, f, mid(A, f), f.dir, 1) }
       if (t <= 10) { mul(f.v, f.dir, mix(Math.max(26, f.power), Math.max(13, f.power * 0.9), smooth(4, 10, t))); if (f.dir.y > 0.1) f.grounded = false; f.drive = true } else if (t === 11) { f.jumpT = 20; if (!f.grounded) f.v.y = Math.max(f.v.y, 2) } return
     case 'r': if (t === 14) { at(A, m, f); fire(m, f, A, f.aim, 3); const z = orbOf(m, f); if (z) z.life = 0; A.y += 1.2; lay(m, f, 'eye', A, 8.5, f.dir, 1.3) }
   }

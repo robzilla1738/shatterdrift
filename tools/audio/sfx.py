@@ -24,6 +24,7 @@ P['move'] = ('foot', {
   'slide_grass': ('body sliding fast down grass and earth, continuous rushing scrape' + LOOP, 4, 1, dict(loop=1)),
   'slide_stone': ('boots and leather sliding along stone, continuous gritty scrape' + LOOP, 4, 1, dict(loop=1)),
   'wind_rush': ('strong wind rushing past the ears while falling at high speed, flapping cloak' + LOOP, 6, 1, dict(loop=1, lvl=2)),
+  'rail_on': ('boots lock onto a magical rail of light, bright resonant shing with a small rising sweep' + DRY, .8, 3, dict(lvl=5)),
   'rail': ('gliding at speed along a magical rail of light, resonant smooth metallic shimmer and wind' + LOOP, 5, 1, dict(loop=1)),
 })
 P['hits'] = ('hit', {
@@ -49,7 +50,7 @@ P['hits'] = ('hit', {
   'fire_l': ('fireball explosion, deep whoomp, roaring flame burst, embers crackle' + BIG, 1.6, 4, {}),
   'steel_s': ('steel strikes armour, short bright metal clang with thud' + DRY, .6, 4, dict(lvl=-5)),
   'steel_l': ('giant steel war hammer smashes armour, huge ringing metal slam' + BIG, 1.5, 4, {}),
-  'void_s': ('dark energy impact, muffled reversed thump, hollow hum' + DRY, .7, 3, dict(lvl=-5)),
+  'void_s': ('dark magic hit, airy reversed whisper snaps into a hollow crack with a short ghostly ring, clear midrange' + DRY, .8, 4, dict(lvl=-5)),
   'void_l': ('dark energy implosion and burst, sucking air then hollow deep boom' + BIG, 1.8, 3, {}),
   'wall_hit': ('body slams hard into a stone wall, heavy thud, cracks spread, dust' + BIG, 1.0, 5, dict(lvl=-1)),
   'shatter': ('a body smashes straight through a stone wall, colossal crash, rock bursts to pieces, rubble falls' + BIG, 2.4, 4, dict(lvl=4)),
@@ -78,11 +79,11 @@ P['wren'] = ('hero', {
   'wren_ice': ('fan of ice shards cast forward, crystalline whisk and icy swish' + DRY, .8, 4, {}),
   'wren_rip': ('boulder torn out of the earth by magic, deep rock crack, soil and roots tear' + BIG, 1.2, 4, dict(lvl=2)),
   'wren_throw': ('huge boulder hurled, stone gauntlet smack and massive whoosh' + BIG, .9, 4, dict(lvl=2)),
-  'wren_boulder': ('huge boulder tumbling through the air, low rumbling whoosh' + LOOP, 4, 1, dict(loop=1)),
+  'wren_boulder': ('continuous heavy rock grinding and rumbling through the air, constant level' + LOOP, 4, 1, dict(loop=1)),
   'wren_pillar': ('stone pillar erupts violently from the ground, grinding rock slam upward' + BIG, 1.3, 4, dict(lvl=3)),
   'wren_crumble': ('stone pillar crumbles to rubble and dust' + DRY, 1.6, 3, dict(lvl=-3)),
   'wren_slide': ('sudden ice slide, frost races over the ground with a hissing glassy skate' + DRY, 1.0, 3, {}),
-  'wren_iceloop': ('skating fast on ice, smooth frosty hiss and fine crystalline scrape' + LOOP, 4, 1, dict(loop=1, lvl=-2)),
+  'wren_iceloop': ('continuous smooth hiss of a blade gliding over ice, constant level, no strokes' + LOOP, 4, 1, dict(loop=1, lvl=-2)),
   'wren_hand': ('a titanic stone hand bursts from the earth, enormous grinding rock, ancient magical choir like resonance, ground splits' + BIG, 2.6, 2, dict(lvl=6, st=1)),
   'wren_seize': ('giant stone fingers clench shut around something, crushing rock slam' + BIG, 1.3, 2, dict(lvl=5)),
   'wren_hurl': ('titanic stone arm hurls its target, colossal slow whoosh and thunderous release' + BIG, 1.8, 2, dict(lvl=6)),
@@ -101,7 +102,7 @@ P['vane'] = ('hero', {
   'vane_cleave': ('supersonic lightning slash, sonic boom crack and tearing thunder along a line' + BIG, 2.0, 3, dict(lvl=6, st=1)),
 })
 P['bastion'] = ('hero', {
-  'bast_swing': ('colossal steel maul swings, slow heavy low whoosh' + DRY, .7, 5, dict(lvl=-2)),
+  'bast_swing': ('huge steel war hammer swung past, coarse airy tearing whoosh with a faint metallic rattle, clear midrange' + DRY, .7, 5, dict(lvl=-2)),
   'bast_slam': ('colossal steel maul slams the ground, metal and earth shockwave' + BIG, 1.3, 4, dict(lvl=4)),
   'bast_servo': ('big robot servo motor winds up, short mechanical growl' + DRY, .6, 3, dict(lvl=-7)),
   'bast_heave': ('huge steel scoop swings upward tearing earth, heavy metal whoosh and dirt burst' + BIG, 1.0, 3, dict(lvl=2)),
@@ -110,8 +111,8 @@ P['bastion'] = ('hero', {
   'bast_wall': ('wall of crystal thrust up from the ground, grinding crystal growth and ringing slam' + BIG, 1.6, 3, dict(lvl=3)),
   'bast_wallbreak': ('crystal wall shatters into big ringing chunks' + BIG, 1.6, 3, dict(lvl=2)),
   'bast_barge': ('armoured robot charges like a train, jet boost and heavy metal rush' + BIG, 1.1, 3, dict(lvl=3)),
-  'bast_dome': ('singularity dome opens, deep gravity implosion, space bends, sub bass sweep down' + BIG, 2.2, 2, dict(lvl=6, st=1)),
-  'bast_domeloop': ('gravity field hum, deep slow throbbing bass with swirling dark particles' + LOOP, 6, 1, dict(loop=1)),
+  'bast_dome': ('singularity dome snaps open, air sucked inward, metallic space bending groan, crackling shell, deep implosion' + BIG, 2.2, 2, dict(lvl=6, st=1)),
+  'bast_domeloop': ('gravity field, slow swirling airy particles and warped metallic shimmer over a deep throbbing hum' + LOOP, 6, 1, dict(loop=1)),
   'bast_domeend': ('gravity dome collapses, sucking in then a huge bass burst' + BIG, 1.8, 2, dict(lvl=5)),
 })
 P['sera'] = ('hero', {
@@ -144,7 +145,7 @@ P['kael'] = ('hero', {
 })
 P['wild'] = ('hero', {
   'golem_wake': ('ancient stone golem awakens, slabs grind together, deep stony groan' + BIG, 2.2, 2, dict(lvl=2)),
-  'golem_step': ('single giant stone footstep, ground thud and grit' + BIG, .8, 4, {}),
+  'golem_step': ('single giant stone foot sets down, rock grinds and cracks, gravel crunch over a thud' + BIG, .8, 4, {}),
   'golem_sweep': ('huge stone arm sweeps through the air, grinding low whoosh' + BIG, 1.0, 3, dict(lvl=1)),
   'golem_slam': ('two giant stone fists slam the earth, crushing boom and rubble' + BIG, 1.4, 3, dict(lvl=5)),
   'golem_hurt': ('stone creature hurt, cracking slab and low rocky grunt' + DRY, .8, 3, dict(lvl=-2)),
@@ -164,6 +165,13 @@ P['wild'] = ('hero', {
   'crown_loop': ('golden crown of light floating, gentle choir like shimmer and bells' + LOOP, 6, 1, dict(loop=1, lvl=-3, tune='D')),
   'shard': ('small crystal shard collected, single delicate glass chime' + DRY, .6, 3, dict(lvl=-5, tune='A')),
   'camp_down': ('golem camp cleared, stone gate settles and a warm magical reward shimmer' + DRY, 1.8, 1, dict(lvl=0)),
+  'skybolt': ('lightning bolt strikes the ground right here, blinding tearing crack, sizzling earth' + BIG, 1.6, 3, dict(lvl=5)),
+  'gale': ('mighty mountain gale arrives, rising howling wind front sweeps over, grass and banners whip' + ', natural, no music, no voices', 5.0, 1, dict(lvl=0, st=1)),
+  'moontide': ('the moon pulls the world light, soft glassy choir like swell rising and shimmering, weightless magic' + ', no voices, no drums', 5.0, 1, dict(lvl=-3, st=1, tune='D')),
+  'kindle': ('ancient well flares up, deep breath of fire and light rushes upward with a warm resonant hum' + BIG, 2.4, 2, dict(lvl=1, st=1)),
+  'boon': ('blessing settles on warriors, warm deep bell and rising stone chimes' + DRY, 2.2, 1, dict(lvl=-2, st=1, tune='D')),
+  'sleeps': ('golden light folds in and goes out, soft falling shimmer and a low stone thud' + DRY, 1.8, 1, dict(lvl=-4, st=1, tune='D')),
+  'titan_rest': ('colossal titan turns back to stone, slow heavy grinding settles, last deep breath, dust and silence' + BIG, 5.0, 1, dict(lvl=6, st=1)),
   'thunder': ('rolling thunder over mountains, medium distance' + ', natural, no music', 4.5, 3, dict(lvl=2, st=1)),
 })
 U = ', clean minimal game interface sound, short, no reverb, no music'
@@ -171,18 +179,16 @@ P['ui'] = ('ui', {
   'hover': ('very soft tiny wooden tick' + U, .5, 3, dict(lvl=-9, max=.12)),
   'click': ('crisp small stone click with a soft low tap' + U, .5, 3, dict(lvl=-2, max=.2)),
   'back': ('soft low wooden tap moving down' + U, .5, 1, dict(lvl=-3, max=.3)),
-  'confirm': ('hammered dulcimer single bright note with soft stone tap' + U, .9, 1, dict(tune='D')),
   'hero': ('hero card chosen, swift cloth whoosh and a warm dulcimer chord' + U, 1.0, 1, dict(tune='D', lvl=1)),
   'lock': ('hero locked in, heavy taiko hit with bright metal ring and dulcimer' + U, 1.5, 1, dict(tune='D', lvl=4, st=1)),
   'error': ('dull muted double wooden knock' + U, .5, 1, dict(lvl=-3, max=.4)),
   'open': ('parchment and stone panel slides open, soft airy swish' + U, .5, 1, dict(lvl=-5)),
-  'close': ('parchment and stone panel slides shut, soft swish and tap' + U, .5, 1, dict(lvl=-5)),
   'count': ('single deep taiko drum hit, short' + U, .9, 1, dict(lvl=3)),
   'begin': ('great war horn blast with taiko hit, battle begins' + ', clean, no voices', 2.4, 1, dict(tune='D', lvl=6, st=1)),
   'ready': ('ability ready, tiny bright glass ping' + U, .5, 1, dict(tune='A', lvl=-6)),
   'ultready': ('ultimate ability ready, deep magical swell to a bright resonant chime' + U, 1.5, 1, dict(tune='D', lvl=2, st=1)),
   'hitmark': ('tiny sharp dry click tick' + U, .5, 2, dict(lvl=-8, max=.07)),
-  'heart': ('slow deep heartbeat, low soft thumps' + LOOP, 4, 1, dict(loop=1, lvl=-2)),
+  'heart': ('steady human heartbeat heard close, full thump with a soft woody knock' + LOOP, 4, 1, dict(loop=1, lvl=-2)),
   'offer': ('three ancient relics revealed, mystical bells and stone resonance' + U, 1.9, 1, dict(tune='D', lvl=0, st=1)),
   'bell': ('single ancient bronze bell toll, solemn' + ', clean, no voices', 3.5, 1, dict(tune='D', lvl=2, st=1)),
   'gain': ('point scored for us, short bright rising two note dulcimer' + U, .9, 1, dict(tune='D', lvl=-1)),
