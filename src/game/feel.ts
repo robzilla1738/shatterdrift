@@ -27,7 +27,7 @@ export class Feel {
         break
       }
       case 'brink': if (e.who === you || e.other === you) { arm.punch(5); this.lens(1, e.p); this.linger(0.55, 0.3) } break
-      case 'ko': if (e.who === you) { arm.punch(-2.5); arm.shake(0.35); this.buzz(0.8, 0.25) } else if (e.other === you) { arm.shake(0.8); this.buzz(1, 0.5) } break
+      case 'ko': if (e.who === you) { arm.punch(-2.5); arm.shake(0.35); this.buzz(0.8, 0.25) } else if (e.other === you) { arm.shake(0.8); this.buzz(1, 0.5); this.linger(0.4, 0.45) } break
       case 'parry': case 'deflect': case 'clash': if (e.who === you || e.other === you) { arm.punch(3); arm.shake(0.3); this.lens(0.55, e.p); this.linger(0.35, 0.14); this.buzz(0.7, 0.12) } break
       case 'wall': case 'shatter': if (e.who === you) { arm.kick(e.d, 0.35); arm.shake(clamp(e.mag / 50, 0.25, 0.9)); this.buzz(0.6, 0.2) } else if (P.set(e.p.x, e.p.y, e.p.z).distanceTo(arm.cam.position) < 12) arm.shake(0.22); break
       case 'land': if (e.who === you && e.mag > 9) { arm.kick(DOWN, clamp(e.mag / 60, 0.05, 0.4)); if (e.mag > 20) arm.shake(0.25) } break

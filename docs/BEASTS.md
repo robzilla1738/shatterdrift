@@ -36,4 +36,4 @@ Names: `relic crystal anvil wellstone_a|b|c wellhead crown shrine boon_stone|win
 
 **Look.** `?scene=beast&kind=titan&men=1`, `&pose=wake&t=1.4`, `&act=slam&actT=54`, `&v=4.4`, a strip over time with `&n=7&span=1&yaw=65&turn=0&fov=16`, `&build=small,plain,brute,elder&n=4`, `&team=0`. With effects: `?scene=fx&what=wake|titan|golem&at=tick`.
 
-Triangles (near / mid / far): golem 34k / 28k / 5k, titan 48k / 38k / 8k.
+Triangles (near / mid / far): golem 34k / 28k / 5k, titan 49k / 41k / 8k.

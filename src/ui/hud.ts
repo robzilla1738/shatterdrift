@@ -143,12 +143,13 @@ export class Hud {
         if (s.n > 1) this.moment(m, e.how, `You landed a ${MULTI[n].toLowerCase()} knock-out`, 0)
       } else if (f.kind !== 'titan' && e.who >= 0 && m.f[e.who]?.x.multi >= 3) this.moment(m, e.how, `${this.nameOf(m, e.who)} ran wild`, m.f[e.who].team)
     } else if (e.k === 'match') this.news(m, e)
+    else if (e.k === 'tandem') { if (e.who === you) this.nice('Together', `with ${this.nameOf(m, e.other)}`, '#a5f3c8'); else if (e.other === you) this.nice('Good setup', this.nameOf(m, e.who), '#a5f3c8') }
     else if (e.k === 'spike') { if (e.who === you) this.nice('Spiked', this.nameOf(m, e.other), '#ffb48a') }
     else if (e.k === 'dry') { if (e.who === you) { const t = this.tl.get(e.what as Slot); if (t) { kick(t.n, 'no'); if (e.mag) kick(this.vit, 'dry'); this.say('denied') } } }
     else if ('who' in e && e.who === you) {
       if (e.k === 'tech') this.done('tech')
       else if (e.k === 'cast' || e.k === 'fire') { const t = this.tl.get(e.what as Slot); if (t) { t.use = 0.22; flag(t.n, 'use', true) } if (e.what === 'r') this.done('ult') }
-      else if (e.k === 'parry') this.nice('Parried'); else if (e.k === 'rescue') this.nice('Saved', e.other !== undefined ? this.nameOf(m, e.other) : '', '#a5f3c8'); else if (e.k === 'level') { kick(this.lv, 'up'); this.nice(`Level ${m.f[you].level}`, '', '#ffe0a0') } 
+      else if (e.k === 'slip') this.nice('Slipped', '', '#c8ffe9'); else if (e.k === 'parry') this.nice('Parried'); else if (e.k === 'rescue') this.nice('Saved', e.other !== undefined ? this.nameOf(m, e.other) : '', '#a5f3c8'); else if (e.k === 'level') { kick(this.lv, 'up'); this.nice(`Level ${m.f[you].level}`, '', '#ffe0a0') } 
     }
   }
   private news(m: Match, e: Extract<Ev, { k: 'match' }>) {
@@ -157,7 +158,7 @@ export class Hud {
       case 'count': if (e.x > 0) { text(this.cnt, String(e.x)); flag(this.cnt, 'go', false); kick(this.cnt, 'on'); this.say('count', e.x) } break
       case 'go': text(this.cnt, 'Fight'); flag(this.cnt, 'go', true); kick(this.cnt, 'on'); this.say('go'); break
       case 'act': { const a = (e.x || m.act) as 1 | 2 | 3; this.banner(`ACT ${ROMAN[a]}`, ACT[a][0], ACT[a][1], a === 3 ? '#ff8f6a' : a === 2 ? '#a9d8ff' : '#ffd27a'); break }
-      case 'goalOpen': if (g?.kind === 'crown') this.note('crown', 'The Crown has opened', 'Stand in it alone: a point every second', '#ffd27a', 2.8); else if (g?.kind === 'shrine') this.note('shrine', 'A shrine is awake', 'Six points and a blessing for one squad', '#b9f5de'); break
+      case 'goalOpen': if (g?.kind === 'crown') this.note('crown', g.value > 1 ? 'The last Crown has opened' : 'The Crown has opened', g.value > 1 ? 'It pays double. This decides it' : 'Stand in it alone: a point every second', '#ffd27a', 2.8); else if (g?.kind === 'shrine') this.note('shrine', 'A shrine is awake', 'Six points and a blessing for one squad', '#b9f5de'); break
       case 'goalTaken': {
         if (!g) break; const nm = `${GOAL[g.kind]}${g.kind === 'well' ? ' ' + goalMark(m, g) : ''}`, here = (g.p.x - m.f[m.you].p.x) ** 2 + (g.p.z - m.f[m.you].p.z) ** 2 < (g.r + 14) ** 2
         // A well that changed hands far away is a line at the side; where you stand, it is said aloud.
@@ -179,7 +180,7 @@ export class Hud {
       case 'overtime': this.banner('ALL LEVEL', 'Overtime', 'The next point wins it.', '#ff8f6a'); this.moment(m, 'clock', 'Overtime', NOBODY); break
       case 'end': this.banner('TIME', mine ? 'Victory' : e.team === NOBODY ? 'A draw' : 'Defeat', `The ${m.map === 'hollow' ? 'Hollow' : 'Crest'} ${mine ? 'is yours' : 'will wait'}.`, hue); this.say(mine ? 'victory' : 'defeat'); break
       case 'firstKo': this.aside('broken', mine ? 'First knock-out is yours' : 'First knock-out is theirs', hue); this.moment(m, 'broken', mine ? 'Your squad struck first' : 'They struck first', e.team); break
-      case 'shutdown': this.aside('broken', mine ? 'Their streak is over, +5' : 'They ended a streak', hue); break
+      case 'shutdown': this.aside('broken', mine ? 'Their streak is over, +6' : 'They ended a streak', hue); break
       case 'multiKo': if (!mine && e.x >= 2) this.aside('broken', `${MULTI[Math.min(5, e.x)]} for them`, hue); break
     }
   }
