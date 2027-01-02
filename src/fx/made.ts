@@ -76,7 +76,7 @@ export class Made {
     const o = this.get('hand', 2); if (!o) return; const thrown = z.power === 1 && z.life - z.t < 0.72, k = thrown ? 0.7 - (z.life - z.t) : 0, rise = out(z.t / 0.24), sink = thrown ? sat((k - 0.34) / 0.36) ** 2 : 0, over = Math.sin(sat(z.t / 0.42) * 3.14159) * 0.5, curl = thrown ? 1 - out(k / 0.13) : out((z.t - 0.1) / 0.2), bow = thrown ? -0.35 + out(k / 0.16) * 1.25 - sat((k - 0.2) / 0.4) * 0.3 : -0.35 * sat((z.t - 0.35) / 0.4)
     o.position.set(z.p.x - z.dir.x * 0.25, z.p.y - 9 + 9.1 * rise + over - sink * 9, z.p.z - z.dir.z * 0.25); o.rotation.set(0, Math.atan2(z.dir.x, z.dir.z), 0); o.scale.setScalar(size); o.userData.heat = thrown ? 1.5 - k * 2 : 0.7 + 0.5 * Math.sin(z.t * 9); this.pose(o, curl, bow, 1 - curl)
   }
-  dispose() { this.root.removeFromParent() }
+  dispose() { this.root.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); if (m.isSkinnedMesh) m.skeleton.dispose() } }); this.root.removeFromParent() }
 }
 /** Standing copies of a figure at a moment, in light: what a phase dash leaves. */
 export class Ghosts {
@@ -85,11 +85,11 @@ export class Ghosts {
   leave(figure: THREE.Object3D, hue: THREE.Color, life: number, t: number) {
     const src: THREE.SkinnedMesh[] = []; figure.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && !m.userData.isInk && /_L2$/.test(m.name)) src.push(m) }); if (!src.length) figure.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && !m.userData.isInk && m.visible) src.push(m) }); if (!src.length) return
     let g = this.all[this.i]; if (!g) { const u = uniform(0) as N, c = uniform(new THREE.Color()) as N, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }), f = float(1).sub((normalWorld as N).dot(normalize(cameraPosition.sub(positionWorld))).abs()), n = (texture(air.noise, positionWorld.xy.mul(0.5).add(vec2(positionWorld.z, u))) as N).b, a = smoothstep(u.mul(1.1), u.mul(1.1).add(0.12), n.add(0.1)); m.colorNode = c.mul(smoothstep(0.42, 0.5, f).mul(1.6).add(0.35)); m.opacityNode = a.mul(u.oneMinus()).mul(smoothstep(0.3, 0.5, f).mul(0.6).add(0.3)); m.blending = THREE.AdditiveBlending; (m as any).hue = c; g = { root: new THREE.Group(), meshes: [], t: 0, life: 1, mat: m, u }; this.scene.add(g.root); this.all[this.i] = g }
-    this.i = (this.i + 1) % this.most; for (const m of g.meshes) m.removeFromParent(); g.meshes.length = 0; g.t = t; g.life = life; (g.mat as any).hue.value.copy(hue); g.root.visible = true; let sk: THREE.Skeleton | null = null
+    this.i = (this.i + 1) % this.most; g.meshes[0]?.skeleton.dispose(); for (const m of g.meshes) m.removeFromParent(); g.meshes.length = 0; g.t = t; g.life = life; (g.mat as any).hue.value.copy(hue); g.root.visible = true; let sk: THREE.Skeleton | null = null
     for (const s of src.slice(0, 7)) { if (!sk) { const from = s.skeleton; sk = new THREE.Skeleton(from.bones.map((b) => { const o = new THREE.Bone(); o.matrixWorld.copy(b.matrixWorld); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; return o }), from.boneInverses) } const m = new THREE.SkinnedMesh(s.geometry, g.mat); m.bind(sk, s.bindMatrix); m.matrixAutoUpdate = false; m.matrix.identity(); m.frustumCulled = false; m.renderOrder = 9; g.root.add(m); g.meshes.push(m) }
   }
   tick(t: number) { for (const g of this.all) if (g?.root.visible) { const k = (t - g.t) / g.life; if (k >= 1) g.root.visible = false; else g.u.value = k } }
   clear() { for (const g of this.all) if (g) g.root.visible = false }
-  dispose() { for (const g of this.all) g?.root.removeFromParent() }
+  dispose() { for (const g of this.all) if (g) { g.mat.dispose(); g.meshes[0]?.skeleton.dispose(); g.root.removeFromParent() } }
 }
 void clamp; void Fn; void max

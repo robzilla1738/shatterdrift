@@ -11,14 +11,14 @@ const FALL = 36, COYOTE = 8, BUFFER = 10, REBOUND_V = 22
 const T = touch(), T2 = touch()
 /** What a body met while moving. */
 const bump = { floor: false, fn: v3(), fhard: 0, surf: 1, wall: false, n: v3(), hard: 0, raised: false }
-const ONE = v3(), SAFE = v3(), H = v3(), A = v3(), C = v3(), D = v3(), BEFORE = v3(), GO = v3(), NIL = v3()
+const ONE = v3(), SAFE = v3(), H = v3(), A = v3(), C = v3(), D = v3(), BEFORE = v3(), GO = v3(), NIL = v3(), FROM = v3()
 
 /** Moves a body in short steps, pushing it out of whatever it meets and taking away the speed that went into it. */
 export function shift(m: Sim, f: Body, dx: number, dy: number, dz: number) {
   const b = bump, r = BODY[f.kind].r, h = BODY[f.kind].h, l = Math.sqrt(dx * dx + dy * dy + dz * dz), n = Math.floor(clamp(l / (r * 0.45), 0, 23)) + 1, g = m.g, p = f.p, e = r + 0.15
   b.floor = b.wall = b.raised = false; b.fhard = b.hard = 0
   g.gather(Math.min(p.x, p.x + dx) - e - l * 0.5, Math.min(p.y, p.y + dy) - 0.3 - l * 0.5, Math.min(p.z, p.z + dz) - e - l * 0.5, Math.max(p.x, p.x + dx) + e + l * 0.5, Math.max(p.y, p.y + dy) + h + 0.3 + l * 0.5, Math.max(p.z, p.z + dz) + e + l * 0.5)
-  set(ONE, dx / n, dy / n, dz / n); let room = l * 2 + 0.3
+  set(ONE, dx / n, dy / n, dz / n); put(FROM, p); let room = l * 2 + 0.3
   for (let i = 0; i < n; i++) {
     put(SAFE, p); p.x += ONE.x; p.y += ONE.y; p.z += ONE.z
     for (let k = 0; k < 4; k++) {
@@ -39,6 +39,9 @@ export function shift(m: Sim, f: Body, dx: number, dy: number, dz: number) {
       const left = dot(ONE, N); if (left < 0) mad(ONE, ONE, N, -left)
     }
   }
+  // Pushed farther than it moved (stone rose under it, or two things squeeze it): never through to the far side of something solid.
+  const mx = p.x - FROM.x, my = p.y - FROM.y, mz = p.z - FROM.z, far = l + 0.12, y = h * 0.5
+  if (mx * mx + my * my + mz * mz > far * far && !g.clear(FROM.x, FROM.y + y, FROM.z, p.x, p.y + y, p.z)) { put(p, FROM); b.wall = true }
   return b
 }
 export const pace = (f: Body) => RUN[f.kind] * f.mods.speed * (f.x.haste > 0 ? 1.3 : 1) * (f.x.slow > 0 ? 0.62 : 1)

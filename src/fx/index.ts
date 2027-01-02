@@ -146,6 +146,6 @@ export class Fx {
   get draws() { let n = 0; this.kit.root.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n }
   /** Wipes the air, for a new match or a cut. */
   clear() { this.kit.clear(); for (const s of this.self) if (s) { s.body.stop(); s.left.stop(); s.right.stop(); s.foot.stop(); s.linkT = 0 } for (const s of this.shots.values()) this.spare.push(s); this.shots.clear() }
-  dispose() { this.kit.lamps.dispose(); this.kit.ghosts.dispose(); this.kit.made.dispose(); this.kit.root.removeFromParent(); this.weather.dispose() }
+  dispose() { this.kit.dispose(); this.weather.dispose() }
 }
 const NONE: readonly (Figure | undefined)[] = [], V = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), L = v(), lean = (d: V3) => { const l = Math.hypot(d.x, d.y, d.z) || 1; return at(L, d.x / l * 0.5, 1, d.z / l * 0.5) }
