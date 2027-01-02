@@ -83,7 +83,8 @@ export class Hud {
   note(ic: string, title: string, sub = '', hue = WHITE, life = 2.6, loud = 1) { this.call({ key: title + sub, cls: 'nt pl', hue, life, loud, html: `<div class="ic">${icon(ic)}</div><div><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div>` }); this.say('note') }
   cry(title: string, sub = '', hue = '#ffd27a', life = 1.5, loud = 2) { this.call({ key: title + sub, cls: 'kd', hue, life, loud, html: `<b>${title}</b>${sub ? `<span>${sub}</span>` : ''}` }) }
   banner(k: string, h: string, l: string, hue = '#ffd27a') { if (this.bigT > 0) { this.bigQ.push([k, h, l, hue]); return } this.bigT = 4.2; css(this.big, '--o', hue); text($(this.big, '.k'), k); text($(this.big, '.h'), h); text($(this.big, '.l'), l); kick(this.big, 'on'); this.say('act') }
-  tip(id: string, hold = 7) { if (!this.prefs().hints || this.known.has(id) || this.hintId || this.hintGap > 0 || this.dead) return; this.hintId = id; this.hintT = hold; this.hintDone = -1; this.hintW.innerHTML = HINTS[id].replace(/\{(\w+)\}/g, (_, a) => this.cap(a) || `<b>${{ q: 'the ring buttons', r: 'your ultimate', crouch: 'Slide', alt: '', e: '' }[a as string] ?? ''}</b>`); flag(this.hint, 'done', false); flag(this.hint, 'on', true) }
+  /** Someone else is teaching. */ mute = false
+  tip(id: string, hold = 7) { if (this.mute || !this.prefs().hints || this.known.has(id) || this.hintId || this.hintGap > 0 || this.dead) return; this.hintId = id; this.hintT = hold; this.hintDone = -1; this.hintW.innerHTML = HINTS[id].replace(/\{(\w+)\}/g, (_, a) => this.cap(a) || `<b>${{ q: 'the ring buttons', r: 'your ultimate', crouch: 'Slide', alt: '', e: '' }[a as string] ?? ''}</b>`); flag(this.hint, 'done', false); flag(this.hint, 'on', true) }
   done(id: string) { if (this.known.has(id)) return; this.known.add(id); if (this.hintId === id && this.hintDone < 0) { this.hintDone = 1; flag(this.hint, 'done', true); this.say('ready') } }
 
   // ---- relics

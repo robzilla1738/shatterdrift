@@ -14,7 +14,8 @@ export class Feel {
   /** Slow motion for `s` real seconds, easing back. */
   linger(pace: number, s: number) { if (pace <= this.slowTo || this.slow < 0.05) { this.slowTo = pace; this.slow = s } }
   /** The picture dips to black and comes back: for cuts. */ blink(depth = 1) { this.dark = depth; this.darkTo = 0 }
-  private lens(power: number, at: V3) { this.e.hit(this.flash ? power : power * 0.25, P.set(at.x, at.y, at.z), this.arm.cam); if (!this.flash) this.e.lens.lines = Math.min(this.e.lens.lines, 0.3) }
+  /** Drawn lines are kept for the great blows. */
+  private lens(power: number, at: V3) { const was = this.e.lens.lines; this.e.hit(this.flash ? power : power * 0.25, P.set(at.x, at.y, at.z), this.arm.cam); this.e.lens.lines = Math.max(was, clamp((power - 0.55) * 1.8, 0, 0.8) * (this.flash ? 1 : 0.35)) }
   hear(m: Match, e: Ev) {
     const you = m.you, arm = this.arm
     switch (e.k) {

@@ -65,8 +65,9 @@ export const cloudLight = Fn(([p]: N) => {
 }) as N
 
 const layer = (dens: N, y0: N, h: N, eyeY: N, dy: N, d: N) => { // light lost along a ray through air that thins with height
-  const k = dy.div(h), a = exp(y0.sub(eyeY).div(h).clamp(-20, 6)), m = k.abs().lessThan(0.01).select(float(1), float(1).sub(exp(k.negate().clamp(-30, 30))).div(k.abs().lessThan(0.01).select(float(1), k)))
-  return dens.mul(a).mul(m).mul(d)
+  // both ends apart, each held in range, so that a high eye does not drown in far low mist
+  const k = dy.div(h), a = exp(y0.sub(eyeY).div(h).clamp(-40, 6)), b = exp(y0.sub(eyeY).sub(dy).div(h).clamp(-40, 6)), flat = k.abs().lessThan(0.01)
+  return dens.mul(flat.select(a, a.sub(b).div(flat.select(float(1), k)))).mul(d)
 }
 /** rgb = colour of the air between the eye and a world place, a = how much it covers (0..1). */
 export const fogAt = Fn(([p]: N) => {
