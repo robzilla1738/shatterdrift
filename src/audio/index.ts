@@ -84,6 +84,7 @@ export class Sound {
       case 'bounce': this.at(m, m.f[e.who] && e.mag > 6 ? 'bounce' : 'stone_s', e.p, e.who, -2); return
       case 'tech': this.at(m, 'tech', e.p, e.who); return
       case 'clash': this.at(m, 'parry', e.p, e.who); this.press(m, e.p, 4, 0.35); return
+      case 'slip': if (e.who === m.you) this.at(m, 'deflect', e.p, e.who); return
       case 'parry': this.at(m, 'parry', e.p, e.who, 1); this.press(m, e.p, 6, 0.45); this.bark(m, m.f[e.who], 'effort', 0.5); return
       case 'deflect': this.at(m, e.other === NOBODY && m.f[e.who]?.kind === 'wren' ? 'wren_throw' : 'deflect', e.p, e.who, Math.min(e.mag, 3) - 1, 1 + Math.min(e.mag, 4) * 0.04); return
       case 'freeze': this.at(m, 'freeze', e.p, e.who); return

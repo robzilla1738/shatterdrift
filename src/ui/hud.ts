@@ -126,12 +126,13 @@ export class Hud {
         if (s.n > 1) this.moment(m, e.how, `You landed a ${MULTI[n].toLowerCase()} knock-out`, 0)
       } else if (f.kind !== 'titan' && e.who >= 0 && m.f[e.who]?.x.multi >= 3) this.moment(m, e.how, `${this.nameOf(m, e.who)} ran wild`, m.f[e.who].team)
     } else if (e.k === 'match') this.news(m, e)
+    else if (e.k === 'tandem') { if (e.who === you) this.cry('Together', `with ${this.nameOf(m, e.other)}`, '#a5f3c8', 1, 1.3); else if (e.other === you) this.cry('Good setup', this.nameOf(m, e.who), '#a5f3c8', 1, 1.2) }
     else if (e.k === 'spike') { if (e.who === you) this.cry('Spiked', this.nameOf(m, e.other), '#ffb48a', 1.2, 1.6) }
     else if (e.k === 'dry') { if (e.who === you) { const t = this.tl.get(e.what as Slot); if (t) { kick(t.n, 'no'); if (e.mag) kick(this.vit, 'dry'); this.say('denied') } } }
     else if ('who' in e && e.who === you) {
       if (e.k === 'airjump') this.done('jump'); else if (e.k === 'slide') this.done('slide'); else if (e.k === 'tech') this.done('tech')
       else if (e.k === 'cast' || e.k === 'fire') { const t = this.tl.get(e.what as Slot); if (t) { t.use = 0.22; flag(t.n, 'use', true) } if (e.what === 'r') this.done('ult'); else if (e.what === 'q' || e.what === 'e' || e.what === 'alt') this.done('abilities') }
-      else if (e.k === 'parry') this.cry('Parry', '', '#ffe49c', 0.9, 1.2); else if (e.k === 'rescue') this.cry('Saved', e.other !== undefined ? this.nameOf(m, e.other) : '', '#a5f3c8', 1.4, 1.5); else if (e.k === 'level') this.cry(`Level ${m.f[you].level}`, 'Stronger in every way', '#ffe0a0', 1.5, 1.1); else if (e.k === 'step') this.done('move')
+      else if (e.k === 'slip') this.cry('Slipped', '', '#c8ffe9', 0.7, 0.8); else if (e.k === 'parry') this.cry('Parry', '', '#ffe49c', 0.9, 1.2); else if (e.k === 'rescue') this.cry('Saved', e.other !== undefined ? this.nameOf(m, e.other) : '', '#a5f3c8', 1.4, 1.5); else if (e.k === 'level') this.cry(`Level ${m.f[you].level}`, 'Stronger in every way', '#ffe0a0', 1.5, 1.1); else if (e.k === 'step') this.done('move')
     }
   }
   private news(m: Match, e: Extract<Ev, { k: 'match' }>) {
@@ -140,7 +141,7 @@ export class Hud {
       case 'count': if (e.x > 0) { text(this.cnt, String(e.x)); flag(this.cnt, 'go', false); kick(this.cnt, 'on'); this.say('count', e.x) } break
       case 'go': text(this.cnt, 'Fight'); flag(this.cnt, 'go', true); kick(this.cnt, 'on'); this.say('go'); break
       case 'act': { const a = (e.x || m.act) as 1 | 2 | 3; if (a === 1) this.bigT = Math.max(this.bigT, 1); this.banner(`ACT ${ROMAN[a]}`, ACT[a][0], ACT[a][1], a === 3 ? '#ff8f6a' : a === 2 ? '#a9d8ff' : '#ffd27a'); break }
-      case 'goalOpen': if (g?.kind === 'crown') { this.note('crown', 'The Crown has opened', 'Hold it for points', '#ffd27a', 3.2, 2); this.tip('crown') } else if (g?.kind === 'shrine') this.note('shrine', 'A shrine is awake', 'Its boon goes to one squad', '#b9f5de'); else if (g?.kind === 'titan' || g?.kind === 'anvil') this.note(g.kind, `${GOAL[g.kind]} open`, '', WHITE); break
+      case 'goalOpen': if (g?.kind === 'crown') { this.note('crown', g.value > 1 ? 'The last Crown has opened' : 'The Crown has opened', g.value > 1 ? 'It pays double. This decides it' : 'Hold it for points', '#ffd27a', 3.2, 2); this.tip('crown') } else if (g?.kind === 'shrine') this.note('shrine', 'A shrine is awake', 'Its boon goes to one squad', '#b9f5de'); else if (g?.kind === 'titan' || g?.kind === 'anvil') this.note(g.kind, `${GOAL[g.kind]} open`, '', WHITE); break
       case 'goalTaken': if (g) this.note(g.kind, `${GOAL[g.kind]}${g.kind === 'well' ? ' ' + goalMark(m, g) : ''} ${mine ? 'is yours' : 'lost'}`, mine ? g.kind === 'well' ? 'It pays while you hold it' : '' : 'Take it back', hue, 2.4, mine ? 1 : 1.2); if (g && g.kind !== 'well') this.moment(m, g.kind, `${mine ? 'Your squad' : 'They'} took ${g.kind === 'crown' ? 'the Crown' : 'a shrine'}`, e.team); if (mine) this.done('well'); break
       case 'goalContested': if (g) this.note(g.kind, `${GOAL[g.kind]}${g.kind === 'well' ? ' ' + goalMark(m, g) : ''} under attack`, '', this.teams[1], 1.8, 0.8); break
       case 'campDown': this.note('camp', mine ? 'Camp broken' : 'They broke a camp', mine ? 'Shards and levels for the squad' : '', hue, 2.2, 0.9); break

@@ -52,15 +52,15 @@ export const EL_HUE: Record<Element, string> = { stone: '#d9b98a', ice: '#9fe6ff
 
 export type RelicText = { name: string; line: string; tier: 1 | 2 | 3; active?: boolean }
 export const RELIC: Record<string, RelicText> = {
-  greaves: { name: 'Quicksilver Greaves', line: 'Slides run faster, and your second jump climbs higher.', tier: 1 },
-  leadcore: { name: 'Titan-Lead Core', line: 'You are much heavier. Blows throw you less far, and you steer a little less in the air.', tier: 1 },
-  sash: { name: 'Windrunner Sash', line: 'Carve harder through the air and ride the wind faster.', tier: 1 },
-  feather: { name: 'Feather Ballast', line: 'The ground pulls at you a fifth less.', tier: 1 },
+  greaves: { name: 'Quicksilver Greaves', line: 'Slides run faster, and whoever you slide into is tripped into the air.', tier: 1 },
+  leadcore: { name: 'Titan-Lead Core', line: 'Much heavier. Crouch as you fall: you land like a boulder and throw everyone near.', tier: 1 },
+  sash: { name: 'Windrunner Sash', line: 'Carve harder through the air. Your first blow after a wall kick, a wind or a rail throws a third harder.', tier: 1 },
+  feather: { name: 'Feather Ballast', line: 'You fall a fifth slower, and slower still while you hold jump. Fight from above.', tier: 1 },
   prism: { name: 'Shatterprism Gauntlet', line: 'Foes shatter on stone far sooner, and every hard slam bursts outward.', tier: 2 },
-  cloak: { name: 'Gale-Rebound Cloak', line: 'A second dodge in the air. Kicking off a wall heals you.', tier: 2 },
+  cloak: { name: 'Gale-Rebound Cloak', line: 'A second dodge in the air. Dodge clean through a blow and your arts return sooner.', tier: 2 },
   mantle: { name: 'Recoil Mantle', line: 'Whoever strikes you up close is thrown back by part of their own blow.', tier: 2 },
-  anklets: { name: 'Twin-Star Anklets', line: 'One more jump.', tier: 2 },
-  crown: { name: 'Hunter’s Meteor Crown', line: 'Downward blows hit a quarter harder, and time slows for the clean ones.', tier: 3 },
+  anklets: { name: 'Twin-Star Anklets', line: 'One more jump, and each blow landed in the air gives a jump and a dodge back.', tier: 2 },
+  crown: { name: 'Hunter’s Meteor Crown', line: 'Downward blows hit a quarter harder, and the ground bursts where they land.', tier: 3 },
   zeropoint: { name: 'Zero-Point Heart', line: 'Wake it to mend a third of yourself and throw everyone near you away.', tier: 3, active: true },
   horizon: { name: 'Event Horizon Knuckle', line: 'Your blows throw a tenth farther and draw life out of whoever they hit.', tier: 3 },
   engine: { name: 'Perpetual Engine', line: 'The faster you move, the faster your arts return.', tier: 3 },

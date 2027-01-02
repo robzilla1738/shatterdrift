@@ -2,7 +2,7 @@
 import { B, HEROES, TICK, type Hero, type MapData, type Match, type ModeId, type Tier } from '../core/types'
 import { apart, bounds, frozen, move } from './body'
 import { beastMind } from './beasts'
-import { fall } from './blows'
+import { RECOVER, fall } from './blows'
 import { botMind, council, mind } from './bots'
 import { type Body, type Sim, hero, idle, living, makeBody, pick, pose, refresh, revive } from './core'
 import { Ground } from './ground'
@@ -53,6 +53,7 @@ function clocks(m: Sim, f: Body) {
   if (f.grounded || f.byT < 6 || f.stance === 'rail' || f.airT * T + 0.6 < f.byT) f.byT += T
   f.aidT += T; f.comboT += T; if (f.comboT > 1.2) f.combo = 0; for (let k = 0; k < 20; k++) if (f.stale[k] > 0) f.stale[k] *= 1 - 0.06 * T
   for (const k of TIMERS) x[k] = Math.max(x[k] - T, 0); x.frozen = Math.max(x.frozen - T, -5); if (m.tick % 30 === 0 && x.chill > 0 && x.frozen <= 0) x.chill -= 0.5
+  x.rush *= 1 - RECOVER * T
   f.railCd = Math.max(f.railCd - T, 0); f.dashCd = Math.max(f.dashCd - T, 0); f.ventCd = Math.max(f.ventCd - T, 0); f.slideCd = Math.max(f.slideCd - T, 0); f.hurtT += T
   if (hero(f)) {
     const rate = T * (1 + f.mods.surge * Math.min(len(f.v), 30) / 20), c = f.cd; c.q = Math.max(c.q - rate, 0); c.e = Math.max(c.e - rate, 0); c.r = Math.max(c.r - rate, 0); c.shift = Math.max(c.shift - rate, 0); c.alt = Math.max(c.alt - rate, 0); c.relic = Math.max(c.relic - T, 0)
@@ -70,7 +71,7 @@ function clocks(m: Sim, f: Body) {
     if (f.stance === 'tumble' || f.stance === 'stun' || f.stance === 'held') { f.hook = null; pose(f, f.grounded ? 'ground' : 'air') }
   }
 }
-const TIMERS = ['slow', 'haste', 'armor', 'heavy', 'hot'] as const, WANTS = [B.ATTACK, B.ALT, B.Q, B.E, B.DODGE, B.SHIFT, B.RELIC, B.R]
+const TIMERS = ['slow', 'haste', 'armor', 'heavy', 'hot', 'gust', 'trip'] as const, WANTS = [B.ATTACK, B.ALT, B.Q, B.E, B.DODGE, B.SHIFT, B.RELIC, B.R]
 /** Answers a relic offer with the first, second or third. Call between ticks. */
 export const chooseRelic = (m: Match, who: number, k: number) => chooseRelicOf(m as Sim, (m as Sim).f[who], k)
 /** Gives the match up. */

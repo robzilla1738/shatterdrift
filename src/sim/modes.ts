@@ -9,7 +9,7 @@ import { loot } from './things'
 import { clamp, fdist2, own } from './vec'
 
 export const MATCH_SECONDS = 1800, ACT2 = 1200, ACT3 = 600, SURGE = 180
-export const POINTS = { ko: 5, shutdown: 5, camp: 5, wellEvery: 6 }
+export const POINTS = { ko: 8, shutdown: 7, camp: 5, wellEvery: 6 }
 /** The rules' own memory. Add to it freely. */
 export type Rules = { count: number; camps: number[]; drip: number; first: boolean; lead: number; minute: number; surge: boolean; relics: number; multi: { n: number; t: number }[]; over: number; x: Record<string, number>; acts: Acts; /** Where each side's points came from. */ src: Record<string, [number, number]> }
 const say = (m: Sim, what: MatchEv, team = -1, x = 0, p?: V3) => tell(m, { k: 'match', what, team, x, ...(p ? { p: own(p) } : {}) })

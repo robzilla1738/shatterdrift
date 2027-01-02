@@ -64,11 +64,12 @@ export type Ev =
   /** `cast` begins an act, `fire` is the tick it strikes or lets go; `to` is where a ray ended, `power` how charged it was (0..3). */
   | { k: 'cast' | 'fire'; who: number; what: Act; seq: number; p: V3; d: V3; to?: V3; power?: number }
   | { k: 'wall' | 'shatter' | 'tech' | 'bounce'; who: number; p: V3; d: V3; mag: number }
-  | { k: 'jump' | 'airjump' | 'walljump' | 'land' | 'slide' | 'dodge' | 'mantle' | 'step' | 'glide' | 'spawn' | 'parry' | 'deflect' | 'rescue' | 'level' | 'relic' | 'heal' | 'geyser' | 'hook' | 'break'; who: number; p: V3; mag: number; other?: number }
-  /** `brink`: this blow will very likely be the end of `other`, by `how`. `spike`: driven down in the air. `assist`: who helped. `dry`: a button pressed with nothing behind it (`mag` 0 cooling, 1 no energy). `catch`: a hand, eye or hook took hold. `gem`: picked up a shard. */
+  | { k: 'jump' | 'airjump' | 'walljump' | 'land' | 'slide' | 'dodge' | 'mantle' | 'step' | 'glide' | 'spawn' | 'parry' | 'deflect' | 'rescue' | 'level' | 'relic' | 'heal' | 'slip' | 'geyser' | 'hook' | 'break'; who: number; p: V3; mag: number; other?: number }
+  /** `slip` (above): a dodge went clean through a blow of `other`. `brink`: this blow will very likely be the end of `other`, by `how`. `spike`: driven down in the air. `assist`: who helped. `dry`: a button pressed with nothing behind it (`mag` 0 cooling, 1 no energy). `catch`: a hand, eye or hook took hold. `gem`: picked up a shard. */
   | { k: 'brink'; who: number; other: number; p: V3; d: V3; how: 'ring' | 'abyss' | 'shatter' | 'sky' | 'broken' }
   /** `clash`: two blows met and threw both back. */
-  | { k: 'spike' | 'assist' | 'catch' | 'clash' | 'freeze'; who: number; other: number; p: V3; mag: number }
+  /** `tandem`: `who` sent a foe flying that a friend, `other`, had just set up. */
+  | { k: 'spike' | 'tandem' | 'assist' | 'catch' | 'clash' | 'freeze'; who: number; other: number; p: V3; mag: number }
   | { k: 'dry' | 'gem' | 'rail' | 'railOff' | 'mend'; who: number; p: V3; mag: number; what?: Act }
   | { k: 'zone' | 'zoneEnd' | 'projEnd'; id: number; kind: string; who: number; p: V3 }
   | { k: 'match'; what: MatchEv; team: number; x: number; p?: V3 }
