@@ -45,7 +45,7 @@ export function botMind(m: Sim, f: Body, w: Mind) {
   if (o && see && far < 22) {
     sub(D, o.p, f.p); level(D, D); const want = f.hp < 25 && f.kind !== 'kael' ? WANT[f.kind] + 5 : WANT[f.kind] + BODY[o.kind].r, k = clamp((far - want) / 3, -1, 1)
     { const q = w.side * (far > want * 1.8 + 1 ? 0.3 : 0.7); set(p.go, D.x * k - D.z * q, 0, D.z * k + D.x * q) }; if (w.rush > 0) put(p.go, D); if (!hero(o) && o.act !== '' && o.actT < 40 && far < 7) set(p.go, -D.x, 0, -D.z)
-  } else { travel(m, f, w); sub(D, w.to, f.p); if (flen(D) > 1) { level(D, D); put(p.go, D) } else set(p.go, 0, 0, 0) }
+  } else { travel(m, f, w); sub(D, w.to, f.p); const l = flen(D); level(D, D); if (l > 2.6) put(p.go, D); else { const k = (l - 1.6) * 0.5, q = w.side * 0.55; set(p.go, D.x * k - D.z * q, 0, D.z * k + D.x * q) } } // Whoever holds a place paces it.
   const gl = flen(p.go); if (gl > 1) mul(p.go, p.go, 1 / gl)
   // ── aim ──
   if (o && see) { const sp = f.kind === 'vane' ? 84 : f.kind === 'sera' ? 36 : f.kind === 'wren' ? 60 : 40, t = Math.min(far / sp, 0.5); mad(C, C, o.v, t * (0.6 + 0.2 * f.tier)); mad(C, C, w.err, s.err * far * 0.1 * (o.stun > 0 ? 0.4 : 1)) } else { mad(C, mid(A, f), flen(p.go) > 0.1 ? p.go : f.aim, 20); C.y = mix(C.y, f.p.y + 1, 0.5) }
