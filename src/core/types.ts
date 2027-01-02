@@ -1,6 +1,6 @@
 // The contract every module shares. Metres, seconds, radians, +Y up; yaw 0 looks down +Z and turns toward +X. A body's place is the soles of its feet.
 // The sim (src/sim) owns Match and is the only writer; it is deterministic at 60 Hz. Everything else reads it and listens to `events`.
-import type { BufferGeometry, Object3D } from 'three/webgpu'
+import type { BufferGeometry, Camera, Object3D } from 'three/webgpu'
 export type V3 = { x: number; y: number; z: number }
 export const TICK = 1 / 60
 
@@ -112,5 +112,5 @@ export type MapData = {
   breaks: { id: string; tris: [number, number]; at: number; p: V3 }[]
 }
 /** A view of a map: added to the scene once, then updated each frame. */
-export type MapView = { root: Object3D; update(t: number, dt: number, eye: V3, m: Match | null): void; dispose(): void }
+export type MapView = { root: Object3D; /** `cam`: the camera about to draw, for leaving out what it cannot see (else the engine's last one is used). */ update(t: number, dt: number, eye: V3, m: Match | null, cam?: Camera): void; dispose(): void }
 export type Quality = 'low' | 'medium' | 'high' | 'ultra'

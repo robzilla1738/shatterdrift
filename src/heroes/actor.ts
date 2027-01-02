@@ -32,6 +32,7 @@ export class Actor {
   /** Turns the eyes' and chest's aim off for pictures. */ aiming = true
   ready = false; level = 0
   /** Places the last frame, in the world. */ readonly hand = { left: new THREE.Vector3(), right: new THREE.Vector3() }; readonly chest = new THREE.Vector3(); readonly head = new THREE.Vector3()
+  /** Bones named orbit_0.. : things that circle the body, drawn in toward the working hand by an act. */ private orbs: THREE.Object3D[] = []; private orbT = 0; private orbIn = 0; private orbC = new THREE.Vector3()
   /** 0 open, 1 shut; it blinks by itself. */ readonly lids = { v: 0 }; private nextBlink = 2
   private lookL = makeLook(); private lookR = makeLook(); private lookH = makeLook(); private bones: THREE.Bone[] = []; private lod: THREE.Object3D[][] = [[], [], []]; private clips!: Map<string, Clip>; private springs: Springs | null = null
   private T = new Float32Array(NB * 3); private scale = 1
@@ -53,6 +54,7 @@ export class Actor {
     }
     if (o.ink !== false) addInk(fig)
     const b = (n: string) => this.bones[at(n)], k = this.scale, bars: Bar[] = [{ a: b('thigh_l'), b: b('calf_l'), r: 0.088 * k }, { a: b('thigh_r'), b: b('calf_r'), r: 0.088 * k }, { a: b('calf_l'), b: b('foot_l'), r: 0.066 * k }, { a: b('calf_r'), b: b('foot_r'), r: 0.066 * k }, { a: b('pelvis'), b: b('spine_02'), r: 0.118 * k }, { a: b('spine_02'), b: b('neck_01'), r: 0.112 * k }]
+    fig.traverse((x) => { if ((x as THREE.Bone).isBone && /^orbit_\d$/.test(x.name)) this.orbs.push(x) })
     this.springs = new Springs(fig, bars); this.setLevel(0); this.ready = true; return this
   }
   /** 0 near, 1 middle, 2 far. Or call watch(eye) each frame. */
@@ -168,8 +170,17 @@ export class Actor {
     else if (f.stance === 'tumble' || (f.stance === 'dead' && !f.grounded)) { const l = Math.hypot(f.v.x, f.v.z) || 1, rate = clamp(Math.hypot(l, f.v.y) * 0.42, 2.5, 11); if (f.stop <= 0) this.tumbleA += dt * rate; const fx = (f.v.x * s + f.v.z * c) / l, rx = (f.v.x * c - f.v.z * s) / l; M.quaternion.setFromAxisAngle(tmpV.set(-fx, 0.25, rx).normalize(), this.tumbleA * 1); pivot(M, half) }
     else { if (this.tumbleA) { this.tumbleA = 0 } M.rotation.set(this.pitch, 0, this.lean); const sq = clamp(-this.dip * 0.16, -0.02, 0.06), air = !f.grounded && f.stance === 'air' ? clamp(Math.abs(f.v.y) * 0.0022, 0, 0.05) : 0; M.scale.set(1 + sq - air * 0.5, 1 - sq + air, 1 + sq - air * 0.5) }
     R.updateMatrixWorld(true); if (this.level < 2) this.springs?.update(Math.min(dt, 0.05)); else this.springs?.reset()
+    if (this.orbs.length) this.orbit(f, dt)
     const grab = (o: THREE.Vector3, b: number, y: number) => o.set(0, y, 0).applyMatrix4(B[b].matrixWorld); grab(this.hand.left, at5, 0.09); grab(this.hand.right, at6, 0.09); grab(this.chest, S3, 0.06); grab(this.head, HEAD, 0.1)
   }
+  /** Small worlds on a tilted ring: a wide slow turn at rest, tight and quick about the hands while an act runs, trailing when she darts off. */
+  private orbit(f: Fighter, dt: number) {
+    const n = this.orbs.length, w = this.wp, busy = f.act !== '' && f.act !== 'dodge', far = f.act === 'r' ? 0.95 : f.act === 'alt' ? 0.72 : busy ? 0.34 : 0.58; this.orbIn = ease(this.orbIn, busy ? 1 : 0, busy ? 16 : 4, dt); this.orbR = ease(this.orbR, far, 9, dt); this.orbT += dt * (0.9 + this.orbIn * 7)
+    const c = this.orbC, k = this.scale, hx = (w[at5 * 3] + w[at6 * 3]) / 2, hy = (w[at5 * 3 + 1] + w[at6 * 3 + 1]) / 2, hz = (w[at5 * 3 + 2] + w[at6 * 3 + 2]) / 2, h = f.act === 'r' || f.act === 'alt' ? 0 : this.orbIn * 0.75
+    tmpV.set(mix(w[S3 * 3], hx, h), mix(w[S3 * 3 + 1] - 0.1 * k, hy, h), mix(w[S3 * 3 + 2], hz, h)); if (c.distanceToSquared(tmpV) > 4 || this.orbT < 0.3) c.copy(tmpV); else c.lerp(tmpV, 1 - Math.exp(-11 * dt))
+    for (let i = 0; i < n; i++) { const a = this.orbT + i * Math.PI * 2 / n, o = this.orbs[i], r = this.orbR * k, x = Math.sin(a) * r, z = Math.cos(a) * r; o.position.set(c.x + x, c.y + x * 0.30 - z * 0.22 + Math.sin(this.orbT * 1.7 + i * 2.1) * 0.05, c.z + z); o.rotation.set(Math.sin(a) * 0.5, -a * 1.6, Math.cos(a * 0.7) * 0.6); o.updateMatrixWorld(true) }
+  }
+  private orbR = 0.58
   private fk(a: number, b: number) { const O = this.out, wq = this.wq, wp = this.wp, T = this.T; for (let i = a; i < b; i++) { const p = PARENT[i]; qmul(wq, i * 4, wq, p * 4, O, i * 4); qrot(this.q, 28, wq, p * 4, T[i * 3], T[i * 3 + 1], T[i * 3 + 2]); wp[i * 3] = wp[p * 3] + this.q[28]; wp[i * 3 + 1] = wp[p * 3 + 1] + this.q[29]; wp[i * 3 + 2] = wp[p * 3 + 2] + this.q[30] } }
   /** Puts a foot at a place by turning thigh and shin; the knee keeps its plane. */
   private leg(o: number, x: number, y: number, z: number) {

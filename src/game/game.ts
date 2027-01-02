@@ -14,6 +14,7 @@ import { Feel } from './feel'
 import { Fight } from './fight'
 import { makeFx, type FxLike } from './fx'
 import { Live } from './live'
+import { Podium } from './podium'
 import { Watch, guess } from './tier'
 import { World } from './world'
 type State = 'menu' | 'busy' | 'fight' | 'pause' | 'results'
@@ -24,7 +25,7 @@ export class Game {
   state: State = 'busy'; world: World | null = null; fight: Fight | null = null; fx: FxLike | null = null; q = new URLSearchParams(location.search)
   readonly cam = new THREE.PerspectiveCamera(50, 1, 0.1, 2600); readonly arm = new ActionCamera(this.cam); readonly input: Input; readonly ui: UI; readonly sound: Sound; readonly cast = new Cast(); readonly feel: Feel; readonly live: Live; readonly watch: Watch
   private level: Quality = 'high'; private bloom = 0.5; private dim = 0; private redraw = 0; private asked = 0; private stale = false
-  constructor(readonly engine: Engine, canvas: HTMLCanvasElement, host: HTMLElement) {
+  constructor(readonly engine: Engine, canvas: HTMLCanvasElement, private host: HTMLElement) {
     this.input = new Input(canvas); this.ui = new UI(host); this.sound = new Sound(); this.feel = new Feel(engine, this.arm, this.input); this.live = new Live(engine, this.cast, this.cam); this.watch = new Watch(engine, (q) => this.setLevel(q)); this.input.on_ = false; this.cam.layers.enable(7)
     this.input.thumbs = this.ui.thumbs; this.level = engine.quality; this.size(); addEventListener('resize', () => this.size()); this.wire(canvas); this.settle()
   }
@@ -57,16 +58,18 @@ export class Game {
       if (run !== this.asked) return; this.sound.music(''); U.show('hud', { match: f.m }); this.state = 'fight'; this.input.clear(); this.input.on_ = true; if (this.input.device !== 'touch' && !f.m.f[f.m.you].bot) this.input.lock(); this.watch.rest()
     } catch (e) { trouble('The land would not hold', 'This place could not be loaded. Check your connection, then try again.', e) }
   }
-  private endFight() { if (!this.fight) return; this.cast.leave(); this.fight = null; this.sound.leave(); this.feel.reset(); this.input.unlock(); this.input.on_ = false; this.fx?.dispose(); this.fx = null }
+  private endFight() { this.podium?.end(); if (!this.fight) return; this.cast.leave(); this.fight = null; this.sound.leave(); this.feel.reset(); this.input.unlock(); this.input.on_ = false; this.fx?.dispose(); this.fx = null }
   private async home(shot: 'title' | 'select' = 'title') { this.state = 'busy'; this.endFight(); await this.live.open(this.world!, shot, this.ui.pick.hero); this.dim = 1; this.state = 'menu'; this.sound.music('menu') }
+  private podium: Podium | null = null
   private async results() {
-    const f = this.fight!; this.state = 'busy'; this.input.on_ = false; this.input.unlock(); this.cast.leave(); await this.live.open(this.world!, 'results', f.hero, f.m); this.feel.reset(); this.dim = 1; this.ui.show('results', { match: f.m }); this.state = 'results'; const w = f.m.winner; if (w === 0) this.sound.voice(f.hero, 'win')
+    const f = this.fight!, m = f.m, U = this.ui; this.state = 'busy'; this.input.on_ = false; this.input.unlock(); this.cast.leave(); const squad = await this.live.open(this.world!, 'results', f.hero, m); this.feel.reset(); this.dim = 1; U.show('none'); this.state = 'results'; if (m.winner === 0) this.sound.voice(f.hero, 'win')
+    this.podium = new Podium(this.host, m, squad, TEAMS[U.prefs.teams], () => { this.podium = null; U.show('results', { match: m }) })
   }
   private wire(canvas: HTMLCanvasElement) {
     const U = this.ui, S = this.sound, wake = () => S.unlock(); for (const k of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(k, wake, { capture: true })
     U.on('start', (p) => void this.start(p)); U.on('restart', () => void this.start({ ...U.pick })); U.on('cue', (c) => S.ui(c.cue)); U.on('relic', (r) => this.fight?.take(r.i))
     U.on('pick', (p) => { if (this.live.shot === 'select' && this.live.shot) { const was = this.hero; void this.live.choose(p.hero); if (p.hero !== was) S.voice(p.hero, 'pick'); this.hero = p.hero } })
-    U.on('screen', (s) => { if (this.state !== 'menu') return; const want = s === 'select' ? 'select' : 'title'; if (this.live.shot !== want && (s === 'select' || s === 'title' || s === 'play')) { this.dim = 0.9; this.hero = U.pick.hero; void this.live.open(this.world!, want, U.pick.hero); S.music(want === 'select' ? 'select' : 'menu') } })
+    U.on('screen', (s) => { if (this.state === 'results' && s === 'select') { void this.home('select'); return } if (this.state !== 'menu') return; const want = s === 'select' ? 'select' : 'title'; if (this.live.shot !== want && (s === 'select' || s === 'title' || s === 'play')) { this.dim = 0.9; this.hero = U.pick.hero; void this.live.open(this.world!, want, U.pick.hero); S.music(want === 'select' ? 'select' : 'menu') } })
     U.on('pause', () => { if (this.state !== 'fight') return; this.state = 'pause'; this.redraw = 1; this.input.on_ = false; this.input.unlock(); S.ctx instanceof AudioContext && void S.ctx.suspend() })
     U.on('resume', () => { if (this.state !== 'pause') return; this.wakeUp(); this.state = 'fight'; this.input.clear(); this.input.on_ = true; if (this.input.device !== 'touch') this.input.lock() })
     U.on('quit', () => { if (this.state === 'busy') return; this.wakeUp(); void this.home() }); U.on('setting', ({ key }) => this.settle(key)); U.on('device', () => this.keys())
@@ -92,12 +95,13 @@ export class Game {
   }
   private size() { const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.engine.resize(w, h); this.redraw = 1 }
   /** One picture further. */
-  frame(dt: number) {
-    const e = this.engine, w = this.world; if (this.state === 'busy' || !w) { this.sound.frame(dt); return }
+  frame(dt: number, seen = true) {
+    this.blind = !seen; const e = this.engine, w = this.world; if (this.state === 'busy' || !w) { this.sound.frame(dt); return }
     if (this.state === 'fight') { const f = this.fight!; f.frame(dt); this.watch.frame(dt); this.draw(dt); if (f.over > 4.2) void this.results(); else if (f.over > 3.6) e.lens.fade = (f.over - 3.6) / 0.6; return }
     if (this.state === 'pause') { if (this.redraw > 0 || e.lens.blur < 0.98) { e.lens.focus = 0.4; e.lens.blur = Math.min(1, e.lens.blur + dt * 5); this.redraw -= dt; e.render(w.scene, this.cam, 0) } return }
-    this.sound.frame(dt); this.live.frame(dt); this.dim = Math.max(0, this.dim - dt * 2.4); e.lens.fade = this.dim; w.view.update((w.t += dt), dt, this.cam.position, null); this.watch.frame(dt); this.draw(dt)
+    this.sound.frame(dt); this.live.frame(dt); this.podium?.frame(dt, (i) => this.live.under(i)); this.dim = Math.max(0, this.dim - dt * 2.4); e.lens.fade = this.dim; w.view.update((w.t += dt), dt, this.cam.position, null); this.watch.frame(dt); this.draw(dt)
   }
-  private draw(dt: number) { if (this.world) this.engine.render(this.world.scene, this.cam, dt) }
+  private blind = false
+  private draw(dt: number) { if (this.world && !this.blind) this.engine.render(this.world.scene, this.cam, dt) }
   grab(w: number, h: number) { return this.engine.grab(this.world!.scene, this.cam, w, h) }
 }

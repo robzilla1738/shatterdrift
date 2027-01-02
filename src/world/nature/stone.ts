@@ -20,7 +20,7 @@ export function stoneMaterial(o: StoneOpts = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 }); m.name = 'stone'
   const moss = o.moss ?? 0.6, sc = o.scale ?? 0.42
   let n: N, p: N = positionWorld
-  if (o.copies) { m.positionNode = place(positionGeometry); n = varying(placeDir(normalGeometry)) } else n = normalWorldGeometry
+  if (o.copies) { m.positionNode = place(positionGeometry); p = varying(place(positionGeometry)); n = varying(placeDir(normalGeometry)) } else n = normalWorldGeometry
   n = normalize(n).toVar(); const vc = (o.masks === false ? vec3(1, 0, 0) : varying(attribute('color', 'vec3'))) as N
   const s = wrap(o.map ?? 'rock', p, n, sc, 0.95).toVar(), big = (texture(air.noise, p.xz.mul(0.045).add(p.y.mul(0.031))) as N).toVar(), big2 = (texture(air.noise, vec2(p.x.add(p.z), p.y).mul(0.11)) as N).toVar(), cv = o.carve?.(p, n)
   const side = vec2(p.x.add(p.z).mul(0.78), p.y.negate()), duo = (k: Surf, f: number): N => mix(texture(maps[k], side.mul(f)), texture(maps[k], p.xz.mul(f)), smoothstep(0.45, 0.75, n.y)), det = duo('face', 1.35).toVar()
