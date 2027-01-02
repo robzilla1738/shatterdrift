@@ -64,7 +64,7 @@ export class Batch {
   mesh: THREE.Mesh; data: Float32Array; private buf: THREE.InstancedInterleavedBuffer; private stride: number; private head: number; private lo = 1e9; private hi = -1; private till: Float64Array; private liveN = 0; private liveWas = 0; private ends = 0; private top = 0; readonly geo: THREE.InstancedBufferGeometry; o = 0
   constructor(shape: THREE.BufferGeometry, readonly rows: number, readonly cap: number, readonly live: number, readonly lifeAt: number) {
     this.stride = rows * 4; this.data = new Float32Array(cap * this.stride); this.till = new Float64Array(cap).fill(-1); this.head = live; this.top = live; const g = (this.geo = new THREE.InstancedBufferGeometry()); for (const k in shape.attributes) g.setAttribute(k, shape.attributes[k]); g.setIndex(shape.index); g.instanceCount = 0
-    this.buf = new THREE.InstancedInterleavedBuffer(this.data, this.stride); this.buf.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < rows; i++) g.setAttribute('a' + i, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4)); this.mesh = new THREE.Mesh(g); this.mesh.frustumCulled = false
+    this.buf = new THREE.InstancedInterleavedBuffer(this.data, this.stride); for (let i = 0; i < rows; i++) g.setAttribute('a' + i, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4)); this.mesh = new THREE.Mesh(g); this.mesh.frustumCulled = false
   }
   row(i: number): N { return attribute('a' + i, 'vec4') }
   /** Room for one that is born now and looks after itself: the lowest place whose tenant is gone, so that only the living are drawn. Returns where to write; `end` is when it is over. */

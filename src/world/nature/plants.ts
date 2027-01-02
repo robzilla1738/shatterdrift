@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { T, type N } from '../../render/tsl'
 import { air, sway } from '../../render/air'
-import { copy, Copies, Heap, LeafMaterial, lerp, maps, pal, poolLight, place, placeDir, rng, worldNormal, type Level, type Spot } from './kit'
+import { CLOSE, copy, Copies, Heap, LeafMaterial, lerp, maps, pal, poolLight, place, placeDir, rng, worldNormal, type Level, type Spot } from './kit'
 import { bendAt } from './bend'
 const { Fn, attribute, cameraPosition, float, fract, length, mix, normalGeometry, normalize, positionGeometry, smoothstep, sin, texture, uniform, uv, varying, vec2, vec3, positionWorld } = T
 type C3 = readonly [number, number, number]
@@ -59,7 +59,7 @@ export function shape(kind: PlantKind, lod: number, seed = 1): THREE.BufferGeome
   } else if (kind === 'herb') { // low broad leaves that break up the grass
     scatter(few ? 3 : far ? 7 : 16, 0.2, (x, z, a) => { const H = R(0.05, 0.2); for (let k = 0; k < 3; k++) blade(h, x, H, z, a + k * 2.1, R(-0.1, 0.5), R(0.06, 0.13) * (few ? 1.5 : 1), R(0.022, 0.036) * (few ? 1.6 : 1), GREEN, [0.15, 0.25, 0.05], 0.2, 0.5, 0.8, 1) })
   } else if (kind === 'tuft') { // short turf for ledges and the tops of stones
-    scatter(far ? 9 : 30, 0.17, (x, z, a) => blade(h, x, -0.02, z, a + R(-0.7, 0.7), R(0.95, 1.5), R(0.12, 0.3), far ? 0.011 : 0.0055, [0.035, 0.055, 0.010], mixC([0.16, 0.21, 0.035], [0.30, 0.33, 0.07], R(0, 1)), 0.25, R(0.5, 1.3), 0.8, far ? 1 : 3))
+    scatter(few ? 4 : far ? 9 : 30, 0.17, (x, z, a) => blade(h, x, -0.02, z, a + R(-0.7, 0.7), R(0.95, 1.5), R(0.12, 0.3), few ? 0.024 : far ? 0.011 : 0.0055, [0.035, 0.055, 0.010], mixC([0.16, 0.21, 0.035], [0.30, 0.33, 0.07], R(0, 1)), 0.25, R(0.5, 1.3), 0.8, far ? 1 : 3))
   } else if (kind === 'seed') { // tall grass in seed
     scatter(few ? 3 : far ? 5 : 9, 0.2, (x, z, a) => { const H = R(0.62, 1.0), lx = Math.cos(a) * R(0.05, 0.25), lz = Math.sin(a) * R(0.05, 0.25), t = stem(h, x, z, 0, H, lx, lz, 0.0032, PALE, [0.34, 0.30, 0.12], 1, !far), m = far ? 2 : 9; for (let k = 0; k < m; k++) { const f = k / m, y = t[1] - 0.02 + f * 0.17, w = (far ? 0.016 : 0.010) * (1 - f * 0.5), an = k * 2.4; blade(h, t[0] + lx * 0.3 * f, y, t[2] + lz * 0.3 * f, an, 1.1, far ? 0.09 : 0.035, w, [0.26, 0.21, 0.08], [0.48, 0.42, 0.20], 1, 0.1, 0.6, 1) } for (let k = 0; k < 2; k++) blade(h, x, 0, z, a + k * 3, 1.2, R(0.3, 0.5), 0.006, GREEN, PALE, 0.3, 0.9, 0.6, far ? 1 : 3) })
   } else if (kind === 'mushroom') { // lanterns of the dark: pale stems, caps that burn from within
@@ -108,6 +108,6 @@ function sheet() {
 const SHEETED: PlantKind[] = ['fern', 'shrub', 'ivy'], CAST: PlantKind[] = ['shrub', 'fern', 'lupin', 'heather']
 /** Strews one kind of plant at given spots. */
 export function plants(kind: PlantKind, spots: Spot[], q: Level, seed = 1) {
-  far.value = q.plantFar; const mat = SHEETED.includes(kind) ? sheet() : flowers(), cast = CAST.includes(kind) && q.shadowPlants, n = kind === 'shrub' ? 11 : kind === 'daisy' ? 6.5 : 4.5, thin = /^(daisy|buttercup|lupin|heather|herb|seed|bell)$/.test(kind) && spots.length > 60
-  return new Copies([{ geo: shape(kind, 0, seed), mat, to: n, cast }, { geo: shape(kind, 1, seed), mat, to: thin ? 11 : q.plantFar, cast: cast && kind === 'shrub' }, ...(thin ? [{ geo: shape(kind, 2, seed), mat, to: q.plantFar }] : [])], spots, 4, 2, SHEETED.includes(kind) ? 1e9 : THIN)
+  far.value = q.plantFar; const mat = SHEETED.includes(kind) ? sheet() : flowers(), cast = CAST.includes(kind) && q.shadowPlants, n = kind === 'shrub' ? 11 : kind === 'daisy' ? 6.5 : 4.5, thin = /^(daisy|buttercup|lupin|heather|herb|seed|bell|tuft)$/.test(kind) && spots.length > 60
+  return new Copies([{ geo: shape(kind, 0, seed), mat, to: n, cast: false, also: cast ? [{ geo: shape(kind, 1, seed), on: [CLOSE] }] : [] }, { geo: shape(kind, 1, seed), mat, to: thin ? 11 : q.plantFar, cast: cast && kind === 'shrub' }, ...(thin ? [{ geo: shape(kind, 2, seed), mat, to: q.plantFar }] : [])], spots, 4, 2, SHEETED.includes(kind) ? 1e9 : THIN)
 }

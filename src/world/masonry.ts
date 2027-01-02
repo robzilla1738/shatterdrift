@@ -1,6 +1,7 @@
 // Hewn titan stone: chipped blocks, kerbs and slabs with room for carved signs. All of it wears `boneMaterial`, so many blocks become one mesh.
 import * as THREE from 'three/webgpu'
 import { noise2, rng } from './nature/chance'
+import { lean } from '../render/lean'
 export type Hew = { /** Whole width, height, depth. */ size: [number, number, number]; seed?: number; /** Metres between points. */ grid?: number; /** How round the edges are. */ bevel?: number; /** Corners broken away, 0..1. */ worn?: number; /** Carved panel on the faces toward +z and -z: width and height as shares of the face. */ sign?: [number, number]; /** Wider at the foot. */ taper?: number }
 const key = (x: number, y: number, z: number) => `${Math.round(x * 500)},${Math.round(y * 500)},${Math.round(z * 500)}`
 /** A block standing on y = 0 about the middle of its foot. */
@@ -46,5 +47,6 @@ export function ruin(W: number, H: number, D: number, seed: number, grid = 0.3, 
 
 /** Joins by area, `size` metres a side, so what is out of sight (or out of a shadow map) costs nothing. */
 export function joinNear(l: THREE.BufferGeometry[], size = 40) {
+  size *= lean.join
   const by = new Map<string, THREE.BufferGeometry[]>(); for (const g of l) { g.computeBoundingSphere(); const c = g.boundingSphere!.center, k = `${Math.floor(c.x / size)},${Math.floor(c.z / size)}`, a = by.get(k); if (a) a.push(g); else by.set(k, [g]) } return [...by.values()].map(join)
 }

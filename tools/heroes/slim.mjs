@@ -3,17 +3,23 @@
 import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'; import { prune } from '@gltf-transform/functions'; import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer'; import fs from 'node:fs'
 const [src, out, s1 = 0.4, s2 = 0.14] = process.argv.slice(2), share = [1, +s1, +s2]; await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready])
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder }), doc = await io.read(src), root = doc.getRoot(), nodes = new Map(root.listNodes().filter((n) => n.getMesh()).map((n) => [n.getName(), n])), sizes = [0, 0, 0], was = [0, 0, 0]
-const keep = { eye: 2.4, skin: 1.25, glow: 1, glowl: 1, crystal: 1.4, tree: 1 }, slack = [0, 0.02, 0.08]
+// A figure without eyes of their own has them among its crystals, small and seen from everywhere: what glows stays whole there
+const beast = ![...nodes.keys()].some((n) => n.endsWith('_eye_L0')), burns = (m) => beast && /^(glow|crystal)/.test(m), keep = beast ? { glow: 9, glowl: 9, crystal: 9 } : { eye: 2.4, skin: 1.25, crystal: 1.4 }, slack = [0, 0.02, 0.08]
+// points close to what glows stay where they are, or the face would close over a beast's sunken eyes
+const near = 0.06, lit = new Set(), cell = (x, y, z) => `${Math.floor(x / near)},${Math.floor(y / near)},${Math.floor(z / near)}`
+if (beast) for (const [name, node] of nodes) if (/_(glowl?|crystal)_L0$/.test(name)) { const P = node.getMesh().listPrimitives()[0].getAttribute('POSITION'), t = []; for (let i = 0; i < P.getCount(); i++) { P.getElement(i, t); for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) lit.add(cell(t[0] + x * near, t[1] + y * near, t[2] + z * near)) } }
 for (const [name, node] of nodes) {
   if (!name.endsWith('_L0')) continue; const base = name.slice(0, -3), mat = base.split('_').pop(), p = node.getMesh().listPrimitives()[0], idx = [new Uint32Array(p.getIndices().getArray())], sem = p.listSemantics(), at = Object.fromEntries(sem.map((s) => [s, p.getAttribute(s)])), n = at.POSITION.getCount(), P = at.POSITION, pos = new Float32Array(n * 3), t = []
   for (let i = 0; i < n; i++) pos.set(P.getElement(i, t), i * 3)
   const nor = at.NORMAL, uv = at.TEXCOORD_0, J = at.JOINTS_0, W = at.WEIGHTS_0, a = new Float32Array(n * 8), q = [], w = []
   for (let i = 0; i < n; i++) { nor.getElement(i, t); uv.getElement(i, q); a.set([t[0], t[1], t[2], q[0] * 8, q[1] * 8], i * 8); if (J) { J.getElement(i, t); W.getElement(i, w); for (let k = 0; k < 3; k++) { let x = 0; for (let c = 0; c < 4; c++) { const h = Math.sin((t[c] + 1) * (12.9898 + k * 37.719)) * 43758.5453; x += w[c] * (h - Math.floor(h)) } a[i * 8 + 5 + k] = x } } }
+  const lock = burns(mat) ? null : Uint8Array.from({ length: n }, (_, i) => +lit.has(cell(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])))
+  if (process.env.SAY) console.log(base, 'locked', lock?.reduce((a, b) => a + b, 0), 'of', n)
   for (let l = 1; l < 3; l++) {
     const old = nodes.get(`${base}_L${l}`).getMesh().listPrimitives()[0], goal = Math.round(idx[0].length / 3 * Math.min(1, share[l] * (keep[mat] ?? 1))) * 3
     if (mat === 'leaf' || mat === 'tree') { // leaves are chosen blade by blade already; only find the same points again
       const find = new Map(), key = (g, i) => [...g.getAttribute('POSITION').getElement(i, []), ...g.getAttribute('NORMAL').getElement(i, []), ...g.getAttribute('TEXCOORD_0').getElement(i, [])].map((x) => x.toFixed(4)).join(); for (let i = 0; i < n; i++) find.set(key(p, i), i); const o = old.getIndices().getArray(), r = new Uint32Array(o.length); let bad = 0; for (let i = 0; i < o.length; i++) { const v = find.get(key(old, o[i])); if (v === undefined) bad++; r[i] = v ?? 0 } if (bad) console.log('  lost points', base, l, bad); idx[l] = r; if (!bad) continue }
-    idx[l] = MeshoptSimplifier.simplifyWithAttributes(idx[0], pos, 3, a, 8, l === 1 ? [0.22, 0.22, 0.22, 0.16, 0.16, 0.25, 0.25, 0.25] : [0.1, 0.1, 0.1, 0.06, 0.06, 0.12, 0.12, 0.12], null, Math.max(goal, 36), slack[l], l === 2 ? ['Permissive', 'Prune'] : ['Permissive'])[0]
+    idx[l] = MeshoptSimplifier.simplifyWithAttributes(idx[0], pos, 3, a, 8, l === 1 ? [0.22, 0.22, 0.22, 0.16, 0.16, 0.25, 0.25, 0.25] : [0.1, 0.1, 0.1, 0.06, 0.06, 0.12, 0.12, 0.12], lock, Math.max(goal, 36), burns(mat) ? 0.004 * l : slack[l], l === 2 && !burns(mat) ? ['Permissive', 'Prune'] : ['Permissive'])[0]
   }
   // far points first, then middle, then near, each in the order its triangles ask for them
   const map = new Int32Array(n).fill(-1), use = []; for (let l = 2; l >= 0; l--) { idx[l] = reorder(idx[l]); for (const v of idx[l]) if (map[v] < 0) { map[v] = use.length; use.push(v) } }

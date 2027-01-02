@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { Quality } from '../../core/types'
-import { Copies, FAR, LEVELS, MID, NEAR, noise2, SMALL, Spot, frustumOf, onlySmall, loadKit, rng, stones, type Area, type Level, type Mask } from './kit'
+import { Copies, FAR, LEVELS, MID, NEAR, noise2, SMALL, Spot, frustumOf, onlySmall, loadKit, rng, STAND, stones, type Area, type Level, type Mask } from './kit'
 import { fine, stoneMaterial, type StoneOpts } from './stone'
 import { Terrain, type TerrainOpts } from './terrain'
 import { Grass, type GrassOpts } from './grass'
@@ -36,7 +36,7 @@ export class Nature {
     if (!name.startsWith('col')) for (const s of spots) this.keepOut(s.x, s.z, s.s * wide)
     if (solid) for (const s of spots) { if (typeof solid === 'function' && !solid(s)) continue; const m = new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s.yaw, 0)), new THREE.Vector3(s.s, s.s, s.s)); this.solids.push({ g: k[2].geo, m, surf: 1 }) }
     if ((o.moss ?? 0.6) > 0.25 && !/^(col|stone|slab)/.test(name)) this.turf(k[1].geo, spots, o.moss ?? 0.6)
-    const f = name.startsWith('col') ? 0.5 : name.startsWith('stone') ? 0.5 : 0.85; return this.own(new Copies(full ? [{ geo: k[0].geo, mat, to: 1e4, cast: false }] : [{ geo: k[0].geo, mat, to: R * f, cast: true }, { geo: k[1].geo, mat, to: R * f * (name.startsWith('col') ? 2.6 : 1.9), cast: true }, { geo: k[2].geo, mat, to: name.startsWith('stone') ? R * 4 : 1e4, cast: !name.startsWith('stone') }], spots, 5, 12), name)
+    const f = name.startsWith('col') ? 0.5 : name.startsWith('stone') ? 0.5 : 0.85; return this.own(new Copies(full ? [{ geo: k[0].geo, mat, to: 1e4, cast: false }] : [{ geo: k[0].geo, mat, to: R * f, cast: true, also: [{ geo: k[1].geo, on: [STAND] }] }, { geo: k[1].geo, mat, to: R * f * (name.startsWith('col') ? 2.6 : 1.9), cast: true }, { geo: k[2].geo, mat, to: name.startsWith('stone') ? R * 4 : 1e4, cast: !name.startsWith('stone') }], spots, 5, 12), name)
   }
   /** Strews a kind over an area: `density` per square metre where the mask is 1. Plants keep to ground that bears grass unless `bare`. */
   scatter(kind: PlantKind | 'fir', mask: Mask, density: number, area: Area = this.land.area, o: { size?: [number, number]; seed?: number; bare?: boolean; gap?: number; clump?: number } = {}) { const s = this.spots(mask, density * (kind === 'fir' ? 1 : this.q.plants), area, { ...o, lean: kind === 'fir' ? 0 : 0.6, sink: kind === 'fir' ? 0.1 : 0.01, bare: o.bare ?? kind === 'fir' }); return this.plant(kind, s) }

@@ -7,7 +7,7 @@ import { T as N } from '../render/tsl'
 import { BONES, NB, PARENT, PP, at, blend, loadClips, makePose, sample, type Clip } from './clips'
 import { IDLE, SHOW, WIN, playOf, type Play } from './moves'
 import { Springs, type Bar } from './springs'
-import { lean } from '../render/lean'
+import { lean, mirrored } from '../render/lean'
 import { CASTS, CASTS_MID, around, fold, outline, shade } from './thrift'
 import { Face } from './face'
 import { clamp, ease, mix, qaxis, qdiv, qmix, qmul, qrot, qswing, step, wrap } from './math'
@@ -74,13 +74,15 @@ export class Actor {
       if (o.ink !== false) for (const m of meshes) if (m.morphTargetInfluences && !m.userData.noInk) { m.userData.ink.width ??= 2.7; for (const h of addInk(m)) h.layers.set(7); m.userData.noInk = true } // a face that moves takes its line along
       if (o.ink !== false) for (let l = 0; l < 3; l++) { const s = outline(`${k} L${l}`, this.lod[l] as THREE.SkinnedMesh[], dress(k, 'cloth', map), this.look); if (s) { if (l === 2) this.line = s; this.lod[l].push(s) } }
       this.dark = shade(k, far, this.look); this.lod[2] = [...this.lod[2].filter((m) => !soft.includes(m as THREE.SkinnedMesh)), ...fold(`${k}_soft_L2`, soft, dress(k, 'cloth', map), this.look)]
+      if (lean.detail < 0.5) { const mid = (this.lod[1] as THREE.SkinnedMesh[]).filter((m) => !m.userData.isInk && SOFT.has(of(m)) && !(of(m) === 'hair' && EMBER[k])); this.lod[1] = [...this.lod[1].filter((m) => !mid.includes(m as THREE.SkinnedMesh)), ...fold(`${k}_soft_L1`, mid, dress(k, 'cloth', map), this.look)] }
       const H = BODY[k].h; for (const m of [...this.lod.flat(), this.dark] as THREE.SkinnedMesh[]) around(m, H * 0.55, H * 1.15 + 0.4) }
     const b = (n: string) => this.bones[at(n)], k = this.scale, bars: Bar[] = [{ a: b('thigh_l'), b: b('calf_l'), r: 0.088 * k }, { a: b('thigh_r'), b: b('calf_r'), r: 0.088 * k }, { a: b('calf_l'), b: b('foot_l'), r: 0.066 * k }, { a: b('calf_r'), b: b('foot_r'), r: 0.066 * k }, { a: b('pelvis'), b: b('spine_02'), r: 0.118 * k }, { a: b('spine_02'), b: b('neck_01'), r: 0.112 * k }]
     fig.traverse((x) => { if ((x as THREE.Bone).isBone && /^orbit_\d$/.test(x.name)) this.orbs.push(x) })
-    this.springs = new Springs(fig, bars); this.setLevel(0); this.ready = true; return this
+    this.springs = new Springs(fig, bars); this.setLevel(0); mirrored.add(this.glass); this.ready = true; return this
   }
   /** 0 near, 1 middle, 2 far. Or call watch(eye) each frame. */
   setLevel(l: number) { this.level = l; this.lod.forEach((ms, i) => ms.forEach((m) => (m.visible = i === l))) }
+  /** Its lightest shape for the mirror, and back. */ protected glass = (on: boolean) => { if (this.level < 2 && this.root.visible) { const l = this.level; this.setLevel(on ? 2 : l); this.level = l } }
   watch(eye: THREE.Vector3, fov = 60) { const m = eye.distanceTo(this.root.position), d = m * fov / 60 / lean.detail, l = this.level, n = d > (l === 2 ? 22 : 25) ? 2 : d > (l >= 1 ? 7 : 8.5) ? 1 : 0; if (n !== l) this.setLevel(n); this.far(m, d) }
   protected dark: THREE.SkinnedMesh | null = null; protected line: THREE.SkinnedMesh | null = null
   /** Far figures lose first the line, then the near shadow map, then the shadow. */
@@ -248,7 +250,7 @@ export class Actor {
     const ca = clamp((l1 * l1 + r * r - l2 * l2) / (2 * l1 * r), -1, 1), sa = Math.sqrt(1 - ca * ca), ux = dx * ca + px * sa, uy = dy * ca + py * sa, uz = dz * ca + pz * sa; qrot(q, 0, wq, a * 4, 0, 1, 0); qswing(q, 4, q[0], q[1], q[2], ux, uy, uz); qmul(q, 8, q, 4, wq, a * 4); for (let i = 0; i < 4; i++) wq[a * 4 + i] = q[8 + i]; qdiv(O, a * 4, wq, PEL * 4, wq, a * 4); this.fk(b, b + 1)
     const ex = ax + dx * r - wp[b * 3], ey = ay + dy * r - wp[b * 3 + 1], ez = az + dz * r - wp[b * 3 + 2], el = Math.hypot(ex, ey, ez) || 1; qrot(q, 0, wq, b * 4, 0, 1, 0); qswing(q, 4, q[0], q[1], q[2], ex / el, ey / el, ez / el); qmul(q, 8, q, 4, wq, b * 4); for (let i = 0; i < 4; i++) wq[b * 4 + i] = q[8 + i]; qdiv(O, b * 4, wq, a * 4, wq, b * 4); qdiv(O, c * 4, wq, b * 4, foot, 0); this.fk(c, c + 2)
   }
-  dispose() { this.root.removeFromParent(); this.lod.flat().forEach((m) => (m as THREE.SkinnedMesh).skeleton?.dispose()) }
+  dispose() { mirrored.delete(this.glass); this.root.removeFromParent(); this.lod.flat().forEach((m) => (m as THREE.SkinnedMesh).skeleton?.dispose()) }
 }
 export { SHOW, WIN }
 export type { Play }

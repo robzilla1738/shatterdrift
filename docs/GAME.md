@@ -22,11 +22,13 @@ Order in a frame: `view.step` (and after every tick `fx.hear`, `cast.hear`, `sou
 
 ## Speed
 
-- **What is asked of the card**: `node tools/count.mjs "map=crest&size=3&q=high&seed=5" 960x540 900 7 13` walks through a bot match without drawing it and prints triangles and draws (median, 95 in 100, most) with who asked for them; `MAPS=1` splits the shadow maps, `PARTS=1` times the parts, `CPU=60` gives true processor time a frame and its heaviest functions.
+- **What is asked of the card**: `node tools/count.mjs "map=crest&size=3&q=high&seed=5" 960x540 900 7 13` walks through a bot match without drawing it and prints triangles and draws (median, 95 in 100, most) with who asked for them; `MAPS=1` splits the shadow maps, `PARTS=1` times the parts, `CPU=60` gives true processor time a frame and its heaviest functions. It also lists what was uploaded and every shader written in the middle of play (there should be none).
 - **`render/lean.ts`**: how sparing to be now. Bodies, plants, stones, grass and shadow maps read it every frame, so a lower level helps in the middle of a match; the rest of the level (fewer plants, no mirror) comes with the next place loaded.
 - **`render/pace.ts`** finds the size of the 3D picture. It judges half a second at a time by the middle half of its frames, jumps straight to the size that should fit, gives the pixels back if smaller did not help, and doubles its wait after every failed try for more. `tier.ts` guesses the level from the card's name and steps down when `pace.stuck` says size alone is not enough; if a level less does not help either (a 30 Hz screen), the level is given back.
 - **Figures** (`heroes/thrift.ts`): one line round all parts, one dark body for the shadow maps (made of the far shape), soft parts joined from about 22 m. A new part needs nothing; give it `noInk` to leave it unlined.
 - **Shaders**: `Engine.warm` shows every hidden thing for one picture of one triangle each, shadow maps too, before the curtain rises. Add to the scene before it runs whatever may appear later, or pass it as `off`.
+- **Buffers**: never mark one `DynamicDrawUsage`; three then sends it anew for every picture, changed or not (that was 1 to 2 MB a frame). Set `needsUpdate` and a range instead.
+- **Stand-ins**: copies may bring lighter shapes for the sun's maps and the mirror (`also` in `nature/kit.ts`, layers STAND, CLOSE, MIDDLE, WIDE); figures show the mirror their lightest level (`mirrored` in `render/lean.ts`).
 - **Interface**: never ask for layout (`offsetWidth`, `getBoundingClientRect`) in a frame; `kick` in `ui/dom.ts` restarts animations without it.
 
 ## Driving it

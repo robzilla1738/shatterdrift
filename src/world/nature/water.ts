@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { T, type N } from '../../render/tsl'
-import { turn } from '../../render/lean'
+import { mirrored, turn } from '../../render/lean'
 import { air } from '../../render/air'
-import { pal, SMALL, type Area, type Level, type Mask } from './kit'
+import { NEAR, pal, SMALL, STAND, type Area, type Level, type Mask } from './kit'
 import type { Terrain } from './terrain'
 export { brook } from './brook'
 const { Fn, attribute, cameraPosition, exp, float, fract, length, max, mix, normalize, positionWorld, reflect, reflector, sin, smoothstep, texture, varying, vec2, vec3, vec4, Loop } = T
@@ -16,7 +16,7 @@ export function makeWater(o: WaterOpts, q: Level) {
   const root = new THREE.Group(), my = o.mirrorY ?? (cnt ? sum / cnt : 0), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }); m.name = 'water'
   const wd = varying(attribute('wd', 'vec3')) as N, p = positionWorld as N, t = air.time as N
   // Ripples hide that the mirror now and then shows the frame before.
-  let mirror: N = null; if (q.reflect) { mirror = reflector({ resolutionScale: q.reflect, bounces: false, generateMipmaps: false }); mirror.target.rotateX(-Math.PI / 2); mirror.target.position.y = my; root.add(mirror.target); const base = mirror.reflector, get = base.getVirtualCamera.bind(base); base.getVirtualCamera = (c: THREE.Camera) => { const v = get(c); v.layers.disable(SMALL); return v }; const draw = base.updateBefore.bind(base); let last = -9; base.updateBefore = (f: any) => { if (turn.busy && f.frameId - last < 3) return; last = f.frameId; return draw(f) } }
+  let mirror: N = null; if (q.reflect) { mirror = reflector({ resolutionScale: q.reflect, bounces: false, generateMipmaps: false }); mirror.target.rotateX(-Math.PI / 2); mirror.target.position.y = my; root.add(mirror.target); const base = mirror.reflector, get = base.getVirtualCamera.bind(base); base.getVirtualCamera = (c: THREE.Camera) => { const v = get(c); v.layers.disable(SMALL); v.layers.disable(NEAR); v.layers.enable(STAND); return v }; const draw = base.updateBefore.bind(base); let last = -9; base.updateBefore = (f: any) => { if (f.frameId - last < (turn.busy ? 4 : 2)) return; last = f.frameId; for (const m of mirrored) m(true); try { return draw(f) } finally { for (const m of mirrored) m(false) } } }
   // Ripples ride the flow in two fading phases, so they never stretch.
   const hgt = Fn(([u]: N) => { const fl = wd.yz, a = fract(t.mul(0.35)), b = fract(t.mul(0.35).add(0.5)), w = a.sub(0.5).abs().mul(2), A1 = u.sub(fl.mul(a.mul(2.8))), B1 = u.sub(fl.mul(b.mul(2.8))).add(0.37), sm = (k: N) => { const n = texture(air.noise, k.mul(0.1)).level(2) as N, n2 = texture(air.noise, k.mul(0.3).add(t.mul(0.012))).level(1) as N; return n.b.mul(0.55).add(n2.b.mul(0.3)).add(n2.a.mul(0.06)) }; return mix(sm(A1), sm(B1), w) }) as N
   m.colorNode = Fn(() => {

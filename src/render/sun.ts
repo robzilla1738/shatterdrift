@@ -18,7 +18,7 @@ class SunShadowNode extends THREE.ShadowBaseNode {
   constructor(light: THREE.DirectionalLight, rings: Ring[]) {
     super(light)
     for (const ring of rings) {
-      const lamp = new Lamp(), sh = light.shadow.clone() as THREE.DirectionalLightShadow, c = sh.camera; c.left = c.bottom = -ring.half; c.right = c.top = ring.half; c.near = 1; c.far = 420; c.updateProjectionMatrix(); for (const l of ring.half > 100 ? [4, 6] : ring.half < 20 ? [5, 7, 8] : [4, 5, 6, 8, 9]) c.layers.enable(l) // nature's layers: 5 near shapes, 4 middle, 6 far, 7 small things; 8 and 9 bodies, which the widest map leaves out
+      const lamp = new Lamp(), sh = light.shadow.clone() as THREE.DirectionalLightShadow, c = sh.camera; c.left = c.bottom = -ring.half; c.right = c.top = ring.half; c.near = 1; c.far = 420; c.updateProjectionMatrix(); for (const l of ring.half > 100 ? [4, 6, 12] : ring.half < 20 ? [5, 7, 8, 11] : [4, 6, 8, 9, 10]) c.layers.enable(l) // nature's layers: 5 near shapes, 4 middle, 6 far, 7 small things, 10 to 12 lighter stand-ins; 8 and 9 bodies, which the widest map leaves out
       sh.mapSize.set(ring.size, ring.size); sh.bias = ring.bias; sh.normalBias = ring.nbias; sh.radius = ring.soft; sh.autoUpdate = false; sh.needsUpdate = true; lamp.shadow = sh; lamp.name = `sun ${ring.half}`
       this.parts.push({ lamp, ring, node: shadow(lamp, sh), at: uniform(new THREE.Vector3(1e6, 0, 0)).setGroup(renderGroup), c: new THREE.Vector3(1e6, 0, 0), wait: 0 })
     }
