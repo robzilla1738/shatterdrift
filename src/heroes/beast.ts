@@ -69,7 +69,7 @@ export class Beast extends Actor {
     if (!big) { const n = this.build || (f.name.startsWith('E') ? 'elder' : (['plain', 'brute', 'small'] as const)[f.id % 3]); this.cur = BUILD[n] }
     // ── the body's state
     const dead = f.stance === 'dead'; let acting = false
-    if (!dead && (this.dead || this.born)) { if (this.dead || !this.first || f.safe > 30 || ((f as any).age ?? 99) < 60) { const tame = big && f.team < 2; if (this.anim.has('wake')) { this.mode = ''; this.go(tame ? 'kneel' : 'wake', tame ? 0.45 : 0) } } this.born = this.first = false } this.dead = dead
+    if (!dead && (this.dead || this.born)) { if (this.dead || !this.first || f.safe > 30 || ((f as any).age ?? 99) < 1) { const tame = big && f.team < 2; if (this.anim.has('wake')) { this.mode = ''; this.go(tame ? 'kneel' : 'wake', tame ? 0.45 : 0) } } this.born = this.first = false } this.dead = dead
     const A = this.pose ? null : f.act ? HIT[this.b][f.act] : null, mv = A ? moveOf(f.kind, f.act, f.seq) : null, asleep = this.mode === 'wake' || this.mode === 'kneel'
     if (this.pose) { this.go('pose ' + this.pose, 0.3); this.at += d; this.play(P, this.pose, this.at, /^(idle|walk|run|command)/.test(this.pose)) }
     else if (dead) { this.go('crumble', 0.12); this.at += d; this.play(P, 'crumble', this.at, false) }

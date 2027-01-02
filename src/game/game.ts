@@ -43,7 +43,7 @@ export class Game {
   private get still() { return navigator.webdriver && !this.q.has('live') }
   /** Makes sure a place is loaded and standing, at the level wished for. */
   private async stand(id: MapId, say: (x: number, w: string) => void) {
-    if (this.world?.id === id && !this.stale) { say(1, 'Coming back'); return } this.live.close(); this.cast.leave(); this.fx?.dispose(); this.fx = null; this.world?.dispose(); this.world = null; this.stale = false
+    if (this.world?.id === id && !this.stale) { say(1, 'Coming back'); return } this.live.close(); this.cast.leave(); this.cast.forget(); this.fx?.dispose(); this.fx = null; this.world?.dispose(); this.world = null; this.stale = false
     this.world = await World.load(this.engine, id, this.level, say); this.bloom = this.engine.grade.bloom; this.glow()
   }
   private async warm() { const e = this.engine; await e.warm(this.world!.scene, this.cam).catch((x) => console.warn('warming', x)); this.watch.rest() }
@@ -55,7 +55,7 @@ export class Game {
       const seed = this.q.get('seed') ? +this.q.get('seed')! : (Date.now() ^ (run * 7919)) & 0x7fffffff; U.progress(0.52, 'Laying the effects'); this.fx ??= await makeFx(this.engine, w.scene, TEAMS[this.ui.prefs.teams]); U.progress(0.6, 'Calling the squads')
       const T = { engine: this.engine, cam: this.cam, arm: this.arm, input: this.input, cast: this.cast, fx: this.fx, feel: this.feel, sound: this.sound, ui: U }, f = new Fight(T, w, { mode: p.mode, size: p.size, hero: p.hero, tier: p.tier, seed, auto: this.q.has('auto') }); U.map(w.data); U.begin()
       await this.cast.enter(f.m, w.scene, p.mode === 'war' ? ['golem', 'golem', 'titan'] : [], (x) => U.progress(0.6 + x * 0.22, 'Calling the squads')); void this.sound.prepare(map, [...new Set(f.m.f.map((o) => o.kind))]); const skip = +(this.q.get('skip') ?? 0); if (skip) f.skip(skip); const c = this.q.get('cam'); if (c) f.still = c.split(',').map(Number)
-      this.fight = f; this.settle(); f.frame(0); U.progress(0.86, 'Opening the sky'); await nap(); await this.warm(); this.engine.render(w.scene, this.cam, 0); U.progress(1, 'Ready'); if (!this.still) await wait(Math.max(0, 900 - (performance.now() - t0)))
+      this.fight = f; this.settle(); f.frame(0); this.sound.listen(f.m); U.progress(0.86, 'Opening the sky'); await nap(); await this.warm(); this.engine.render(w.scene, this.cam, 0); U.progress(1, 'Ready'); if (!this.still) await wait(Math.max(0, 900 - (performance.now() - t0)))
       this.sound.music(''); U.show('hud', { match: f.m }); this.state = 'fight'; this.input.clear(); this.input.on_ = true; if (this.input.device !== 'touch' && !f.m.f[f.m.you].bot) this.input.lock(); this.watch.rest()
     } catch (e) { trouble('The land would not hold', 'This place could not be loaded. Check your connection, then try again.', e) } finally { this.loading = false }
   }

@@ -156,7 +156,7 @@ export class Hud {
       case 'lead': this.note('crown', mine ? 'You take the lead' : 'They take the lead', '', hue, 2, 0.9); this.moment(m, 'crown', mine ? 'Your squad took the lead' : 'They took the lead', e.team); break
       case 'minute': if (e.x === 15 || e.x === 5 || e.x === 2 || e.x === 1) this.note('clock', e.x === 1 ? 'One minute left' : `${e.x} minutes left`, '', e.x <= 1 ? '#ff9c8a' : WHITE, 2, 0.7); break
       case 'overtime': this.banner('ALL LEVEL', 'Overtime', 'The next point wins it.', '#ff8f6a'); this.moment(m, 'clock', 'Overtime', NOBODY); break
-      case 'end': this.banner('TIME', mine ? 'Victory' : e.team === NOBODY ? 'A draw' : 'Defeat', mine ? 'The Crest is yours.' : 'The Crest will wait.', hue); this.say(mine ? 'victory' : 'defeat'); break
+      case 'end': this.banner('TIME', mine ? 'Victory' : e.team === NOBODY ? 'A draw' : 'Defeat', `The ${m.map === 'hollow' ? 'Hollow' : 'Crest'} ${mine ? 'is yours' : 'will wait'}.`, hue); this.say(mine ? 'victory' : 'defeat'); break
       case 'firstKo': this.note('broken', mine ? 'First knock-out is yours' : 'First knock-out is theirs', '', hue, 2, 0.9); this.moment(m, 'broken', mine ? 'Your squad struck first' : 'They struck first', e.team); break
       case 'shutdown': this.cry('Shutdown', mine ? 'Their streak is over' : 'Your streak is over', hue, 1.6, 1.4); break
       case 'multiKo': if (!mine && e.x >= 2) this.note('broken', `${MULTI[Math.min(5, e.x)]} knock-out`, 'for them', hue, 2, 1); break
