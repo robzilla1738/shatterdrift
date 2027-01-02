@@ -30,5 +30,5 @@ export class Weather {
   }
   /** Full strength at once. */
   now(s: Sky) { (this.k.value as THREE.Vector4).set(+(s === 'gust'), +(s === 'rain'), +(s === 'ash'), +(s === 'moon')) }
-  dispose() { this.geo.dispose() }
+  dispose() { this.geo.dispose(); (this.mesh.material as THREE.Material).dispose() }
 }

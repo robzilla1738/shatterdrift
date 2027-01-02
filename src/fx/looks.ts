@@ -26,7 +26,7 @@ export const wind = Fn(([u, v, k, s, t, h, m, d]: N) => {
 /** Lightning: a hard white line in its colour, and its glow. */
 export const bolt = Fn(([u, v, k, s, t, h, m, d, g]: N) => {
   const av = abs(v), thin = k.oneMinus().pow(0.6), e = float(0.3).mul(thin), a = aa(e.sub(av), 0), core = aa(e.mul(0.52).sub(av), 0), line = aa(e.mul(0.84).sub(av), 0), flick = sin(t.mul(91).add(s.mul(40))).mul(0.18).add(0.9)
-  const halo = pow(float(1).sub(av).max(0), 2.6).mul(0.5).mul(thin).mul(flick), c = lay(mix(mix(d.mul(1.5), m, line), h, core), a, 0.9); void u; return vec4(c.rgb.add(g.mul(halo).mul(a.oneMinus())), c.a)
+  const halo = pow(float(1).sub(av).max(0), 2.6).mul(0.36).mul(thin).mul(flick), c = lay(mix(mix(d.mul(1.5), m, line), h, core), a, 0.9); void u; return vec4(c.rgb.add(g.mul(halo).mul(a.oneMinus())), c.a)
 }) as N
 /** A shot's streak: hot needle, coloured flame, nothing else. */
 export const streak = Fn(([u, v, k, s, t, h, m, d, g]: N) => {

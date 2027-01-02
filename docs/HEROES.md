@@ -66,3 +66,9 @@ Scenes: `scene=actor&kind=&clip=|act=&actT=&v=x,y,z|stance=&view=front|back|thre
 ## Sera
 
 `sera.py` and `clips_sera.py`. Bones `orbit_0..2` carry her astrolabe orbs; any figure with `orbit_<n>` bones at the root gets them sent round the chest, drawn in to the hands by an act (`orbit` in `actor.ts`). Her sleeve ribbons and waist streamers are the spring group `ribbon`, her skirt `gown`. Orbs light with `glow.right`, jade with `glow.left`.
+
+## Bastion: a machine, no body under it
+`tools/blender/bastion.py x` (all numbers in metres; `QUICK=1` half-size sheet) and `clips_bastion.py`. `hard.py` has the hard-surface pieces: `Form` (stacked superellipses; `.patch()` cuts plates from it, `.shell()` the whole), `panel()` chamfered plates with rim, `turned()` lathe work, `sweep()` beads and hoses, `prism()`, `bolt()`, `Dome` for the helm and pauldrons; `ridges()` notes sharp edges so paint wears there.
+- `mid_<bone>` bones carry armour at a joint: the actor gives them a share of that bone's turn, so pauldrons and knee guards lag the limb. `sp_plate_*` are the hip plates.
+- `glowl` is the coil of the maul (`actor.glow.left`), `glow` the eyes, furnace and chimneys (`actor.glow.right`); acts push both. `actor.vents` are the chimney mouths, where src/fx lets the smoke out.
+- Clips: a key gives the grip `G`, the way the points aim `A`, and `sep` (left hand that far down the haft) or `lh`; every frame is solved anew, one frame to a tick, so a blow at tick 9 is key 9.

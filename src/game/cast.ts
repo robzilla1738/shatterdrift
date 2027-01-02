@@ -41,7 +41,7 @@ export class Cast {
         s.t += dt; const hold = f.grounded ? 0.75 : 0.02, k = clamp((s.t - hold) / 0.5, 0, 1); a.look.dissolve = k; if (k >= 1) { a.root.visible = false; if (f.kind === 'golem' || f.kind === 'titan') { if (s.t > 2.5) { this.give(s.kind, a); s.a = null; this.men[i] = undefined } } continue }
       } else if (s.t > 0) { s.t = 0; s.show = 0; a.root.visible = true }
       else if (s.show < 1) { s.show = Math.min(1, s.show + dt / 0.45); a.look.dissolve = 1 - s.show } else if (a.look.dissolve > 0) a.look.dissolve = 0
-      a.watch(cam.position, cam.fov); a.update(f, d, view.k, view.f[i]); if (!this.flash) a.look.flash = Math.min(a.look.flash, 0.25)
+      a.watch(cam.position, cam.fov); a.update(f, d, view.k, view.f[i]); a.look.flash = Math.min(a.look.flash, !this.flash ? 0.25 : i === m.you ? 0.42 : 0.85)
       // broken bodies smoulder; the newly risen shine until they may be hurt
       const L = a.look; L.lift = f.broken ? 0.16 + 0.12 * Math.sin(m.t * 11) : f.safe > 0 && m.phase === 'play' ? 0.22 + 0.12 * Math.sin(m.t * 14) : 0; if (L.lift) L.liftColor.set(f.broken ? 0xff5a3c : 0xbfeaff)
     }

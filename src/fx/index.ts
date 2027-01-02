@@ -56,11 +56,14 @@ export class Fx {
           else if (t < 10) k.lamps.hold(c, 'bolt', t * 0.5, 8)
         } break
       }
-      case 'bastion':
+      case 'bastion': {
+        // the chimneys: a lazy thread at rest, thick and quick when the furnace works
+        const V = (fig as { vents?: THREE.Vector3[] } | undefined)?.vents, hard = act === 'r' || act === 'shift' ? 3 : act && act !== 'dodge' ? 1.5 : sp > 4 ? 1 : 0.5; if (V && beat && near > 0.3) for (let e = 0; e < V.length; e++) if ((m.tick + e * 7) % (hard > 2 ? 4 : hard > 0.9 ? 8 : 15) === 0) { const v = V[e]; if (Math.abs(v.x - p.x) + Math.abs(v.z - p.z) < 3) { k.puff(v, 0.06 + 0.07 * hard, 'smoke', 1.35, at(D, -f.v.x * 0.04, 1, -f.v.z * 0.04), 0.8 + hard * 0.4); if (hard > 2) k.sparks(v, at(D, 0, 1, 0), 'fire', 2, 5, { cone: 0.5 }) } }
         if (act === 'shift' && t >= 2 && t < 21) { const l = Math.hypot(f.dir.x, f.dir.y, f.dir.z) || 1; at(D, f.dir.x / l, f.dir.y / l, f.dir.z / l); at(E, -D.x * 0.94, -D.y - 0.2, -D.z * 0.94); for (let e = -1; e <= 1; e += 2) { at(P, p.x - D.x * 0.6 + D.z * e * 0.42, p.y + 1.85, p.z - D.z * 0.6 - D.x * e * 0.42); k.shells.put('comet', P, 0.3, 0.14, 1.9 + Math.sin(t * 3 + e) * 0.2, 1, 'fire', { axis: E, live: 0.1, seed: 0.2 + e * 0.1 }) } k.blades.cut(mad(P, c, D, -0.3), frame(D), 1.85, 2.5, 0.9, 1, 'steel', 'edge', { wipe: 0, live: 0.15, cup: 0.6, seed: 0.5 }); body = true; s.body.to(c, 1.5, 'foam', 'wind', 0.4, 1.3); k.lamps.hold(at(P, p.x - D.x, p.y + 1.6, p.z - D.z), 'fire', 4, 8); if (beat && m.tick % 2) { k.puff(at(P, p.x - D.x * 1.4, p.y + 1.5, p.z - D.z * 1.4), 0.5, 'smoke', 1.5, E); if (f.grounded) k.turf(f.p, 0.4, at(E, -D.x, 0.8, -D.z), false) } }
         if (act === 'alt' && !f.grounded && t >= 11) { foot = true; s.foot.to(at(P, p.x, p.y + 0.9, p.z), 1.3, 'gold', 'streak', 0.28, 0.4) }
         if (s.linkT > 0) { s.linkT -= dt; const o = m.f[s.link]; if (o && o.stance !== 'dead') this.cable(handOf(P, f, fig), at(E, o.p.x, o.p.y + BODY[o.kind].h * 0.55, o.p.z), 0.03) }
         break
+      }
       case 'sera':
         if (f.stance === 'glide' || (act === 'shift' && t < 12)) { hands = true; const w = act === 'shift' ? 0.46 : 0.3; s.left.to(handOf(P, f, fig, false), w, 'wind', 'wind', 0.75, 1.5); s.right.to(handOf(P, f, fig, true), w, act === 'shift' ? 'water' : 'wind', act === 'shift' ? 'water' : 'wind', act === 'shift' ? 0.45 : 0.75, act === 'shift' ? 0.7 : 1.5); if (beat && m.tick % 5 === 0) k.flats.spray(c, at(D, -f.v.x, -f.v.y, -f.v.z), { n: 1, kind: 'petal', speed: [1, 3], cone: 1, gravity: 2 }); if (act === 'shift' && beat) k.drops(c, 0.2, at(D, -f.dir.x, 0, -f.dir.z)) }
         if (act === 'r' && t < 14) { k.lamps.hold(c, 'water', t * 0.5, 9) }
@@ -146,6 +149,6 @@ export class Fx {
   get draws() { let n = 0; this.kit.root.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n }
   /** Wipes the air, for a new match or a cut. */
   clear() { this.kit.clear(); for (const s of this.self) if (s) { s.body.stop(); s.left.stop(); s.right.stop(); s.foot.stop(); s.linkT = 0 } for (const s of this.shots.values()) this.spare.push(s); this.shots.clear() }
-  dispose() { this.kit.lamps.dispose(); this.kit.ghosts.dispose(); this.kit.made.dispose(); this.kit.root.removeFromParent(); this.weather.dispose() }
+  dispose() { this.kit.dispose(); this.weather.dispose() }
 }
 const NONE: readonly (Figure | undefined)[] = [], V = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), L = v(), lean = (d: V3) => { const l = Math.hypot(d.x, d.y, d.z) || 1; return at(L, d.x / l * 0.5, 1, d.z / l * 0.5) }

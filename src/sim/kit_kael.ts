@@ -22,8 +22,8 @@ export function kael(m: Sim, f: Body, p: Pad) {
 }
 function fists(m: Sim, f: Body) {
   const t = f.actT, w = f.act === 'basic' && f.seq === 2 ? 5 : 4; if (t < w) stepIn(f); if (t === w + 1 && f.power > 0.5) mul(f.v, f.v, 0.4); if (t !== w) return
-  const air = !f.grounded, h: Hit = f.act === 'riposte' ? { dmg: 17, base: 13, scale: 8.6, dir: lifted(D, f.dir, 18), freeze: 5, what: 'riposte', el: 'fire' } : f.act === 'knee' ? { dmg: 13, base: 9, scale: 8.8, dir: lifted(D, f.dir, 52), freeze: 1, what: 'knee', el: 'fire' }
-    : f.seq === 0 ? { dmg: 8, base: 4, scale: 0.6, stun: 0.12, dir: lifted(D, f.dir, 20), what: 'basic', el: 'fire' } : f.seq === 1 ? { dmg: 8, base: 4.2, scale: 0.7, stun: 0.12, dir: lifted(D, f.dir, 24), what: 'basic', el: 'fire' } : { dmg: 14, base: 9, scale: 9.8, dir: lifted(D, f.dir, 36), freeze: 1, what: 'basic', el: 'fire' }
+  const air = !f.grounded, h: Hit = f.act === 'riposte' ? { dmg: 17, base: 13, scale: 8.6, dir: lifted(D, f.dir, 18), freeze: 5, what: 'riposte', el: 'fire' } : f.act === 'knee' ? { dmg: 14, base: 9, scale: 9, dir: lifted(D, f.dir, 52), freeze: 1, what: 'knee', el: 'fire' }
+    : f.seq === 0 ? { dmg: 8.4, base: 4, scale: 0.6, stun: 0.12, dir: lifted(D, f.dir, 20), what: 'basic', el: 'fire' } : f.seq === 1 ? { dmg: 8.4, base: 4.2, scale: 0.7, stun: 0.12, dir: lifted(D, f.dir, 24), what: 'basic', el: 'fire' } : { dmg: 14, base: 9, scale: 9.8, dir: lifted(D, f.dir, 36), freeze: 1, what: 'basic', el: 'fire' }
   set(A, f.p.x, f.p.y + 1.1, f.p.z); fire(m, f, mad(C, A, f.dir, 1), f.dir, f.seq === 2 || f.act !== 'basic' ? 2 : 1)
   if (cleave(m, f, A, f.dir, 2.45, 0.15, h) > 0 && air) { f.x.stacks = Math.min(f.x.stacks + 1, 3); f.v.y = Math.max(f.v.y, 4.5) }
 }
