@@ -29,7 +29,7 @@ function arc(m: Sim, f: Body) {
   for (const q of m.proj) { if (q.kind !== 'boulder' || q.dead || q.team !== f.team || q.power >= 2 || q.t < 0.24) continue; sub(E, q.p, A); const l = len(E); if (l < far + 2 && dot(E, D) / l > 0.93) { fire(m, f, A, D, 2, q.p); drive(m, q, f, 'aether', 2); return } }
   if (!o) { const hit = m.g.sight(T, A, D, ARC), l = hit ? T.t : ARC; fire(m, f, A, D, fourth ? 2 : 1, mad(C, A, D, l)); return }
   sub(D, mid(C, o), A); norm(D, D); fire(m, f, A, D, fourth ? 2 : 1, C)
-  const h: Hit = fourth ? BLOW(2.3, 5.5, 1.1, lifted(E, D, 28), 'beam', 'aether', { stun: 0.1 }) : BLOW(0.75, 2, 0.2, level(E, D), 'beam', 'aether', { quiet: true })
+  const h: Hit = fourth ? BLOW(1.9, 5.5, 1.1, lifted(E, D, 28), 'beam', 'aether', { stun: 0.1 }) : BLOW(0.62, 2, 0.2, level(E, D), 'beam', 'aether', { quiet: true })
   strike(m, f, o, h)
   let n: Body | null = null, best = 49; for (const q of m.f) if (q !== o && q.team !== f.team && living(q) && q.safe <= 0) { const d = dist2(mid(E, q), C); if (d < best && m.g.open(C, E)) { best = d; n = q } }
   if (n) { mid(E, n); sub(F, E, C); tell(m, { k: 'fire', who: f.id, what: 'beam', seq: 99, p: own(C), d: own(norm(F, F)), to: own(E), power: 0.6 }); strike(m, f, n, BLOW(h.dmg * 0.6, 2, 0.2, F, 'beam', 'aether', { quiet: true })) }
@@ -52,7 +52,7 @@ function shards(m: Sim, f: Body) {
 function boulder(m: Sim, f: Body) {
   const t = f.actT
   if (f.seq === 1) { // The same stone again.
-    if (t !== 5) return; const q = boulderNear(m, f, f.p, 32, 0.1); if (q) { fire(m, f, q.p, f.dir, q.power + 1); drive(m, q, f, 'stone') } f.actT = 9; return
+    if (t !== 5) return; const q = boulderNear(m, f, f.p, 32, 0.3); if (q) { fire(m, f, q.p, f.dir, q.power + 1); drive(m, q, f, 'stone') } f.actT = 9; return
   }
   if (!f.grounded && t < 9) f.v.y = Math.max(f.v.y, -2)
   if (t !== 9) return
@@ -84,7 +84,7 @@ function slide(m: Sim, f: Body, p: Pad) {
   f.drive = true
   if (t % 6 === 2) { const on = m.g.below(T, f.p.x, f.p.y, f.p.z, 0.6, 2); lay(m, f, 'ice', on ? T.p : f.p, 1.7, E, 2.6, on ? 1 : 0) }
   set(A, f.p.x, f.p.y + 0.8, f.p.z); const q = boulderNear(m, f, set(C, f.p.x, f.p.y + 1, f.p.z), 2.2, 0.1); if (q) { drive(m, q, f, 'ice'); f.stop = 4 }
-  cleave(m, f, A, E, 1.5, -0.2, { dmg: 7, base: 9.5, scale: 1, stun: 0.25, dir: lifted(C, E, 58), what: 'shift', el: 'ice', chill: 2, far: true })
+  cleave(m, f, A, E, 1.9, -0.2, { dmg: 7, base: 9.5, scale: 1, stun: 0.25, dir: lifted(C, E, 58), what: 'shift', el: 'ice', chill: 2, far: true })
   if (f.landed > 0 && f.done === 0 && p.held & B.ATTACK && t > 8) f.actT = Math.max(t, 8)
 }
 const spot = (m: Sim, f: Body) => {

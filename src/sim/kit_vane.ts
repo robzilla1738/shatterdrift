@@ -21,7 +21,7 @@ export function vane(m: Sim, f: Body, p: Pad) {
     case 'alt': {
       if (!f.grounded && t < 12) f.v.y = Math.max(f.v.y, -1.5); if (t !== 12) return
       const c = Math.max(f.x.charge, 0.15); f.x.charge = 0; hand(A, f); line(D, f, A); lean(m, f, A, D, 900, 60, 0.985); const l = m.g.sight(T, A, D, 62) ? T.t : 62; mad(C, A, D, l); fire(m, f, A, D, 1 + c * 2, C)
-      for (const o of m.f) if (o.team !== f.team && o.stance !== 'dead' && miss(o, A, C) < 0.45 + c * 0.25) strike(m, f, o, BLOW(9 + 8 * c, 7 + 5 * c, 2.5 + 7 * c, lifted(E, D, 20), 'alt', 'bolt', { freeze: 2 }))
+      for (const o of m.f) if (o.team !== f.team && o.stance !== 'dead' && miss(o, A, C) < 0.45 + c * 0.25) strike(m, f, o, BLOW(11 + 8 * c, 8 + 5 * c, 4.4 + 7 * c, lifted(E, D, 20), 'alt', 'bolt', { freeze: 2 }))
       f.v.x -= D.x * 7; f.v.z -= D.z * 7; if (!f.grounded) f.v.y = Math.max(f.v.y, 2.5 - D.y * 9); return
     }
     case 'q': if (t === 8) { hand(A, f); line(D, f, A); lean(m, f, A, D, 42, 26, 0.95); toss(m, f, 'bolas', A, mul(C, D, 42), 0.6, 0.9, { bounce: 3, el: 'bolt' }); fire(m, f, A, D) } return

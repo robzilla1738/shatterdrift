@@ -4,7 +4,7 @@ import type { Match } from '../core/types'
 import type { Engine } from '../render/engine'
 import type { Actor } from '../heroes/actor'
 import { SOLID, risen, type View } from '../sim'
-export type FxLike = { load(): Promise<unknown>; hear(m: Match, actors: (Actor | undefined)[], dt: number): void; frame(m: Match, view: View, dt: number, camera: THREE.PerspectiveCamera): void; dispose(): void }
+export type FxLike = { load(): Promise<unknown>; hear(m: Match, actors: (Actor | undefined)[], dt: number): void; frame(m: Match, view: View, dt: number, camera: THREE.PerspectiveCamera, actors?: (Actor | undefined)[]): void; dispose(): void }
 const made = import.meta.glob('../fx/index.ts')
 export async function makeFx(e: Engine, s: THREE.Scene): Promise<FxLike> {
   const k = Object.keys(made)[0]; let f: FxLike = new Plain(s); if (k) try { f = new ((await made[k]()) as any).Fx(e, s); await f.load(); return f } catch (x) { console.error('effects', x); f = new Plain(s) } return f

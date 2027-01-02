@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu'
 import { clamp, qdiv, qmul, qrot, qswing } from './math'
 // Cloth and hair on chains of bones: each joint is a weight on a stick that wants its drawn shape, is late to follow, feels wind, and stays out of the legs and back.
-export type Spring = { /** Pull back to the drawn shape, 1/s. */ stiff: number; /** Speed kept each second's 60th. */ keep: number; gravity: number; /** Share of the body's own travel it does not feel. */ carry: number; wind: number; r: number; /** Least cosine from the drawn direction. */ most: number }
-const S = (stiff: number, keep: number, gravity: number, carry: number, wind: number, r: number, most: number): Spring => ({ stiff, keep, gravity, carry, wind, r, most })
-export const SPRING: Record<string, Spring> = { cloak: S(13, 0.91, 11, 0.87, 0.9, 0.085, 0.2), skirt: S(16, 0.87, 6, 0.84, 0.6, 0.026, 0.3), tab: S(20, 0.87, 5, 0.84, 0.7, 0.03, 0.2), hair: S(60, 0.88, 3, 0.72, 0.6, 0, 0.5), hood: S(70, 0.84, 0, 0.72, 0.3, 0, 0.8), silk: S(4, 0.93, 2.5, 0.45, 1.5, 0.02, -0.8), other: S(40, 0.86, 3, 0.7, 0.5, 0, 0.3) }
+export type Spring = { /** Pull back to the drawn shape, 1/s. */ stiff: number; /** Speed kept each second's 60th. */ keep: number; gravity: number; /** Share of the body's own travel it does not feel. */ carry: number; wind: number; r: number; /** Least cosine from the drawn direction. */ most: number; /** The same for joints below the first. */ next: number }
+const S = (stiff: number, keep: number, gravity: number, carry: number, wind: number, r: number, most: number, next = most): Spring => ({ stiff, keep, gravity, carry, wind, r, most, next })
+export const SPRING: Record<string, Spring> = { cloak: S(13, 0.91, 11, 0.87, 0.9, 0.085, 0.2), mantle: S(20, 0.85, 17, 0.87, 0.8, 0.085, 0.45, 0.8), skirt: S(16, 0.87, 6, 0.84, 0.6, 0.026, 0.3), tail: S(9, 0.92, 6, 0.62, 1.1, 0.035, -0.2), tab: S(20, 0.87, 5, 0.84, 0.7, 0.03, 0.2), hair: S(60, 0.88, 3, 0.72, 0.6, 0, 0.5), hood: S(70, 0.84, 0, 0.72, 0.3, 0, 0.8), gown: S(14, 0.88, 6, 0.83, 0.7, 0.05, 0.25), ribbon: S(7, 0.92, 6, 0.6, 0.7, 0.03, -0.3), silk: S(4, 0.93, 2.5, 0.45, 1.5, 0.02, -0.8), other: S(40, 0.86, 3, 0.7, 0.5, 0, 0.3) }
 type Joint = { b: THREE.Bone; parent: THREE.Object3D; len: number; col: number; row: number; s: Spring; soft: number }
 /** A capsule in the way: from bone a to bone b (places in their own space), radius. */
 export type Bar = { a: THREE.Object3D; b: THREE.Object3D; r: number; za?: number; zb?: number }
@@ -40,7 +40,7 @@ export class Springs {
         }
         if (s.r > 0) for (let b = 0; b < this.bars.length; b++) { const P = this.bp, o = b * 6, ax = P[o], ay = P[o + 1], az = P[o + 2], bx = P[o + 3] - ax, by = P[o + 4] - ay, bz = P[o + 5] - az, u = clamp(((x - ax) * bx + (y - ay) * by + (z - az) * bz) / (bx * bx + by * by + bz * bz + 1e-9), 0, 1), dx = x - ax - bx * u, dy = y - ay - by * u, dz = z - az - bz * u, r = this.bars[b].r + s.r, d = dx * dx + dy * dy + dz * dz; if (d < r * r && d > 1e-9) { const e = r / Math.sqrt(d); x = ax + bx * u + dx * e; y = ay + by * u + dy * e; z = az + bz * u + dz * e } }
         // keep its length and its reach
-        let dx = x - head[0], dy = y - head[1], dz = z - head[2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6; dx /= l; dy /= l; dz /= l; const c = dx * rx + dy * ry + dz * rz; if (c < s.most) { const f = (s.most - c) * 1.02; dx += rx * f; dy += ry * f; dz += rz * f; l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1; dx /= l; dy /= l; dz /= l }
+        let dx = x - head[0], dy = y - head[1], dz = z - head[2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6; dx /= l; dy /= l; dz /= l; const c = dx * rx + dy * ry + dz * rz; const most = j.row ? s.next : s.most; if (c < most) { const f = (most - c) * 1.02; dx += rx * f; dy += ry * f; dz += rz * f; l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1; dx /= l; dy /= l; dz /= l }
         T[i3] = head[0] + dx * j.len; T[i3 + 1] = head[1] + dy * j.len; T[i3 + 2] = head[2] + dz * j.len
         qswing(Q, W + 12, rx, ry, rz, dx, dy, dz); qmul(Q, i4, Q, W + 12, Q, W + 4)
       }

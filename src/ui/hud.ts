@@ -1,4 +1,4 @@
-import { BODY, NOBODY, WILD, alive, type Element, type Ev, type Fighter, type Goal, type Hero, type MapData, type Match, type V3 } from '../core/types'
+import { BOONS, BODY, NOBODY, WILD, alive, type Element, type Ev, type Fighter, type Goal, type Hero, type MapData, type Match, type V3 } from '../core/types'
 import { Atlas, Compass } from './chart'
 import { $, clamp, css, el, esc, fill, flag, kick, mmss, num, place, see, text } from './dom'
 import { icon } from './icons'
@@ -145,6 +145,11 @@ export class Hud {
       case 'titanWakes': this.banner('THE GROUND MOVES', 'The Titan wakes', 'Strike its heart. The victor commands it.', '#c79bff'); this.moment(m, 'titan', 'The Titan woke', NOBODY); break
       case 'titanFalls': this.banner(mine ? 'IT KNEELS TO YOU' : 'IT KNEELS TO THEM', mine ? 'The Titan is yours' : 'The Titan is theirs', mine ? 'Follow it in.' : 'Stay out of its reach.', hue); this.moment(m, 'titan', `${mine ? 'Your squad' : 'They'} won the Titan`, e.team); break
       case 'cliffBreaks': this.note('cliff', 'The cliff is falling', 'Get off it', '#ffb36a', 3, 2); this.moment(m, 'cliff', 'Part of the cliff fell away', NOBODY); break
+      case 'kindle': this.note('well', `Well${g ? ' ' + goalMark(m, g) : ''} burns bright`, `It pays threefold for ${Math.round(e.x)} seconds`, '#ffd27a', 2.8, 1.4); break
+      case 'elder': this.note('camp', 'An Elder Golem rises', 'Break it for shards and a great prize', '#c79bff', 2.8, 1.4); break
+      case 'boon': { const b = ({ stone: ['Blessing of Stone', 'heavier, harder to throw'], wind: ['Blessing of Wind', 'swifter, and a third jump'], storm: ['Blessing of Storm', 'arts return sooner'], tide: ['Blessing of Tide', 'blows and time mend you'] } as const)[BOONS[e.x] ?? 'stone']; this.note('shrine', b[0], mine ? `Your squad: ${b[1]}` : `Theirs now: ${b[1]}`, hue, 3, 1.5); break }
+      case 'weather': if (e.x >= 0) { const w = ([['The gale rises', 'It carries whoever leaves the ground'], ['The storm breaks', 'Step out of the rings. Energy runs quicker'], ['Moontide', 'Everything falls more slowly']] as const)[e.x] ?? ['', '']; this.note('clock', w[0], w[1], '#a9d8ff', 3.2, 1.6) } break
+      case 'titanLeaves': this.note('titan', e.x ? 'The Titan is broken' : 'The Titan returns to stone', '', WHITE, 2.4, 1.2); break
       case 'surge': this.banner('LAST THREE MINUTES', 'Surge', 'Every point counts double.', '#ffe07a'); this.moment(m, 'surge', 'The surge began', NOBODY); break
       case 'lead': this.note('crown', mine ? 'You take the lead' : 'They take the lead', '', hue, 2, 0.9); this.moment(m, 'crown', mine ? 'Your squad took the lead' : 'They took the lead', e.team); break
       case 'minute': if (e.x === 15 || e.x === 5 || e.x === 2 || e.x === 1) this.note('clock', e.x === 1 ? 'One minute left' : `${e.x} minutes left`, '', e.x <= 1 ? '#ff9c8a' : WHITE, 2, 0.7); break

@@ -10,7 +10,7 @@ const arg = Object.fromEntries(process.argv.slice(2).map((a) => a.split('='))), 
 const HEROES = ['wren', 'vane', 'bastion', 'sera', 'kael']
 if (!process.send) {
   const n = num('n', 8), jobs = Math.min(num('jobs', 2), n), dir = join(tmpdir(), 'shatterdrift-war'), file = join(dir, `sim-${process.pid}.mjs`); mkdirSync(dir, { recursive: true })
-  const { rolldown } = await import('rolldown'), b = await rolldown({ input: new URL('./war.entry.ts', import.meta.url).pathname, platform: 'node', logLevel: 'silent' }); await b.write({ file, format: 'esm', codeSplitting: false })
+  const { rolldown } = await import('rolldown'), b = await rolldown({ input: arg.entry ?? new URL('./war.entry.ts', import.meta.url).pathname, resolve: { modules: [new URL('../node_modules', import.meta.url).pathname] }, platform: 'node', logLevel: 'silent' }); await b.write({ file, format: 'esm', codeSplitting: false })
   let next = 0; const all = [], t0 = Date.now()
   await Promise.all(Array.from({ length: jobs }, () => new Promise((done) => { const c = fork(process.argv[1], process.argv.slice(2).concat('file=' + file)); const give = () => { if (next < n) c.send(num('seed', 1) + next++); else { c.kill(); done() } }; c.on('message', (r) => { if (r.ready) return give(); all.push(r); process.stderr.write(`${all.length}/${n} ${r.score.join(':')} ${r.ms}ms\n`); give() }); c.on('exit', (x) => { if (x) { console.error('a job died'); done() } }) })))
   if (arg.out) writeFileSync(arg.out, JSON.stringify(all)); report(all, (Date.now() - t0) / 1000)

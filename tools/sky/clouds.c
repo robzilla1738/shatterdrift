@@ -60,9 +60,10 @@ static float cloud(V p, int fine) {
       float hc = cl(h), prof = ss(-.05f, .07f, h) * (1 - .88f * powf(hc, 1.15f)) * (1 + .25f * ss(.12f, .3f, h) * (1 - hc)), n = tex(A, p.x * .1f + p.y * .03f, p.y * .15f + .2f, p.z * .1f - p.y * .02f) * .6f + tex(A, p.x * .25f, p.y * .33f, p.z * .25f + p.y * .05f) * .4f, bs = (tex(A, p.x * .21f, .9f + p.y * .1f, p.z * .21f) - .45f) * .45f; h -= bs * .5f; float q = (n - (1 - fminf(cov * 1.12f, .95f) * (.2f + .8f * prof)) * .9f) * 3.6f * ss(-.05f, .1f, h);
       if (q > 0) { if (fine && q < 1.4f) { float e = tex(B, p.x * .36f, p.y * .38f, p.z * .36f) * .62f + tex(B, p.x * 1.05f + .3f, p.y * 1.1f, p.z * 1.05f) * .38f; e = mixf(1 - e, e, ss(-.1f, .2f, h)); q -= (1.4f - q) * .8f * (1 - e) * .8f; } if (q > 0) d += fminf(q, 1) * 9 * (.55f + .45f * cl(h * 2)); } } }
   if (p.y > 12 && p.y < 13) { // high combed ice
-    float a = tex(A, p.x * .012f + p.z * .006f, .3f, p.z * .05f - p.x * .016f), b = tex(A, p.x * .05f, .7f, p.z * .16f), q = ss(.44f, .74f, a * .75f + b * .32f); d += q * (NIGHT ? .22f : .17f) * (1 - fabsf(p.y - 12.5f) * 2); }
-  if (NIGHT && p.y > 2 && p.y < 4.2f) { // torn silver sheets
-    float w = tex(A, p.x * .028f + .1f, .15f, p.z * .034f), m = ss(.45f, .68f, w * .72f + tex(A, p.x * .085f, .55f, p.z * .06f) * .36f), h = (p.y - 2) / 2.2f, n = tex(A, p.x * .17f + p.y * .1f, p.y * .2f, p.z * .2f), q = (n - (1 - m * (1 - fabsf(h - .35f) * 1.25f))) * 2.2f; if (q > 0) { q -= (1 - cl(q)) * .75f * (1 - tex(B, p.x * .4f, p.y * .5f, p.z * .4f)); if (q > 0) d += fminf(q, 1) * 1.15f; } }
+    float a = tex(A, p.x * .012f + p.z * .006f, .3f, p.z * .05f - p.x * .016f), b = tex(A, p.x * .05f, .7f, p.z * .16f), q = ss(.44f, .74f, a * .75f + b * .32f); d += q * (NIGHT ? .22f * ss(56, 26, sqrtf(p.x * p.x + p.z * p.z)) : .17f) * (1 - fabsf(p.y - 12.5f) * 2); }
+  if (NIGHT && p.y > 1.5f && p.y < 4.6f) { // long soft banks with heaped tops, feathering out downwind
+    float ux = tex(A, p.x * .05f + .2f, .33f, p.z * .05f) - .47f, uz = tex(A, p.x * .05f, .77f, p.z * .05f + .4f) - .47f, X = p.x + ux * 7, Z = p.z + uz * 7, w = tex(A, X * .020f + .13f, .15f, Z * .036f + .55f) * .62f + tex(A, X * .052f, .55f, Z * .085f) * .38f, D = sqrtf(p.x * p.x + p.z * p.z), m = ss(.468f, .61f, w) * ss(3, 8, D) * ss(48, 20, D), base = 1.95f + (tex(A, X * .03f, .4f, Z * .03f) - .47f) * 1.3f, h = (p.y - base) / (.35f + 1.75f * m);
+    if (m > .01f && h > 0 && h < 1) { float n = tex(A, X * .13f + p.y * .05f, p.y * .17f, Z * .15f) * .55f + tex(A, X * .31f, p.y * .4f + .3f, Z * .33f) * .27f + tex(A, X * .78f + .4f, p.y * .9f, Z * .8f) * .18f, prof = ss(0, .22f, h) * (1 - h * h), q = (n * 1.5f - 1.24f + (m * .5f + .42f) * (.45f + .55f * prof)) * 1.9f; if (q > 0) { q = fminf(q, 1); d += q * q * (3 - 2 * q) * (.2f + .8f * m) * .8f * ss(0, .12f, prof); } } }
   return d;
 }
 // --- far peaks ---------------------------------------------------------------
@@ -90,7 +91,7 @@ static void ray(V d, float *out, unsigned seed) {
       if (prevEmpty) { prevEmpty = 0; t -= dt * .5f; continue; }
       float tr = expf(-de * dt), od = shade(p); float lg = 0, a = 1, b = 1; for (int i = 0; i < 3; i++) { lg += a * expf(-od * b) * ph[i]; a *= .52f; b *= .3f; }
       float pow_ = 1 - .62f * expf(-de * .35f - od * 1.3f) * (1 - .4f * ss(.2f, .9f, c)), hh = NIGHT ? .6f : cl((p.y + .5f) / 5);
-      V s = add(sc(SUN, lg * pow_ * .215f), add(sc(AMB_UP, (.34f + .44f * hh) * (1 - .4f * cl(od * .06f))), sc(AMB_DN, .16f * (1 - hh)))); col = add(col, sc(s, T * (1 - tr))); float w = T * (1 - tr); wd += w * t; ws += w; mv += w; T *= tr; t += dt; }
+      V s = add(sc(SUN, lg * (NIGHT ? 1 - .3f * expf(-od) : pow_) * .215f), add(sc(AMB_UP, (.34f + .44f * hh) * (1 - .4f * cl(od * .06f))), sc(AMB_DN, .16f * (1 - hh)))); col = add(col, sc(s, T * (1 - tr))); float w = T * (1 - tr); wd += w * t; ws += w; mv += w; T *= tr; t += dt; }
     else { prevEmpty = 1; float skip = 1; if (p.y > .35f && p.y < .9f && d.y <= 0) skip = 2; t += dt * (1.5f * skip); }
   }
   float dist = ws > 0 ? wd / ws : 0, ae = (1 - expf(-dist / (NIGHT ? 40 : 21))) * (1 - .5f * cl(d.y * 3)); V hz = sky(norm(v(d.x, fmaxf(d.y, .02f), d.z))); float cov = 1 - T;
@@ -103,7 +104,7 @@ static void *work(void *q) { (void)q; for (;;) { pthread_mutex_lock(&mu); int y 
     for (int x = 0; x < W; x++) { float f[4], el = (.5f - (y + .5f) / (W / 2)) * (float)M_PI, az = ((x + .5f) / W - .5f) * 2 * (float)M_PI; V d = v(sinf(az) * cosf(el), sinf(el), cosf(az) * cosf(el)); ray(d, f, y * 7919 + x * 31); unsigned char *o = O + (y * W + x) * 4; for (int c = 0; c < 3; c++) o[c] = 255 * sqrtf(f[c] / (1 + f[c])) + .5f; o[3] = 255 * cl(f[3]) + .5f; } } }
 int main(int n, char **a) {
   NIGHT = !strcmp(a[1], "hollow"); W = atoi(a[2]); HH = NIGHT ? W / 4 : W / 2; if (n > 4) TH = atoi(a[4]); A = malloc(N * N * N * 4); B = malloc(N * N * N * 4); pthread_t t[64]; for (long i = 0; i < TH; i++) pthread_create(t + i, 0, fill, (void *)i); for (int i = 0; i < TH; i++) pthread_join(t[i], 0);
-  if (NIGHT) { L = norm(v(0, .5f, .86f)); SUN = v(.34f, .43f, .62f); ZEN = v(.006f, .013f, .032f); MID = v(.018f, .038f, .080f); HOR = v(.060f, .105f, .175f); AMB_UP = v(.030f, .050f, .095f); AMB_DN = v(.020f, .032f, .058f); }
+  if (NIGHT) { L = norm(v(0, .5f, .86f)); SUN = v(.46f, .56f, .76f); ZEN = v(.006f, .013f, .032f); MID = v(.018f, .038f, .080f); HOR = v(.060f, .105f, .175f); AMB_UP = v(.021f, .037f, .074f); AMB_DN = v(.012f, .020f, .038f); }
   else { L = norm(v(0, .62f, .785f)); SUN = v(3.2f, 2.62f, 1.9f); ZEN = v(.050f, .150f, .40f); MID = v(.150f, .335f, .66f); HOR = v(.54f, .735f, .93f); AMB_UP = v(.33f, .43f, .62f); AMB_DN = v(.52f, .50f, .50f); EYE = .06f; }
   O = malloc((size_t)W * HH * 4); for (long i = 0; i < TH; i++) pthread_create(t + i, 0, work, 0); for (int i = 0; i < TH; i++) pthread_join(t[i], 0);
   FILE *f = fopen(a[3], "wb"); fwrite(O, 4, (size_t)W * HH, f); fclose(f); return 0;

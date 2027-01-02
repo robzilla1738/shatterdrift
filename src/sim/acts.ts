@@ -103,7 +103,7 @@ function sky(m: Sim) {
   const on = m.f.filter((f) => hero(f) && living(f) && f.grounded); if (!on.length) return; const f = on[pick(m, on.length)], q = rand(m) * 6.2832, l = rand(m) * 2.5
   if (m.g.below(T, f.p.x + f.v.x * 0.7 + Math.sin(q) * l, f.p.y, f.p.z + f.v.z * 0.7 + Math.cos(q) * l, 3, 8)) { const z = lay(m, null, 'tell', T.p, 2.7, set(D, 0, 1, 0), 1.15, 2); z.step = 77 }
 }
-/** A bolt from the sky comes down where its ring has closed.  */
+/** A bolt from the sky comes down where its ring has closed. */
 function struck(m: Sim) { for (const z of m.zones) if (z.kind === 'tell' && z.step === 77 && z.t + TICK >= z.life) { z.step = 78; set(A, z.p.x, z.p.y + 0.5, z.p.z); wave(m, null, WILD, A, 2.7, BLOW(13, 12.5, 2.4, D, 'beam', 'bolt', { freeze: 2 }), null, 1.5); lay(m, null, 'skybolt', z.p, 2.7, set(D, 0, 1, 0), 0.4, 2) } }
 
 // ── cliffs ──
@@ -146,7 +146,7 @@ function titan(m: Sim) {
 }
 /** Brought to its knees, by blows or by time: it gets up again for whoever hurt it most. */
 export function yieldTo(m: Sim, f: Body) {
-  const a: Acts = m.rules.acts, g = m.goals.find((q) => q.kind === 'titan')!, team = a.harm[0] === a.harm[1] ? pick(m, 2) : a.harm[0] > a.harm[1] ? 0 : 1, at = own(f.p), yaw = f.yaw
+  const a: Acts = m.rules.acts, g = m.goals.find((q) => q.kind === 'titan')!, team = a.harm[0] === a.harm[1] ? pick(m, 2) : a.harm[0] > a.harm[1] ? 0 : 1, yaw = f.yaw, at = own(m.g.below(T, f.p.x, f.p.y, f.p.z, 2, 8) ? T.p : nearestLand(m, f.p) ?? g.p)
   award(m, team, 40, 'titan'); gainAll(m, team, 60); gainAll(m, 1 - team, 25); for (const o of m.f) if (hero(o)) { o.ult = Math.min(o.ult + (o.team === team ? 0.35 : 0.2), 1); if (o.team === team) o.score += 8 }
   loot(m, at, 10); f.team = team; f.hpMax *= 0.6; f.falls = 0; revive(m, f, at, yaw); f.safe = 100; f.mods.speed = 1.55; f.name = 'The Titan'; const w = m.minds[f.idx] as Beast; w.roam = 16; w.rest = 2.2; w.target = -1; w.part = 2; a.serve = SERVE; g.team = team; g.hold = team === 0 ? 1 : -1; g.open = true
   say(m, 'titanFalls', team, SERVE, at)
