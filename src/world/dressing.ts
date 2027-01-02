@@ -39,8 +39,8 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
     m.colorNode = Fn(() => {
       const i = a.z.add(0.5).toInt(), s = u1.element(i).toVar(), q = u2.element(i).toVar(), ang = a.x, v = a.y, line = smoothstep(0.16, 0.0, abs(v.sub(0.86))).add(smoothstep(0.07, 0.0, abs(v.sub(0.12))).mul(0.6)), tick = step(0.5, fract(ang.mul(24))).mul(smoothstep(0.24, 0.3, v)).mul(smoothstep(0.72, 0.66, v))
       const filled = smoothstep(0.008, 0, ang.sub(abs(q.x))).toVar(), run = fract(ang.mul(3).sub(air.time.mul(0.12))).pow(6), c = mix(vec3(WHITE), s.rgb, filled), k = line.mul(mix(float(0.55), float(1.7), filled)).add(tick.mul(mix(float(0.1), float(1.0), filled))).add(run.mul(line).mul(0.8)).add(q.y.mul(line).mul(sin(air.time.mul(14)).mul(0.5).add(0.5)).mul(2))
-      return vec4(c.mul(k).mul(s.a).mul(glow).mul(haze()), 1)
-    })() as N; const o3 = new THREE.Mesh(g, m); o3.renderOrder = 3; o3.name = 'rings'; root.add(o3)
+      const on = k.mul(s.a).mul(haze()).toVar(); return vec4(c.mul(on.mul(0.55).add(0.75)).mul(glow), on.mul(0.9).clamp(0, 1)) // laid over the grass, not added to it, or the noon sun would drown it
+    })() as N; m.blending = THREE.NormalBlending; const o3 = new THREE.Mesh(g, m); o3.renderOrder = 3; o3.name = 'rings'; root.add(o3)
   }
   // ── beams to steer by, and the motes that climb in them ──
   {
@@ -66,6 +66,7 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
     m.colorNode = col.rgb.mul(0.22).add(0.02); m.emissiveNode = col.rgb.mul(rim.mul(1.3).add(0.34)).add(col.rgb.add(0.25).mul(smoothstep(0.75, 1, abs(normalize(wn).dot(normalize(vec3(0.5, 0.6, 0.4)))))).mul(0.9)).mul(glow).mul(col.a.mul(0.9).add(0.1))
     const o3 = new THREE.Mesh(g, m); o3.frustumCulled = false; o3.castShadow = false; o3.name = 'signs'; root.add(o3)
   }
+  root.add(banners(d, land))
   const winds = spirals(d.geysers, glow), rail = d.rails.length ? railing(d.rails.map((r) => r.pts), land, o.moss ?? 0.5) : null; root.add(winds); if (rail) root.add(rail)
   const c = new THREE.Color(), base: Record<string, THREE.Color> = { well: WHITE, crown: GOLD, shrine: ROSE, anvil: EMBER, camp: VIOLET }
   return {
@@ -82,18 +83,31 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
   }
 }
 
+/** Two tall banners in the team's colour stand behind each spawn. */
+function banners(d: MapData, land: (x: number, z: number) => number) {
+  const P: number[] = [], U: number[] = [], C: number[] = [], ix: number[] = [], poles: THREE.BufferGeometry[] = [], root = new THREE.Group()
+  for (const team of [0, 1]) { const l = d.spawns.filter((s) => s.team === team); if (!l.length) continue; const x = l.reduce((a, s) => a + s.p.x, 0) / l.length, z = l.reduce((a, s) => a + s.p.z, 0) / l.length, yaw = l[0].yaw, fx = Math.sin(yaw), fz = Math.cos(yaw)
+    for (const s of [-1, 1]) for (const k of [0, 1]) { const px = x + fz * s * (8.4 + k * 2.6) + fx * (k * 4.5 - 1.5), pz = z - fx * s * (8.4 + k * 2.6) + fz * (k * 4.5 - 1.5), y = land(px, pz), H = k ? 4.6 : 5.8; if (!(y > -20)) continue; poles.push(new THREE.CylinderGeometry(0.055, 0.085, H, 7).translate(px, y + H / 2 - 0.1, pz), new THREE.CylinderGeometry(0.035, 0.035, 1.5, 5).rotateZ(Math.PI / 2).rotateY(yaw).translate(px, y + H - 0.45, pz), new THREE.ConeGeometry(0.11, 0.42, 6).translate(px, y + H + 0.08, pz))
+      const b = P.length / 3, nu = 6, nv = 14, W = 1.24, L = H * 0.58, c = SIDE[team]; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = i / nu - 0.5, v = j / nv, tail = v > 0.999 ? Math.abs(u) * 0.5 - 0.25 : 0; P.push(px + fz * u * W + fx * 0.07, y + H - 0.48 - v * L - tail * 1.2, pz - fx * u * W + fz * 0.07); U.push(i / nu, v, fx, fz); C.push(c.r, c.g, c.b); if (i < nu && j < nv) { const q = b + j * (nu + 1) + i; ix.push(q, q + nu + 1, q + 1, q + 1, q + nu + 1, q + nu + 2) } } } }
+  if (!poles.length) return root; const wood = new THREE.Mesh(join(poles), new THREE.MeshStandardNodeMaterial({ color: 0x6b5233, roughness: 0.6, metalness: 0.25 })); wood.castShadow = true; wood.name = 'poles'
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('bu', new THREE.BufferAttribute(new Float32Array(U), 4)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3)); g.setIndex(ix); g.computeVertexNormals(); g.computeBoundingSphere()
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.85 }), b = attribute('bu', 'vec4') as N, w = sin(b.y.mul(5).sub(air.time.mul(2.6)).add(b.x.mul(1.3)).add(positionGeometry.x)).mul(b.y).mul(0.16).add(b.y.pow(2).mul(0.22)) as N, v = varying(b) as N, c = varying(attribute('color', 'vec3')) as N; m.name = 'banner'; m.positionNode = positionGeometry.add(vec3(b.z, 0, b.w).mul(w))
+  const p = vec2(v.x.sub(0.5), v.y.sub(0.42).mul(2.4)), d1 = p.x.abs().add(p.y.abs()) as N, mark = smoothstep(0.012, 0, abs(d1.sub(0.3)).sub(0.022)).add(smoothstep(0.012, 0, d1.sub(0.13))), hem = smoothstep(0.43, 0.445, p.x.abs()).mul(smoothstep(0.485, 0.475, p.x.abs())), fold = sin(v.y.mul(5).sub(air.time.mul(2.6)).add(v.x.mul(1.3))).mul(v.y).mul(0.16).add(0.9)
+  m.colorNode = mix(c.mul(0.42).add(0.015), vec3(0.85, 0.62, 0.28), mark.add(hem).clamp(0, 1)).mul(fold); m.emissiveNode = c.mul(0.05); const cloth = new THREE.Mesh(g, m); cloth.castShadow = cloth.receiveShadow = true; cloth.name = 'banners'; root.add(wood, cloth); return root
+}
+
 /** Wind spirals: ribbons of pale green air winding upward, with a skirt of dust at the foot. One draw. */
 export function spirals(l: MapData['geysers'], glow = 1) {
   const P: number[] = [], A: number[] = [], U: number[] = [], ix: number[] = [], n = 46
   l.forEach((g, gi) => { const H = 5.6, r = rng(gi + 3)
-    for (let s = 0; s < 7; s++) { const a0 = (s / 7) * 6.283 + r(), turns = 1.35 + r() * 0.9, wide = 0.32 + r() * 0.5, R0 = g.r * (0.34 + r() * 0.2), y0 = r() * 1.0, h = H * (0.55 + r() * 0.45), b = P.length / 3; for (let k = 0; k <= n; k++) { const t = k / n, a = a0 + t * turns * 6.283, R = R0 * (1 - 0.45 * Math.sin(Math.min(1, t * 1.5) * Math.PI) ) + g.r * 0.62 * t ** 2.2; for (const e of [0, 1]) { const y = g.p.y + y0 + t * h + (e - 0.5) * wide * (1 + t); P.push(g.p.x + Math.sin(a) * (R + e * 0.12), y, g.p.z + Math.cos(a) * (R + e * 0.12)); A.push(g.p.x, g.p.y, g.p.z, s * 0.19 + gi * 0.07); U.push(t, e, 0) } if (k < n) { const q = b + k * 2; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2) } } }
+    for (let s = 0; s < 8; s++) { const a0 = (s / 8) * 6.283 + r(), turns = 1.35 + r() * 0.9, wide = 0.16 + r() * 0.34, R0 = g.r * (0.34 + r() * 0.2), y0 = r() * 1.0, h = H * (0.55 + r() * 0.45), b = P.length / 3; for (let k = 0; k <= n; k++) { const t = k / n, a = a0 + t * turns * 6.283, R = R0 * (1 - 0.45 * Math.sin(Math.min(1, t * 1.5) * Math.PI) ) + g.r * 0.62 * t ** 2.2; for (const e of [0, 1]) { const y = g.p.y + y0 + t * h + (e - 0.5) * wide * (1 + t); P.push(g.p.x + Math.sin(a) * (R + e * 0.12), y, g.p.z + Math.cos(a) * (R + e * 0.12)); A.push(g.p.x, g.p.y, g.p.z, s * 0.19 + gi * 0.07); U.push(t, e, 0) } if (k < n) { const q = b + k * 2; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2) } } }
     for (let s = 0; s < 3; s++) { const b = P.length / 3, R1 = g.r * (1.0 + s * 0.35); for (let k = 0; k <= n; k++) { const a = (k / n) * 6.2832; for (const e of [0, 1]) { const R = R1 * (e ? 1 : 0.55); P.push(g.p.x + Math.sin(a) * R, g.p.y + 0.14 + e * 0.3 * (s + 0.4), g.p.z + Math.cos(a) * R); A.push(g.p.x, g.p.y, g.p.z, s * 0.31); U.push(k / n, e, 1) } if (k < n) { const q = b + k * 2; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2) } } } })
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('ga', new THREE.BufferAttribute(new Float32Array(A), 4)); g.setAttribute('gu', new THREE.BufferAttribute(new Float32Array(U), 3)); g.setIndex(ix); g.computeBoundingSphere(); if (g.boundingSphere) g.boundingSphere.radius += 4
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }); m.name = 'spirals'; const ga = attribute('ga', 'vec4') as N, gu = varying(attribute('gu', 'vec3')) as N, s = varying(ga.w) as N, an = air.time.mul(mix(float(2.6), float(1.1), attribute('gu', 'vec3').z)).add(ga.w.mul(9)).mul(-1), q = positionGeometry.sub(ga.xyz)
   m.positionNode = vec3(q.x.mul(cos(an)).add(q.z.mul(sin(an))), q.y.add(sin(air.time.mul(1.7).add(ga.w.mul(50))).mul(0.12)), q.z.mul(cos(an)).sub(q.x.mul(sin(an)))).add(ga.xyz)
   m.colorNode = Fn(() => {
     const t = gu.x, e = gu.y.sub(0.5).abs().mul(2), n1 = (texture(air.noise, vec2(t.mul(0.55).sub(air.time.mul(0.35)).add(s.mul(7)), gu.y.mul(0.16).add(s.mul(3)))) as N).g, n2 = (texture(air.noise, vec2(t.mul(1.5).sub(air.time.mul(0.7)).add(s.mul(11)), gu.y.mul(0.5))) as N).a
-    const strand = smoothstep(0, 0.14, t).mul(smoothstep(1, 0.45, t)).mul(smoothstep(1, 0.25, e)).mul(smoothstep(0.34, 0.7, n1).mul(0.9).add(smoothstep(0.55, 0.75, n2).mul(0.6)).add(smoothstep(0.3, 0, e).mul(0.35))), dust = smoothstep(0, 0.4, gu.y).mul(smoothstep(1, 0.5, gu.y)).mul(smoothstep(0.42, 0.72, n1)).mul(0.45)
+    const strand = smoothstep(0, 0.14, t).mul(smoothstep(1, 0.45, t)).mul(smoothstep(1, 0.25, e)).mul(smoothstep(0.42, 0.72, n1).mul(0.55).add(smoothstep(0.55, 0.75, n2).mul(0.35)).add(smoothstep(0.22, 0, e).mul(0.5))), dust = smoothstep(0, 0.4, gu.y).mul(smoothstep(1, 0.5, gu.y)).mul(smoothstep(0.42, 0.72, n1)).mul(0.45)
     const k = mix(strand, dust, gu.z), d = length(cameraPosition.sub(positionWorld)); return vec4(mix(vec3(0.1, 0.72, 0.62), vec3(0.62, 1.2, 1.05), strand.mul(1.1).clamp(0, 1)).mul(k).mul(0.95).mul(glow).mul(smoothstep(0.8, 3, d)).mul(smoothstep(190, 90, d)), 1)
   })() as N; const o = new THREE.Mesh(g, m); o.renderOrder = 4; o.name = 'spirals'; return o
 }

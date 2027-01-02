@@ -17,6 +17,9 @@ export class Cast {
     const b = await new Actor('wren').load(), k = BODY[kind].h / BODY.wren.h; b.root.scale.set(k, k, k); return fresh(b)
   }
   give(kind: Kind, a: Actor) { a.root.removeFromParent(); a.pose = ''; a.aiming = true; const l = this.free.get(kind) ?? []; l.push(a); this.free.set(kind, l) }
+  private stocking = false
+  /** Fetches whoever is not in the store yet, one after another, so that hero select answers at once. */
+  async stock(kinds: readonly Kind[]) { if (this.stocking) return; this.stocking = true; try { for (const k of kinds) if (!this.free.get(k)?.length && !this.men.some((_, i) => this.slots[i]?.kind === k)) this.give(k, await this.lend(k)) } finally { this.stocking = false } }
   /** Everyone for a match is made ready before it is shown; `spare` beasts wait in the store. */
   async enter(m: Match, scene: THREE.Scene, spare: Kind[], say: (x: number) => void) {
     this.leave(); this.scene = scene; let n = 0; const all = m.f.length + spare.length; await Promise.all(m.f.map(async (_, i) => { await this.take(m.f[i], i); say(++n / all) })); const made = await Promise.all(spare.map((k) => this.lend(k))); made.forEach((a, i) => this.give(spare[i], a)); say(1)

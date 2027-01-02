@@ -106,7 +106,7 @@ export class Copies {
       const g = new THREE.InstancedBufferGeometry(); for (const k in l.geo.attributes) g.setAttribute(k, l.geo.attributes[k]); g.setIndex(l.geo.index); g.instanceCount = 0
       const a = new THREE.InstancedInterleavedBuffer(new Float32Array(spots.length * 10), 10); a.setUsage(THREE.DynamicDrawUsage)
       g.setAttribute('iA', new THREE.InterleavedBufferAttribute(a, 4, 0)); g.setAttribute('iB', new THREE.InterleavedBufferAttribute(a, 4, 4)); g.setAttribute('iC', new THREE.InterleavedBufferAttribute(a, 2, 8))
-      const m = new THREE.Mesh(g, l.mat); m.frustumCulled = false; m.castShadow = !!l.cast; m.receiveShadow = true; m.visible = false; this.root.add(m); this.meshes.push({ m, g, a, n: 0 })
+      const m = new THREE.Mesh(g, l.mat); m.frustumCulled = false; m.castShadow = !!l.cast; m.receiveShadow = true; m.visible = false; if (lods.length > 2) m.layers.set(l === lods[0] ? NEAR : l === lods[lods.length - 1] ? FAR : 0); this.root.add(m); this.meshes.push({ m, g, a, n: 0 })
     }
   }
   private to: number[]; private sph = new THREE.Sphere()
@@ -140,5 +140,7 @@ export class Heap {
 }
 /** Grass, flowers and mist live on this layer, so mirrors can leave them out. `Nature.update` turns it on for your camera. */
 export const SMALL = 7
+/** Layers of the nearest and the farthest shapes of copied things: the sun's widest shadow map skips the first, its closest skips the second. */
+export const NEAR = 5, FAR = 6
 export const onlySmall = (o: THREE.Object3D) => o.traverse((c) => c.layers.set(SMALL))
 export const frustumOf = (c: THREE.Camera, f: THREE.Frustum, m: THREE.Matrix4) => f.setFromProjectionMatrix(m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), (c as any).coordinateSystem ?? THREE.WebGLCoordinateSystem)
