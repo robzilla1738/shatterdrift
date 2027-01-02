@@ -1,0 +1,34 @@
+// Paints the leaf sheet: conifer sprays, a fern frond, a shrub sprig, hanging ivy. usage: node tools/nature/leaves.mjs public/nature/leaf.webp
+// 1024 square: fir A (0,0,1024,384) grows to +u; fir B (0,384,1024,256); fern (0,640,1024,192); shrub (0,832,512,192); ivy (512,832,512,192)
+import sharp from 'sharp'
+let s = 7; const R = (a = 0, b = 1) => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return a + (((t ^ (t >>> 14)) >>> 0) / 4294967296) * (b - a) }
+const hsl = (h, c, l) => `hsl(${h.toFixed(0)},${c.toFixed(0)}%,${l.toFixed(0)}%)`, L = []
+const line = (x, y, x2, y2, w, c) => L.push(`<path d="M${x.toFixed(1)} ${y.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${c}" stroke-width="${w.toFixed(1)}" stroke-linecap="round"/>`)
+/** One needled twig. */
+function twig(x, y, a, len, needle, light) {
+  const n = Math.max(6, len / 4.6), bend = R(-0.25, 0.25), pts = []; for (let i = 0; i <= n; i++) { pts.push([x, y, a]); x += (Math.cos(a) * len) / n; y += (Math.sin(a) * len) / n; a += bend / n }
+  for (let i = 1; i < pts.length; i++) line(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], 3.2, hsl(32, 32, 16))
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < pts.length; i++) { const [px, py, pa] = pts[i], k = i / n, l = needle * (1 - k * 0.45) * R(0.75, 1.1); for (const sd of [-1, 1]) { const q = pa + sd * (R(0.55, 0.95) - k * 0.25 - pass * 0.3), li = light + k * 13 + pass * 6 + R(-3, 4); line(px, py, px + Math.cos(q) * l, py + Math.sin(q) * l, 2.9 - pass * 0.6, hsl(R(92, 118) - k * 16, R(34, 46), li)) } }
+}
+function spray(y0, h, seed, droop) {
+  const from = L.length
+  s = seed; const cy = y0 + h * 0.5, W = 1000, main = []; for (let i = 0; i <= 40; i++) main.push([12 + (W * i) / 40, cy + Math.sin(i * 0.2 + seed) * 5])
+  for (let i = 2; i < 40; i++) { const k = i / 40, reach = h * 0.56 * Math.min(1, k * 5 + 0.25) * Math.pow(1 - k * 0.96, 0.72) * R(0.72, 1.12); for (const sd of [-1, 1]) { const a = sd * (1.02 - k * 0.5 + R(-0.12, 0.12)), l = (reach / Math.max(0.5, Math.sin(Math.abs(a)))) * R(0.72, 1.0); if (i % 2 === (sd > 0 ? 0 : 1) || l > 60) { twig(main[i][0], main[i][1], a, l * 0.93, R(15, 21), 12 + R(-2, 3)); if (l > 90) for (const f of [0.38, 0.66]) twig(main[i][0] + Math.cos(a) * l * f, main[i][1] + Math.sin(a) * l * f, a - sd * 0.62 * (f > 0.5 ? 1 : -1) * droop, l * 0.36, 14, 17) } } }
+  for (let i = 1; i <= 40; i++) line(...main[i - 1], ...main[i], 7 - i * 0.14, hsl(30, 30, 18)); twig(main[26][0], main[26][1], 0, W - main[26][0] - 2, 19, 18)
+  L.splice(from, 0, `<svg x="0" y="${y0 + 2}" width="1024" height="${h - 4}" viewBox="0 ${y0 + 2} 1024 ${h - 4}">`); L.push('</svg>')
+}
+spray(0, 384, 11, 1); spray(384, 256, 23, 0.8)
+{ // fern: pairs of toothed leaflets
+  s = 5; const cy = 736; for (let i = 1; i < 36; i++) { const k = i / 36, x = 20 + 985 * k, l = 90 * Math.pow(Math.sin(Math.min(1, k * 0.93 + 0.2) * Math.PI), 0.8) + 3; for (const sd of [-1, 1]) { const a = sd * (1.25 - k * 0.45), c = Math.cos(a), t = Math.sin(a), m = Math.max(4, l / 7), li = 25 + k * 10 + R(-3, 3); let up = '', dn = ''; for (let j = 0; j <= m; j++) { const f = j / m, w = 14.5 * (1 - f * 0.86) * (j % 1 ? 1 : 1), px = x + c * l * f, py = cy + t * l * f; up += `L${(px - t * sd * w + c * 5).toFixed(1)} ${(py + c * sd * w + t * 5).toFixed(1)}L${(px - t * sd * w * 0.45 + c * 6).toFixed(1)} ${(py + c * sd * w * 0.45 + t * 6).toFixed(1)}`; dn = `L${(px + t * sd * w * 0.45 + c * 6).toFixed(1)} ${(py - c * sd * w * 0.45 + t * 6).toFixed(1)}L${(px + t * sd * w + c * 5).toFixed(1)} ${(py - c * sd * w + t * 5).toFixed(1)}` + dn }
+    L.push(`<path d="M${x} ${cy}${up}${dn}Z" fill="${hsl(98 - k * 10, 46, li)}"/>`); line(x, cy, x + c * l * 0.9, cy + t * l * 0.9, 1.8, hsl(84, 40, li + 13)) } }
+  for (let i = 0; i < 44; i++) line(12 + i * 22, cy, 34 + i * 22, cy, 5.5 - i * 0.1, hsl(66, 32, 30)) }
+const leaf = (x, y, a, l, w, h, sat, li) => { const c = Math.cos(a), t = Math.sin(a), p = (f, g) => `${(x + c * l * f - t * w * g).toFixed(1)} ${(y + t * l * f + c * w * g).toFixed(1)}`; L.push(`<path d="M${p(0, 0)}C${p(0.25, 0.75)} ${p(0.7, 0.6)} ${p(1, 0)}C${p(0.7, -0.6)} ${p(0.25, -0.75)} ${p(0, 0)}Z" fill="${hsl(h, sat, li)}"/><path d="M${p(0, 0)}C${p(0.25, 0.75)} ${p(0.7, 0.6)} ${p(1, 0)}Z" fill="${hsl(h - 6, sat, li + 6)}"/>`); line(x, y, x + c * l * 0.85, y + t * l * 0.85, 1.4, hsl(h - 10, sat - 8, li + 15)) }
+{ s = 9; const stem = (x, y, a, n, l) => { for (let i = 0; i < n; i++) { const k = i / n, nx = x + Math.cos(a) * l, ny = y + Math.sin(a) * l; line(x, y, nx, ny, 3.6 - k * 2, hsl(28, 28, 20)); for (const sd of [-1, 1]) leaf(nx, ny, a + sd * R(0.6, 1.1), R(36, 50) * (1 - k * 0.35), R(15, 20) * (1 - k * 0.3), R(84, 104), R(36, 48), R(19, 27) + k * 10); x = nx; y = ny; a += R(-0.12, 0.12) } leaf(x, y, a, 40, 15, 82, 46, 36) }
+  stem(10, 928, 0.0, 15, 29); for (const [x, a, n] of [[90, -0.55, 6], [120, 0.6, 6], [210, -0.5, 6], [240, 0.52, 6], [320, -0.42, 4], [345, 0.42, 4]]) stem(x, 928, a, n, 25) }
+{ s = 31; for (let v = 0; v < 5; v++) { let x = 514, y = 850 + v * 38, a = 0; const n = [17, 12, 19, 14, 10][v]; for (let i = 0; i < n; i++) { const k = i / n, nx = x + 25, ny = Math.min(1012, Math.max(844, y + R(-7, 7))); line(x, y, nx, ny, 2.6, hsl(40, 30, 22)); for (const sd of [-1, 1]) { const q = a + sd * R(0.5, 1.3), l = R(20, 30) * (1 - k * 0.3); leaf(nx, ny, q, l, l * 0.55, R(78, 102), 44, R(20, 30) + k * 8) } x = nx; y = ny } } }
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">${L.join('')}</svg>`
+// Spread colour under the clear parts, so far levels do not darken at the edges.
+const big = sharp(Buffer.from(svg), { density: 144 }).resize(1024, 1024), { data } = await big.clone().ensureAlpha().raw().toBuffer({ resolveWithObject: true }), N = 1024; let c = Float32Array.from(data)
+let lv = [{ n: N, d: c }]; while (lv.at(-1).n > 4) { const p = lv.at(-1), n = p.n / 2, d = new Float32Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let a = 0, r = [0, 0, 0]; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const o = ((y * 2 + j) * p.n + x * 2 + i) * 4, w = p.d[o + 3]; a += w; for (let k = 0; k < 3; k++) r[k] += p.d[o + k] * w } const o = (y * n + x) * 4; for (let k = 0; k < 3; k++) d[o + k] = a ? r[k] / a : 0; d[o + 3] = a / 4 } lv.push({ n, d }) }
+const out = Buffer.alloc(N * N * 4); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const o = (y * N + x) * 4; let k = 0; while (k < lv.length - 1 && lv[k].d[(((y >> k) * lv[k].n + (x >> k)) * 4) + 3] < 8) k++; const q = ((y >> k) * lv[k].n + (x >> k)) * 4; for (let i = 0; i < 3; i++) out[o + i] = lv[k].d[q + i]; out[o + 3] = c[o + 3] }
+await sharp(out, { raw: { width: N, height: N, channels: 4 } }).webp({ quality: 86, alphaQuality: 90, exact: true, effort: 6 }).toFile(process.argv[2])
