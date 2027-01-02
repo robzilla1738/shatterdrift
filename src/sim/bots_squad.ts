@@ -40,13 +40,13 @@ export function council(m: Sim) {
 type Work = { job: Job; goal: number; who: number; p: V3; v: number; room: number; r: number }
 const works: Work[] = Array.from({ length: 24 }, () => ({ job: 'hunt' as Job, goal: -1, who: -1, p: v3(), v: 0, room: 1, r: 5 }))
 let W = 0
-const AHEAD = v3(), MIND_OURS = [14, 13, 7], MIND_THEIRS = [-12, -10, 0]
+const AHEAD = v3(), /** By level, first for two a side or fewer, where one person is half a squad, then for three. */ MIND_OURS = [[11, 13, 7], [14, 16, 7]], MIND_THEIRS = [[-7, -12, 0], [-12, -14, 0]]
 const offer = (job: Job, goal: number, who: number, p: V3, v: number, room: number, r: number) => { if (W >= works.length) return; const w = works[W++]; w.job = job; w.goal = goal; w.who = who; put(w.p, p); w.v = v; w.room = room; w.r = r }
 function share(m: Sim, team: number) {
   const L = loreOf(m), ahead = AHEAD, late = m.rules?.surge ? 1.3 : 1; W = 0; let up = 0, foes = 0, you: Body | null = null; for (const f of m.f) if (hero(f) && living(f)) { if (f.team === team) { up++; if (!f.bot) you = f } else foes++ }
   if (!up) return
   // Where a person plays, friends mind the ground so that the fight may be theirs, and gentler foes come for the fight and leave more of the ground.
-  let soul = -1, tier = 2; for (const f of m.f) if (hero(f)) { if (!f.bot) soul = f.team; else if (f.team === team) tier = f.tier } const mind = soul < 0 ? 0 : soul === team ? MIND_OURS[tier] : MIND_THEIRS[tier]
+  let soul = -1, tier = 2; for (const f of m.f) if (hero(f)) { if (!f.bot) soul = f.team; else if (f.team === team) tier = f.tier } const mind = soul < 0 ? 0 : (soul === team ? MIND_OURS : MIND_THEIRS)[+(m.size > 2)][tier]
   const worth = (g: Goal, k: number) => { let near = 0; for (const o of m.f) if (hero(o) && living(o) && o.team !== team && fdist2(o.p, g.p) < (g.r + 7) ** 2) near++
     if (g.kind === 'crown') offer('hold', k, -1, g.p, 62 * late + mind, 3, g.r); else if (g.kind === 'shrine') offer('hold', k, -1, g.p, 44 + mind, near ? 2 : 1, g.r); else if (g.kind === 'well') { const hot = g.value > m.data.goals[k].value, mine = g.team === team; offer('hold', k, -1, g.p, (mine ? (near || g.hold * (team ? -1 : 1) < 0.95 ? 30 : hot ? 22  : 4) : hot ? 50 : 31) + (mine ? 0 : mind), near > 1 || hot ? 2 : 1, g.r) } }
   m.goals.forEach((g, k) => { if (g.open) worth(g, k) })

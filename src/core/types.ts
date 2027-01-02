@@ -74,8 +74,8 @@ export type Ev =
   | { k: 'zone' | 'zoneEnd' | 'projEnd'; id: number; kind: string; who: number; p: V3 }
   | { k: 'match'; what: MatchEv; team: number; x: number; p?: V3 }
 export type MatchEv = 'count' | 'go' | 'act' | 'goalOpen' | 'goalTaken' | 'goalContested' | 'campDown' | 'titanWakes' | 'titanFalls' | 'cliffBreaks' | 'surge' | 'lead' | 'minute' | 'overtime' | 'end' | 'multiKo' | 'shutdown' | 'firstKo'
-  /** `goalClosed`: a Crown or shrine sleeps again. `kindle`: a well burns and pays thrice for `x` seconds. `elder`: a great golem rises at `p`. `boon`: a squad is blessed, `x` indexes BOONS. `weather`: the sky takes a hand, `x` indexes SKIES, or -1 when it lets go. `titanLeaves`: its service is over. `cliffBreaks` comes twice: `x` 1 when it cracks, 0 when it falls. */
-  | 'goalClosed' | 'kindle' | 'elder' | 'boon' | 'weather' | 'titanLeaves'
+  /** `goalClosed`: a Crown or shrine sleeps again. `kindle`: a well burns and pays thrice for `x` seconds. `elder`: a great golem rises at `p`. `boon`: a squad is blessed, `x` indexes BOONS. `weather`: the sky takes a hand, `x` indexes SKIES, or -1 when it lets go. `titanWakes`: `x` how often it has risen. `titanCracks`: a third of it is gone, `team` is paid, `x` the stage it enters (2 or 3). `titanLeaves`: its service is over. `cliffBreaks` comes twice: `x` 1 when it cracks, 0 when it falls. */
+  | 'goalClosed' | 'kindle' | 'elder' | 'boon' | 'weather' | 'titanLeaves' | 'titanCracks'
 /** What a shrine gives a squad for a while, and what the sky may do to everyone. */
 export const BOONS = ['stone', 'wind', 'storm', 'tide'] as const
 export const SKIES = ['gale', 'storm', 'moontide'] as const

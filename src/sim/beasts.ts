@@ -20,7 +20,7 @@ const prey = (m: Sim, f: Body, p: V3, r: number) => { let best = -1, top = r * r
 export function beastMind(m: Sim, f: Body, w: Beast) {
   const p = m.pads[f.idx], titan = f.kind === 'titan'; set(p.go, 0, 0, 0); p.held = p.hit = 0; if (!living(f)) return
   w.look -= TICK; w.rest = Math.max(w.rest - TICK, 0)
-  if (titan) { const part = f.hp < f.hpMax * 0.34 ? 3 : f.hp < f.hpMax * 0.67 ? 2 : 1; if (part > w.part && f.act === '') { w.part = part; press(f, B.R); w.rest = 1.8; w.last = B.R } }
+  if (titan) { const part = f.hp < f.hpMax * 0.34 ? 3 : f.hp < f.hpMax * 0.67 ? 2 : 1; if (part > w.part && f.act === '' && f.stun === 0) { w.part = part; press(f, B.R); w.rest = 1.8; w.last = B.R } }
   if (w.look <= 0) {
     w.look = (titan ? 1.1 : 0.4) + 0.02 * (f.idx % 8); const far = Math.sqrt(fdist2(f.p, w.home)), by = f.by >= 0 && f.byT < 4 ? m.f[f.by] : null
     w.target = far > w.roam ? -1 : !titan && by && living(by) && fdist2(by.p, f.p) < 400 ? by.idx : prey(m, f, titan ? w.home : f.p, titan ? 46 : 12)

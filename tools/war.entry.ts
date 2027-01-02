@@ -18,7 +18,7 @@ export function play(o: { seed: number; tier: 0 | 1 | 2; size: 1 | 2 | 3; map: s
   let kos = 0, leads = 0, half = -2, last = 0, busy = 0, up = 0, out = 0, quiet = 0, worst = 0; const was = [0, 0], K = (k: string) => (kit[k] ??= { n: 0, hit: 0, dmg: 0, ko: 0 }), H = m.f.filter((f) => f.kind !== 'golem' && f.kind !== 'titan'), N = H.length, used = new Set<string>()
   // How fast vitality goes (share lost in any three seconds, and from three quarters to a tenth), what is at stake, and what a person lives through.
   const RING = 180, past = H.map(() => new Float32Array(RING).fill(1)), high = H.map(() => 0), falls: number[] = [], burst: number[] = [], spark = H.map(() => 0), born = H.map(() => 0), life: number[] = [], beats: [number, string, number][] = [[0, 'go', -1], [120, 'relic', -1], [630, 'relic', -1], [1230, 'relic', -1]], calm: [number, number][] = [], lonely: number[] = [], late: number[][] = []; let stake = 0, mine = 0, deed = 0, aid = 0, allyKo = 0, resc = 0
-  const BEATS = ['goalOpen', 'kindle', 'elder', 'boon', 'weather', 'titanWakes', 'titanFalls', 'titanLeaves', 'cliffBreaks', 'act', 'surge', 'lead', 'multiKo', 'shutdown', 'firstKo', 'overtime', 'bounty', 'lastStand', 'rival']
+  const BEATS = ['goalOpen', 'kindle', 'elder', 'boon', 'weather', 'titanWakes', 'titanCracks', 'titanFalls', 'titanLeaves', 'cliffBreaks', 'act', 'surge', 'lead', 'multiKo', 'shutdown', 'firstKo', 'overtime', 'bounty', 'lastStand', 'rival']
   while (m.phase !== 'over' && m.t < o.len + 400) {
     if (me && me(m, m.f[0])) chooseRelic(m, 0, Math.floor(r() * 3))
     tickMatch(m); if (o.len < 1800 && m.t > o.len) break; quiet += 1 / 60; let why = 'wells'

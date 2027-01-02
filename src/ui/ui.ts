@@ -26,7 +26,7 @@ export type Events = {
 const MENUS: Screen[] = ['title', 'play', 'select', 'loading', 'pause', 'settings', 'controls', 'results']
 /** The whole interface. It reads the match and asks for things through events; it never changes the game. */
 export class UI {
-  prefs: Prefs = loadPrefs(); device: Dev = 'keys'; screen: Screen = 'none'; pick: M.Pick = { mode: 'war', map: 'crest', size: 3, tier: 1, hero: 'wren' }
+  prefs: Prefs = loadPrefs(); device: Dev = 'keys'; screen: Screen = 'none'; pick: M.Pick = { mode: 'war', map: 'crest', size: 3, tier: 0, hero: 'wren' }
   private root: HTMLElement; private scr = new Map<Screen, HTMLElement>(); private h: Hud; private t: Touch; private brd = el('<div class="brd pl"></div>'); private back: Screen[] = []; private ons = new Map<string, Set<(d: any) => void>>(); private m: Match | null = null; private tab = 0; private brdOn = false; private brdT = 0; private padWas: boolean[] = []; private padAx = 0; private raf = 0; private again: Hero | '' = ''; private ear: { a: string; pad: boolean; till: number } | null = null; private stuck = true
   constructor(host: HTMLElement) {
     this.root = el('<div class="ui"></div>'); host.append(this.root)
@@ -83,7 +83,7 @@ export class UI {
   show(s: Screen, d?: { map?: MapId; match?: Match; tab?: number }) {
     if (d?.match) this.m = d.match; if (d?.tab !== undefined) this.tab = d.tab
     if (s === 'title' || s === 'hud' || s === 'results') this.back.length = 0; else if (this.screen !== s && this.screen !== 'none' && this.screen !== 'loading') { const i = this.back.indexOf(s); if (i >= 0) this.back.length = i; else this.back.push(this.screen) }
-    const was = this.screen; this.screen = s; this.again = ''; this.board(false)
+    const was = this.screen; this.screen = s; this.again = ''; if (s === 'results') this.hush = performance.now() + 850; this.board(false)
     this.h.root.style.display = s === 'hud' ? '' : 'none'; flag(this.t.root, 'on', s === 'hud'); this.fit(); if (s === 'hud') this.h.device(this.device); else this.t.clear()
     for (const [k, n] of this.scr) { const on = k === s; if (on) this.fill(d?.map); else if (n.firstChild) n.textContent = ''; flag(n, 'on', on) }
     if (this.menu) this.first(); else (document.activeElement as HTMLElement | null)?.blur?.()
@@ -112,6 +112,7 @@ export class UI {
       case 'range': this.pick.mode = 'range'; this.emit('pick', this.pick); this.show('select'); break
       case 'select': case 'settings': case 'controls': this.show(a); break
       case 'start': case 'again': this.keep(); this.emit('start', { ...this.pick }); break
+      case 'tier0': case 'tier1': case 'tier2': this.pick.tier = +a.slice(4) as 0; this.keep(); this.emit('start', { ...this.pick }); break
       case 'resume': this.show('hud'); this.emit('resume', undefined); break
       case 'restart': this.emit('restart', undefined); break
       case 'quit': this.emit('quit', undefined); this.show('title'); break
@@ -132,10 +133,10 @@ export class UI {
   private store() { try { localStorage.setItem('shatterdrift.known', JSON.stringify([...this.h.known])) } catch { /* private window */ } }
   private listen(a: string, pad: boolean) { this.ear = { a, pad, till: performance.now() + 6000 }; this.cue('tab'); this.redo() }
   private heard(code: string) { const q = this.ear; this.ear = null; if (q && code) this.emit('bind', { a: q.a, code }); this.cue(code ? 'press' : 'back'); this.deaf = performance.now() + 250; if (this.screen === 'controls') this.redo() }
-  private deaf = 0
+  private deaf = 0; /** Whoever is still hammering the keys of the fight, or presses twice at the podium, does not choose anything by it. */ private hush = 0
   private click(e: Event) {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-bind]'); if (b && this.screen === 'controls') { if (performance.now() > this.deaf) this.listen(b.dataset.bind!, b.dataset.pad === '1'); return }
-    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act],[data-set],[data-tab],[data-pref],[data-cyc],[data-ab]'); if (!t || !this.menu) return; const d = t.dataset
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act],[data-set],[data-tab],[data-pref],[data-cyc],[data-ab]'); if (!t || !this.menu || performance.now() < this.hush) return; const d = t.dataset
     if (d.act) this.act(d.act); else if (d.set) this.choice(d.set, d.v!); else if (d.tab) { this.tab = +d.tab; this.cue('tab'); this.redo() } else if (d.pref) { this.setPref(d.pref as keyof Prefs, d.v!); this.redo() } else if (d.cyc && (e as PointerEvent).detail === 0) { this.nudge(t, 1) }
   }
   private choice(k: string, v: string) {
@@ -179,7 +180,7 @@ export class UI {
       case 'ArrowUp': case 'KeyW': this.move(0, -1); break; case 'ArrowDown': case 'KeyS': this.move(0, 1); break; case 'ArrowLeft': case 'KeyA': this.move(-1, 0); break; case 'ArrowRight': case 'KeyD': this.move(1, 0); break
       case 'Tab': { const all = this.navs(), i = all.indexOf(at!); all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length]?.focus(); break }
       case 'KeyQ': case 'PageUp': this.flip(-1); break; case 'KeyE': case 'PageDown': this.flip(1); break
-      case 'Escape': if (!e.repeat) this.goBack(); break; case 'Enter': case 'Space': if (!e.repeat) this.ok(); break
+      case 'Escape': if (!e.repeat && performance.now() > this.hush) this.goBack(); break; case 'Enter': case 'Space': if (!e.repeat) this.ok(); break
       default: return
     }
     e.preventDefault()
@@ -196,7 +197,7 @@ export class UI {
     } else if (this.menu) {
       if (hit(12)) dy = -1; else if (hit(13)) dy = 1; else if (hit(14)) dx = -1; else if (hit(15)) dx = 1
       if (Math.hypot(x, y) > 0.6) { if (now > this.padAx) { this.padAx = now + (this.stuck ? 380 : 130); this.stuck = false; if (Math.abs(x) > Math.abs(y)) dx = Math.sign(x); else dy = Math.sign(y) } } else { this.padAx = 0; this.stuck = true }
-      if (dx || dy) this.move(dx, dy); if (hit(0)) this.ok(); else if (hit(1)) this.goBack(); else if (hit(4)) this.flip(-1); else if (hit(5)) this.flip(1); else if (hit(9) && this.screen === 'pause') this.goBack()
+      if (dx || dy) this.move(dx, dy); if (hit(0)) this.ok(); else if (hit(1) && now > this.hush) this.goBack(); else if (hit(4)) this.flip(-1); else if (hit(5)) this.flip(1); else if (hit(9) && this.screen === 'pause') this.goBack()
     }
     for (let i = 0; i < b.length; i++) w[i] = b[i].pressed
   }
@@ -208,7 +209,8 @@ export class UI {
   }
   /** Draws the fight. Call once a frame after the camera has moved. */
   hud(m: Match, view: View, dt: number) {
-    this.m = m; if (this.screen !== 'hud') { this.h.hear(m); return }
+    this.m = m; if (this.screen !== 'hud' && this.screen !== 'loading') { // While it loads the display is already filled, so the first picture never shows the last match.
+ this.h.hear(m); return }
     this.h.frame(m, view, dt); if (this.device === 'touch') this.t.frame(m.f[m.you]); if (this.brdOn && (this.brdT += dt) > 0.5) { this.brdT = 0; this.brd.innerHTML = M.scores(m) }
   }
   dispose() { cancelAnimationFrame(this.raf); this.root.remove() }

@@ -18,11 +18,12 @@ const B = (at: number, what: BeatKind, len: number): Beat => ({ at, what, len })
 export const WAR: Beat[] = [
   B(60, 'kindle', 45), B(195, 'kindle', 45), B(270, 'elder', 0), B(345, 'kindle', 45), B(420, 'elder', 0), B(495, 'kindle', 45), B(555, 'elder', 0),
   B(675, 'crown', 75), B(750, 'shrine', 60), B(810, 'weather', 60), B(825, 'crown', 75), B(900, 'shrine', 60), B(975, 'crown', 75), B(1035, 'weather', 60), B(1050, 'shrine', 60), B(1125, 'crown', 75),
-  B(1260, 'titan', 150), B(1440, 'crown', 70), B(1510, 'shrine', 60), B(1545, 'weather', 60), B(1575, 'elder', 0), B(1635, 'crown', 60), B(1700, 'kindle', 40), B(1740, 'crown', 60),
+  B(1260, 'titan', 180), B(1440, 'crown', 70), B(1510, 'shrine', 60), B(1545, 'weather', 60), B(1575, 'elder', 0), B(1635, 'titan', 85), B(1700, 'kindle', 40), B(1740, 'crown', 60),
 ]
 /** Seconds left on the clock when a cliff goes, for maps that do not say, and how long before it cracks. */
 const CLIFFS = [480, 400, 285, 210, 130], WARN = 12
-export const TITAN_HP = 1500, SERVE = 70, CROWN_PAY = 1, BOON_TIME = 75, /** What the Crown of the last minute is worth to one that came before: enough that nobody who is behind has lost yet. */ LAST_CROWN = 2
+/** `TITAN_PAY` goes to whoever it kneels to, `STAGE_PAY` to whoever did most of each third before; it rises a second time in the surge, smaller, and there every point is doubled anyway. */
+export const TITAN_HP = 3100, AGAIN = 0.45, TITAN_PAY = 60, STAGE_PAY = 20, SERVE = 70, CROWN_PAY = 1, BOON_TIME = 75, /** What the Crown of the last minute is worth to one that came before: enough that nobody who is behind has lost yet. */ LAST_CROWN = 2
 const GIFT: Record<(typeof BOONS)[number], Partial<Mods>> = { stone: { mass: 0.25, guard: 0.86 }, wind: { speed: 1.12, air: 1.2, extra: 1 }, storm: { haste: 0.7, ult: 1.5 }, tide: { leech: 0.12 } }
 const A = v3(), D = v3(), T = touch()
 const say = (m: Sim, what: MatchEv, team = -1, x = 0, p?: V3) => tell(m, { k: 'match', what, team, x, ...(p ? { p: own(p) } : {}) })
@@ -30,16 +31,16 @@ const say = (m: Sim, what: MatchEv, team = -1, x = 0, p?: V3) => tell(m, { k: 'm
 /** How far behind a side is, 0 level to 1 in real trouble. It buys a quicker return, a readier ultimate and more shards: never a harder blow. */
 export const behind = (m: Sim, team: number) => { const a = m.score[team], b = m.score[1 - team]; return b > a + 15 ? sat((b - a) / Math.max(b, 90) / 0.3) : 0 }
 
-export type Acts = { beat: number; until: Record<string, number>; cliff: number; harm: [number, number]; serve: number; titan: number; elder: number; last: number; bolt: number; gone: number[] }
+export type Acts = { beat: number; until: Record<string, number>; cliff: number; harm: [number, number]; serve: number; titan: number; /** Where it sleeps, how often it has risen, its stage, and the harm counted up to the last one. */ bed: V3; rose: number; stage: number; mark: [number, number]; elder: number; last: number; bolt: number; gone: number[] }
 /** Completes the map's goals and lays by the bodies that will be wanted later, so nobody has to be made in the middle of a fight. */
 export function openActs(m: Sim) {
-  const r: Rules = m.rules, have = (k: Goal['kind']) => m.goals.filter((g) => g.kind === k).length, add = (kind: Goal['kind'], p: V3, r: number) => m.goals.push({ id: `${kind}${have(kind)}`, kind, p: own(p), r, team: -1, hold: 0, open: false, t: 0, value: kind === 'titan' ? 40 : 1 })
+  const r: Rules = m.rules, have = (k: Goal['kind']) => m.goals.filter((g) => g.kind === k).length, add = (kind: Goal['kind'], p: V3, r: number) => m.goals.push({ id: `${kind}${have(kind)}`, kind, p: own(p), r, team: -1, hold: 0, open: false, t: 0, value: kind === 'titan' ? TITAN_PAY : 1 })
   const far = (from: V3[], r: number) => { let best = m.data.blast.c, top = -1; for (const n of m.data.nav) { const c = Math.sqrt(fdist2(n.p, m.data.blast.c)); let d = 60; for (const q of from) d = Math.min(d, Math.sqrt(fdist2(q, n.p))); d -= c * 0.25; if (d > top && roomy(m, n.p, r)) { top = d; best = n.p } } return best }
   const at = (...k: Goal['kind'][]) => m.goals.filter((g) => k.includes(g.kind)).map((g) => g.p)
   if (m.data.nav.length) { if (!have('titan')) add('titan', far([], 8), 12); while (have('crown') < 3) add('crown', far([...at('crown', 'well')], 5), 5); while (have('shrine') < 2) add('shrine', far([...at('crown', 'shrine', 'well')], 3), 3.5) }
-  const a: Acts = (r.acts = { beat: 0, until: {}, cliff: 0, harm: [0, 0], serve: 0, titan: -1, elder: -1, last: -1, bolt: 0, gone: [] })
+  const a: Acts = (r.acts = { beat: 0, until: {}, cliff: 0, harm: [0, 0], serve: 0, titan: -1, bed: v3(), rose: 0, stage: 1, mark: [0, 0], elder: -1, last: -1, bolt: 0, gone: [] })
   const t = m.goals.find((g) => g.kind === 'titan'), c = m.data.camps
-  if (t) { const f = spawnBeast(m, 'titan', WILD, t.p, 0, 100, -2); rest(f); a.titan = f.idx }
+  if (t) { a.bed = own(t.p); const f = spawnBeast(m, 'titan', WILD, t.p, 0, 100, -2); rest(f); a.titan = f.idx }
   if (c.length) { const f = spawnBeast(m, 'golem', WILD, c[0].p, c[0].yaw, 100, -3); f.name = 'Elder Golem'; rest(f); a.elder = f.idx }
   m.events.length = 0; m.boons = [null, null]; m.weather = null; m.next = null
 }
@@ -121,9 +122,9 @@ function nearestLand(m: Sim, p: V3) { let b: V3 | null = null, top = 1e9; for (c
 
 // ── the Titan ──
 function wake(m: Sim, len: number) {
-  const a: Acts = m.rules.acts, g = m.goals.find((q) => q.kind === 'titan'), f = m.f[a.titan]; if (!g || !f) return
-  const w = m.minds[f.idx] as Beast; g.open = true; g.team = -1; g.hold = 0; g.t = 0; a.harm = [0, 0]; a.serve = 0; a.until.titan = len; f.team = WILD; f.name = 'The Titan'; f.hpMax = TITAN_HP * (0.35 + 0.65 * m.size / 3); f.falls = 0; w.part = 1; w.home = own(g.p); w.roam = 20; w.rest = 2.5; w.last = 0; f.mods.speed = 1
-  revive(m, f, g.p, rand(m) * 6.2832); f.safe = 90; f.want = 8; f.wantT = 0; say(m, 'titanWakes', -1, 0, g.p)
+  const a: Acts = m.rules.acts, g = m.goals.find((q) => q.kind === 'titan'), f = m.f[a.titan]; if (!g || !f) return; if (living(f)) leave(m, f); put(g.p, a.bed); a.rose++; a.stage = 1; a.mark = [0, 0]
+  const w = m.minds[f.idx] as Beast; g.open = true; g.value = a.rose > 1 ? TITAN_PAY / 2 : TITAN_PAY; g.team = -1; g.hold = 0; g.t = 0; a.harm = [0, 0]; a.serve = 0; a.until.titan = len; f.team = WILD; f.name = 'The Titan'; f.hpMax = TITAN_HP * (0.35 + 0.65 * m.size / 3) * (a.rose > 1 ? AGAIN : 1); f.falls = 0; w.part = 1; w.home = own(g.p); w.roam = 20; w.rest = 2.5; w.last = 0; f.mods.speed = 1
+  revive(m, f, g.p, rand(m) * 6.2832); f.safe = 90; f.want = 8; f.wantT = 0; say(m, 'titanWakes', -1, a.rose, g.p)
   for (const o of m.f) if (o !== f && hero(o) && living(o) && fdist2(o.p, g.p) < 36) { level3(o, g.p); o.v.y = 9; o.grounded = false }
 }
 const level3 = (o: Body, p: V3) => { const x = o.p.x - p.x, z = o.p.z - p.z, l = Math.sqrt(x * x + z * z) || 1; o.v.x = x / l * 14; o.v.z = z / l * 14 }
@@ -132,6 +133,7 @@ function titan(m: Sim) {
   const a: Acts = m.rules.acts, f = m.f[a.titan]; if (!f || !living(f)) return; const g = m.goals.find((q) => q.kind === 'titan')!, sum = a.harm[0] + a.harm[1]
   if (f.team === WILD) {
     put(g.p, f.p); g.hold = sum > 0 ? (a.harm[0] - a.harm[1]) / sum : 0; a.until.titan -= TICK
+    const part = f.hp < f.hpMax * 0.34 ? 3 : f.hp < f.hpMax * 0.67 ? 2 : 1; if (part > a.stage) crack(m, f, g, part)
     // It tires: a war has no time for a stalemate.
     if (a.until.titan < 45) f.hp = Math.max(f.hp - f.hpMax / 70 * TICK, 1); if (a.until.titan <= 0) yieldTo(m, f)
     return
@@ -144,10 +146,15 @@ function titan(m: Sim) {
   }
   if (a.serve <= 0) leave(m, f)
 }
+/** A third of it is broken away: whoever did most of that is paid at once, shards fall, and for two seconds it reels and every blow bites deeper. Then it roars. */
+function crack(m: Sim, f: Body, g: Goal, part: number) {
+  const a: Acts = m.rules.acts, x = a.harm[0] - a.mark[0], y = a.harm[1] - a.mark[1], team = x === y ? pick(m, 2) : x > y ? 0 : 1; a.stage = part; a.mark[0] = a.harm[0]; a.mark[1] = a.harm[1]
+  f.stun = Math.max(f.stun, 130); f.act = ''; f.hook = null; f.stance = 'stun'; f.stanceT = 0; award(m, team, Math.round(STAGE_PAY * g.value / TITAN_PAY), 'titan'); gainAll(m, team, 20); loot(m, f.p, 5); say(m, 'titanCracks', team, part, f.p)
+}
 /** Brought to its knees, by blows or by time: it gets up again for whoever hurt it most. */
 export function yieldTo(m: Sim, f: Body) {
   const a: Acts = m.rules.acts, g = m.goals.find((q) => q.kind === 'titan')!, team = a.harm[0] === a.harm[1] ? pick(m, 2) : a.harm[0] > a.harm[1] ? 0 : 1, yaw = f.yaw, at = own(m.g.below(T, f.p.x, f.p.y, f.p.z, 2, 8) ? T.p : nearestLand(m, f.p) ?? g.p)
-  award(m, team, 40, 'titan'); gainAll(m, team, 60); gainAll(m, 1 - team, 25); for (const o of m.f) if (hero(o)) { o.ult = Math.min(o.ult + (o.team === team ? 0.35 : 0.2), 1); if (o.team === team) o.score += 8 }
+  award(m, team, g.value, 'titan'); gainAll(m, team, 60); gainAll(m, 1 - team, 25); for (const o of m.f) if (hero(o)) { o.ult = Math.min(o.ult + (o.team === team ? 0.35 : 0.2), 1); if (o.team === team) o.score += 8 }
   loot(m, at, 10); f.team = team; f.hpMax *= 0.6; f.falls = 0; revive(m, f, at, yaw); f.safe = 100; f.mods.speed = 1.55; f.name = 'The Titan'; const w = m.minds[f.idx] as Beast; w.roam = 16; w.rest = 2.2; w.target = -1; w.part = 2; a.serve = SERVE; g.team = team; g.hold = team === 0 ? 1 : -1; g.open = true
   say(m, 'titanFalls', team, SERVE, at)
 }

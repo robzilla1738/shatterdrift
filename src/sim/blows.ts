@@ -55,7 +55,7 @@ export function blame(f: Body, who: number, what: Act) { if (f.by !== who) { f.a
 export const slowMo = (m: Sim, pace: number, s: number) => { m.pace = pace; m.slowT = s }
 
 /** How much of a blow the minds let a person feel: the gentle pull their punches, the fair a little, the fierce not at all. */
-export const PULL = [0.58, 0.84, 1]
+export const PULL = [0.58, 0.7, 1]
 const D = v3(), W = v3(), P = v3(), A = v3()
 function flatten(m: Sim, o: Body, att: Body | null, up: number) {
   let x = W.x, z = W.z, l = Math.sqrt(x * x + z * z); if (l < 0.05) { const c = att ?? { p: m.data.blast.c }; x = o.p.x - c.p.x; z = o.p.z - c.p.z; l = Math.sqrt(x * x + z * z); if (l < 0.05) { x = att ? att.dir.x : 0; z = att ? att.dir.z : 1; l = Math.sqrt(x * x + z * z) || 1 } }
@@ -143,6 +143,7 @@ export function strike(m: Sim, att: Body | null, o: Body, h: Hit): number {
 }
 function strikeWild(m: Sim, att: Body | null, o: Body, h: Hit, dmg: number) {
   const mag = launchOf(h.base, h.scale, 40, 1, att ? att.mods.launch : 1)
+  if (o.kind === 'titan' && o.stun > 0) dmg *= 1.5
   o.hp -= dmg
   if (!h.quiet) {
     const n = o.kind === 'titan' ? 2 : stopOf(mag); o.stop = n; if (att && !h.far) att.stop = stopOf(mag) + (h.freeze ?? 0)

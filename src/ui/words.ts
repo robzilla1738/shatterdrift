@@ -107,12 +107,12 @@ export const COACH: Record<string, Hint> = {
   relic: ['Choose a relic', 'You get three in a match, and each one lasts to the end.'],
   crown: ['Take the Crown', 'It opens for about a minute, each time in a new place. While only your squad stands in it, it pays a point every second.'],
   shrine: ['Claim the shrine', 'Hold its ring for a few seconds. Six points, and a blessing for your whole squad.'],
-  titan: ['Bring down the Titan', 'The squad that hurts it most takes forty points, and the Titan fights for them.'],
+  titan: ['Bring down the Titan', 'Twenty points for each third you break, sixty for the last. Then it fights for you.'],
   ult: ['Your ultimate is ready', 'It fills as you fight. Save it for when two foes stand together, or to turn a lost fight.'],
 }
 /** Why the score just moved. */
 export const WHY: Record<string, string> = { wells: 'Wells', 'knock-outs': 'Knock-out', camps: 'Golem camp', crown: 'Crown', shrines: 'Shrine', titan: 'Titan', elders: 'Elder Golem' }
-export const WHY_LONG: [string, string, string][] = [['wells', 'Wells', '1 every 6 seconds each'], ['knock-outs', 'Knock-outs', '5 each'], ['crown', 'Crown', '1 a second alone in it'], ['camps', 'Golem camps', '5 each'], ['shrines', 'Shrines', '6 and a blessing'], ['elders', 'Elder Golems', '16 each'], ['titan', 'Titan', '40 to take it']]
+export const WHY_LONG: [string, string, string][] = [['wells', 'Wells', '1 every 6 seconds each'], ['knock-outs', 'Knock-outs', '5 each'], ['crown', 'Crown', '1 a second alone in it'], ['camps', 'Golem camps', '5 each'], ['shrines', 'Shrines', '6 and a blessing'], ['elders', 'Elder Golems', '16 each'], ['titan', 'Titan', '20 a third, 60 to take it']]
 export type Dev = 'keys' | 'pad' | 'touch'
 export const KEYS: Record<Dev, Record<string, string>> = {
   keys: { move: 'W A S D', forward: 'W', back_: 'S', left: 'A', right: 'D', look: 'Mouse', basic: 'LMB', alt: 'RMB', q: 'Q', e: 'E', r: 'R', shift: 'Shift', jump: 'Space', crouch: 'Ctrl', dodge: 'C', use: 'F', relic: 'X', board: 'Tab', pause: 'Esc', ok: 'Enter', back: 'Esc' },

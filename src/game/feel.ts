@@ -33,7 +33,7 @@ export class Feel {
       case 'land': if (e.who === you && e.mag > 9) { arm.kick(DOWN, clamp(e.mag / 60, 0.05, 0.4)); if (e.mag > 20) arm.shake(0.25) } break
       case 'tech': if (e.who === you) { arm.punch(2.4); this.buzz(0.4, 0.08) } break
       case 'catch': if (e.who === you || e.other === you) arm.shake(0.25); break
-      case 'match': if (e.what === 'titanWakes') arm.shake(0.9); else if (e.what === 'titanFalls') arm.shake(1); else if (e.what === 'cliffBreaks') { const d = e.p ? P.set(e.p.x, e.p.y, e.p.z).distanceTo(arm.cam.position) : 30; arm.shake(clamp(1.2 - d / 70, 0.15, 1)) } break
+      case 'match': if (e.what === 'titanWakes') arm.shake(0.9); else if (e.what === 'titanFalls') arm.shake(1); else if (e.what === 'titanCracks') arm.shake(0.55); else if (e.what === 'cliffBreaks') { const d = e.p ? P.set(e.p.x, e.p.y, e.p.z).distanceTo(arm.cam.position) : 30; arm.shake(clamp(1.2 - d / 70, 0.15, 1)) } break
     }
   }
   private buzz(power: number, s: number) { if (this.rumble) this.input.rumble(power, s) }

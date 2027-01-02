@@ -56,7 +56,7 @@ export class Hud {
       <div class="tiles"></div></div>
     <div class="shout"></div><div class="cnt"></div>
     <div class="hint pl"><span class="ok">✓</span><span class="w"></span></div><div class="use1 sh"></div><div class="fps"></div>
-    <div class="dead"><div class="ttl"></div><div class="cd pl"></div></div><div class="offer"><h4></h4><div class="row"></div><div class="tm"><u></u></div></div></div>`)
+    <div class="dead"><div class="cd pl"></div></div><div class="offer"><h4></h4><div class="row"></div><div class="tm"><u></u></div></div></div>`)
   atlas: Atlas | null = null; compass = new Compass($<HTMLCanvasElement>(this.root, '.map canvas')); dev: Dev = 'keys'; tale: Tale = { lead: [], moments: [], combo: 0, hardest: 0, longest: 0, multi: 0 }
   offers: string[] = []; known = new Set<string>(); readonly guide: Guide; /** Called when something has been learned, so that it can be kept. */ onLearn = () => {}
   private q = <T extends HTMLElement = HTMLElement>(s: string) => $<T>(this.root, s)
@@ -167,7 +167,8 @@ export class Hud {
         if (g.kind !== 'well') this.moment(m, g.kind, `${mine ? 'Your squad' : 'They'} took ${g.kind === 'crown' ? 'the Crown' : 'a shrine'}`, e.team); break }
       case 'goalContested': if (g && g.team === m.f[m.you].team) this.aside(g.kind, `${GOAL[g.kind]}${g.kind === 'well' ? ' ' + goalMark(m, g) : ''} under attack`, this.teams[1]); break
       case 'campDown': this.aside('camp', mine ? 'Camp broken, +5' : 'They broke a camp', hue); break
-      case 'titanWakes': this.banner('THE GROUND MOVES', 'The Titan wakes', 'The squad that hurts it most commands it.', '#c79bff'); this.moment(m, 'titan', 'The Titan woke', NOBODY); break
+      case 'titanWakes': this.banner('THE GROUND MOVES', e.x > 1 ? 'The Titan rises again' : 'The Titan wakes', e.x > 1 ? 'Double points. Hurt it most and it ends the war for you.' : 'The squad that hurts it most commands it.', '#c79bff'); this.moment(m, 'titan', e.x > 1 ? 'The Titan rose again' : 'The Titan woke', NOBODY); break
+      case 'titanCracks': this.note('titan', e.x > 2 ? 'The Titan is breaking' : 'The Titan cracks', mine ? 'Your squad struck hardest: twenty points' : 'They struck hardest: twenty points to them', hue, 2.2); break
       case 'titanFalls': this.banner(mine ? 'IT KNEELS TO YOU' : 'IT KNEELS TO THEM', mine ? 'The Titan is yours' : 'The Titan is theirs', mine ? 'Follow it in.' : 'Stay out of its reach.', hue); this.moment(m, 'titan', `${mine ? 'Your squad' : 'They'} won the Titan`, e.team); break
       case 'cliffBreaks': this.note('cliff', 'The cliff is falling', 'Get off it', '#ffb36a', 2.6); this.moment(m, 'cliff', 'Part of the cliff fell away', NOBODY); break
       case 'kindle': this.note('well', `Well${g ? ' ' + goalMark(m, g) : ''} burns bright`, `It pays threefold for ${Math.round(e.x)} seconds`, '#ffd27a', 2.4); break
@@ -237,7 +238,7 @@ export class Hud {
       if (t.use > 0) { t.use -= dt; if (t.use <= 0) flag(t.n, 'use', false) }
       const c = f.cd[s as 'q'] ?? 0, mx = f.cdMax[s as 'q'] || 1, cool = c > 0.02
       if (s === 'r') { const u = clamp(f.ult), full = u >= 0.999 && !cool; flag(t.n, 'full', full); css(t.n.querySelector<HTMLElement>('.rg')!, '--a', Math.round(u * 120) * 3 + 'deg'); text(t.num, full ? '' : cool ? String(Math.ceil(c)) : Math.floor(u * 100) + '%'); if (full && !t.was) { kick(t.n, 'ready'); this.say('ult'); if (this.known.has('c.ult')) this.tip('ult', 3) } t.was = full ? 1 : 0; continue }
-      css(t.sw, '--a', cool ? Math.ceil(c / mx * 120) * 3 + 'deg' : '0deg'); css(t.sw, 'display', cool ? '' : 'none'); text(t.num, cool ? c < 1 ? c.toFixed(1) : String(Math.ceil(c)) : ''); flag(t.n, 'cool', cool); flag(t.n, 'poor', !cool && !!v.cost && v.cost(s) > f.energy)
+      css(t.sw, '--a', cool ? Math.ceil(c / mx * 120) * 3 + 'deg' : '0deg'); css(t.sw, 'display', cool ? '' : 'none'); text(t.num, cool ? c < 0.95 ? (Math.ceil(c * 10) / 10).toFixed(1) : String(Math.ceil(c)) : ''); flag(t.n, 'cool', cool); flag(t.n, 'poor', !cool && !!v.cost && v.cost(s) > f.energy)
       if (t.was > 0.02 && !cool) { kick(t.n, 'ready'); this.say('ready') } t.was = c
     }
     see(this.cross, on ? 1 : 0); const sc = Math.round((1 + 0.45 * clamp(v.spread ?? Math.hypot(f.v.x, f.v.z) / 24)) * 50) / 50; if (sc !== this.was.sp) { this.was.sp = sc; for (const q of this.sp) q.style.transform = `scale(${sc})` }
@@ -269,7 +270,9 @@ export class Hud {
       const t = this.tags[n++], key = f.kind + f.name; if (t.id !== i || t.who !== key) { t.id = i; t.who = key; text(t.nm, f.name || KIND_NAME[f.kind]); flag(t.n, 'us', mine); flag(t.n, 'wild', f.team === WILD); flag(t.n, 'big', big); t.lag.style.transition = 'none'; fill(t.lag, f.hp / f.hpMax); setTimeout(() => (t.lag.style.transition = ''), 30) }
       const hp = f.hp / f.hpMax, k = clamp(1.1 - d / 110, 0.72, 1); fill(t.now, hp); fill(t.lag, hp); flag(t.n, 'broken', f.broken); flag(t.n, 'far', d > (mine ? 45 : 30) && !hot); const st = f.stance === 'stun' && f.stun > 18 ? 'Stunned' : f.broken ? 'Cracked' : ''; text(t.st, st)
       // On a tall body near the lens the bar stays under the plate at the top, not behind it.
-      t.k = k; t.w = (big ? 24 : 12.5) * u * k; t.h = (big ? 4.4 : 3.6) * u * k; t.x = s.x; t.y = Math.max(s.y, Math.abs(s.x - this.W / 2) < 34 * u ? top + t.h : t.h + u); see(t.n, clamp((mine ? 95 : hot ? 200 : big ? 130 : 64) / Math.max(1, d) * 1.6 - 1.2, 0.5, 1)); css(t.n, 'z-index', String(Math.round(200 - d)))
+      // Nobody's name is written across what is being said.
+      const w = this.word, lid = w && Math.abs(s.x - this.W / 2) < (w.cls === 'big' ? 46 : 34) * u ? top + (w.cls === 'big' ? 16 : 9) * u : 0
+      t.k = k; t.w = (big ? 24 : 12.5) * u * k; t.h = (big ? 4.4 : 3.6) * u * k; t.x = s.x; t.y = Math.max(s.y, Math.abs(s.x - this.W / 2) < 34 * u ? top + t.h : t.h + u); see(t.n, t.y - t.h < lid ? 0 : clamp((mine ? 95 : hot ? 200 : big ? 130 : 64) / Math.max(1, d) * 1.6 - 1.2, 0.5, 1)); css(t.n, 'z-index', String(Math.round(200 - d)))
     }
     // Two heads in a line: the farther one's bar is lifted clear of the nearer one's.
     for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) { const p = this.tags[a], q = this.tags[b]; if (Math.abs(p.x - q.x) < (p.w + q.w) / 2 && Math.abs(p.y - q.y) < Math.min(p.h, q.h)) { const up = p.k < q.k ? p : q, lo = up === p ? q : p; up.y = lo.y - lo.h } }
@@ -337,7 +340,7 @@ export class Hud {
   }
   private mourn(m: Match, f: Fighter) {
     const k = m.f[this.killer.who], how = HOW[this.killer.how] ?? HOW.ring, self = !k || k.id === f.id, pool = [...(TIPS[this.killer.how] ?? []), ...TIPS.any], tip = pool[this.killer.id % pool.length]
-    this.deadBox.dataset.full = String(Math.max(1, f.backT)); text($(this.deadBox, '.ttl'), how[0]); this.hintId = ''; flag(this.hint, 'on', false)
+    this.deadBox.dataset.full = String(Math.max(1, f.backT)); this.put('dead', 3, 2, 'fell', WHITE, `<b>${how[0]}</b>`); this.hintId = ''; flag(this.hint, 'on', false)
     $(this.deadBox, '.cd').innerHTML = `${dia(self ? f : k)}<div><small>${self ? 'You were' : `You were ${how[1]} by`}</small><h3>${self ? how[1] : esc(k.name || KIND_NAME[k.kind])}${!self && isHero(k.kind) ? ` <small>${HERO[k.kind as Hero].role}, level ${k.level}</small>` : ''}</h3><p class="tp">${tip}</p></div><div class="rg"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" stroke="rgba(216,232,240,.2)"/><circle class="arc" cx="50" cy="50" r="45" stroke="#eef4f7" stroke-dasharray="283"/></svg><span class="sec"></span></div>`
     flag(this.deadBox, 'on', true)
   }
