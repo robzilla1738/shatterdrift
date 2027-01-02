@@ -13,7 +13,7 @@ export const KIND_HUE: Record<Kind, Hue> = { wren: 'aether', vane: 'bolt', basti
 export const v = (x = 0, y = 0, z = 0): V3 => ({ x, y, z })
 export const UP = v(0, 1, 0)
 export type Level = { lamps: number; much: number; weather: number }
-export const QUALITY: Record<string, Level> = { low: { lamps: 1, much: 0.5, weather: 300 }, medium: { lamps: 2, much: 0.75, weather: 600 }, high: { lamps: 4, much: 1, weather: 1100 }, ultra: { lamps: 6, much: 1.2, weather: 1600 } }
+export const QUALITY: Record<string, Level> = { low: { lamps: 1, much: 0.5, weather: 900 }, medium: { lamps: 2, much: 0.75, weather: 1600 }, high: { lamps: 4, much: 1, weather: 2400 }, ultra: { lamps: 6, much: 1.2, weather: 3200 } }
 type Foot = { y: number; n: V3; surf: number; hit: boolean }
 const T = { hit: false, t: 0, n: v(0, 1, 0), p: v(), surf: 0, raised: 0 }, P = v(), S = v(), G = v(), H = v()
 /** The workshop: every drawing tool and the blows they are put together from. */
@@ -52,7 +52,7 @@ export class Kit {
     if (surf === 0) {
       if (chunks) this.stones.spray(P, way, { n: (3 + 8 * s) * q, hue: 'soil', size: [0.05 + 0.03 * s, 0.1 + 0.09 * s], speed: [2 + 2 * s, 4.5 + 4.5 * s], cone, floor: y, life: [0.9, 1.9], jit: 0.2 * s })
       this.flats.spray(P, way, { n: (8 + 14 * s) * q, kind: 'grass', speed: [2 + 2 * s, 5 + 5 * s], cone: cone + 0.1, floor: y, jit: 0.35 * s + 0.1, gravity: 9, drag: 1.5 }); if (s > 0.35) this.flats.spray(P, way, { n: (2 + 6 * s) * q, kind: 'petal', speed: [2 + s, 5 + 3 * s], cone: cone + 0.2, floor: y, jit: 0.5 * s, gravity: 4, life: [2, 4] })
-      this.puff(P, 0.45 * s, 'dust', 3 + 3 * s, way)
+      this.puff(P, 0.45 * s, 'dust', 1.5 + 2.5 * s, way)
     } else { if (chunks) this.stones.spray(P, way, { n: (4 + 9 * s) * q, size: [0.05 + 0.03 * s, 0.1 + 0.1 * s], speed: [2 + 2 * s, 4.5 + 5 * s], cone, floor: y, life: [0.9, 2], jit: 0.2 * s }); this.puff(P, 0.6 * s, 'dust', 4 + 4 * s, way) }
   }
   puff(p: V3, s: number, hue: Hue, n: number, way: V3 | null = UP, fast = 1) { this.bits.spray(p, way, { n: n * 0.75 * this.near(p), mark: 'puff', hue, lit: true, solid: hue === 'smoke' ? 0.75 : 0.55, size: [0.45 + 0.6 * s, 0.75 + 1.1 * s], grow: 2.1, life: [0.35 + 0.15 * s, 0.7 + 0.35 * s], speed: [0.8 * fast, (1.8 + 2.4 * s) * fast], cone: 1.5, drag: 3.2, gravity: -0.6, spin: 0.06, jit: 0.3 * s, hold: 0.02, wind: 0.6 }) }
@@ -68,7 +68,7 @@ export class Kit {
   /** A blow lands: a star behind the one struck, shards that say which way it went, and what its stuff does. */
   impact(p: V3, d: V3, s: number, hue: Hue, mine = false) {
     const q = this.near(p), e = this.eye, x = p.x - e.x, y = p.y - e.y, z = p.z - e.z, l = Math.hypot(x, y, z) || 1, back = 0.45; this.heat += 0.3 + s * 0.9; S.x = p.x + x / l * back; S.y = p.y + y / l * back; S.z = p.z + z / l * back; const star: Hue = hue === 'stone' ? 'steel' : hue
-    if (s > 1.45 && (mine || l < 24)) this.inked(S, 2.2 + s * 1.5, star)
+    if (s > 1.45 && (mine || l < 24)) this.inked(S, 1.6 + s * 0.8, star)
     this.bits.spray(S, null, { n: 1, mark: 'star', hue: star, size: [0.75 + 1.15 * s, 0.75 + 1.15 * s], grow: 1.3, life: [0.09 + 0.05 * s, 0.09 + 0.05 * s], solid: 0.75, hold: 0.25 }); if (s > 0.4) this.bits.spray(p, null, { n: 1, mark: 'glint', hue: star, size: [1.1 + 1.5 * s, 1.1 + 1.5 * s], life: [0.13, 0.13], solid: 0.2, rot: rnd() * 1.5, hold: 0.05 })
     this.sparks(p, d, star, 4 + 9 * s, 9 + 13 * s, { cone: 0.5, size: 0.06 + 0.035 * s }); G.x = -d.x; G.y = -d.y + 0.3; G.z = -d.z; this.sparks(p, G, star, 2 + 3 * s, 5 + 5 * s, { cone: 1.1, size: 0.05 }); this.lamps.flash(p, star, 1.5 + 3.5 * s, 0.14 + 0.1 * s, 6 + 3 * s)
     if (s > 0.75) this.ring(p, d, star, 0.8 + 0.75 * s, 0.2 + 0.06 * s)
@@ -82,7 +82,7 @@ export class Kit {
     }
   }
   /** One frame of ink: black rays and a white heart, behind the one struck. Only for the heaviest. */
-  inked(p: V3, size: number, hue: Hue) { this.bits.spray(p, null, { n: 1, mark: 'spikes', hue: 'ink', size: [size * 1.7, size * 1.7], grow: 1.05, life: [0.075, 0.075], solid: 1, hold: 0.9 }); this.bits.spray(p, null, { n: 1, mark: 'star', hue: 'ink', size: [size * 0.8, size * 0.8], life: [0.06, 0.06], solid: 1, hold: 0.9 }); void hue }
+  inked(p: V3, size: number, hue: Hue) { this.bits.spray(p, null, { n: 1, mark: 'spikes', hue: 'ink', size: [size * 1.55, size * 1.55], grow: 1.05, life: [0.075, 0.075], solid: 1, hold: 0.9 }); this.bits.spray(p, null, { n: 1, mark: 'star', hue: 'ink', size: [size * 0.8, size * 0.8], life: [0.06, 0.06], solid: 1, hold: 0.9 }); void hue }
   /** The ground gives way under a great blow. */
   quake(p: V3, r: number, s: number, hue: Hue, power = 0.6) {
     const lie = this.lie(p, r), q = this.near(p); this.heat += s; if (!lie) return; P.x = p.x; P.y = lie.y + 0.05; P.z = p.z; const f = this.under(p).surf; this.floors.put('cracks', P, this.lie(p, r), r * 0.95, 2.4 + s * 0.5, hue, { power, lift: 0.1 }); this.floors.put('shock', P, this.lie(p, r), r * 1.1, 0.34 + 0.05 * s, hue === 'stone' ? 'foam' : hue, { lift: 0.25 })
