@@ -52,6 +52,6 @@ export class ActionCamera {
     this.dir.copy(F)
     if (this.ko) { const o = this.ko; o.t += dt; const a = THREE.MathUtils.smoothstep(o.t, 0, 0.3); D.subVectors(o.at, c.position).normalize(); this.dir.lerp(D, a).normalize(); this.zoom -= a * 1.6 * dt * 60 * 0.2; if (o.t >= o.len) this.ko = null }
     E.copy(c.position).add(this.dir); c.up.set(0, 1, 0); c.lookAt(E); c.rotateZ((this.roll * 0.5 + this.lean + noise(t, 3) * sh * 0.05) * m); if (sh > 0) { c.rotateX(noise(t, 4) * sh * 0.022); c.rotateY(noise(t, 5) * sh * 0.022) }
-    const f = k.fov + fast * 12 + this.slide * 6 + this.tall * 9 - this.aim * 14; this.fov += (f - this.fov) * damp(f > this.fov ? 9 : 4, dt); const fv = THREE.MathUtils.clamp(this.fov + this.zoom * (0.4 + m * 0.6), 18, 105); if (Math.abs(fv - c.fov) > 0.01) { c.fov = fv; c.updateProjectionMatrix() } c.updateMatrixWorld()
+    const f = k.fov + fast * 12 + this.slide * 6 + this.tall * 13 - this.aim * 14; this.fov += (f - this.fov) * damp(f > this.fov ? 9 : 4, dt); const fv = THREE.MathUtils.clamp(this.fov + this.zoom * (0.4 + m * 0.6), 18, 105); if (Math.abs(fv - c.fov) > 0.01) { c.fov = fv; c.updateProjectionMatrix() } c.updateMatrixWorld()
   }
 }

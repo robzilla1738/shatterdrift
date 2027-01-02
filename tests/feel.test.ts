@@ -20,8 +20,9 @@ test('every arrival faces the goals, for the one who plays and for everyone else
 test('the hero stands left of and below the crosshair, never behind it', () => { const p = play('crest'); p.step(300); const f = p.m.f[0], h = p.on({ x: f.p.x, y: f.p.y + BODY.kael.h, z: f.p.z }), s = p.on(f.p); expect(h.x).toBeLessThan(0.45); expect(h.x).toBeGreaterThan(0.34); expect(h.y).toBeGreaterThan(0.48); expect(s.y).toBeLessThan(0.97) })
 test('thrown high: hero, sky-line and landing place stay in the picture, and the hand takes over without a jump', () => {
   const p = play('crest'); p.step(320); p.launch(6, 30, -8); p.step(45); let lost = 0, flat = 0, n = 0
-  p.step(70, () => { const f = p.m.f[0], h = p.on({ x: f.p.x, y: f.p.y + 0.9, z: f.p.z }); n++; if (h.y > 0.85 || h.y < 0.1) lost++; const y = -Math.tan(Math.asin(p.arm.dir.y)) / Math.tan((p.cam.fov * Math.PI) / 360); if (y > 1.02) flat++ }); expect(lost).toBe(0); expect(flat).toBe(0); expect(p.eye.spot.on).toBe(true)
-  const was = p.arm.dir.clone(); p.hand.pitch += 0.01; p.step(1); expect(p.arm.dir.angleTo(was)).toBeLessThan(0.12)
+  p.step(70, () => { const f = p.m.f[0], h = p.on({ x: f.p.x, y: f.p.y + 0.9, z: f.p.z }); n++; if (h.y > 0.85 || h.y < 0.1) lost++; const y = -Math.tan(Math.asin(p.arm.dir.y)) / Math.tan((p.cam.fov * Math.PI) / 360); if (y > 1.02) flat++; if (p.eye.spot.on && p.on(p.eye.spot.p).y > 0.97) lost++ }); expect(lost).toBe(0); expect(flat).toBe(0); expect(p.eye.spot.on).toBe(true)
+  const was = p.arm.dir.clone(), held = p.hand.pitch; p.hand.pitch += 0.01; p.step(1); expect(p.arm.dir.angleTo(was)).toBeLessThan(0.12)
+  p.step(240); expect(p.m.f[0].grounded).toBe(true); expect(Math.abs(p.hand.pitch - held)).toBeLessThan(0.04) // once down, the eye is given back the way it looked before
 })
 test('a near miss at arm\'s length is forgiven, a clear miss is not, and the eye never turns', () => {
   const p = play('crest'), m = p.m; p.step(320); const f = m.f[0], foe = m.f.find((o) => o.team === 1)!; foe.safe = 0; const s = Math.sin(p.hand.yaw), c = Math.cos(p.hand.yaw), put = (d: number, side: number) => { foe.p.x = f.p.x + s * d - c * side; foe.p.z = f.p.z + c * d + s * side; foe.p.y = f.p.y }, dir = { x: s, y: -0.02, z: c }, eye = p.cam.position, pad = m.pads[0], off = () => { aimPad(m, 0, eye, dir, pad); return Math.hypot(pad.at.x - foe.p.x, pad.at.z - foe.p.z) }

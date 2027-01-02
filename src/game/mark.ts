@@ -11,7 +11,7 @@ export class Mark {
   }
   frame(dt: number, eye: Eye, yours: boolean) {
     const S = eye.spot, want = yours && S.on ? THREE.MathUtils.smoothstep(S.high, 3.2, 6) : 0; this.on += (want - this.on) * (1 - Math.exp(-dt * 12)); this.show.value = this.on * 0.8; this.m.visible = this.on > 0.02; if (!this.m.visible || !S.on) return
-    const k = 0.55 + clamp(S.high, 0, 24) * 0.05; this.m.scale.setScalar(k); this.m.position.set(S.p.x, S.p.y + 0.22, S.p.z); this.m.quaternion.copy(TURN.setFromUnitVectors(UP, NORMAL.set(S.n.x, S.n.y, S.n.z)))
+    const k = 0.55 + clamp(S.high, 0, 24) * 0.07; this.m.scale.setScalar(k); this.m.position.set(S.p.x, S.p.y + 0.22, S.p.z); this.m.quaternion.copy(TURN.setFromUnitVectors(UP, NORMAL.set(S.n.x, S.n.y, S.n.z)))
   }
   dispose() { this.scene.remove(this.m); this.m.geometry.dispose(); (this.m.material as THREE.Material).dispose() }
 }
