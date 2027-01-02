@@ -14,7 +14,7 @@ type Preset = { el: number; /** Where the moon is seen, when that is lower than 
 export const PRESETS: Record<SkyName, Preset> = {
   crest: { el: 38.3, sun: 0xffe2b0, power: 4.7, sky: 0xbfc9dc, ground: 0x8a8450, shade: 0xa9abc6, lift: 1.06, fog: 0xa3bcd6, fogSun: 0xffe6bc, haze: 0.0013, hazeY: 0, hazeH: 60, hazeMax: 0.9, mistC: 0xe4e8ee, mist: 0.03, mistY: -16, mistH: 7, cloudShade: 0.32, env: 0.72, wind: 1.1,
     grade: { exposure: 1.42, contrast: 1.09, saturation: 1.17, shadows: [0.99, 1.0, 1.03], lights: [1.06, 1.03, 0.965], vignette: 0.17, bloom: 0.5, bloomAt: 1.05, shafts: 0.5, ao: 1 } },
-  hollow: { el: 47, disc: 20.5, sun: 0xcfdcf2, power: 6.6, sky: 0x94a3b6, ground: 0x4a5547, shade: 0xa2a9ba, lift: 1.2, fog: 0x2f4150, fogSun: 0x6f8598, haze: 0.0078, hazeY: -2, hazeH: 26, hazeMax: 0.93, mistC: 0x4a5f6e, mist: 0.03, mistY: -3, mistH: 2.6, cloudShade: 0.5, env: 3.1, wind: 0.6,
+  hollow: { el: 47, disc: 20.5, sun: 0xcfdcf2, power: 6.6, sky: 0x94a3b6, ground: 0x4a5547, shade: 0xaab2c2, lift: 1.5, fog: 0x2f4150, fogSun: 0x6f8598, haze: 0.0078, hazeY: -2, hazeH: 26, hazeMax: 0.93, mistC: 0x4a5f6e, mist: 0.03, mistY: -3, mistH: 2.6, cloudShade: 0.5, env: 3.1, wind: 0.6,
     grade: { exposure: 1.42, contrast: 1.14, saturation: 1.06, shadows: [0.95, 1.0, 1.05], lights: [1.03, 1.0, 0.97], vignette: 0.24, bloom: 0.75, bloomAt: 0.9, shafts: 0.55, ao: 1 } },
 }
 const decode = (v: N) => { const q = v.mul(v).min(0.985); return q.div(float(1).sub(q)) }
