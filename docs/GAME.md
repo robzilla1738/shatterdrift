@@ -43,3 +43,4 @@ Order in a frame: `view.step` (and after every tick `fx.hear`, `cast.hear`, `sou
 - Near misses bend the blow, never the view (`aimPad`, `soft`). Sticks and thumbs get a wider `soft`, and `Steady` slows and carries them.
 - Whatever grows across the way from lens to hero melts (`air.hero`, `clearWay` in `src/world/nature/plants.ts`). Posts and trunks are passed by, walls bring the eye forward.
 - Colour fringes, drawn lines and the bright pop belong to great blows alone. Hurt takes green and blue away at the rim instead of laying red over them.
+- A fall of your own is watched from about 17 m (`ActionCamera.watch`), on the side with the clearest line. A great art moves the eye back (`grand`), and glass shells and blades between lens and hero thin to a veil (`veil` in `src/fx/pool.ts`).

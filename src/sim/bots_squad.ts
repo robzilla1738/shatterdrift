@@ -40,7 +40,7 @@ export function council(m: Sim) {
 type Work = { job: Job; goal: number; who: number; p: V3; v: number; room: number; r: number }
 const works: Work[] = Array.from({ length: 24 }, () => ({ job: 'hunt' as Job, goal: -1, who: -1, p: v3(), v: 0, room: 1, r: 5 }))
 let W = 0
-const AHEAD = v3(), MIND_OURS = [14, 13, 7], MIND_THEIRS = [-12, -12, 0]
+const AHEAD = v3(), MIND_OURS = [14, 13, 7], MIND_THEIRS = [-12, -10, 0]
 const offer = (job: Job, goal: number, who: number, p: V3, v: number, room: number, r: number) => { if (W >= works.length) return; const w = works[W++]; w.job = job; w.goal = goal; w.who = who; put(w.p, p); w.v = v; w.room = room; w.r = r }
 function share(m: Sim, team: number) {
   const L = loreOf(m), ahead = AHEAD, late = m.rules?.surge ? 1.3 : 1; W = 0; let up = 0, foes = 0, you: Body | null = null; for (const f of m.f) if (hero(f) && living(f)) { if (f.team === team) { up++; if (!f.bot) you = f } else foes++ }

@@ -32,3 +32,9 @@ describe('cues', () => {
   })
   it('give the announcer only lines he can speak', () => { const asked = pick(/this\.say\('([a-zA-Z]\w*)'[,)]/g); expect(asked.length).toBeGreaterThan(14); expect(asked.filter((n) => !names.has('herald.' + n))).toEqual([]) })
 })
+
+it('a crowd of announcer lines is trimmed, and never holds the game up', async () => {
+  const { Sound } = (await import('../src/audio/index')) as any, s = Object.create(Sound.prototype)
+  Object.assign(s, { ctx: { currentTime: 100 }, said: new Map(), lines: [], mix: {} }); let n = 0;
+  for (const l of ['a', 'b', 'c', 'd', 'e', 'f']) { s.say(l, n++); expect(s.lines.length).toBeLessThanOrEqual(3) } expect(s.lines.map((l: any) => l.n)).toEqual(['f', 'e', 'd'])
+})
