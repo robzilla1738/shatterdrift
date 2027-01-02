@@ -74,7 +74,7 @@ export class Shells {
       }).ElseIf(is('pillar', id), () => { // light standing up, eaten from below
         const n = noise(vec2(x.mul(2), y.mul(H).mul(0.02).sub(t.mul(0.55)).add(s))), n2 = noise(vec2(x.mul(5), y.mul(H).mul(0.05).sub(t.mul(1.3)).add(s))), e = f.mul(1.15).add(n.b.sub(0.5).mul(0.8)).add(n2.g.sub(0.5).mul(0.4)).sub(k.mul(k).mul(1.5)).sub(y.mul(0.5)).toVar(); o.assign(lay(mix(mix(h1.mul(0.6), h1, smoothstep(0.2, 0.6, e)), h0.mul(0.8), smoothstep(0.78, 1.3, e).mul(0.7)), smoothstep(0.05, 0.75, e).mul(0.62).mul(smoothstep(0, 0.5, f)).mul(smoothstep(1, 0.55, y)).mul(smoothstep(0, 0.07, y)), 0.5).mul(pw).mul(smoothstep(2.5, 13, length(cameraPosition.xz.sub(vp.xz))).mul(0.9).add(0.1))) // never a wall of light before the lens
       }).Else(() => { // ring: a low wall of moving air
-        const e = float(1).sub(y.mul(2).sub(1).abs()); void e; o.assign(wind(x.mul(R.mul(6.28)), y.mul(2).sub(1), k, s, t, h0, h1, h2).mul(smoothstep(0, 0.02, x).mul(smoothstep(1, 0.98, x)).max(0.7)).mul(pw))
+        const e = float(1).sub(y.mul(2).sub(1).abs()); void e; o.assign(wind(x.mul(R.mul(6.28)), y.mul(2).sub(1), k, s, t, h0, h1, h2).mul(smoothstep(0, 0.02, x).mul(smoothstep(1, 0.98, x)).max(0.7)).mul(pw).mul(smoothstep(0.02, 0.4, f)).mul(smoothstep(1, 0.55, y)).mul(smoothstep(0, 0.12, y)))
       })
       return o
     })() as N
