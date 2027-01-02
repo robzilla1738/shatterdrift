@@ -24,7 +24,7 @@ const look = { flash: own('flash'), flashColor: own('flashColor'), team: own('te
 // threshold of light, softness of the edge, warmth of the edge, second light band, gloss, rim width, rim strength
 type K = { at: number; soft: number; warm: [number, number, number]; hi: number; spec: number; rim: number; rimUp: number; sat: number }
 const KIND: Record<CelKind, K> = {
-  skin: { at: 0.06, soft: 0.09, warm: [0.6, 0.24, 0.17], hi: 0.07, spec: 0.1, rim: 0.3, rimUp: 0.6, sat: 1.12 },
+  skin: { at: 0.05, soft: 0.17, warm: [0.6, 0.24, 0.17], hi: 0.03, spec: 0.04, rim: 0.3, rimUp: 0.6, sat: 1.12 },
   cloth: { at: 0.1, soft: 0.022, warm: [0.5, 0.22, 0.1], hi: 0.12, spec: 0, rim: 0.26, rimUp: 0.55, sat: 1.1 },
   leather: { at: 0.12, soft: 0.03, warm: [0.5, 0.2, 0.08], hi: 0.12, spec: 0.35, rim: 0.24, rimUp: 0.5, sat: 1.1 },
   metal: { at: 0.14, soft: 0.02, warm: [0.25, 0.16, 0.1], hi: 0.16, spec: 1, rim: 0.3, rimUp: 0.9, sat: 1 },
@@ -109,6 +109,7 @@ export type CelOptions = {
 }
 export class CelMaterial extends THREE.NodeMaterial {
   static get type() { return 'CelMaterial' }
+  /** Moves points of the resting body before its bones do. */ bend: ((p: N) => N) | null = null
   kind: CelKind; ao: N = null; rough: N = null; metalNode: N = null; inkColor: N = null
   constructor(o: CelOptions = {}) {
     super(); this.shadowSide = THREE.DoubleSide; this.kind = o.kind ?? 'cloth'; this.lights = true; this.side = o.side ?? THREE.FrontSide; this.vertexColors = !!o.vertexColors
@@ -120,8 +121,9 @@ export class CelMaterial extends THREE.NodeMaterial {
     const fire = look.dissolveColor.mul(burn()).mul(6); ;(this as any).emissiveNode = e ? e.mul(o.emissivePower ?? 2.5).mul(look.glow).add(fire) : fire
     this.maskNode = shows(); this.inkColor = (c as N).rgb ?? c
   }
+  setupPosition(b: any) { if (this.bend) positionLocal.assign(this.bend(positionLocal)); return super.setupPosition(b) }
   setupLightingModel() { return new CelLighting(this) as any }
-  customProgramCacheKey() { return super.customProgramCacheKey() + this.kind + (this.ao ? 1 : 0) + (this.metalNode ? 1 : 0) }
+  customProgramCacheKey() { return super.customProgramCacheKey() + this.kind + (this.ao ? 1 : 0) + (this.metalNode ? 1 : 0) + (this.bend ? 'b' : '') }
   setupOutput(b: any, out: N) {
     const f = look.flash, c = out.rgb.mul(look.mark.mul(0.22).add(1)).add(look.mark.mul(0.012)), team = mix(c, c.mul(look.team).mul(1.5).add(look.team.mul(0.03)), look.teamAmt.mul(0.12)).add(look.liftColor.mul(look.lift).mul(0.5))
     return super.setupOutput(b, vec4(mix(team, look.flashColor.mul(1.6).mul(c.dot(vec3(0.3, 0.6, 0.1)).mul(0.35).add(0.75)), f), out.a) as any)
@@ -171,7 +173,7 @@ const hulls = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>(), inks = 
 const hullOf = (g: THREE.BufferGeometry) => {
   let h = hulls.get(g); if (h) return h
   h = new THREE.BufferGeometry(); for (const k of ['position', 'uv', 'color', 'skinIndex', 'skinWeight']) { const a = g.getAttribute(k); if (a) h.setAttribute(k, a) }
-  h.setAttribute('normal', smoothNormals(g)); g.deleteAttribute('inkN'); h.setIndex(g.index); for (const gr of g.groups) h.addGroup(gr.start, gr.count, gr.materialIndex); h.boundingSphere = g.boundingSphere; h.boundingBox = g.boundingBox; hulls.set(g, h); return h
+  h.morphAttributes = g.morphAttributes; h.morphTargetsRelative = g.morphTargetsRelative; h.setAttribute('normal', smoothNormals(g)); g.deleteAttribute('inkN'); h.setIndex(g.index); for (const gr of g.groups) h.addGroup(gr.start, gr.count, gr.materialIndex); h.boundingSphere = g.boundingSphere; h.boundingBox = g.boundingBox; hulls.set(g, h); return h
 }
 const inkOf = (m: THREE.Material, o: InkOptions, tapered: boolean) => { let s = inks.get(m); if (!s) inks.set(m, (s = new Map())); const k = JSON.stringify(o) + tapered; let i = s.get(k); if (!i) { i = new InkMaterial(m, o); i.tapered = tapered; s.set(k, i) } return i }
 /** Puts an ink line round every mesh under `root` (skinned too; they share the skeleton). A vertex colour's alpha thins the line; `mesh.userData.noInk` leaves one out, `mesh.userData.ink` overrides options. Returns the hulls. */
@@ -181,6 +183,7 @@ export function addInk(root: THREE.Object3D, o: InkOptions = {}) {
     const g = hullOf(m.geometry), tap = (g.getAttribute('color')?.itemSize ?? 0) === 4, op = { ...o, ...(m.userData.ink as InkOptions) }, mat = Array.isArray(m.material) ? m.material.map((x) => inkOf(x, op, tap)) : inkOf(m.material, op, tap)
     let h: THREE.Mesh; const sk = m as THREE.SkinnedMesh
     if (sk.isSkinnedMesh) { const s = new THREE.SkinnedMesh(g, mat as any); s.bind(sk.skeleton, sk.bindMatrix); s.bindMode = sk.bindMode; h = s } else h = new THREE.Mesh(g, mat as any)
+    if (m.morphTargetInfluences) { h.morphTargetInfluences = m.morphTargetInfluences; h.morphTargetDictionary = m.morphTargetDictionary }
     h.userData.isInk = true; h.userData.look = m.userData.look; h.frustumCulled = m.frustumCulled; h.name = m.name + ' ink'; h.renderOrder = m.renderOrder; m.add(h); out.push(h)
   }
   return out
@@ -190,8 +193,8 @@ class VeilMaterial extends THREE.NodeMaterial {
   static get type() { return 'VeilMaterial' }
   constructor() {
     super(); this.lights = false; this.fog = false; this.depthWrite = false; this.depthFunc = THREE.GreaterDepth; const s = screenCoordinate.xy.mul(float(1080).div(screenSize.y)).toVar(), f = float(1).sub(normalView.dot(positionViewDirection).abs()), on = look.mark.mul(look.fade).toVar()
-    const hatch = s.x.add(s.y).div(7).fract(), edge = f.greaterThan(mix(1.05, 0.6, on))
-    this.maskNode = look.dissolve.lessThan(0.1).and(edge.or(hatch.lessThan(smoothstep(0.15, 0.8, on).mul(0.55)))); this.colorNode = look.team.mul(0.8).add(0.03).mul(air.skyColor.g.mul(0.6).add(0.4).min(1))
+    const hatch = s.x.add(s.y).div(7).fract(), edge = f.greaterThan(mix(1.05, 0.74, on))
+    this.maskNode = look.dissolve.lessThan(0.1).and(edge.or(hatch.lessThan(smoothstep(0.15, 0.8, on).mul(0.48)))); this.colorNode = look.team.mul(0.8).add(0.03).mul(air.skyColor.g.mul(0.6).add(0.4).min(1))
   }
 }
 const veils = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>(); let veilMat: VeilMaterial | null = null
