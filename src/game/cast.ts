@@ -4,8 +4,9 @@ import { BODY, type Ev, type Fighter, type Kind, type Match } from '../core/type
 import { setActor } from '../render/air'
 import type { View } from '../sim'
 import { Actor } from '../heroes/actor'
+import { Beast, figure } from '../heroes/beast'
 const SLOTS = 12, lost = new Set<Kind>(), clamp = THREE.MathUtils.clamp
-type Slot = { a: Actor | null; kind: Kind; t: number; gone: boolean; wait: boolean; show: number }
+type Slot = { a: Actor | null; kind: Kind; t: number; gone: boolean; wait: boolean; show: number; team: number }
 export class Cast {
   /** By place in `m.f`; holes while one loads or is away. */ readonly men: (Actor | undefined)[] = []
   team: [string, string] = ['#4db2ff', '#ff4f42']; /** Settings: bright flashes on bodies. */ flash = true
@@ -13,7 +14,7 @@ export class Cast {
   /** Brings a figure out of the store or makes one. Whoever has no figure of their own yet borrows Wren's. */
   async lend(kind: Kind): Promise<Actor> {
     const a = this.free.get(kind)?.pop(); if (a) { fresh(a); return a }
-    if (!lost.has(kind)) try { return fresh(await new Actor(kind).load()) } catch (e) { if (kind === 'wren') throw e; lost.add(kind); console.info(`No figure for ${kind} yet; Wren stands in.`) }
+    if (!lost.has(kind)) try { return fresh(await figure(kind).load()) } catch (e) { if (kind === 'wren') throw e; lost.add(kind); console.info(`No figure for ${kind} yet; Wren stands in.`) }
     const b = await new Actor('wren').load(), k = BODY[kind].h / BODY.wren.h; b.root.scale.set(k, k, k); return fresh(b)
   }
   give(kind: Kind, a: Actor) { a.root.removeFromParent(); a.pose = ''; a.aiming = true; const l = this.free.get(kind) ?? []; l.push(a); this.free.set(kind, l) }
@@ -25,8 +26,8 @@ export class Cast {
     this.leave(); this.scene = scene; let n = 0; const all = m.f.length + spare.length; await Promise.all(m.f.map(async (_, i) => { await this.take(m.f[i], i); say(++n / all) })); const made = await Promise.all(spare.map((k) => this.lend(k))); made.forEach((a, i) => this.give(spare[i], a)); say(1)
   }
   private async take(f: Fighter, i: number) {
-    const s: Slot = (this.slots[i] = { a: null, kind: f.kind, t: 0, gone: false, wait: true, show: 1 }), scene = this.scene, a = await this.lend(f.kind); s.wait = false; if (this.scene !== scene || this.slots[i] !== s) { this.give(f.kind, a); return }
-    s.a = a; this.paint(a, f.team); this.men[i] = a; scene!.add(a.root)
+    const s: Slot = (this.slots[i] = { a: null, kind: f.kind, t: 0, gone: false, wait: true, show: 1, team: f.team }), scene = this.scene, a = await this.lend(f.kind); s.wait = false; if (this.scene !== scene || this.slots[i] !== s) { this.give(f.kind, a); return }
+    s.a = a; s.team = f.team; this.paint(a, f.team); this.men[i] = a; scene!.add(a.root)
   }
   private paint(a: Actor, team: number) { a.look.team.set(this.team[team] ?? '#c8a878'); a.look.teamAmt = team < 2 ? 0.55 : 0 }
   retint(m: Match | null) { this.slots.forEach((s, i) => { if (s?.a && m?.f[i]) this.paint(s.a, m.f[i].team) }) }
@@ -35,10 +36,10 @@ export class Cast {
     const d = dt * m.pace
     for (let i = 0; i < m.f.length; i++) {
       const f = m.f[i]; let s = this.slots[i]; const dead = f.stance === 'dead'
-      if (!s || (!s.a && !s.wait && !dead)) { void this.take(f, i); continue } const a = s.a; if (!a) continue
+      if (!s || (!s.a && !s.wait && !dead)) { void this.take(f, i); continue } const a = s.a; if (!a) continue; if (s.team !== f.team) { s.team = f.team; this.paint(a, f.team) }
       if (dead) {
         // Falls fade at once; whoever lies on the ground lies there a breath first.
-        s.t += dt; const hold = f.grounded ? 0.75 : 0.02, k = clamp((s.t - hold) / 0.5, 0, 1); a.look.dissolve = k; if (k >= 1) { a.root.visible = false; if (f.kind === 'golem' || f.kind === 'titan') { if (s.t > 2.5) { this.give(s.kind, a); s.a = null; this.men[i] = undefined } } continue }
+        s.t += dt; const beast = a instanceof Beast, hold = beast ? a.rubble : f.grounded ? 0.75 : 0.02, k = clamp((s.t - hold) / 0.5, 0, 1); a.look.dissolve = k; if (k >= 1) { a.root.visible = false; if (f.kind === 'golem' || f.kind === 'titan') { if (s.t > hold + 1) { this.give(s.kind, a); s.a = null; this.men[i] = undefined } } continue }
       } else if (s.t > 0) { s.t = 0; s.show = 0; a.root.visible = true }
       else if (s.show < 1) { s.show = Math.min(1, s.show + dt / 0.45); a.look.dissolve = 1 - s.show } else if (a.look.dissolve > 0) a.look.dissolve = 0
       a.watch(cam.position, cam.fov); a.update(f, d, view.k, view.f[i]); a.look.flash = Math.min(a.look.flash, !this.flash ? 0.25 : i === m.you ? 0.42 : 0.85)
