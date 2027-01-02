@@ -10,7 +10,7 @@ export const GRAVITY = 24, MAG_MAX = 100
 /** Wall speed that always ends someone ready to be ended; stone asks for more of those less hurt. */
 export const SHATTER_V = 28
 /** Harm of every blow on a hero is multiplied by this: how fast a fight ripens. */
-export const BITE = 0.92
+export const BITE = 1.45
 /** Blows in a row after which a body is thrown clear and out of reach. */
 export const STRING_MAX = 9
 /** A launch this strong ends a broken body, wherever it comes down. Anything less has to send it somewhere. */
@@ -52,7 +52,7 @@ export function strike(m: Sim, att: Body | null, o: Body, h: Hit): number {
   if (o.act === 'alt' && o.kind === 'kael' && o.actT >= 1 && o.actT <= 25) { riposte(m, att, o, h); return 0 }
   const key = (WEAR[h.what] ?? 0) + (h.what === 'basic' && h.scale > 2 ? 12 : 0), worn = att && h.what ? att.stale[key] : 0
   const long = o.comboT < 1.2 && o.combo > 2 ? Math.max(1 - 0.12 * (o.combo - 2), 0.35) : 1, am = att ? att.mods : null
-  let dmg = h.dmg * (am ? am.dmg : 1) * (me ? BITE * long * (1 - 0.5 * worn) * (o.x.hot > 0 ? 1.1 : 1) : 1)
+  let dmg = h.dmg * (am ? am.dmg : 1) * (me ? BITE * long * (1 - 0.5 * worn) * (o.x.hot > 0 ? 1.1 : 1) * (att?.bot && att.tier === 0 && !o.bot ? 0.75 : 1) : 1) // On the gentlest level the minds pull their punches against a person.
   if (att) {
     att.dealt += dmg
     if (me && h.what) wear(att, key, h.quiet ? 0.012 : key === 1 ? 0.15 : 0.28)
@@ -92,14 +92,14 @@ export function strike(m: Sim, att: Body | null, o: Body, h: Hit): number {
   if (o.flying && o.stun > 0 && o.cling === 0 && gs > Math.max(mag, 20) && !spike) { px = go.x * 0.9 + px * 0.4; py = go.y * 0.9 + py * 0.4; pz = go.z * 0.9 + pz * 0.4 }
   o.combo = o.comboT < 1.2 ? o.combo + 1 : 1; o.comboT = 0
   set(o.launch, px, py, pz)
-  const end = doomed ? 'broken' as const : mag > 30 ? brink(m, o) : null
+  const end = mag > 30 ? brink(m, o, doomed) ?? (doomed ? 'broken' as const : null) : null
   const stop = stopOf(mag) + (h.freeze ?? 0) + (h.el === 'fire' ? 1 : 0) + (end ? 7 : 0), push = Math.sqrt(px * px + py * py + pz * pz)
   o.stop = stop; o.cling = 0; o.x.frozen = Math.min(o.x.frozen, 0)
   o.stun = Math.max(o.flying && push > mag ? o.stun : 0, stunOf(mag, o.combo)) + Math.floor(clamp((mag - 48) * 0.5, 0, 20)) + Math.floor((h.stun ?? 0) * 60 * Math.max(1 - 0.2 * (o.combo - 1), 0))
   if (o.combo >= STRING_MAX) { level(W, W); W.y = 0.55; norm(W, W); mul(o.launch, W, Math.max(mag, 19)); o.safe = stop + o.stun + 20; o.comboT = 9 }
   o.mag = mag; o.flying = true; o.spiked = spike; o.drive = false; endAct(o); o.hook = null; o.hookWho = -1; o.latched = false; o.wantT = 99; o.tech = 99
   o.stance = mag > 16 ? 'tumble' : 'air'; o.stanceT = 0
-  if (doomed) { o.doom = 66; o.stun = 130 }
+  if (doomed) { o.doom = 150; o.stun = 170 } // It flies until something ends it: the edge, the wall, or the ground.
   if (att && !h.far) att.stop = stop
   const at = own(mid(P, o)), who = att?.id ?? -1
   tell(m, { k: 'hit', who, other: o.id, p: at, d: way, mag, dmg, what: h.what, el: h.el })
@@ -132,14 +132,14 @@ export function freeze(m: Sim, o: Body, by: Body | null) {
 
 const T = touch(), B1 = v3(), B2 = v3()
 /** How a launch would end if the body only held on: the sim looks along its flight. */
-function brink(m: Sim, o: Body): 'ring' | 'sky' | 'shatter' | null {
-  put(B1, o.launch); mid(B2, o); const b = m.data.blast, dt = 5 * TICK, n = Math.floor((stunOf(o.mag, 1) + 10) / 5), pct = shaken(o)
+function brink(m: Sim, o: Body, last = false): 'ring' | 'sky' | 'shatter' | null {
+  put(B1, o.launch); mid(B2, o); const b = m.data.blast, dt = 5 * TICK, n = last ? 30 : Math.floor((stunOf(o.mag, 1) + 10) / 5), pct = shaken(o)
   for (let k = 0; k < n; k++) {
     mul(B1, B1, Math.exp(-flightDrag(len(B1)) * dt)); B1.y -= GRAVITY * 0.62 * o.mods.grav * dt
     const s = len(B1), l = s * dt
-    if (s > 0.1 && m.g.ray(T, B2.x, B2.y, B2.z, B1.x / s, B1.y / s, B1.z / s, l)) return pct >= o.shatterAt && -dot(B1, T.n) > shatterSpeed(pct, o.shatterAt) ? 'shatter' : null
+    if (s > 0.1 && m.g.ray(T, B2.x, B2.y, B2.z, B1.x / s, B1.y / s, B1.z / s, l)) return last || pct >= o.shatterAt && -dot(B1, T.n) > shatterSpeed(pct, o.shatterAt) ? 'shatter' : null
     mad(B2, B2, B1, dt)
-    const x = B2.x - b.c.x, z = B2.z - b.c.z; if (x * x + z * z > b.r * b.r) return 'ring'; if (B2.y > skyOver(m, o)) return 'sky'
+    const x = B2.x - b.c.x, z = B2.z - b.c.z; if (x * x + z * z > b.r * b.r) return 'ring'; if (B2.y < b.lo) return 'ring'; if (B2.y > skyOver(m, o)) return 'sky'
   }
   return null
 }

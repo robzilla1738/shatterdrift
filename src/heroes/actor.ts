@@ -13,6 +13,8 @@ const files: Partial<Record<Kind, string>> = { wren: 'heroes/wren.glb', vane: 'h
 /** Heroes with clips of their own beside the shared file (tools/blender/clips_<kind>.py). */
 const ownClips: Partial<Record<Kind, string>> = {
   sera: 'heroes/clips_sera.glb',
+  kael: 'heroes/clips_kael.glb',
+  vane: 'heroes/clips_vane.glb',
 }
 /** Colleagues' figures join here: path under public/. */
 export const setHeroFile = (k: Kind, url: string) => { files[k] = url }
@@ -21,6 +23,9 @@ const LEGS = [at('thigh_l'), at('calf_l'), at('foot_l'), at('thigh_r'), at('calf
 /** How much an act's pose rules each bone when the legs are busy running. */
 const UPPER = new Float32Array(NB).fill(1); for (const n of ['root', 'pelvis', ...['l', 'r'].flatMap((s) => [`thigh_${s}`, `calf_${s}`, `foot_${s}`, `ball_${s}`])]) UPPER[at(n)] = 0; UPPER[NECK] = UPPER[HEAD] = 0.5
 const GAITS: [number, string][] = [[-180, 'jog_180'], [-135, 'jog_n135'], [-90, 'jog_n90'], [-45, 'jog_n45'], [0, 'jog'], [45, 'jog_45'], [90, 'jog_90'], [135, 'jog_135'], [180, 'jog_180']]
+/** Pistols turned about the trigger finger: clip, from and to second, whole turns left and right. */
+const TWIRL: Record<string, [number, number, number, number][]> = { win_vane: [[0.3, 1.0, 3, -3], [1.95, 2.45, 0, 2]], idle_vane: [[2.05, 2.75, 2, 0]], mach_vane: [[44 / 30, 52 / 30, -1, -1]], pylon_vane: [[10 / 30, 17 / 30, 1, 0]] }
+const tmpQ = new THREE.Quaternion(), AXIS = new THREE.Vector3(1, 0, 0)
 const tmpV = new THREE.Vector3(), mats = new Map<string, THREE.Material>()
 
 /** Draws a hero and keeps it alive: pass it the fighter every frame. */
@@ -36,23 +41,25 @@ export class Actor {
   /** Bones named orbit_0.. : things that circle the body, drawn in toward the working hand by an act. */ private orbs: THREE.Object3D[] = []; private orbT = 0; private orbIn = 0; private orbC = new THREE.Vector3()
   /** 0 open, 1 shut; it blinks by itself. */ readonly lids = { v: 0 }; private nextBlink = 2
   private lookL = makeLook(); private lookR = makeLook(); private lookH = makeLook(); private bones: THREE.Bone[] = []; private lod: THREE.Object3D[][] = [[], [], []]; private clips!: Map<string, Clip>; private springs: Springs | null = null
+  private grip: Float32Array | null = null; private guns: { b: THREE.Object3D; q: THREE.Quaternion }[] = []; private showing = ''; private showT = 0
   private T = new Float32Array(NB * 3); private scale = 1
   private out = makePose(); private base = makePose(); private A = makePose(); private B = makePose(); private actP = makePose(); private was = makePose(); private off = makePose(); private offT = 1; private offLen = 0.2
   private wq = new Float32Array(NB * 4); private wp = new Float32Array(NB * 3); private q = new Float32Array(32)
   private state = ''; private actKey = ''; private clock = 0; private phase = 0; private still = 1; private upper = 0; private legsIn = 0
   private yaw = 0; private lean = 0; private rush = 0; private pitch = 0; private lastV = new THREE.Vector3(); private seen = new THREE.Vector3(NaN, 0, 0); private from = new THREE.Vector3(); private wasGrounded = true; private fallV = 0
-  private dip = 0; private dipV = 0; private spin = 0; private spinTo = 0; private spinAx = new THREE.Vector3(1, 0, 0); private tumbleA = 0; private kick = new THREE.Vector3(); private kickV = new THREE.Vector3(); private aimY = 0; private aimX = 0; private heat = { left: 0, right: 0, hair: 0 }; private loopT = 0
+  private dip = 0; private dipV = 0; private spin = 0; private spinTo = 0; private spinAx = new THREE.Vector3(1, 0, 0); private tumbleA = 0; private kick = new THREE.Vector3(); private kickV = new THREE.Vector3(); private aimY = 0; private aimX = 0; private heat = { left: 0, right: 0, hair: 0 }; private warm = { l: 0, r: 0 }; private loopT = 0
   constructor(readonly kind: Kind, team?: THREE.ColorRepresentation) { this.root.name = 'actor ' + kind; this.root.add(this.model); this.root.rotation.order = 'YXZ'; if (team !== undefined) { this.look.team.set(team); this.look.teamAmt = 0.5 } this.spinTo = this.spin = 0 }
   static async preload(kinds: Kind[]) { await Promise.all(kinds.flatMap((k) => [loadClips(ownClips[k], k), loadGLB(files[k]!)] as Promise<unknown>[])) }
 
   async load(o: { ink?: boolean } = {}) {
-    const [clips, g] = await Promise.all([loadClips(ownClips[this.kind], this.kind), loadGLB(files[this.kind]!)]); this.clips = clips; const fig = clone(g.scene); fig.name = this.kind; this.model.add(fig); fig.updateMatrixWorld(true)
+    const [clips, g] = await Promise.all([loadClips(ownClips[this.kind], this.kind), loadGLB(files[this.kind]!)]); this.clips = clips; const gr = clips.get('grip_' + this.kind); if (gr) sample(this.grip = makePose(), gr, 0, false); const fig = clone(g.scene); fig.name = this.kind; this.model.add(fig); fig.updateMatrixWorld(true)
     this.bones = BONES.map((n) => fig.getObjectByName(n) as THREE.Bone); this.bones.forEach((b, i) => b.position.toArray(this.T, i * 3)); this.scale = (this.T[LEGS[1] * 3 + 1] + this.T[LEGS[2] * 3 + 1]) / 0.8274
     let sk: THREE.Skeleton | null = null; const meshes: THREE.SkinnedMesh[] = []; fig.traverse((x) => { if ((x as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(x as THREE.SkinnedMesh) })
     for (const m of meshes) {
       const l = +(/_L(\d)$/.exec(m.name)?.[1] ?? 0), mat = /_([a-z]+)_L\d$/.exec(m.name)?.[1] ?? (m.material as THREE.Material).name; sk ??= m.skeleton; m.bind(sk, m.bindMatrix); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = mat !== 'eye' && !mat.startsWith('glow')
       inkData(m.geometry); m.material = dress(this.kind, mat, (m.material as THREE.MeshStandardMaterial).map); m.userData.look = mat === 'crystal' || mat === 'glowl' ? this.lookL : mat === 'glow' ? this.lookR : mat === 'hair' && EMBER[this.kind] ? this.lookH : this.look; if (mat === 'eye') m.userData.blink = this.lids; if (mat === 'eye' || mat.startsWith('glow') || l === 2) m.userData.noInk = true; m.userData.ink = { width: mat === 'skin' ? 2.1 : 2.7 }; this.lod[l].push(m)
     }
+    for (const n of ['wp_gun_l', 'wp_gun_r']) { const b = fig.getObjectByName(n); if (b) this.guns.push({ b, q: b.quaternion.clone() }) }
     if (o.ink !== false) addInk(fig)
     const b = (n: string) => this.bones[at(n)], k = this.scale, bars: Bar[] = [{ a: b('thigh_l'), b: b('calf_l'), r: 0.088 * k }, { a: b('thigh_r'), b: b('calf_r'), r: 0.088 * k }, { a: b('calf_l'), b: b('foot_l'), r: 0.066 * k }, { a: b('calf_r'), b: b('foot_r'), r: 0.066 * k }, { a: b('pelvis'), b: b('spine_02'), r: 0.118 * k }, { a: b('spine_02'), b: b('neck_01'), r: 0.112 * k }]
     fig.traverse((x) => { if ((x as THREE.Bone).isBone && /^orbit_\d$/.test(x.name)) this.orbs.push(x) })
@@ -92,7 +99,7 @@ export class Actor {
     if (g && !this.wasGrounded) { const k = clamp((this.fallV - 2) / 18, 0, 1); this.dipV -= 0.5 + k * 3.4; if (k > 0.45 && flat < 3 && !f.act && !this.pose) { this.enter('land', 0.06); this.clock = 0.06 } } this.wasGrounded = g; this.fallV = g ? 0 : Math.max(0, -v.y)
     this.dipV += (-this.dip * 260 - this.dipV * 21) * d; this.dip = clamp(this.dip + this.dipV * d, -0.34, 0.06)
     this.kickV.addScaledVector(this.kick, -240 * dt).multiplyScalar(Math.exp(-15 * dt)); this.kick.addScaledVector(this.kickV, dt); const kl = this.kick.length(); if (kl > 0.9) this.kick.multiplyScalar(0.9 / kl)
-    const upright = this.choose(f, flat, vf, vr, d)
+    this.showing = ''; const upright = this.choose(f, flat, vf, vr, d)
     this.act(f, d, alpha, flat, vf, vr)
     if (cut) this.offT = 1
     // the seam of any change fades away
@@ -100,6 +107,9 @@ export class Actor {
     this.finish(f, dt, upright)
     // glove light and passing looks
     const act = f.act, L = this.heat, hot = (x: number, to: number) => ease(x, to, to > x ? 30 : 5, dt); L.left = hot(L.left, act === 'alt' || act === 'shift' ? 1.1 : act === 'r' ? 0.6 : 0); L.right = hot(L.right, act === 'beam' || act === 'r' ? 1.5 : act === 'q' || act === 'e' ? 1.2 : 0); L.hair = hot(L.hair, (f.x.stacks ?? 0) * 0.55 + (act === 'r' ? 1.6 : act === 'riposte' ? 1 : 0))
+    if (this.guns.length) { // stored charge warms both pistols; each round flares the one that fired it
+      const c = (f.x.charge ?? 0) * 0.9, t = f.actT; let l = c, r = c; if (act === 'basic' && t >= 2 && t < 11) { const n = t < 5 ? 0 : t < 8 ? 1 : 2, hotR = (n + f.seq) % 2 === 0; if (t - 2 - n * 3 < 2) hotR ? r += 2.4 : l += 2.4 } else if (act === 'alt') l = r = t < 12 ? c + t * 0.14 : t < 15 ? 3 : 0.3; else if (act === 'r') l = r = 1.9; else if (act === 'q') l = r = 1.3; else if (act === 'e') l = 1.6; else if (act === 'shift') l = r = 1.4
+      L.left = ease(this.warm.l, l, l > this.warm.l ? 40 : 9, dt); L.right = ease(this.warm.r, r, r > this.warm.r ? 40 : 9, dt); this.warm.l = L.left; this.warm.r = L.right }
     this.look.flash = Math.max(0, this.look.flash - dt * 7); for (let k = 0; k < 3; k++) { const l = k === 2 ? this.lookH : k ? this.lookR : this.lookL, gl = k === 2 ? this.glow.hair : k ? this.glow.right : this.glow.left, h = k === 2 ? L.hair : k ? L.right : L.left, o = this.look; l.flash = o.flash; l.flashColor = o.flashColor; l.team = o.team; l.teamAmt = o.teamAmt * (k === 2 ? 1 : 0.3); l.dissolve = o.dissolve; l.dissolveColor = o.dissolveColor; l.fade = o.fade; l.ink = o.ink; l.lift = o.lift; l.liftColor = o.liftColor; l.glow = o.glow * (gl + h + Math.sin(this.loopT * (k ? 2.6 : 1.9)) * 0.08) }
     this.nextBlink -= dt; if (this.nextBlink < -0.16) this.nextBlink = 1.4 + Math.abs(Math.sin(this.loopT * 7.3)) * 3.4; const shut = f.stance === 'dead' ? 1 : f.stance === 'stun' ? 0.55 : this.look.flash > 0.3 ? 0.8 : this.nextBlink < 0 ? Math.sin(clamp(-this.nextBlink / 0.16, 0, 1) * Math.PI) : 0; this.lids.v = ease(this.lids.v, shut, 60, dt)
   }
@@ -107,7 +117,7 @@ export class Actor {
   /** The body's own pose, before any act. Returns how upright it is (for leg work). */
   private choose(f: Fighter, flat: number, vf: number, vr: number, d: number): number {
     const B_ = this.base, st = f.stance; this.rush = 0
-    if (this.pose) { this.enter('pose ' + this.pose, 0.35); const c = this.clip(this.pose); sample(B_, c, this.clock, !/^(win|death|getup)/.test(this.pose) || false); if (this.pose.startsWith('win')) { const t = this.clock; sample(B_, c, t < c.dur ? t : c.dur - 2 + ((t - c.dur) % 2), false) } return 0 }
+    if (this.pose) { this.enter('pose ' + this.pose, 0.35); const c = this.clip(this.pose); this.showing = c.name; this.showT = this.pose.startsWith('win') ? this.clock : this.clock % c.dur; sample(B_, c, this.clock, !/^(win|death|getup)/.test(this.pose) || false); if (this.pose.startsWith('win')) { const t = this.clock; sample(B_, c, t < c.dur ? t : c.dur - 2 + ((t - c.dur) % 2), false) } return 0 }
     if (this.state === 'land' && f.grounded && flat < 3.5 && !f.act && this.clock < 0.62) { sample(B_, this.clip('land'), this.clock, false); return 0 }
     switch (st) {
       case 'dead': this.enter('dead', 0.15); if (f.grounded) { sample(B_, this.clip('death'), this.clock * 1.25, false); return 0 } sample(B_, this.clip('tumble'), this.clock, true); return 0
@@ -117,7 +127,7 @@ export class Actor {
       case 'slide': if (f.act !== 'shift') { this.enter('slide', 0.14); sample(B_, this.clip('slide'), this.clock, true); return 0 } break
       case 'rail': this.enter('rail', 0.16); sample(B_, this.clip('rail'), this.clock, true); return 0
       case 'glide': this.enter('glide', 0.22); sample(B_, this.clip('glide'), this.clock, true); return 0
-      case 'grapple': this.enter('grapple', 0.15); sample(B_, this.clip('rise'), this.clock, true); return 0
+      case 'grapple': this.enter('grapple', 0.15); sample(B_, this.clip(this.kind === 'kael' ? 'swing_kael' : 'rise'), this.clock, true); return 0
     }
     if (!f.grounded) {
       if (this.spin > 0.12) { this.enter('tuck', 0.07); sample(B_, this.clip('tuck'), this.clock, true); return 0 }
@@ -140,7 +150,7 @@ export class Actor {
     const key = p ? f.act + f.seq : ''; if (key !== this.actKey) { const again = key.startsWith('beam') && this.actKey.startsWith('beam'); this.actKey = key; if (!again) this.smoothFrom(p ? 0.07 : 0.2) } else if (p && f.actT < this.lastT - 1 && !p.loop) this.smoothFrom(0.06); this.lastT = f.actT
     this.upper = p ? p.aim : ease(this.upper, 0, 10, d); if (!p) { this.legsIn = 0; return }
     const x = f.actT + (f.stop > 0 ? 0 : alpha), t = p.loop ? this.loopT : x < p.w ? x / Math.max(p.w, 1e-3) * p.hit : p.hit + (x - p.w) / Math.max(1, p.n - p.w) * (p.end - p.hit), A = this.actP
-    if (f.act === 'dodge' || (f.act === 'shift' && p.clip === 'dash_f')) { const a = Math.atan2(f.dir.x * Math.cos(this.yaw) - f.dir.z * Math.sin(this.yaw), f.dir.x * Math.sin(this.yaw) + f.dir.z * Math.cos(this.yaw)), fb = Math.cos(a), lr = Math.sin(a); sample(A, this.clip(fb >= 0 ? 'dash_f' : 'dash_b'), t, false); sample(this.B, this.clip(lr >= 0 ? 'dash_l' : 'dash_r'), t, false); blend(A, this.B, lr * lr); void vf; void vr } else sample(A, this.clip(p.clip), t, !!p.loop)
+    if (f.act === 'dodge' || (f.act === 'shift' && p.clip === 'dash_f')) { const a = Math.atan2(f.dir.x * Math.cos(this.yaw) - f.dir.z * Math.sin(this.yaw), f.dir.x * Math.sin(this.yaw) + f.dir.z * Math.cos(this.yaw)), fb = Math.cos(a), lr = Math.sin(a); sample(A, this.clip(fb >= 0 ? 'dash_f' : 'dash_b'), t, false); sample(this.B, this.clip(lr >= 0 ? 'dash_l' : 'dash_r'), t, false); blend(A, this.B, lr * lr); void vf; void vr } else sample(A, this.clip(p.clip), t, !!p.loop); this.showing = p.clip; this.showT = t
     const fade = p.loop ? 1 : 1 - step(p.n * 0.86, p.n * 1.02, x), legs = f.grounded || p.aim === 0 ? (p.legs ? (p.aim === 0 && f.act !== 'e' && f.act !== 'r' ? 1 : step(4.5, 1.2, flat)) : 0) : 0.25; this.legsIn = legs * fade
     // the chest keeps the direction the act gives it, whatever the hips are doing: blend the first spine joint in the body's own space
     const q = this.q; qmul(q, 0, A, PEL * 4, A, S1 * 4); qmul(q, 4, O, PEL * 4, O, S1 * 4); qmix(q, 8, q, 4, q, 0, fade); for (let i = 0; i < NB; i++) { const w = mix(UPPER[i], 1, legs) * fade; if (w > 0) qmix(O, i * 4, O, i * 4, A, i * 4, w) } for (let i = PP; i < PP + 3; i++) O[i] = mix(O[i], A[i], legs * fade)
@@ -164,6 +174,8 @@ export class Actor {
       if (Math.abs(drop) > 0.003 || tilt) { const tx = FEET; tx[0] = wp[fl]; tx[1] = wp[fl + 1] + hl; tx[2] = wp[fl + 2]; tx[3] = wp[fr]; tx[4] = wp[fr + 1] + hr; tx[5] = wp[fr + 2]; for (let i = PEL; i < NB; i++) wp[i * 3 + 1] += drop; this.leg(0, tx[0], tx[1], tx[2]); this.leg(3, tx[3], tx[4], tx[5]) }
       qrot(q, 0, wq, 0, 0, 0, 0); const ry = wp[PEL * 3 + 1]; conj(wq, 0, q); qrot(q, 12, q, 8, wp[PEL * 3], ry, wp[PEL * 3 + 2]); T[PEL * 3] = q[12]; T[PEL * 3 + 1] = q[13]; T[PEL * 3 + 2] = q[14]
     }
+    if (this.grip) for (const h of [at5, at6]) for (let i = (h + 1) * 4; i < (h + 16) * 4; i++) O[i] = this.grip[i]
+    if (this.guns.length) { const w = TWIRL[this.showing]; for (let g = 0; g < 2; g++) { const o = this.guns[g]; o.b.quaternion.copy(o.q); if (w) for (const [a, e, l, r] of w) if (this.showT > a && this.showT < e) o.b.quaternion.multiply(tmpQ.setFromAxisAngle(AXIS, step(a, e, this.showT) * (g ? r : l) * Math.PI * 2)) } }
     for (let i = 1; i < NB; i++) { B[i].quaternion.set(O[i * 4], O[i * 4 + 1], O[i * 4 + 2], O[i * 4 + 3]) } B[PEL].position.set(T[PEL * 3], T[PEL * 3 + 1], T[PEL * 3 + 2])
     // the whole figure: lean from the soles, turn over about the middle
     const M = this.model, R = this.root, half = BODY[this.kind].h * 0.5; R.rotation.set(0, this.yaw, 0); M.rotation.set(0, 0, 0); M.position.set(0, 0, 0); M.scale.set(1, 1, 1)
@@ -212,7 +224,7 @@ const LID: Partial<Record<Kind, [number, number, number]>> = { wren: [0.4, 0.17,
 /** One material per name and figure, shared by every copy. */
 function dress(kind: Kind, name: string, map: THREE.Texture | null) {
   const k = kind + ' ' + name; let m = mats.get(k); if (m) return m; if (map) { map.anisotropy = 8 }
-  let eyeColor: any = null; const tex = map ? (N.texture(map) as any).rgb : N.vec3(0.5), cel: CelKind = name.startsWith('glow') ? 'crystal' : (name as CelKind), rough: Record<string, number> = { metal: 0.34, leather: 0.55, hair: 0.45, crystal: 0.2 }
+  let eyeColor: any = null; const tex = map ? (N.texture(map) as any).rgb : N.vec3(0.5), cel: CelKind = name.startsWith('glow') ? 'crystal' : name === 'lacquer' ? 'leather' : (name as CelKind), rough: Record<string, number> = { metal: 0.34, leather: 0.55, hair: 0.45, crystal: 0.2, lacquer: 0.24 }
   if (name === 'eye' && map) { const y = (N.attribute('color', 'vec4') as any).a, lid = blink.mul(1.16).sub(0.2).oneMinus(), fold = (N.smoothstep as any)(lid.sub(0.03), lid.add(0.03), y), edge = (N.smoothstep as any)(0.03, 0.13, y.sub(lid).abs()).oneMinus(); eyeColor = N.mix(N.mix(tex, N.vec3(...(LID[kind] ?? [0.4, 0.17, 0.095])), fold), N.vec3(0.012, 0.008, 0.012), edge.mul((N.smoothstep as any)(0.02, 0.12, blink))) }
   m = celMaterial({ map, ...(name === 'eye' && eyeColor ? { colorNode: eyeColor } : {}), kind: cel, roughness: rough[name] ?? 0.6, ...(name.startsWith('glow') ? { emissiveNode: tex.mul(tex).mul(1.4), emissivePower: 3.6 } : name === 'crystal' ? { emissiveNode: tex.mul(tex).mul(0.3), emissivePower: 1 } : name === 'eye' ? { emissiveNode: (eyeColor ?? tex).mul(0.22), emissivePower: 1 } : name === 'skin' ? { emissiveNode: tex.mul(0.13), emissivePower: 1 } : name === 'hair' && EMBER[kind] ? { emissiveNode: tex.mul((N.smoothstep as any)(0.1, 0.5, tex.g)).mul(0.75), emissivePower: 1 } : {}) }); m.name = name; mats.set(k, m); return m
 }

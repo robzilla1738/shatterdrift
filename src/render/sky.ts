@@ -9,11 +9,11 @@ const { Fn, abs, atan, dFdx, dFdy, exp, float, floor, fract, hash, length, max, 
 /** How a place is developed, in the engine's last pass. */
 export type Grade = { exposure: number; contrast: number; saturation: number; shadows: [number, number, number]; lights: [number, number, number]; vignette: number; bloom: number; bloomAt: number; shafts: number; ao: number }
 export type SkyName = 'crest' | 'hollow'
-type Preset = { el: number; sun: number; power: number; sky: number; ground: number; shade: number; /** More light on figures than on the ground, so they read. */ lift: number; fog: number; fogSun: number; haze: number; hazeY: number; hazeH: number; hazeMax: number; mistC: number; mist: number; mistY: number; mistH: number; cloudShade: number; env: number; wind: number; grade: Grade }
+type Preset = { el: number; /** Where the moon is seen, when that is lower than where its light comes from. */ disc?: number; sun: number; power: number; sky: number; ground: number; shade: number; /** More light on figures than on the ground, so they read. */ lift: number; fog: number; fogSun: number; haze: number; hazeY: number; hazeH: number; hazeMax: number; mistC: number; mist: number; mistY: number; mistH: number; cloudShade: number; env: number; wind: number; grade: Grade }
 export const PRESETS: Record<SkyName, Preset> = {
-  crest: { el: 38.3, sun: 0xffe7bd, power: 4.3, sky: 0xb4c8ea, ground: 0x7c8650, shade: 0xa9abc6, lift: 1.06, fog: 0x9dbbd6, fogSun: 0xffe3b4, haze: 0.0026, hazeY: 0, hazeH: 60, hazeMax: 0.9, mistC: 0xe4e8ee, mist: 0.03, mistY: -16, mistH: 7, cloudShade: 0.32, env: 0.85, wind: 1.1,
-    grade: { exposure: 1.42, contrast: 1.07, saturation: 1.17, shadows: [0.94, 1.0, 1.08], lights: [1.07, 1.035, 0.985], vignette: 0.17, bloom: 0.5, bloomAt: 1.05, shafts: 0.5, ao: 1 } },
-  hollow: { el: 30.2, sun: 0xa8c6ff, power: 2.7, sky: 0x8fb0e0, ground: 0x46604f, shade: 0x9ba6cc, lift: 1.6, fog: 0x1b3050, fogSun: 0x5878a8, haze: 0.0075, hazeY: -2, hazeH: 26, hazeMax: 0.93, mistC: 0x3c5a86, mist: 0.03, mistY: -3, mistH: 2.6, cloudShade: 0.25, env: 2.3, wind: 0.6,
+  crest: { el: 38.3, sun: 0xffe7bd, power: 4.3, sky: 0xb4c8ea, ground: 0x7c8650, shade: 0xa9abc6, lift: 1.06, fog: 0x8fb4dc, fogSun: 0xffe3b4, haze: 0.0013, hazeY: 0, hazeH: 60, hazeMax: 0.9, mistC: 0xe4e8ee, mist: 0.03, mistY: -16, mistH: 7, cloudShade: 0.32, env: 0.85, wind: 1.1,
+    grade: { exposure: 1.42, contrast: 1.07, saturation: 1.17, shadows: [0.94, 1.0, 1.08], lights: [1.06, 1.035, 0.99], vignette: 0.17, bloom: 0.5, bloomAt: 1.05, shafts: 0.5, ao: 1 } },
+  hollow: { el: 30.2, disc: 20.5, sun: 0xa8c6ff, power: 2.7, sky: 0x8fb0e0, ground: 0x46604f, shade: 0x9ba6cc, lift: 1.6, fog: 0x1b3050, fogSun: 0x5878a8, haze: 0.0075, hazeY: -2, hazeH: 26, hazeMax: 0.93, mistC: 0x3c5a86, mist: 0.03, mistY: -3, mistH: 2.6, cloudShade: 0.25, env: 2.3, wind: 0.6,
     grade: { exposure: 1.25, contrast: 1.1, saturation: 1.1, shadows: [0.9, 1.0, 1.14], lights: [1.03, 1.0, 0.97], vignette: 0.36, bloom: 0.75, bloomAt: 0.9, shafts: 0.55, ao: 1 } },
 }
 const decode = (v: N) => { const q = v.mul(v).min(0.985); return q.div(float(1).sub(q)) }
@@ -22,7 +22,7 @@ const decode = (v: N) => { const q = v.mul(v).min(0.985); return q.div(float(1).
 const moonFace = Fn(([q]: N) => {
   const r = length(q).toVar(), px = length(vec2(dFdx(q.x), dFdy(q.y))).max(0.002).toVar(), z = float(1).sub(r.mul(r)).max(0).sqrt(), n = vec3(q, z)
   const a = (texture(air.noise, q.mul(0.23).add(0.31)).level(0) as N).toVar(), b = (texture(air.noise, q.mul(0.61).add(0.7)).level(0) as N).toVar()
-  const lit = n.dot(vec3(-0.9, -0.24, -0.02).normalize()).add(a.b.sub(0.5).mul(0.3)).toVar()
+  const lit = n.dot(vec3(-0.9, -0.26, -0.40).normalize()).add(a.b.sub(0.5).mul(0.3)).toVar()
   const jag = a.g.sub(0.5).mul(0.5).add(a.a.sub(0.5).mul(0.42)).add(b.a.sub(0.5).mul(0.2)), bite = smoothstep(px.mul(-1), px, q.x.mul(0.92).add(q.y.mul(0.2)).add(jag).add(0.16)).oneMinus()
   const maria = smoothstep(0.42, 0.68, a.r.mul(0.6).add(a.g.mul(0.4))).mul(0.35), pit = smoothstep(0.5, 0.8, b.b).mul(0.25), day = smoothstep(-0.02, 0.5, lit).pow(0.6)
   const rim = smoothstep(0.22, 0.0, q.x.mul(0.92).add(q.y.mul(0.2)).add(jag).add(0.16).negate()).mul(0.5)
@@ -59,10 +59,10 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
     const e = vec2(0.55 / 4096, night ? 0.55 / 1024 : 0.55 / 2048), soft = (q: N) => { let c: N = vec3(0); for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) c = c.add(texture(pic, q.add(e.mul(vec2(x, y)))).level(0).rgb); return decode(c.mul(0.25)) } // four looks, so a long lens finds no stairs
     return vec4(mix(soft(ua), soft(ub), k), cover) as N
   }
-  const mx = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), my = new THREE.Vector3().crossVectors(mx, dir), MR = 0.074
+  const de = ((p.disc ?? p.el) * Math.PI) / 180, face = new THREE.Vector3(Math.sin(az) * Math.cos(de), Math.sin(de), Math.cos(az) * Math.cos(de)), mx = new THREE.Vector3().crossVectors(face, new THREE.Vector3(0, 1, 0)).normalize(), my = new THREE.Vector3().crossVectors(mx, face), MR = 0.064
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false }); mat.name = 'sky'
   mat.colorNode = Fn(() => {
-    const d = normalize(positionLocal).toVar(), c = vec3(0).toVar(), L = uniform(dir), sd = d.dot(L).toVar()
+    const d = normalize(positionLocal).toVar(), c = vec3(0).toVar(), L = uniform(face), sd = d.dot(L).toVar()
     if (!night) {
       const s = clouds(d).toVar(); c.assign(mix(s.rgb, s.rgb.max(0).pow(0.74).mul(vec3(0.97, 0.95, 0.92)), smoothstep(0.1, 0.9, s.a).mul(smoothstep(-0.02, 0.05, d.y))).mul(mix(0.66, 1, smoothstep(-0.14, 0.015, d.y))))
       c.addAssign(vec3(1, 0.86, 0.62).mul(smoothstep(0.99988, 0.99993, sd).mul(26).add(smoothstep(0.985, 1, sd).pow(4).mul(1.6))).mul(smoothstep(0.1, 0.95, s.a).mul(0.9).oneMinus()).mul(forEnv.oneMinus()))
@@ -72,12 +72,13 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
       c.addAssign(vec3(0.16, 0.24, 0.4).mul(sd.max(0).pow(10).mul(0.18).add(sd.max(0).pow(90).mul(0.5)))) // its halo
       const st = stars(d, float(46), float(0.72)).add(stars(d, float(95), float(0.8)).mul(0.55)), m = moonFace(q.clamp(-2, 2)).mul(smoothstep(0, 0.1, sd)).toVar(), disc = smoothstep(1.04, 1, length(q)).mul(smoothstep(0, 0.1, sd))
       c.addAssign(st.mul(smoothstep(0.02, 0.3, d.y)).mul(disc.oneMinus()).mul(forEnv.oneMinus())); c.assign(mix(c, m.rgb.add(c.mul(0.5)), m.a))
-      c.assign(c.mul(s.a.oneMinus()).add(s.rgb.mul(smoothstep(0.0, 0.07, d.y))))
+      const clear = smoothstep(0.7, 2.4, length(q)).mul(0.9).add(0.1).oneMinus().mul(smoothstep(0, 0.1, sd)).oneMinus().toVar() // no bank lies across the moon
+      c.assign(c.mul(s.a.mul(clear).oneMinus()).add(s.rgb.mul(clear).mul(smoothstep(0.0, 0.07, d.y))))
     }
     const low = smoothstep(0.02, -0.25, d.y).mul(forEnv); return vec4(mix(c, vec3(air.groundColor).mul(night ? 0.5 : 0.55), low), 1)
   })()
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat); dome.scale.setScalar(1800); dome.frustumCulled = false; dome.renderOrder = -1000; root.add(dome)
-  const bits = night ? moonBits(dir, mx, my, MR) : null; if (bits) root.add(bits.mesh)
+  const bits = night ? moonBits(face, mx, my, MR) : null; if (bits) root.add(bits.mesh)
   const sea = night ? null : wisps(); if (sea) root.add(sea)
   let env: THREE.Texture | null = null, pm: THREE.PMREMGenerator | null = null
   if (o.env !== false) { const s = new THREE.Scene(), e = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), mat); e.scale.setScalar(10); s.add(e); forEnv.value = 1; pm = new THREE.PMREMGenerator(renderer as any); env = (pm as any).fromScene(s, 0.01, 0.1, 50).texture; forEnv.value = 0; e.geometry.dispose() }

@@ -32,6 +32,8 @@ export const loadKit = (base = './nature/', bare = false) => (loading ??= (async
   g.scene.updateMatrixWorld(true)
   g.scene.traverse((o) => { const m = o as THREE.Mesh, k = /^(.+)_(\d)$/.exec(m.name); if (!m.isMesh || !k) return; const geo = plain(m.geometry, m.matrixWorld); (stones[k[1]] ??= [])[+k[2]] = { geo, tris: geo.index!.count / 3 } })
 })())
+/** More stones from a file of the same make (three levels each, `name_0..2`), for one place alone. */
+export const loadStones = async (url: string) => { const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url); g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { const m = o as THREE.Mesh, k = /^(.+)_(\d)$/.exec(m.name); if (!m.isMesh || !k) return; const geo = plain(m.geometry, m.matrixWorld); (stones[k[1]] ??= [])[+k[2]] = { geo, tris: geo.index!.count / 3 } }) }
 /** Quantised attributes to plain floats, so many kinds may share one material. */
 function plain(g: THREE.BufferGeometry, m: THREE.Matrix4) {
   const o = new THREE.BufferGeometry(), v = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(m), P = g.attributes.position, Q = g.attributes.normal, C = g.attributes.color, n = P.count, p = new Float32Array(n * 3), q = new Float32Array(n * 3), c = new Float32Array(n * 3)
@@ -45,6 +47,7 @@ export const pal = {
   root: col(0.030, 0.058, 0.010), leaf: col(0.104, 0.146, 0.018), tip: col(0.285, 0.325, 0.066), dry: col(0.370, 0.315, 0.110), lush: col(0.064, 0.118, 0.020),
   moss: col(0.070, 0.092, 0.014), mossHi: col(0.165, 0.185, 0.034), rockLo: col(0.052, 0.050, 0.050), rockHi: col(0.440, 0.405, 0.345), rockTint: col(0.275, 0.228, 0.155), dirtLo: col(0.055, 0.040, 0.024), dirtHi: col(0.270, 0.205, 0.125), fir: col(0.98, 0.9, 0.78),
   /** Rain on everything, 0..1. */ wet: uniform(0).setGroup(renderGroup) as N,
+  /** How much leaves and blades shine: 1 by day; less under a hard moon, or they look frosted. */ sheen: uniform(1).setGroup(renderGroup) as N,
   /** How strongly night flowers burn. */ glow: uniform(0).setGroup(renderGroup) as N,
 }
 /** Broad colour change over the meadow: x = dry, y = lush, z = light patches. Grass and ground both read it, so they agree. */
@@ -65,8 +68,9 @@ class LeafLight extends THREE.PhysicalLightingModel {
   direct(d: any, b: any) {
     const L = d.lightDirection, back = positionViewDirection.dot(L.negate()).max(0).pow(3).mul(1.5).add(0.22), soft = (T.normalView as N).dot(L).negate().add(this.wrap).div(1 + this.wrap).clamp()
     d.reflectedLight.directDiffuse.addAssign(this.through.mul(d.lightColor).mul(back).mul(soft).mul(0.32))
-    super.direct(d, b)
+    const was = d.reflectedLight.directSpecular.toVar(); super.direct(d, b); d.reflectedLight.directSpecular.assign(mix(was, d.reflectedLight.directSpecular, pal.sheen))
   }
+  indirect(b: any) { super.indirect(b); b.context.reflectedLight.indirectSpecular.mulAssign(pal.sheen) }
 }
 /** A standard material whose thin parts glow when the sun is behind them. `through` is the colour of that light. */
 export class LeafMaterial extends THREE.MeshStandardNodeMaterial {
@@ -102,7 +106,7 @@ export class Copies {
       const g = new THREE.InstancedBufferGeometry(); for (const k in l.geo.attributes) g.setAttribute(k, l.geo.attributes[k]); g.setIndex(l.geo.index); g.instanceCount = 0
       const a = new THREE.InstancedInterleavedBuffer(new Float32Array(spots.length * 10), 10); a.setUsage(THREE.DynamicDrawUsage)
       g.setAttribute('iA', new THREE.InterleavedBufferAttribute(a, 4, 0)); g.setAttribute('iB', new THREE.InterleavedBufferAttribute(a, 4, 4)); g.setAttribute('iC', new THREE.InterleavedBufferAttribute(a, 2, 8))
-      const m = new THREE.Mesh(g, l.mat); m.frustumCulled = false; m.castShadow = !!l.cast; m.receiveShadow = true; m.visible = false; this.root.add(m); this.meshes.push({ m, g, a, n: 0 })
+      const m = new THREE.Mesh(g, l.mat); m.frustumCulled = false; m.castShadow = !!l.cast; m.receiveShadow = true; m.visible = false; if (lods.length > 2) m.layers.set(l === lods[0] ? NEAR : l === lods[lods.length - 1] ? FAR : 0); this.root.add(m); this.meshes.push({ m, g, a, n: 0 })
     }
   }
   private to: number[]; private sph = new THREE.Sphere()
@@ -136,5 +140,7 @@ export class Heap {
 }
 /** Grass, flowers and mist live on this layer, so mirrors can leave them out. `Nature.update` turns it on for your camera. */
 export const SMALL = 7
+/** Layers of the nearest and the farthest shapes of copied things: the sun's widest shadow map skips the first, its closest skips the second. */
+export const NEAR = 5, FAR = 6
 export const onlySmall = (o: THREE.Object3D) => o.traverse((c) => c.layers.set(SMALL))
 export const frustumOf = (c: THREE.Camera, f: THREE.Frustum, m: THREE.Matrix4) => f.setFromProjectionMatrix(m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), (c as any).coordinateSystem ?? THREE.WebGLCoordinateSystem)

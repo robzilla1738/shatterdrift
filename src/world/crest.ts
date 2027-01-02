@@ -7,7 +7,7 @@ import { T, type N } from '../render/tsl'
 import { air } from '../render/air'
 import { BREAKS, CAMPS, GOALS, blocks, broken, cliffs, crestData, cuts, firs, geysers, height, inland, lying, rangeData, ribs, rillAt, rills, stones } from './crest_plan'
 import { curve } from './land'
-import { at, hewn, join, laid } from './masonry'
+import { at, join, laid, ruin } from './masonry'
 import { dressing } from './dressing'
 import { Spot, Terrain, boneMaterial, fbm2, lerp, makeNature, noise2, pathDist, rng, sstep } from './nature'
 const { Fn, attribute, cameraPosition, float, length, mix, positionWorld, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } = T
@@ -26,14 +26,14 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
     p.moss = Math.max(sstep(0.6, 0.85, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.7, sstep(2.6, 1.2, r)); p.grass = lerp(1, 0.52, sstep(0.45, 0.75, fbm2(x * 0.11 + 20, z * 0.11, 2))) * lerp(1, 0.72, sstep(3, 0.8, w)) * sstep(-0.35, 1.1, i) * (1 - ring) * sstep(0.1, 0.8, s)
   }
   const area = { x: -74, z: -89, w: 148, d: 178 }, hole = (x: number, z: number) => inland(x, z) < -0.25
-  n.terrain({ area, height, step: quality === 'low' ? 0.75 : 0.5, hole, paint, steep: 0.66, cell: (x, z) => broken(x, z) < 0 }, false); n.grass({ height: 0.5 })
+  n.terrain({ area, height, step: quality === 'low' ? 0.8 : 0.6, hole, paint, steep: 0.66, cell: (x, z) => broken(x, z) < 0 }, false); n.grass({ height: 0.5 })
   // ── stone ──
   for (const [k, l] of stones) n.rocks(k, l, { solid: false, moss: k.startsWith('scan') ? 0.5 : 0.6 })
   n.face([...cliffs.coast, ...cliffs.pits, ...cliffs.bridges, ...cliffs.steps].map((c) => c.spots), { dress: 0.8, seed: 5 })
   const V = (l: readonly { x: number; y: number; z: number }[]) => l.map((p) => new THREE.Vector3(p.x, p.y, p.z))
   for (const r of ribs) n.bone(V(r.pts), { r0: r.r0, r1: r.r1, block: r.block, seed: r.seed, moss: 0.74, glyphs: r.signs.map((s) => ({ at: s, len: r.block * 0.6, face: r.face, wide: r.block * 0.34 })), segs: 110, sides: 32 })
   for (const r of lying) n.bone(V(r.pts), { r0: r.r0, r1: r.r1, block: 2.6, seed: r.seed, moss: 0.8, broken: true, glyphs: [{ at: 1, len: 2, face: { x: 0, y: 1, z: 0.5 }, wide: 1.2 }], sides: 22 })
-  { const g = blocks.map((b) => { n.keepOut(b.x, b.z, 0.9); return laid(hewn({ size: [b.w * 2, b.h, b.d * 2], seed: b.seed + 3, grid: high ? 0.27 : 0.45, worn: 0.75, bevel: 0.11, taper: 0.06, ...(b.sign ? { sign: [0.5, 0.5] as [number, number] } : {}) }), at(b.x, b.y, b.z, b.yaw)) }), m = new THREE.Mesh(join(g), boneMaterial(0.66)); m.name = 'blocks'; m.castShadow = m.receiveShadow = true; n.root.add(m) }
+  { const g = blocks.map((b) => { n.keepOut(b.x, b.z, 0.9); return laid(ruin(b.w * 2, b.h, b.d * 2, b.seed + 3, high ? 0.36 : 0.55, b.sign), at(b.x, b.y, b.z, b.yaw)) }), m = new THREE.Mesh(join(g), boneMaterial(0.66)); m.name = 'blocks'; m.castShadow = m.receiveShadow = true; n.root.add(m) }
   for (const g of GOALS) if (g.kind !== 'titan') { n.keepOut(g.x, g.z, g.kind === 'anvil' || g.kind === 'shrine' ? g.r : 1.3); } for (const c of CAMPS) n.keepOut(c.x, c.z, 3.4); for (const g of geysers) n.keepOut(g.p.x, g.p.z, 1.8)
   // ── what grows ──
   const safe = (x: number, z: number) => sstep(0.5, 1.5, inland(x, z)) * sstep(0.5, 1.2, scar(x, z)) * (broken(x, z) < 0 ? 1 : 0) * sstep(1.2, 2.2, rillAt(x, z)), patch = (f: number, o: number, a: number, b: number) => (x: number, z: number) => sstep(a, b, fbm2(x * f + o, z * f - o, 2)) * safe(x, z)
@@ -47,6 +47,9 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
   const crags = [[-52, 71, -19, 2.6], [47, 72, -24, 3.1], [-78, 50, -22, 3.3], [92, 46, -26, 4], [-96, -12, -24, 4.2], [104, -30, -25, 4.4], [60, -66, -21, 3.2], [-50, -76, -25, 3.4], [-8, 118, -26, 3.8], [12, -122, -26, 4]] as const
   n.rocks('crag0', crags.filter((_, i) => i % 2 === 0).map(([x, z, y, s], i) => new Spot(x, y - s * 2, z, s * 1.25, i * 2.1)), { solid: false, moss: 0.75 }); n.rocks('crag1', crags.filter((_, i) => i % 2).map(([x, z, y, s], i) => new Spot(x, y - s * 2, z, s * 1.35, i * 1.3)), { solid: false, moss: 0.75 })
   { const r = rng(9), l: Spot[] = []; for (const [x, z, y, s] of crags) for (let i = 0; i < 9; i++) { const a = r() * 6.28, q = s * 2.4 * Math.sqrt(r()); l.push(new Spot(x + Math.cos(a) * q, y + 1.2 - q * 0.45 + s * 0.6, z + Math.sin(a) * q, 0.5 + r() * 0.5, a, 0, 0, r(), r())) } n.plant('fir', l) }
+  // ── ivy that hangs from the ribs, and the sleeper beyond the western cloud ──
+  { const r = rng(61), l: Spot[] = [], a = new THREE.Vector3(), t = new THREE.Vector3(); for (const b of ribs) { const c = new THREE.CatmullRomCurve3(V(b.pts)), L = c.getLength(); for (let i = 0; i < 46; i++) { const k = (8 + r() * (L - 14)) / L; c.getPointAt(k, a); c.getTangentAt(k, t); const R = (b.r0 + (b.r1 - b.r0) * k ** 1.15) * 0.97, ux = Math.hypot(t.x, t.z) || 1, sx = t.x / ux, sz = t.z / ux, side = (r() - 0.5) * 1.5, under = Math.cos(side), dx = (sx * under - sz * Math.sin(side)) * R, dz = (sz * under + sx * Math.sin(side)) * R; l.push(new Spot(a.x + dx, a.y - (ux * under) * R * 0.55, a.z + dz, 0.9 + r() * 1.1, Math.atan2(dx, dz), 0, 0, r(), r())) } } n.plant('ivy', l) }
+  const eyes = sleeper(); n.rocks('titan', [new Spot(TITAN.x, TITAN.y, TITAN.z, TITAN.s, TITAN.yaw)], { solid: false, moss: 0.6, full: true }); n.root.add(eyes.mesh)
   // ── water over the edge, air ──
   n.root.add(falls()); n.motes('petal', 80, { box: 30, high: 6 }); n.motes('leaf', 36, { box: 30, high: 6 }); n.motes('pollen', 120); n.birds(16, { x: -60, y: 30, z: -110 }, 60); n.birds(12, { x: 80, y: 26, z: 60 }, 46)
   n.mist((x, z) => sstep(6, -4, inland(x, z)) * sstep(-14, -3, inland(x, z)) * 0.7, 0.0035, { x: -84, z: -98, w: 168, d: 196 }, { size: [14, 26], strength: 0.22 })
@@ -71,10 +74,20 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
   /** The sward of a fallen piece goes with it. */
   const bare = (b: { x: number; z: number; r: number }) => { const L = n.land, F = L.field.image.data as unknown as Uint16Array; for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) { const x = L.area.x + i * L.step, z = L.area.z + j * L.step; if (Math.hypot(x - b.x, z - b.z) < b.r + 0.4) F[(j * L.nx + i) * 4 + 3] = 0 } L.field.needsUpdate = true }
   return {
-    root, update(t, dt, eye, m, view) { if (m) fell(m); marks.update(t, dt, m); const c = view ?? e.camera; if (c) n.update(c, t, dt); else { cam.position.set(eye.x, eye.y, eye.z); n.update(cam, t, dt) } },
+    root, update(t, dt, eye, m, view) { if (m) fell(m); marks.update(t, dt, m); eyes.u.value += ((m?.f.some((f) => f.kind === 'titan' && f.stance !== 'dead' && f.hp > 0 && m.goals.some((g) => g.kind === 'titan' && g.open)) ? 1 : 0) - eyes.u.value) * Math.min(1, dt * 0.8); const c = view ?? e.camera; if (c) n.update(c, t, dt); else { cam.position.set(eye.x, eye.y, eye.z); n.update(cam, t, dt) } },
     dispose() { n.dispose(); marks.dispose(); sky.dispose(); for (const p of pieces) { p.terrain.dispose(); p.crack.mesh.geometry.dispose() } root.removeFromParent() },
   }
 }
+/** The great sleeper lies far out in the cloud; only its eyes ever stir, when its lesser kin wakes on the crest. */
+const TITAN = { x: -92, y: -30, z: -176, s: 30, yaw: 0.48 }
+function sleeper() {
+  const g = new THREE.BufferGeometry(), P: number[] = [], U: number[] = [], ix: number[] = [], M = new THREE.Matrix4().compose(new THREE.Vector3(TITAN.x, TITAN.y, TITAN.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, TITAN.yaw, 0)), new THREE.Vector3().setScalar(TITAN.s)), v = new THREE.Vector3()
+  for (const e of EYES) { const b = P.length / 3; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v.set(e[0] + i * 0.24, e[1] + j * 0.075 + i * e[3], e[2] + 0.07).applyMatrix4(M); P.push(v.x, v.y, v.z); U.push(i, j) } ix.push(b, b + 1, b + 2, b, b + 2, b + 3) }
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(U), 2)); g.setIndex(ix); const u = uniform(0) as N, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), q = uv() as N; m.name = 'eyes'
+  m.colorNode = vec4(vec3(1.5, 0.95, 0.3).mul(smoothstep(1, 0.1, q.x.abs()).mul(smoothstep(1, 0, q.y.abs()).pow(3)).mul(3)).mul(u), 1); const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 3; return { mesh, u }
+}
+/** In the sculpt's own space: middle of each lid, and the tilt of the head. */
+const EYES = [[-0.261, 1.585, 0.88, -0.024], [0.276, 1.532, 0.88, -0.024]]
 /** A jagged dark line opening along a path, with a cold light deep in it. */
 function crack(l: { x: number; z: number }[]) {
   const p = curve(l.map((q) => ({ x: q.x, y: 0, z: q.z })), 0.5), P: number[] = [], U: number[] = [], ix: number[] = []; p.forEach((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], L = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L, j = (noise2(i * 0.7, l[0].x) - 0.5) * 0.7; for (const e of [-1, 0, 1]) { const x = q.x + nx * (j + e * 0.55), z = q.z + nz * (j + e * 0.55); P.push(x, height(x, z) + 0.05, z); U.push(i * 0.5, e) } if (i) { const k = i * 3; ix.push(k - 3, k - 2, k, k, k - 2, k + 1, k - 2, k - 1, k + 1, k + 1, k - 1, k + 2) } })

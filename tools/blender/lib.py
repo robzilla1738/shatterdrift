@@ -100,7 +100,7 @@ class Sheath:
         C = C+D*((np.maximum(t-1, 0)+np.minimum(t, 0))*s.len)[..., None]; return C+(z*np.cos(a)[..., None]+x*np.sin(a)[..., None])*r[..., None]
     def tube(s, name, mat, nu, nv, t0=0., t1=1., off=.004, fold=None, **k):
         """Closed sleeve from t0 to t1; off may be a function (a, t, q) of angle, axis place and 0..1 along the piece."""
-        a = np.linspace(0, 2*np.pi, nu, endpoint=False); q = np.linspace(0, 1, nv); A, Q = np.meshgrid(a, q); T = t0+(t1-t0)*Q; o = off(A, T, Q) if callable(off) else off; h = fold(A/(2*np.pi), Q) if fold else 0; p = grid(name, mat, s.at(A, T, o+h), True, **k); p.X['fold'] = np.broadcast_to(h, A.shape).ravel()*1.; p.X['ang'] = A.ravel(); p.X['along'] = Q.ravel(); return face_out(p, s.C.mean(0))
+        a = np.linspace(0, 2*np.pi, nu, endpoint=False); q = np.linspace(0, 1, nv); A, Q = np.meshgrid(a, q); T = t0+(t1-t0)*Q; o = off(A, T, Q) if callable(off) else off; h = fold(A/(2*np.pi), Q) if fold else 0; p = grid(name, mat, s.at(A, T, o+h), True, **k); p.X['fold'] = np.broadcast_to(h, A.shape).ravel()*1.; p.X['ang'] = A.ravel(); p.X['ca'], p.X['sa'] = np.cos(A).ravel(), np.sin(A).ravel(); p.X['along'] = Q.ravel(); return face_out(p, s.C.mean(0))
 def smooth_row(D, n):
     for _ in range(n): D = np.concatenate([D[:1], (D[:-2]+2*D[1:-1]+D[2:])/4, D[-1:]])
     return D

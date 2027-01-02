@@ -48,7 +48,7 @@ function choose(m: Sim, f: Body) {
       if (w !== bit) continue
       if (ready(f, k) && f.carrying === '' && !((k === 'shift' || (k === 'e' && f.kind === 'kael')) && !f.grounded && heavy(m, f))) return begin(m, f, k, 0)
       // A second press of Q sends a boulder already in flight on its way again.
-      if (k === 'q' && f.kind === 'wren' && f.energy >= 8) { const q = boulderNear(m, f, f.p, 26, 0.12); if (q && q.who === f.id && q.power < 3) { f.energy -= 8; f.wantT = 99; f.done = 1; begin(m, f, 'q', 1); return } }
+      if (k === 'q' && f.kind === 'wren' && f.energy >= 8) { const q = boulderNear(m, f, f.p, 26, 0.3); if (q && q.who === f.id && q.power < 3) { f.energy -= 8; f.wantT = 99; f.done = 1; begin(m, f, 'q', 1); return } }
       // Shift is never a dead key: with the art still cooling it is a plain dodge.
       if (k === 'shift' && canDodge(f)) return dodge(m, f)
       if (f.wantT === 0) tell(m, { k: 'dry', who: f.id, p: own(f.p), mag: k !== 'r' && f.cd[k] <= 0 ? 1 : 0, what: k })
