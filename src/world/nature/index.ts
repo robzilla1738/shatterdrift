@@ -23,7 +23,7 @@ export { boneMaterial } from './cliff'
 export { stoneMaterial, Terrain, Grass }
 
 /** Kinds that give way to a like one where draws must be few: on medium, on low. */
-const FEWER: Partial<Record<PlantKind, (PlantKind | undefined)[]>> = { buttercup: [undefined, 'daisy'], bell: [undefined, 'daisy'], seed: ['tuft', 'tuft'], herb: [undefined, 'tuft'] }
+const FEWER: Partial<Record<PlantKind, (PlantKind | undefined)[]>> = { buttercup: [undefined, 'daisy'], bell: [undefined, 'daisy'], seed: ['tuft', 'tuft'], herb: [undefined, 'tuft'], heather: [undefined, 'daisy'], mushroom: [undefined, 'glowflower'] }
 type Live = { update?(eye: THREE.Vector3, fr: THREE.Frustum, t: number, dt: number): void; tris?(): number; dispose?(): void }
 /** The landscape kit. `const n = await makeNature('high')`, call its makers, add `n.root` to the scene and run `n.update` each frame. */
 export class Nature {
@@ -37,7 +37,7 @@ export class Nature {
   stone(o: StoneOpts = {}) { const k = JSON.stringify(o); if (o.carve) return stoneMaterial(o); let m = this.mats.get(k); if (!m) this.mats.set(k, (m = stoneMaterial(o))); return m }
   /** Stones of one shape at given spots. Names: col0-4, outcrop0-2, boulder0-3, slab0-2, shard0-1, stone0-2, crag0-1, scan0-3, tooth0-2. */
   rocks(name: string, spots: Spot[], o: StoneOpts & { solid?: boolean | ((s: Spot) => boolean); /** Always the finest shape: for one great thing far away. */ full?: boolean; /** In a group of its own, for pieces that fall: not joined with its like elsewhere. */ alone?: boolean } = {}) {
-    if (lean.join > 1 && !o.full) { o = { ...o, moss: 0.62, wet: (o.wet ?? 0) > 0.6 ? 0.9 : (o.wet ?? 0) > 0.2 ? 0.4 : 0 }; if (lean.join >= 4) name = name.replace(/^(stone|slab)\d$/, '$10') } // fewer kinds of stone, fewer draws
+    if (lean.join > 1 && !o.full) { o = { ...o, moss: 0.62, wet: (o.wet ?? 0) > 0.6 ? 0.9 : (o.wet ?? 0) > 0.2 ? 0.4 : 0 }; name = name.replace(/^(stone|slab)\d$/, '$10') } // fewer kinds of stone, fewer draws
     const { solid = !name.startsWith('stone'), full = false, alone = false, ...look } = o, k = stones[name], mat = this.stone({ copies: true, ...look }), bb = k[0].geo.boundingBox ?? (k[0].geo.computeBoundingBox(), k[0].geo.boundingBox!), wide = Math.min(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 0.43
     if (!name.startsWith('col')) for (const s of spots) this.keepOut(s.x, s.z, s.s * wide)
     if (solid) for (const s of spots) { if (typeof solid === 'function' && !solid(s)) continue; const m = new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s.yaw, 0)), new THREE.Vector3(s.s, s.s, s.s)); this.solids.push({ g: k[2].geo, m, surf: 1 }) }
@@ -47,7 +47,7 @@ export class Nature {
   }
   private stones(name: string, spots: Spot[], mat: THREE.Material, full: boolean, alone = false) {
     const k = stones[name], R = this.q.rockNear, f = name.startsWith('col') ? 0.5 : name.startsWith('stone') ? 0.5 : 0.85, far = name.startsWith('stone') ? R * 4 : 1e4
-    if (alone && lean.join >= 4) return this.own(new Copies([{ geo: k[2].geo, mat, to: 1e4, cast: true }], spots, 20, 12), name)
+    if ((alone || name.startsWith('col')) && !full && lean.join >= 4) return this.own(new Copies([{ geo: k[2].geo, mat, to: 1e4, cast: !alone /* the turf on top throws it */ }], spots, 20, 12), name)
     if (!full && lean.join >= 4) return this.own(new Copies([{ geo: k[1].geo, mat, to: R * f * (name.startsWith('col') ? 2.6 : 1.9), cast: true }, { geo: k[2].geo, mat, to: far, cast: !name.startsWith('stone') }], spots, 5, 12), name)
     return this.own(new Copies(full ? [{ geo: k[0].geo, mat, to: 1e4, cast: false }] : [{ geo: k[0].geo, mat, to: R * f, cast: true, also: [{ geo: k[1].geo, on: [STAND] }] }, { geo: k[1].geo, mat, to: R * f * (name.startsWith('col') ? 2.6 : 1.9), cast: true }, { geo: k[2].geo, mat, to: name.startsWith('stone') ? R * 4 : 1e4, cast: !name.startsWith('stone') }], spots, 5, 12), name)
   }
@@ -90,7 +90,7 @@ export class Nature {
   }
   /** Many cliffs (from `cliffSpots`) in one set of draws. `kinds` fewer than 5 saves draws for small pieces. */
   face(cs: ReturnType<typeof cliffSpots>[], o: { moss?: number; wet?: number; map?: StoneOpts['map']; scale?: number; size?: number; dress?: number; seed?: number; kinds?: number; /** Stays a thing by itself: a piece that falls or hides. */ alone?: boolean; solid?: boolean | ((s: Spot) => boolean); /** Draws the top course alone (something else shows the rock below). */ lip?: boolean | ((c: ReturnType<typeof cliffSpots>) => boolean) } = {}) {
-    const root = new THREE.Group(), K = Math.min(o.kinds ?? 5, this.quality === 'low' ? (o.alone ? 1 : 2) : this.quality === 'medium' ? 3 : 5), alone = !!o.alone, grow = (k: PlantKind, l: Spot[]) => (alone ? add(this.sprig(k, l)) : this.plant(k, l)), sets: Spot[][] = Array.from({ length: K }, () => []), r = rng(o.seed ?? 8), dress = o.dress ?? 0.7, pick = (l: Spot[], k: number) => l.filter(() => r() < k), ledge = cs.flatMap((c) => c.ledge), add = (x: { root: THREE.Object3D } | null) => { if (x) root.add(x.root) }
+    const root = new THREE.Group(), K = Math.min(o.kinds ?? 5, this.quality === 'low' ? (o.alone ? 1 : 2) : this.quality === 'medium' ? (o.alone ? 1 : 3) : 5), alone = !!o.alone, grow = (k: PlantKind, l: Spot[]) => (alone ? add(this.sprig(k, l)) : this.plant(k, l)), sets: Spot[][] = Array.from({ length: K }, () => []), r = rng(o.seed ?? 8), dress = o.dress ?? 0.7, pick = (l: Spot[], k: number) => l.filter(() => r() < k), ledge = cs.flatMap((c) => c.ledge), add = (x: { root: THREE.Object3D } | null) => { if (x) root.add(x.root) }
     for (const c of cs) c.blocks.forEach((b, i) => sets[i % K].push(...((typeof o.lip === 'function' ? o.lip(c) : o.lip) ? b.filter((s) => !c.low.has(s) && !(c.rim.has(s) && noise2(s.x * 0.09 + 5, s.z * 0.09) > 0.47)) : b))); sets.forEach((b, i) => b.length && add(this.rocks(`col${i}`, b, { moss: o.moss ?? 0.62, wet: o.wet ?? 0, ...(o.map ? { map: o.map, scale: o.scale } : {}), solid: o.solid ?? false, alone }))); this.root.add(root)
     if (dress) { const e = pick(ledge, dress); grow('tuft', ledge.flatMap((s) => Array.from({ length: 7 }, () => { const a = r() * 6.28, d = r() * (o.size ?? 1.25); return new Spot(s.x + Math.cos(a) * d, s.y, s.z + Math.sin(a) * d, 0.8 + r() * 0.8, a * 3, 0, 0, r(), r()) }))); grow('seed', e.filter((_, i) => i % 2 === 0)); grow('herb', e.map((s) => new Spot(s.x, s.y, s.z, s.s * 1.5, s.yaw, 0, 0, s.r, s.tint))); grow('heather', e.filter((_, i) => i % 5 === 1)); grow('ivy', pick(cs.flatMap((c) => c.hang), dress * 0.6)) } return root
   }
