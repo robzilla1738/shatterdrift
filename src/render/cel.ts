@@ -56,6 +56,7 @@ class CelLighting extends (THREE.LightingModel as any) {
       const s = smoothstep(float(0.12).sub(fw), float(0.18).add(fw), ndl).mul(0.75).add(smoothstep(-0.3, 0.8, ndl).mul(0.25)), e = smoothstep(0.66, 0.74, float(1).sub(ndv)).mul(smoothstep(0.02, 0.3, ndl))
       reflectedLight.directDiffuse.addAssign(hue.mul(a.mul(s).mul(near).mul(1.1).add(a.mul(0.7).add(0.16).mul(e).mul(round)))); return
     }
+    if (!light.isDirectionalLight) { const top = max(lightColor.r, max(lightColor.g, lightColor.b)).mul(1.1); lightColor = lightColor.div(top.mul(top).add(1).sqrt()) } // however near a great lamp hangs, it lights a body and never bleaches it
     if (!light.isDirectionalLight && this.m.kind === 'skin') { // a lamp on a face: light on one side, a warm turn, shade on the other, so that brow, nose and cheek stand out
       const s = smoothstep(0.24, 0.5, ndl).mul(0.72).add(smoothstep(-0.5, 0.7, ndl).mul(0.16)), turn = smoothstep(-0.05, 0.28, ndl).mul(smoothstep(0.62, 0.34, ndl)), e = smoothstep(0.66, 0.76, float(1).sub(ndv)).mul(smoothstep(0, 0.3, ndl))
       reflectedLight.directDiffuse.addAssign(lightColor.mul(0.45).mul(a.mul(s).add(sat(a, 1.35).mul(vec3(0.34, 0.1, 0.05)).mul(turn)).add(a.add(0.08).mul(e).mul(0.5)))); return
@@ -134,7 +135,7 @@ export class CelMaterial extends THREE.NodeMaterial {
   setupLightingModel() { return new CelLighting(this) as any }
   customProgramCacheKey() { return super.customProgramCacheKey() + this.kind + (this.ao ? 1 : 0) + (this.metalNode ? 1 : 0) + (this.bend ? 'b' : '') + this.broad }
   setupOutput(b: any, out: N) {
-    const f = look.flash, c = out.rgb.mul(look.mark.mul(0.22).add(1)).add(look.mark.mul(0.012)), team = mix(c, c.mul(look.team).mul(1.5).add(look.team.mul(0.03)), look.teamAmt.mul(0.12)).add(look.liftColor.mul(look.lift).mul(0.5))
+    const turned = smoothstep(0.42, 0.78, float(1).sub(normalView.dot(positionViewDirection).clamp(0, 1))).toVar(), f = look.flash.mul(mix(0.45, 1, turned)) /* light from outside gathers on the edges, so a body keeps its drawing */, c = out.rgb.mul(look.mark.mul(0.22).add(1)).add(look.mark.mul(0.012)), team = mix(c, c.mul(look.team).mul(1.5).add(look.team.mul(0.03)), look.teamAmt.mul(0.12)).add(look.liftColor.mul(look.lift).mul(turned.mul(1.5).add(0.07)))
     return super.setupOutput(b, vec4(mix(team, look.flashColor.mul(1.6).mul(c.dot(vec3(0.3, 0.6, 0.1)).mul(0.35).add(0.75)), f), out.a) as any)
   }
 }
