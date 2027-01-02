@@ -76,7 +76,7 @@ export function shape(kind: PlantKind, lod: number, seed = 1): THREE.BufferGeome
 const ex = attribute('ex', 'vec4') as N
 /** World place of a swaying copy; it shrinks away near the end of its range. */
 export const livePlace = (far: N, tall: number, soft = 1) => Fn(() => {
-  const d = length(cameraPosition.sub(copy.at.xyz)), k = smoothstep(far, far.mul(0.78), d.add(copy.rand.x.mul(far).mul(0.12))), w = place(positionGeometry.mul(k)).toVar(), b = bendAt(copy.at.xz).toVar(), s = ex.x.mul(copy.at.w).mul(tall)
+  const d = length(cameraPosition.sub(copy.at.xyz)), k = smoothstep(far, far.mul(0.78), d.add(copy.rand.x.mul(far).mul(0.12))).mul(smoothstep(0.6, 2.7, d)), w = place(positionGeometry.mul(k)).toVar(), b = bendAt(copy.at.xz).toVar(), s = ex.x.mul(copy.at.w).mul(tall)
   return w.add(sway(copy.at.xyz.add(positionGeometry.mul(0.6)), s).mul(soft)).add(vec3(b.x, b.z.mul(-0.7), b.y).mul(s).mul(0.8))
 })() as N
 let flowerMat: LeafMaterial | null = null, sheetMat: LeafMaterial | null = null
@@ -88,9 +88,11 @@ function flowers() {
 }
 /** Cards cut from the leaf sheet. Cut-out keeps its thickness far off by lowering the bar. */
 export const sheetCut = (a: N) => a.sub(smoothstep(6, 90, length(cameraPosition.sub(positionWorld))).mul(-0.22).add(0.42))
+/** Leaves between you and the fight melt into fine grain, so a wood never hides your own hero; at the sides of the picture they stay, as a frame. Above 0 is kept. */
+export const clearView = (from: number, to: number) => { const d = length(cameraPosition.sub(positionWorld)) as N, grain = T.interleavedGradientNoise((T.screenCoordinate as N).xy) as N, o = (T.screenUV as N).sub(0.5).abs(), side = smoothstep(0.2, 0.42, o.x.max(o.y.sub(0.1))); return smoothstep(from, to, d).max(side.mul(smoothstep(from * 0.35, from * 0.8, d))).sub(grain.mul(0.98).add(0.01)) as N }
 function sheet() {
   if (sheetMat) return sheetMat; const m = (sheetMat = new LeafMaterial({ side: THREE.DoubleSide, roughness: 0.62 })), s = (texture(maps.leaf, uv()) as N).toVar(), e = varying(ex) as N, t = varying(copy.rand) as N; m.name = 'sheet'
-  m.positionNode = livePlace(far, 0.6); m.normalNode = worldNormal(normalize(varying(placeDir(normalGeometry)))); m.maskNode = sheetCut(s.a).greaterThan(0); m.maskShadowNode = (texture(maps.leaf, uv()) as N).a.greaterThan(0.35)
+  m.positionNode = livePlace(far, 0.6); m.normalNode = worldNormal(normalize(varying(placeDir(normalGeometry)))); m.maskNode = sheetCut(s.a).greaterThan(0).and(clearView(1.2, 2.8).greaterThan(0)); m.maskShadowNode = (texture(maps.leaf, uv()) as N).a.greaterThan(0.35)
   const c = s.rgb.mul(mix(vec3(0.92, 0.84, 0.6), vec3(1.25, 0.98, 0.55), t.y)).mul(e.y).mul(t.x.mul(0.3).add(0.9)).mul(1.15).toVar(); m.colorNode = c; m.through = c.mul(vec3(1.5, 1.5, 0.6)); m.wrap = 0.6; return m
 }
 const SHEETED: PlantKind[] = ['fern', 'shrub', 'ivy'], CAST: PlantKind[] = ['shrub', 'fern', 'lupin', 'heather']

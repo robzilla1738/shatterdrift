@@ -36,6 +36,16 @@ Units are metres. Masks are `(x, z) => 0..1`. `Area` is `{ x, z, w, d }` (corner
 - **Bending**: `setActor` bodies press the grass and leave a trail, at any height: give radius 0 while someone is in the air. `blast(x, z, radius, force)` sends a ring of wind out (landings, heavy blows); `press(x, z, r, f, dx, dz)` once.
 - **Mood**: `pal` holds the land's colours as uniforms (`pal.leaf`, `pal.tip`, `pal.rockHi` …), `pal.wet` rains on everything, `pal.glow` lights night flowers and the crystal (1 in the hollow).
 - Small things sit on layer 7, so mirrors leave them out; `update` turns it on for your camera. Any other camera that should see grass needs `camera.layers.enable(7)`.
-- Cliff that breaks away in act 3: build it as its own `cliff()` and hide or move its `root`.
+- Cliff that breaks away in act 3: build it as its own `cliff()` and hide or move its `root`. Its ground: a second `Terrain` whose `cell(x, z)` says yes where the first one's says no; the two meet without a gap.
+- Many cliffs at once: lay them out with `cliffSpots(path, opts, top)` (pure numbers, also for the rules) and draw them all with `n.face([...])`.
+- Copied things keep their near, middle and far shapes on layers 5, 4 and 6, so each of the sun's shadow maps draws only what it can show. `update` turns these on for your camera too. `rocks(..., { full: true })` always shows the finest shape.
+- One new rock: `rocks.py ... out.glb name`, then `join.py`, `npx gltf-transform meshopt`, `hulls.py`.
 
 **Making the art**: `tools/nature/textures.py` (surface maps from CC0 photographs, repainted), `leaves.mjs` (leaf sheet), `glyphs.mjs`, `rocks.py` (stone kit, then `npx gltf-transform meshopt`), `bake.sh` (far firs; rerun after changing `firs.ts`).
+
+## Moonhollow
+- `src/world/hollow_land.ts` is the place in numbers, free of the renderer: the gulf (`firm`, `ground`), the walls (`room`), turf height (`turfY`), stream, stones, roots, rails, goals, and `hollowData()` with about 21,000 triangles to stand on. The view reads the same functions, so what is seen and what is met agree. Everything that matters in play mirrors in x; only the crystal and its counterweight differ.
+- `PIECES` are the cliffs that fall in Act III: each has its own ground, turf and rock, and follows `rules.acts.gone`.
+- `src/world/hollow.ts` dresses it; `hollow_parts.ts` has the star, the crystal's glass and crust, twisted roots, falls, and `wallSheet`, a whole broken cliff in one skin (far cheaper than blocks for tall walls).
+- `tools/world/hands.py` and `tools/world/crystal.py` sculpt the hands and the crystal; pack them with `npx gltf-transform meshopt raw.glb public/world/x.glb --level high`.
+- Look at it with `?scene=hollow&cam=x,y,z,tx,ty,tz&q=high`; `&fall` shows the loose cliffs going.
