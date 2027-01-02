@@ -44,8 +44,8 @@ export const bands = Fn(([v, deep, mid, hot, edge, core]: N) => {
   const w = fwidth(v).mul(0.9).add(0.004), a = smoothstep(edge.sub(w), edge.add(w), v), b = smoothstep(core.sub(w), core.add(w), v), lift = smoothstep(edge, core, v)
   return mix(mix(deep, mid.mul(lift.mul(0.45).add(0.72)), a), hot, b)
 }) as N
-/** Puts a colour (rgb, cover) into the one blend everything uses: covering by `solid`, adding light for the rest. Glare eases in a crowd and at night. */
-export const lay = (rgb: N, a: N, solid: N | number = 1): N => { const m = max(rgb.r, max(rgb.g, rgb.b)).max(1e-4), lim = mix(float(4), float(1.25), crowd).mul(mix(0.45, 1, smoothstep(0.12, 0.6, dot(daylight(float(1)), vec3(0.333))))), c = rgb.mul(min(m, lim).div(m)); return vec4(c.mul(a), float(a).mul(solid)) }
+/** Puts a colour (rgb, cover) into the one blend everything uses: covering by `solid`, adding light for the rest. Glare eases in a crowd and at night, and a crowd of hearts turns from white to its own colours. */
+export const lay = (ink: N, a: N, solid: N | number = 1): N => { const rgb = ink.sub(min(ink.r, min(ink.g, ink.b)).mul(crowd).mul(0.65)), m = max(rgb.r, max(rgb.g, rgb.b)).max(1e-4), lim = mix(float(4), float(1.1), crowd).mul(mix(0.45, 1, smoothstep(0.12, 0.6, dot(daylight(float(1)), vec3(0.333))))), c = rgb.mul(min(m, lim).div(m)); return vec4(c.mul(a), float(a).mul(solid)) }
 /** Light where an effect hangs, for things that only reflect: bands of sun and sky. */
 export const daylight = (up: N): N => air.skyColor.mul(0.27).add(air.groundColor.mul(0.08)).add(air.sunColor.mul(0.13).mul(smoothstep(0.42, 0.5, up)))
 export const noise = (uv: N): N => texture(air.noise, uv).level(0)
