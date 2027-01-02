@@ -68,7 +68,7 @@ export class Game {
   }
   private wire(canvas: HTMLCanvasElement) {
     const U = this.ui, S = this.sound, wake = () => S.unlock(); for (const k of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(k, wake, { capture: true })
-    U.on('start', (p) => void this.start(p)); U.on('restart', () => void this.start({ ...U.pick })); U.on('cue', (c) => S.ui(c.cue)); U.on('relic', (r) => this.fight?.take(r.i))
+    U.on('start', (p) => void this.start(p)); U.on('restart', () => void this.start({ ...U.pick })); U.on('cue', (c) => S.ui(c.cue, c.x)); U.on('relic', (r) => this.fight?.take(r.i))
     U.on('pick', (p) => { if (this.live.shot === 'select' && this.live.shot) { const was = this.hero; void this.live.choose(p.hero); if (p.hero !== was) S.voice(p.hero, 'pick'); this.hero = p.hero } })
     U.on('screen', (s) => { if (this.state === 'results' && s === 'select') { void this.home('select'); return } if (this.state !== 'menu') return; const want = s === 'select' ? 'select' : 'title'; if (this.live.shot !== want && (s === 'select' || s === 'title' || s === 'play')) { this.dim = 0.9; this.hero = U.pick.hero; void this.live.open(this.world!, want, U.pick.hero).then(() => this.cast.stock(HEROES)); S.music(want === 'select' ? 'select' : 'menu') } })
     U.on('pause', () => { if (this.state !== 'fight') return; this.state = 'pause'; this.redraw = 1; this.input.on_ = false; this.input.unlock(); S.ctx instanceof AudioContext && void S.ctx.suspend() })
