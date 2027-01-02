@@ -1,7 +1,7 @@
 # Credits
 | what | from | licence |
 |---|---|---|
-| Base skeleton and movement clips | Quaternius, Universal Animation Library 1 and 2 | CC0 |
+| Base skeleton and movement clips | Quaternius, Universal Animation Library 1 and 2 (part of `public/heroes/clips.glb`; the other clips there are our own) | CC0 |
 | Interface typeface, Roboto Condensed (`src/ui/font`) | The Roboto Project Authors, by way of the npm package `@fontsource-variable/roboto-condensed` | SIL Open Font Licence 1.1, in `src/ui/font/OFL.txt` |
 | Base body, eyes and shaping data for heroes (hm08) | MakeHuman community | CC0 |
 | Skin weights for heroes | Quaternius, female mannequin of Universal Animation Library 2 | CC0 |

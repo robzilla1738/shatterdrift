@@ -35,3 +35,24 @@ Files: `skel.py` skeleton and fitting, `body.py` base body and face styling, `li
 - Folds start at a point of pull (shoulder, belt, knee) and fade. Fewer and deeper beats many.
 - Plates need a visible thickness, a rim and a shadow gap; 5-8 mm reads at play distance.
 - Turn it, pose it, run it: `scene=actor&kind=..&clip=sprint&view=back`.
+
+## Movement
+`tools/blender/clips.py` builds `public/heroes/clips.glb`, the one file all heroes share: library clips that are used, running turned to eight directions, and moves posed by hand. `python tools/blender/clips.py x`, then `node tools/heroes/pack.mjs clips_raw.glb public/heroes/clips.glb`.
+- Pose by hand with `Figure(hips=, turn=, spine=, rh=, lh=, rf=, lf=, ...)`: say where hands and feet are in metres and the joints follow. `play([(second, Figure, 'out'|'in'|'snap'|'over'|'io'), ...])` joins them. `st(...)` begins from the fighting stance.
+- `src/heroes/moves.ts` says which clip an act plays and the second its blow lands (`hit`). Windup and length come from the sim's own `MOVES`, so the hand is where the rules say. A new hero needs a row in `KITS`, and in `SHOW`, `WIN` if wanted.
+
+## In the game
+```ts
+const a = await new Actor('wren', teamColour).load(); scene.add(a.root)
+a.update(fighter, dt * match.pace, view.k, view.f[i])   // every frame; the last argument (a smoothed place and turn) may be left out
+a.watch(camera.position, camera.fov)                    // picks the detail level
+for (const e of match.events) a.on(e, i)                // hits rock it, flips turn it, gloves flare
+```
+`a.look` flash, dissolve, fade, team; `a.glow.left/right` weapon light; `a.hand.left/right`, `a.chest`, `a.head` places in the world for effects; `a.pose = WIN.wren` holds a clip for menus; `setHeroFile(kind, url)` points to another file; `Actor.preload(kinds)`.
+
+Scenes: `scene=actor&kind=&clip=|act=&actT=&v=x,y,z|stance=&view=front|back|three|face|bust|rear|play|sheet|strip` and `scene=fight&seed=&skip=&own=wren,vane` (real rules and bots; kinds not in `own` borrow Wren's body).
+
+## Lessons
+- Parts are lifted to the floor just before painting: a painter that compares places with the body must add `h.floor` back.
+- `part.soft = (normals, weight)` gives shading a simpler shape than the surface. Faces and hoods need it, or the hard light edge shows every triangle.
+- Judge cloth while the body really travels: the turntable moves the figure by `v`.

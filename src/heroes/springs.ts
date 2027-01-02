@@ -3,7 +3,7 @@ import { clamp, qdiv, qmul, qrot, qswing } from './math'
 // Cloth and hair on chains of bones: each joint is a weight on a stick that wants its drawn shape, is late to follow, feels wind, and stays out of the legs and back.
 export type Spring = { /** Pull back to the drawn shape, 1/s. */ stiff: number; /** Speed kept each second's 60th. */ keep: number; gravity: number; /** Share of the body's own travel it does not feel. */ carry: number; wind: number; r: number; /** Least cosine from the drawn direction. */ most: number }
 const S = (stiff: number, keep: number, gravity: number, carry: number, wind: number, r: number, most: number): Spring => ({ stiff, keep, gravity, carry, wind, r, most })
-export const SPRING: Record<string, Spring> = { cloak: S(11, 0.9, 5, 0.5, 1, 0.085, -0.35), skirt: S(15, 0.86, 5, 0.62, 0.6, 0.026, 0), tab: S(22, 0.86, 4, 0.62, 0.7, 0.03, -0.1), hair: S(60, 0.88, 3, 0.72, 0.6, 0, 0.5), hood: S(70, 0.84, 0, 0.72, 0.3, 0, 0.8), silk: S(4, 0.93, 2.5, 0.45, 1.5, 0.02, -0.8), other: S(40, 0.86, 3, 0.7, 0.5, 0, 0.3) }
+export const SPRING: Record<string, Spring> = { cloak: S(13, 0.91, 11, 0.87, 0.9, 0.085, 0.2), skirt: S(16, 0.87, 6, 0.84, 0.6, 0.026, 0.3), tab: S(20, 0.87, 5, 0.84, 0.7, 0.03, 0.2), hair: S(60, 0.88, 3, 0.72, 0.6, 0, 0.5), hood: S(70, 0.84, 0, 0.72, 0.3, 0, 0.8), silk: S(4, 0.93, 2.5, 0.45, 1.5, 0.02, -0.8), other: S(40, 0.86, 3, 0.7, 0.5, 0, 0.3) }
 type Joint = { b: THREE.Bone; parent: THREE.Object3D; len: number; col: number; row: number; s: Spring; soft: number }
 /** A capsule in the way: from bone a to bone b (places in their own space), radius. */
 export type Bar = { a: THREE.Object3D; b: THREE.Object3D; r: number; za?: number; zb?: number }
@@ -45,7 +45,7 @@ export class Springs {
         qswing(Q, W + 12, rx, ry, rz, dx, dy, dz); qmul(Q, i4, Q, W + 12, Q, W + 4)
       }
       // neighbours hold hands
-      if (move) for (const e of this.side) { const a = e.a * 3, b = e.b * 3, dx = T[b] - T[a], dy = T[b + 1] - T[a + 1], dz = T[b + 2] - T[a + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, lo = e.d * 0.72, hi = e.d * 1.12, f = l < lo ? (l - lo) / l * 0.35 : l > hi ? (l - hi) / l * 0.35 : 0; if (f) { T[a] += dx * f; T[a + 1] += dy * f; T[a + 2] += dz * f; T[b] -= dx * f; T[b + 1] -= dy * f; T[b + 2] -= dz * f } }
+      if (move) for (const e of this.side) { const a = e.a * 3, b = e.b * 3, dx = T[b] - T[a], dy = T[b + 1] - T[a + 1], dz = T[b + 2] - T[a + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, lo = e.d * 0.8, hi = e.d * 1.06, f = l < lo ? (l - lo) / l * 0.48 : l > hi ? (l - hi) / l * 0.48 : 0; if (f) { T[a] += dx * f; T[a + 1] += dy * f; T[a + 2] += dz * f; T[b] -= dx * f; T[b + 1] -= dy * f; T[b + 2] -= dz * f } }
       this.fresh = false
     }
     for (let i = 0; i < n; i++) { const j = J[i]; this.world(j, i, W); qdiv(Q, W + 16, Q, W, Q, i * 4); j.b.quaternion.set(Q[W + 16], Q[W + 17], Q[W + 18], Q[W + 19]) }

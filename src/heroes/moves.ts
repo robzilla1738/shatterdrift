@@ -1,4 +1,5 @@
 import type { Act, Kind } from '../core/types'
+import { moveOf } from '../sim/moves'
 // Which clip plays for which act, and where in it the blow lands. `w` and `n` are the rules' own ticks (windup, whole length): the clip is stretched so that the hand is where the rules say it is.
 export type Play = { clip: string; /** Second in the clip when it lands. */ hit: number; /** Last useful second. */ end: number; w: number; n: number; /** Legs take part while standing. */ legs: boolean; loop?: boolean; /** Turns with the aim. */ aim: number }
 const P = (clip: string, hit: number, end: number, w: number, n: number, aim = 0.8, legs = true, loop = false): Play => ({ clip, hit, end, w, n, aim, legs, loop })
@@ -11,7 +12,9 @@ const KITS: Partial<Record<Kind, Partial<Record<Act, Play[]>>>> = {
   sera: { basic: [P('fan', 0.115, 0.44, 5, 20, 1), P('push', 0.09, 0.36, 5, 20, 1), P('fist_2', 0.135, 0.56, 6, 28, 0.6)], alt: [P('fan', 0.115, 0.44, 6, 20)], q: [P('push', 0.09, 0.36, 8, 20)], e: [P('pillar', 0.1, 0.42, 5, 14, 0)], r: [P('pillar', 0.16, 0.42, 14, 34, 0)] },
   kael: { basic: [FISTS[0], FISTS[1], P('kick', 0.095, 0.44, 5, 27)], alt: [P('guard', 0.05, 0.7, 1, 36)], q: [P('fist_2', 0.135, 0.56, 8, 26, 0.3)], e: [P('push', 0.09, 0.36, 2, 24)], r: [P('fist_2', 0.135, 0.56, 18, 150, 0)] },
 }
-export const playOf = (k: Kind, a: Act, seq: number): Play | null => { if (!a) return null; const s = KITS[k]?.[a] ?? SHARED[a]; return s ? s[Math.min(seq, s.length - 1)] : null }
+/** The rules' own numbers win over the ones written here. */
+const timed = new Set<Play>()
+export const playOf = (k: Kind, a: Act, seq: number): Play | null => { if (!a) return null; const s = KITS[k]?.[a] ?? SHARED[a]; if (!s) return null; const p = s[Math.min(seq, s.length - 1)]; if (!p.loop && !timed.has(p)) { const m = moveOf(k, a, seq); if (m && m.n > 0) { p.w = Math.max(1, Math.min(m.w, m.n - 1)); p.n = m.n } timed.add(p) } return p }
 /** Standing still, choosing and winning. */
 export const IDLE: Partial<Record<Kind, string>> = { bastion: 'sword_idle' }
 export const SHOW: Partial<Record<Kind, string>> = { wren: 'pose_wren', kael: 'fold', vane: 'idle', bastion: 'sword_idle', sera: 'idle' }
