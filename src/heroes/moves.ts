@@ -9,7 +9,7 @@ const KITS: Partial<Record<Kind, Partial<Record<Act, Play[]>>>> = {
   wren: { beam: [P('beam', 0, 0.3667, 0, 22, 1, true, true)], alt: [P('fan', 0.115, 0.44, 6, 22)], q: [P('boulder', 0.15, 0.5, 9, 24), P('push', 0.09, 0.36, 5, 20)], e: [P('pillar', 0.1, 0.42, 4, 18, 0)], shift: [P('surf', 0, 1.2, 0, 72, 0, true, true)], r: [P('seize', 0.305, 0.74, 18, 40, 0.6)] },
   vane: { basic: [P('shoot', 0.05, 0.4, 2, 22, 1)], alt: [P('shoot', 0.05, 0.4, 12, 26, 1)], q: [P('throw', 0.5, 1.1, 8, 20)], e: [P('pillar', 0.055, 0.42, 8, 20)], r: [P('dash_f', 0.05, 0.3, 10, 52, 0)] },
   bastion: { basic: [P('swing_a', 0.2, 0.43, 9, 28), P('swing_b', 0.2, 0.43, 9, 28), P('swing_c', 0.25, 0.7, 10, 40)], alt: [P('swing_b', 0.2, 0.43, 11, 32)], q: [P('throw', 0.5, 1.1, 10, 34)], e: [P('pillar', 0.055, 0.42, 14, 30)], r: [P('fist_2', 0.135, 0.56, 16, 38, 0.3)] },
-  sera: { basic: [P('fan', 0.115, 0.44, 5, 20, 1), P('push', 0.09, 0.36, 5, 20, 1), P('fist_2', 0.135, 0.56, 6, 28, 0.6)], alt: [P('fan', 0.115, 0.44, 6, 20)], q: [P('push', 0.09, 0.36, 8, 20)], e: [P('pillar', 0.1, 0.42, 5, 14, 0)], r: [P('pillar', 0.16, 0.42, 14, 34, 0)] },
+  sera: { basic: [P('blade_a', 0.24, 0.78, 5, 20, 1), P('blade_b', 0.24, 0.78, 5, 20, 1), P('blade_c', 0.32, 0.95, 6, 28, 0.6)], alt: [P('deflect', 0.24, 0.9, 6, 20)], q: [P('orb', 0.35, 0.95, 8, 20)], e: [P('updraft', 0.27, 0.95, 5, 14, 0)], r: [P('tempest', 0.5, 1.3, 14, 34, 0)] },
   kael: { basic: [FISTS[0], FISTS[1], P('kick', 0.095, 0.44, 5, 27)], alt: [P('guard', 0.05, 0.7, 1, 36)], q: [P('fist_2', 0.135, 0.56, 8, 26, 0.3)], e: [P('push', 0.09, 0.36, 2, 24)], r: [P('fist_2', 0.135, 0.56, 18, 150, 0)] },
 }
 /** The rules' own numbers win over the ones written here. */
@@ -17,5 +17,5 @@ const timed = new Set<Play>()
 export const playOf = (k: Kind, a: Act, seq: number): Play | null => { if (!a) return null; const s = KITS[k]?.[a] ?? SHARED[a]; if (!s) return null; const p = s[Math.min(seq, s.length - 1)]; if (!p.loop && !timed.has(p)) { const m = moveOf(k, a, seq); if (m && m.n > 0) { p.w = Math.max(1, Math.min(m.w, m.n - 1)); p.n = m.n } timed.add(p) } return p }
 /** Standing still, choosing and winning. */
 export const IDLE: Partial<Record<Kind, string>> = { bastion: 'sword_idle' }
-export const SHOW: Partial<Record<Kind, string>> = { wren: 'pose_wren', kael: 'fold', vane: 'idle', bastion: 'sword_idle', sera: 'idle' }
-export const WIN: Partial<Record<Kind, string>> = { wren: 'win_wren', vane: 'dance', kael: 'fold' }
+export const SHOW: Partial<Record<Kind, string>> = { wren: 'pose_wren', kael: 'fold', vane: 'idle', bastion: 'sword_idle', sera: 'pose_sera' }
+export const WIN: Partial<Record<Kind, string>> = { sera: 'win_sera', wren: 'win_wren', vane: 'dance', kael: 'fold' }
