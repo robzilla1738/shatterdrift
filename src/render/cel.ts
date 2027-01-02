@@ -190,8 +190,8 @@ class VeilMaterial extends THREE.NodeMaterial {
   static get type() { return 'VeilMaterial' }
   constructor() {
     super(); this.lights = false; this.fog = false; this.depthWrite = false; this.depthFunc = THREE.GreaterDepth; const s = screenCoordinate.xy.mul(float(1080).div(screenSize.y)).toVar(), f = float(1).sub(normalView.dot(positionViewDirection).abs()), on = look.mark.mul(look.fade).toVar()
-    const hatch = s.x.add(s.y).div(7).fract(), edge = f.greaterThan(mix(1.05, 0.6, on))
-    this.maskNode = look.dissolve.lessThan(0.1).and(edge.or(hatch.lessThan(smoothstep(0.15, 0.8, on).mul(0.55)))); this.colorNode = look.team.mul(0.8).add(0.03).mul(air.skyColor.g.mul(0.6).add(0.4).min(1))
+    const hatch = s.x.add(s.y).div(7).fract(), edge = f.greaterThan(mix(1.05, 0.74, on))
+    this.maskNode = look.dissolve.lessThan(0.1).and(edge.or(hatch.lessThan(smoothstep(0.15, 0.8, on).mul(0.48)))); this.colorNode = look.team.mul(0.8).add(0.03).mul(air.skyColor.g.mul(0.6).add(0.4).min(1))
   }
 }
 const veils = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>(); let veilMat: VeilMaterial | null = null
