@@ -60,9 +60,9 @@ class CelLighting extends (THREE.LightingModel as any) {
     const t = ndl.add(ao.sub(1).mul(0.9)).toVar(), w = max(fw.mul(0.8), k.soft).toVar()
     const edge = smoothstep(float(k.at).sub(w), float(k.at).add(w), t).toVar(), lit = edge.mul(sh).toVar(), hi = smoothstep(float(0.66).sub(w), float(0.66).add(w), t).mul(sh), deep = smoothstep(float(-0.5).sub(w), float(-0.5).add(w), t)
     const sun = base.div(Math.PI).toVar(), amb = this.ambient(vec3(1)).toVar()
-    const calm = sat(amb, 0.42), dark = sat(a, k.sat * 1.08).mul(mix(vec3(1), air.shade.mul(1.6), 0.6)).mul(calm).mul(mix(0.74, 1.06, deep)).mul(mix(0.7, 1, ao))
+    const calm = sat(amb, 0.42), dark = sat(a, k.sat * 1.08).mul(mix(vec3(1), air.shade.mul(1.6), 0.42)).mul(calm).mul(mix(0.74, 1.06, deep)).mul(mix(0.7, 1, ao))
     const bright = a.mul(sun.mul(float(0.92).add(hi.mul(k.hi))).add(calm.mul(0.42)))
-    const col = mix(dark, bright, lit).toVar()
+    const col = mix(dark, bright, lit).mul(air.lift).toVar()
     // the warm line where light turns to shade; wider on skin, where light soaks through
     const tw = this.m.kind === 'skin' ? 0.26 : 0.1, term = smoothstep(float(k.at).sub(tw).sub(w), k.at, t).mul(float(1).sub(edge)).mul(sh.mul(0.8).add(0.2))
     col.addAssign(sat(a, 1.25).mul(vec3(...k.warm)).mul(sun).mul(term).mul(0.55))

@@ -7,7 +7,7 @@ const { Fn, If, float, max, positionWorld, renderGroup, smoothstep, uniform, vec
 type Ring = { half: number; ahead: number; every: number; snap: number; size: number; bias: number; nbias: number; soft: number }
 const RINGS = (q: Quality): Ring[] => {
   const s = q === 'ultra' ? 2048 : q === 'high' ? 2048 : q === 'medium' ? 1536 : 1024
-  const near = { half: 11, ahead: 6, every: 1, snap: 0, size: s, bias: -0.00006, nbias: 0.02, soft: 2.2 }, mid = { half: 42, ahead: 24, every: 2, snap: 0, size: s, bias: -0.00012, nbias: 0.05, soft: 1.6 }, wide = { half: 165, ahead: 50, every: 45, snap: 12, size: s, bias: -0.0004, nbias: 0.18, soft: 1.3 }
+  const near = { half: 11, ahead: 6, every: 1, snap: 0, size: s, bias: -0.0001, nbias: 0.032, soft: 2.2 }, mid = { half: 42, ahead: 24, every: 2, snap: 0, size: s, bias: -0.00012, nbias: 0.05, soft: 1.6 }, wide = { half: 165, ahead: 50, every: 45, snap: 12, size: s, bias: -0.0004, nbias: 0.18, soft: 1.3 }
   return q === 'low' ? [{ ...near, half: 16, nbias: 0.06, bias: -0.00012 }, { ...wide, half: 130 }] : [near, mid, wide]
 }
 class Lamp extends THREE.Object3D { target = new THREE.Object3D(); castShadow = true; shadow!: THREE.DirectionalLightShadow; color = new THREE.Color() }

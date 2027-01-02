@@ -1,22 +1,29 @@
 import * as THREE from 'three/webgpu'
 import type { Quality } from '../../core/types'
-import { stage, DAY } from './stage'
-import { makeNature, fbm2, noise2, sstep, Spot } from './index'
-import { air } from '../../render/air'
-/** The foreground and middle of the day picture, without people. */
+import { stage } from './stage'
+import { makeNature, fbm2, noise2, lerp, sstep, Spot } from './index'
+type P3 = [number, number, number]
+/** The foreground and middle of the day picture, without people: a headland between two carved titan horns. */
 export default async function (canvas: HTMLCanvasElement) {
   const q = new URLSearchParams(location.search)
-  await stage(canvas, DAY, async (s, c) => {
-    const n = await makeNature((q.get('q') ?? 'high') as Quality); s.add(n.root); air.wind.value = 0.9
-    const H = (x: number, z: number) => (fbm2(x * 0.03 + 5, z * 0.03, 4) - 0.5) * 4.2 + (fbm2(x * 0.16, z * 0.16 + 9, 2) - 0.5) * 0.5 - sstep(6, -60, z) * 1.5 + sstep(-20, -90, z) * 6
-    n.terrain({ area: { x: -80, z: -130, w: 160, d: 160 }, height: H, paint: (x, z, p) => { const path = Math.abs(x - 1.5 - Math.sin(z * 0.12) * 2.4 - noise2(x * 0.5, z * 0.5)) ; p.dirt = sstep(1.3, 0.1, path) * sstep(0.35, 0.62, fbm2(x * 0.35, z * 0.35, 3)) * 0.9; p.moss = sstep(0.55, 0.8, fbm2(x * 0.2 + 40, z * 0.2, 2)); p.grass = 1 - p.dirt * 0.7 } })
-    n.grass()
-    n.rock('outcrop0', -7.6, -1.5, 1.5, 0.6); n.rock('outcrop1', 8.2, -2.4, 1.5, 2.2); n.rock('scan0', -4.6, 0.2, 0.9, 1)
-    const A = { x: -30, z: -45, w: 60, d: 56 }, patch = (f: number, o: number, a: number, b: number) => (x: number, z: number) => sstep(a, b, fbm2(x * f + o, z * f - o, 2))
-    n.scatter('daisy', patch(0.22, 3, 0.52, 0.66), 2.2, A); n.scatter('buttercup', patch(0.2, 11, 0.55, 0.68), 1.6, A); n.scatter('lupin', patch(0.16, 21, 0.6, 0.66), 0.9, A, { size: [0.85, 1.25] }); n.scatter('heather', patch(0.15, 33, 0.6, 0.7), 0.5, A, { size: [0.9, 1.5] }); n.scatter('herb', patch(0.3, 41, 0.45, 0.7), 1.6, A); n.scatter('seed', patch(0.2, 51, 0.5, 0.7), 0.9, A)
-    n.scatter('shrub', patch(0.12, 61, 0.56, 0.66), 0.06, A, { size: [0.9, 1.9], gap: 1.6 }); n.scatter('fern', patch(0.2, 71, 0.6, 0.7), 0.25, A)
-    n.scatter('fir', (x, z) => sstep(9, 16, Math.abs(x + z * 0.05)) * sstep(-8, -16, z) * sstep(0.35, 0.6, fbm2(x * 0.06, z * 0.06 + 3, 2)), 0.05, { x: -75, z: -125, w: 150, d: 120 }, { size: [0.7, 1.45], gap: 2.6 })
-    c.position.set(0, H(0, 7) + 2.3, 7); c.lookAt(0, H(0, -8) + 1.3, -10)
-    let t = 0; return (dt: number) => { t += dt; n.update(c, t, dt) }
-  })
+  await stage(canvas, 'crest', async (s, c) => {
+    const n = await makeNature((q.get('q') ?? 'high') as Quality); s.add(n.root); (window as any).nature = n
+    const L: [number, number][] = [[-62, -118], [-44, -80], [-27, -52], [-17, -34], [-12.5, -22], [-10.5, -13], [-11, -7], [-15, -1], [-19, 6], [-21, 20]], R: [number, number][] = [[22, 20], [20, 6], [16.5, -1], [12.5, -7], [11.5, -14], [13.5, -23], [19, -35], [29, -52], [46, -80], [64, -118]]
+    const side = (p: [number, number][], z: number) => { for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i][1] < p[i + 1][1] ? [p[i], p[i + 1]] : [p[i + 1], p[i]]; if (z >= a[1] && z <= b[1]) return lerp(a[0], b[0], (z - a[1]) / (b[1] - a[1])) } return p[z < -100 ? (p === L ? 0 : p.length - 1) : p === L ? p.length - 1 : 0][0] }, inland = (x: number, z: number) => Math.min(x - side(L, z), side(R, z) - x)
+    const H = (x: number, z: number) => (fbm2(x * 0.045 + 5, z * 0.045, 4) - 0.5) * 2.6 + (fbm2(x * 0.2, z * 0.2 + 9, 2) - 0.5) * 0.4 + sstep(-14, -95, z) * 7 - sstep(-4, -14, z) * 0.5 - sstep(3, 0, inland(x, z)) * 0.35
+    n.terrain({ area: { x: -70, z: -120, w: 140, d: 142 }, height: H, step: 0.45, hole: (x, z) => inland(x, z) < -0.3, paint: (x, z, p) => { const path = Math.abs(x - 1.2 - Math.sin(z * 0.16) * 2.2); p.dirt = sstep(1.7, 0.2, path + noise2(x * 0.6, z * 0.6) * 0.8) * sstep(0.45, 0.68, fbm2(x * 0.3, z * 0.3 + 7, 3)) * 0.95; p.moss = sstep(0.6, 0.85, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.8; p.grass = lerp(1, 0.55, sstep(0.45, 0.75, fbm2(x * 0.12 + 20, z * 0.12, 2))) * sstep(-0.4, 1.4, inland(x, z)) } })
+    n.grass(); const xz = (p: [number, number][]) => p.map(([x, z]) => ({ x, z })); n.cliff(xz(L), { depth: 16, size: 1.15, shelves: 0.85, seed: 4 }); n.cliff(xz(R), { depth: 16, size: 1.15, shelves: 0.85, seed: 9 })
+    const V = (l: P3[]) => l.map((p) => new THREE.Vector3(...p)), horn = (l: P3[], r0: number, r1: number, block: number, gl: number[], x = 0) => n.bone(V(l), { r0, r1, block, seed: l[0][0], glyphs: gl.map((at) => ({ at, len: block * 0.62, face: { x, y: 0.25, z: 1 }, wide: block * 0.36 })) })
+    horn([[-8.2, -3, -19], [-13, 1.6, -18], [-17.8, 8, -17], [-20.6, 16, -16], [-21, 25, -15]], 3.1, 2.1, 6.2, [12.6, 19.4], 0.55); horn([[9.4, -3, -19.5], [14.4, 1.8, -18.5], [19.6, 8, -17], [22.6, 16, -15.5], [22.5, 25, -14]], 3.1, 2.1, 6.2, [12.8, 19.6], -0.55)
+    horn([[-12, 2, -80], [-12.4, 10, -80], [-10.6, 18, -80], [-7, 24, -80]], 3.6, 1.1, 6, [7]); horn([[24, 2, -84], [25, 12, -84], [23.4, 22, -84], [17, 31, -84]], 4.2, 1.2, 6.5, [8, 15])
+    n.rock('outcrop0', -6.9, -0.6, 1.22, 0.9, 0.5); n.rock('outcrop1', 7.4, -0.9, 1.2, 2.6, 0.52); n.rock('boulder1', -3.5, 0.9, 0.62, 1, 0.3); n.rock('scan1', -3.9, -1.2, 0.5, 2, 0.2); n.rock('boulder3', -1.9, 2.5, 0.34, 0.3, 0.35); n.rock('scan0', -13.2, -4.5, 1.2, 1, 0.2); n.rock('boulder0', 9.5, -5.2, 0.8, 2); for (let i = 0; i < 9; i++) n.rock(`stone${i % 3}`, 1.5 + Math.sin(i * 2.3) * 2.2, -3.5 - i * 1.7, 0.1 + (i % 4) * 0.05, i, 0.4)
+    const A = { x: -24, z: -42, w: 48, d: 52 }, patch = (f: number, o: number, a: number, b: number) => (x: number, z: number) => sstep(a, b, fbm2(x * f + o, z * f - o, 2)), clear = (x: number, z: number) => 1 - 0.85 * sstep(6, 3.5, Math.hypot(x - 0.5, (z + 7) * 0.8))
+    const at = (k: Parameters<typeof n.plant>[0], l: [number, number, number][]) => n.plant(k, l.map(([x, z, k2], i) => new Spot(x, H(x, z) - 0.01, z, k2, i * 2.1, 0, 0, (i * 0.37) % 1, (i * 0.61) % 1)))
+    at('lupin', [[4.5, 1.6, 1.15], [5.1, 1.1, 1.0], [-6.9, -4.6, 1.1], [-6.1, -4.9, 1.2], [-7.6, -5.2, 1.0], [-5.6, -8.5, 1], [-5, -8.9, 1.1], [8.5, -7.5, 1]]); at('heather', [[3.1, 1.3, 1.35], [3.5, 0.8, 1.1], [-8.6, -4.2, 1.3], [-8, -4.5, 1.2]]); at('shrub', [[-9.6, -2.6, 1.9], [-4.3, -2.8, 1.5], [-3.5, -3.3, 1.1], [7.2, -3.6, 1.5], [5.3, -3.2, 1.1], [7.9, 0.9, 1.1]])
+    n.scatter('daisy', (x, z) => patch(0.3, 3, 0.5, 0.66)(x, z) * clear(x, z), 1.5, A); n.scatter('buttercup', (x, z) => patch(0.26, 11, 0.54, 0.68)(x, z) * clear(x, z), 1.3, A); n.scatter('lupin', (x, z) => patch(0.2, 21, 0.63, 0.68)(x, z) * clear(x, z) * sstep(2, -6, z), 0.8, A); n.scatter('heather', (x, z) => patch(0.2, 33, 0.62, 0.7)(x, z) * clear(x, z) * sstep(2, -4, z), 0.5, A, { size: [0.9, 1.4] }); n.scatter('bell', patch(0.3, 81, 0.62, 0.7), 0.6, A); n.scatter('herb', patch(0.3, 41, 0.45, 0.7), 1.6, A); n.scatter('seed', patch(0.25, 51, 0.55, 0.72), 0.6, A)
+    n.scatter('shrub', (x, z) => patch(0.16, 61, 0.58, 0.68)(x, z) * sstep(-4, -9, z) * sstep(4, 7, Math.abs(x)), 0.09, A, { size: [0.8, 1.6], gap: 1.6 })
+    n.scatter('fir', (x, z) => sstep(0.8, 2, inland(x, z)) * (sstep(5.5, 8.5, Math.abs(x - 1)) * sstep(-16, -19, z) * sstep(-62, -40, z) * 0.9 + sstep(-45, -62, z) * sstep(4, 11, Math.abs(x - 3)) * sstep(0.34, 0.55, fbm2(x * 0.06, z * 0.06 + 3, 2))), 0.085, { x: -62, z: -116, w: 124, d: 112 }, { size: [0.5, 1.15], gap: 2.5 })
+    at('fir', [[-14.5, -14, 0.34], [-16.3, -13, 0.28]]); n.motes('petal', 90, { box: 26, high: 5 }); n.motes('leaf', 40, { box: 26, high: 5 }); n.motes('pollen', 120); n.birds(14, { x: 30, y: 34, z: -190 }, 50); n.mist((x, z) => sstep(-30, -60, z) * sstep(4, 10, inland(x, z)), 0.004, undefined, { size: [12, 24], strength: 0.3 })
+    c.position.set(0, H(0, 7.2) + 2.75, 7.2); c.lookAt(0.2, H(0, -8) + 1.55, -12); let t = 0; return (dt: number) => { t += dt; n.update(c, t, dt) }
+  }, 2.85)
 }

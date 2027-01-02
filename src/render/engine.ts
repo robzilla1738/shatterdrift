@@ -6,6 +6,10 @@ import { PRESETS, type Grade, type Sky } from './sky'
 import type { Quality } from '../core/types'
 const { Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, getNormalFromDepth, hash, int, interleavedGradientNoise, length, max, min, mix, pow, screenCoordinate, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3, vec4 } = T
 export { loadGLB, loadTex } from './load'
+// How the pieces go together:
+//   const e = await Engine.create(canvas, 'high'); const sky = await makeSky('crest', e.renderer, { quality: e.quality, az }); sky.apply(scene); e.setSky(sky)
+//   await e.warm(scene, camera); each frame: cam.update(dt, body, yaw, pitch, ray); e.render(scene, camera, dt); on a blow: e.hit(power, place, camera); cam.kick(d, power); cam.shake(power)
+// Light above 1.05 glows. Solid world materials should set shadowSide = THREE.DoubleSide, or thin light shows where they meet the ground.
 type Level = { /** Most device pixels per CSS pixel. */ dpr: number; scale: number; floor: number; samples: number; ao: boolean; shafts: boolean; mips: number }
 export const LEVELS: Record<Quality, Level> = {
   low: { dpr: 1, scale: 0.75, floor: 0.5, samples: 4, ao: false, shafts: false, mips: 4 }, medium: { dpr: 1, scale: 0.9, floor: 0.6, samples: 4, ao: true, shafts: true, mips: 5 },
@@ -51,17 +55,18 @@ export class Engine {
     const u = this.u, L = this.level, col = this.scene3.texture, dep = this.scene3.depthTexture!, at = (t: THREE.Texture, q: N) => texture(t, q).level(0) as N
     const zOf = (q: N) => { const d = (texture(dep, q) as N).r, n = u.near, f = u.far; return (n.mul(f)).div(f.sub(d.mul(f.sub(n)))) } // metres in front of the lens
     const posOf = (q: N, z: N) => vec3(q.x.mul(2).sub(1).mul(u.tanH).mul(u.aspect), q.y.mul(-2).add(1).mul(u.tanH), -1).mul(z)
+    const spot = (q: N) => { const g = q.div(u.texel).floor().add(0.5).mul(u.texel).toVar(); return posOf(g, zOf(g)) } // the exact place a stored depth belongs to
     // --- shade in the corners: depth alone, twelve looks, half size
     this.m.ao = pass('ao', Fn(() => {
-      const q = uv().toVar(), z = zOf(q).toVar(), t = u.texel, p = posOf(q, z).toVar()
-      const l = posOf(q.sub(vec2(t.x, 0)), zOf(q.sub(vec2(t.x, 0)))), r = posOf(q.add(vec2(t.x, 0)), zOf(q.add(vec2(t.x, 0)))), d = posOf(q.sub(vec2(0, t.y)), zOf(q.sub(vec2(0, t.y)))), e = posOf(q.add(vec2(0, t.y)), zOf(q.add(vec2(0, t.y))))
+      const q = uv().div(u.texel).floor().add(0.5).mul(u.texel).toVar(), z = zOf(q).toVar(), t = u.texel, p = posOf(q, z).toVar()
+      const l = spot(q.sub(vec2(t.x, 0))), r = spot(q.add(vec2(t.x, 0))), d = spot(q.sub(vec2(0, t.y))), e = spot(q.add(vec2(0, t.y)))
       const dx = abs(l.z.sub(p.z)).lessThan(abs(r.z.sub(p.z))).select(p.sub(l), r.sub(p)), dy = abs(d.z.sub(p.z)).lessThan(abs(e.z.sub(p.z))).select(p.sub(d), e.sub(p)), n = dy.cross(dx).normalize().toVar()
-      const R = mix(0.55, 1.6, smoothstep(4, 30, z)).toVar(), sr = R.div(z.mul(u.tanH)).mul(0.5).min(0.16).toVar(), ph = interleavedGradientNoise(screenCoordinate.xy).mul(6.2832).toVar(), occ = float(0).toVar()
+      const R = mix(0.26, 0.55, smoothstep(1.2, 5, z)).add(smoothstep(4, 30, z).mul(1.05)).toVar(), sr = R.div(z.mul(u.tanH)).mul(0.5).min(0.16).toVar(), ph = interleavedGradientNoise(screenCoordinate.xy).mul(6.2832).toVar(), occ = float(0).toVar()
       Loop({ start: int(0), end: int(12), type: 'int', condition: '<' }, ({ i }: N) => {
-        const f = float(i).add(0.6).div(12), a = ph.add(float(i).mul(2.39996)), o = vec2(cos(a).div(u.aspect), sin(a)).mul(sr).mul(f.sqrt().mul(f.add(0.35).min(1))), s = q.add(o), v = posOf(s, zOf(s)).sub(p).toVar(), dd = dot(v, v)
-        occ.addAssign(max(dot(n, v).sub(z.mul(0.0018).add(0.012)), 0).div(dd.add(0.012)).mul(max(float(1).sub(dd.div(R.mul(R))), 0)))
+        const f = float(i).add(0.6).div(12), a = ph.add(float(i).mul(2.39996)), o = vec2(cos(a).div(u.aspect), sin(a)).mul(sr).mul(f.sqrt().mul(f.add(0.35).min(1))), v = spot(q.add(o)).sub(p).toVar(), dd = dot(v, v)
+        occ.addAssign(max(dot(n, v).sub(z.mul(0.003).add(0.012)).sub(sqrt(dd).mul(0.09)), 0).div(dd.add(0.012)).mul(max(float(1).sub(dd.div(R.mul(R))), 0)))
       })
-      const ao = pow(float(1).sub(occ.mul(R).mul(0.24)).clamp(0, 1), 1.35), k = smoothstep(95, 35, z); return vec4(mix(1, ao, k), z.div(100).min(1), 0, 1)
+      const ao = exp(occ.mul(R).mul(-0.4)).mul(0.62).add(0.38), k = smoothstep(95, 35, z); return vec4(mix(1, ao, k), z.div(100).min(1), 0, 1)
     })())
     this.m.aoB = pass('ao blur', Fn(() => {
       const q = uv(), t = u.texel.mul(2), z = at(this.aoT.texture, q).g.toVar(), s = float(0).toVar(), w = float(0).toVar()
@@ -149,4 +154,4 @@ export class Engine {
   dispose() { for (const t of [this.scene3, this.aoT, this.aoB, this.shT, this.dofT, ...this.down, ...this.up]) t.dispose(); for (const m of [...Object.values(this.m), ...this.downM, ...this.upM]) m.dispose(); this.renderer.dispose() }
 }
 const S = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3(), WHITE = new THREE.Color(1, 1, 1)
-void getNormalFromDepth; void sqrt
+void getNormalFromDepth
