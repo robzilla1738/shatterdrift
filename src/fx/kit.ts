@@ -27,19 +27,25 @@ export class Kit {
     this.batches = [this.bits.b, this.stones.b, this.ice.b, this.flats.b, this.rib.b, this.blades.b, this.shells.b, this.floors.b]; for (const b of this.batches) this.root.add(b.mesh); this.root.add(this.made.root); this.root.name = 'effects'; scene.add(this.root)
   }
   flush(dt: number) { this.heat *= Math.exp(-dt * 3.2); crowd.value = Math.min(1, Math.max(0, (this.heat - 3) / 9)); this.much = this.level.much * (1 - crowd.value * 0.45); const t = now(); this.ghosts.tick(t); this.lamps.tick(); for (const b of this.batches) b.flush(t) }
-  clear() { for (const b of this.batches) b.clear(); this.heat = 0; this.ghosts.clear(); this.lamps.clear() }
+  clear() { for (const c of this.known) c.r = -1; for (const b of this.batches) b.clear(); this.heat = 0; this.ghosts.clear(); this.lamps.clear() }
+  dispose() { this.lamps.dispose(); this.ghosts.dispose(); this.made.dispose(); for (const b of this.batches) b.dispose(); this.root.removeFromParent() }
   get draws() { return this.batches.filter((b) => b.mesh.visible).length }
   /** How much of an effect this far off is worth drawing. */
   near(p: V3) { const d = Math.hypot(p.x - this.eye.x, p.y - this.eye.y, p.z - this.eye.z); return d < 26 ? 1 : d < 60 ? 0.6 : d < 120 ? 0.3 : 0.12 }
 
   // ---------- the ground ----------
-  private foot: Foot = { y: 0, n: v(0, 1, 0), surf: 0, hit: false }; private lay: Lie = { y: 0, x: 0, z: 0, xx: 0, zz: 0 }
+  private foot: Foot = { y: 0, n: v(0, 1, 0), surf: 0, hit: false }
   private below(x: number, y: number, z: number, up: number, down: number) { const g = (this.m as any)?.g; if (g) return g.below(T, x, y, z, up, down) as boolean; T.p.x = x; T.p.y = 0; T.p.z = z; T.n.x = T.n.z = 0; T.n.y = 1; T.surf = 0; return y < down }
   /** What is underfoot: shared, read it at once. */
   under(p: V3, down = 4, up = 1): Foot { const f = this.foot, h = this.below(p.x, p.y, p.z, up, down); f.hit = h; f.y = h ? T.p.y : p.y - 1e3; f.surf = T.surf; f.n.x = T.n.x; f.n.y = T.n.y; f.n.z = T.n.z; return f }
   /** How the ground lies within `r`: shared, read it at once. Null over nothing. */
   lie(p: V3, r: number): Lie | null {
-    if (!this.below(p.x, p.y, p.z, 1.5, 5)) return null; const o = this.lay, y = T.p.y, e = Math.max(r * 0.62, 0.3), at = (x: number, z: number) => this.below(p.x + x, y, p.z + z, 1.6, 2.4) && Math.abs(T.p.y - y) < e * 1.4 ? T.p.y : NaN
+    const t = now(); for (const c of this.known) if (c.x === p.x && c.y === p.y && c.z === p.z && c.r === r && t - c.t < 0.6 && t >= c.t) return c.none ? null : c.lie
+    const c = this.known[this.knownI++ & 15]; c.x = p.x; c.y = p.y; c.z = p.z; c.r = r; c.t = t; const l = this.feel(p, r, c.lie); c.none = !l; return l
+  }
+  private known = Array.from({ length: 16 }, () => ({ x: 0, y: 0, z: 0, r: -1, t: -9, none: false, lie: { y: 0, x: 0, z: 0, xx: 0, zz: 0 } as Lie })); private knownI = 0
+  private feel(p: V3, r: number, o: Lie): Lie | null {
+    if (!this.below(p.x, p.y, p.z, 1.5, 5)) return null; const y = T.p.y, e = Math.max(r * 0.62, 0.3), at = (x: number, z: number) => this.below(p.x + x, y, p.z + z, 1.6, 2.4) && Math.abs(T.p.y - y) < e * 1.4 ? T.p.y : NaN
     const a = at(-e, 0), b = at(e, 0), c = at(0, -e), d = at(0, e), slope = (l: number, h: number) => l === l && h === h ? (h - l) / (2 * e) : h === h ? (h - y) / e : l === l ? (y - l) / e : 0, curve = (l: number, h: number) => l === l && h === h ? Math.max(-0.25, Math.min(0.25, (l + h - 2 * y) / (2 * e * e))) : 0
     o.y = y; o.x = slope(a, b); o.z = slope(c, d); o.xx = curve(a, b); o.zz = curve(c, d); return o
   }

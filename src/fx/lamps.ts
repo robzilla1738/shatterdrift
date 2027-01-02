@@ -20,5 +20,5 @@ export class Lamps {
     this.n = 0
   }
   clear() { for (const q of this.flashes) q.t = -99 }
-  dispose() { for (const s of this.all) s.l.removeFromParent() }
+  dispose() { for (const s of this.all) { s.l.removeFromParent(); s.l.dispose() } }
 }

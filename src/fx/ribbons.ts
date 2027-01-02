@@ -2,7 +2,7 @@ import { T, type N } from '../render/tsl'
 import { Batch, HUE, clock, glass, ink, now, rnd, sheet, type Hue } from './pool'
 import { LOOK, stuff, type Look } from './looks'
 import type { V3 } from '../core/types'
-const { Fn, attribute, cameraPosition, cross, length, max, mix, normalize, select, smoothstep, step, varying, vec2, vec3, vec4 } = T
+const { float, Fn, attribute, cameraPosition, cross, length, max, mix, normalize, select, smoothstep, step, varying, vec2, vec3, vec4 } = T
 /** Strips of stuff through the air, laid a piece at a time and then left: each piece ages by itself. */
 export class Ribbons {
   b = new Batch(sheet(5, 2), 6, 1800, 220, 20)
@@ -14,7 +14,7 @@ export class Ribbons {
       const q = attribute('uv', 'vec2'), x = q.x, x2 = x.mul(x), x3 = x2.mul(x), age = clock.sub(mix(E.x, E.y, x)).toVar(), k = age.div(max(F.x, 1e-3)).toVar(), straight = look.lessThan(0.5)
       const herm = A.xyz.mul(x3.mul(2).sub(x2.mul(3)).add(1)).add(C.xyz.mul(x3.sub(x2.mul(2)).add(x))).add(B.xyz.mul(x2.mul(3).sub(x3.mul(2)))).add(D.xyz.mul(x3.sub(x2))), p = select(straight, mix(A.xyz, B.xyz, x), herm).toVar(); p.y.addAssign(F.w.mul(age))
       const way = select(straight, mix(C.xyz, D.xyz, x), C.xyz.mul(x2.mul(3).sub(x.mul(4)).add(1)).add(D.xyz.mul(x2.mul(3).sub(x.mul(2)))).add(B.xyz.sub(A.xyz).mul(x.sub(x2).mul(6)))), to = select(F.z.greaterThan(0.5), vec3(0, 1, 0), normalize(cameraPosition.sub(p))).toVar(), side0 = cross(way, to), side = side0.div(max(length(side0), 1e-5))
-      const on = step(0, age).mul(step(k, 1)).mul(step(1e-4, F.x)), w = mix(A.w, B.w, x).mul(mix(1, F.y, smoothstep(0, 1, k))).mul(on)
+      const on = step(0, age).mul(step(k, 1)).mul(step(1e-4, F.x)), w = mix(A.w, B.w, x).mul(mix(1, F.y, smoothstep(0, 1, k))).mul(on).mul(select(straight, mix(0.34, 1, smoothstep(2, 11, length(cameraPosition.sub(p)))), float(1)))
       vq.assign(vec4(mix(C.w, D.w, x), q.y.mul(2).sub(1), k.clamp(0, 1), E.w)); vs.assign(vec2(look, w)); return p.add(side.mul(q.y.sub(0.5)).mul(w))
     })() as N
     const frag = Fn(() => stuff(['bolt', 'water', 'fire', 'wind', 'streak', 'dust', 'chain', 'frost'], vs.x, vq.x, vq.y, vq.z, vq.w, clock, h0, h1, h2, h3))() as N
