@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { T, type N } from '../../render/tsl'
-import { air, cloudLight, LeafMaterial, meadow, pal, rng, turf, worldNormal, type Level } from './kit'
+import { air, LeafMaterial, meadow, pal, poolLight, rng, turf, worldNormal, type Level } from './kit'
 import { gust, sway } from '../../render/air'
 import { bendAt } from './bend'
 import type { Terrain } from './terrain'
@@ -33,7 +33,7 @@ export class Grass {
   private material(tiles: N, K: number, lod: number, d: { near: number; mid: number; low: number; a: number; b: number; far: number; tall: number }) {
     const m = new LeafMaterial({ side: THREE.DoubleSide, roughness: 0.62, metalness: 0 }), ba = attribute('ba', 'vec4') as N, bo = attribute('bo', 'vec2') as N; m.name = 'grass' + lod
     const vCol = T.property('vec3', 'gCol') as N, vN = T.property('vec3', 'gN') as N
-    const col = varying(vec3(0), 'vGrassCol') as N, nor = varying(vec3(0, 1, 0), 'vGrassNor') as N, thr = varying(vec3(0), 'vGrassThr') as N
+    const col = varying(vec3(0), 'vGrassCol') as N, nor = varying(vec3(0, 1, 0), 'vGrassNor') as N, thr = varying(vec3(0), 'vGrassThr') as N, lit = varying(vec3(0), 'vGrassLit') as N
     m.positionNode = Fn(() => {
       const i = instanceIndex.mod(uint(K)).toVar(), tile = tiles.element(instanceIndex.div(uint(K))).toVar(), fi = float(i).add(1)
       // Evenly strewn points; any first part of the list is even too, which is how the far rings thin out.
@@ -42,20 +42,20 @@ export class Grass {
       const eye = cameraPosition.xz.sub(xz).toVar(), dist = length(vec3(eye.x, cameraPosition.y.sub(f.x), eye.y)).toVar()
       const keep = mix(mix(float(d.near), float(d.mid), smoothstep(d.a * 0.35, d.a * 0.92, dist)), float(d.low), smoothstep(d.a, d.b * 0.95, dist)).toVar(), rank = fi.div(TILE * TILE)
       const on = smoothstep(0, 0.12, keep.sub(rank).div(keep)).mul(smoothstep(d.far, d.far * 0.8, dist)).mul(smoothstep(0.0, 0.18, f.w.sub(h2.mul(0.55)))).toVar()
-      const md = meadow(xz).toVar(), nz = (texture(air.noise, xz.mul(0.07)).level(0) as N).toVar(), lump = smoothstep(0.28, 0.76, nz.b.mul(0.55).add(nz.g.mul(0.45))).toVar(), hi = float(d.tall).mul(h1.mul(0.55).add(0.55)).mul(lump.mul(0.75).add(0.6)).mul(f.w.mul(0.5).add(0.5)).mul(md.y.mul(0.25).add(0.9)).mul(on).toVar()
+      const md = meadow(xz).toVar(), nz = (texture(air.noise, xz.mul(0.07)).level(0) as N).toVar(), lump = smoothstep(0.28, 0.76, nz.b.mul(0.55).add(nz.g.mul(0.45))).toVar(), hi = float(d.tall).mul(h1.mul(0.55).add(0.55)).mul(lump.mul(0.85).add(0.58)).mul(f.w.mul(0.5).add(0.5)).mul(md.y.mul(0.25).add(0.9)).mul(on).toVar()
       // nothing tall between the lens and the fight
       hi.assign(hi.min(mix(cameraPosition.y.sub(f.x).mul(0.75).sub(0.1).max(0.1), float(3), smoothstep(0.7, 3.4, length(eye)))))
       const ang = ba.z.add(h1.mul(6.283)).toVar(), dir = vec2(cos(ang), sin(ang)).toVar(), t = ba.x, hh = hi.mul(positionGeometry.z).toVar(), lean = ba.w.mul(h2.mul(0.7).add(0.65)).toVar(), wide = mix(float(1), float(1.5), smoothstep(d.a, d.b, dist)).mul(keep.div(d.near).oneMinus().mul(0.5).add(1))
-      const comb = vec2(nz.r.sub(0.5), nz.a.sub(0.5)).mul(2.2).add(air.windDir.mul(0.22)), out = dir.mul(lean).add(comb).mul(t.mul(t)).mul(hh), up = t.mul(hh).mul(t.mul(t).mul(lean).mul(-0.42).add(1))
+      const comb = vec2(nz.r.sub(0.5), nz.a.sub(0.5)).mul(2.2).add(air.windDir.mul(air.wind.sub(1.3).max(0).mul(0.42).add(0.22))), out = dir.mul(lean).add(comb).mul(t.mul(t)).mul(hh), up = t.mul(hh).mul(t.mul(t).mul(lean).mul(-0.42).add(1))
       const view = normalize(eye).toVar(), side = normalize(mix(vec2(dir.y.negate(), dir.x), vec2(view.y.negate(), view.x).mul(T.sign(dir.y.negate().mul(view.y.negate()).add(dir.x.mul(view.x)).add(1e-4))), lod === 2 ? 0.9 : lod === 1 ? 0.6 : 0.3)), ww = positionGeometry.x.mul(wide).mul(smoothstep(0.02, 0.34, hh).mul(0.75).add(0.25)).mul(on)
       const base = vec3(xz.x.add(bo.x), f.x.sub(0.015).sub(bo.x.mul(f.y).add(bo.y.mul(f.z)).div(gn.y)), xz.y.add(bo.y)).toVar(), q = vec3(out.x.add(side.x.mul(ww)), up, out.y.add(side.y.mul(ww))).toVar()
       const g = gust(base).toVar(), b = bendAt(xz).toVar(), down = b.z.mul(t).mul(0.72)
       q.y.mulAssign(down.oneMinus()); q.xz.addAssign(b.xy.mul(t.mul(hh).mul(1.0))); q.addAssign(sway(base, t.mul(t).mul(hh).mul(1.25)).mul(b.z.oneMinus()))
-      const shine = g.mul(0.5).mul(air.wind.clamp(0, 1.5)).mul(t), tt = t.mul(0.94).add(h2.sub(0.5).mul(0.2).mul(t))
-      const c = turf(xz, tt, md).mul(ba.y.mul(0.5).add(0.72)).mul(lump.mul(0.3).add(0.82)).mul(shine.mul(0.45).add(1)); col.assign(mix(c, turf(xz, float(0.34), md), smoothstep(d.far * 0.35, d.far, dist).mul(0.55)).mul(mix(mix(mix(float(0.62), float(0.2), smoothstep(0.1, 0.42, hh)), float(1), smoothstep(0, 0.85, t)), float(0.9), smoothstep(d.b * 0.5, d.far * 0.8, dist)).mul(b.z.mul(-0.2).add(1))))
-      nor.assign(gn.mul(1.0).add(vec3(dir.x, 0, dir.y).mul(t.mul(0.5))).add(vec3(side.x, 0, side.y).mul(T.sign(positionGeometry.x).mul(0.22)))); thr.assign(vec3(t, g, on)); return base.add(q)
+      const shine = g.mul(0.5).mul(air.wind.clamp(0, 2.6)).mul(t), tt = t.mul(0.94).add(h2.sub(0.5).mul(0.2).mul(t))
+      const straw = smoothstep(0.80, 0.9, fract(ba.y.mul(7.3).add(h1.mul(3.1)))).mul(md.x.mul(0.6).add(0.3)).mul(t), c = mix(turf(xz, tt, md), pal.dry.mul(0.9), straw).mul(ba.y.mul(0.5).add(0.72)).mul(lump.mul(0.62).add(0.62)).mul(shine.mul(0.45).add(1)); col.assign(mix(c, turf(xz, float(0.34), md), smoothstep(d.far * 0.35, d.far, dist).mul(0.4)).mul(mix(mix(mix(float(0.62), float(0.2), smoothstep(0.1, 0.42, hh)), float(1), smoothstep(0, 0.85, t)), float(0.9), smoothstep(d.b * 0.5, d.far * 0.8, dist)).mul(b.z.mul(-0.2).add(1))))
+      nor.assign(gn.mul(1.0).add(vec3(dir.x, 0, dir.y).mul(t.mul(0.5))).add(vec3(side.x, 0, side.y).mul(T.sign(positionGeometry.x).mul(0.22)))); thr.assign(vec3(t, g, on)); lit.assign(poolLight(base.add(q), true)); return base.add(q)
     })() as N
-    m.colorNode = col; m.normalNode = worldNormal(normalize(nor)); m.through = mix(pal.tip, pal.lush.mul(2), 0.25).mul(thr.x).mul(1.5); m.wrap = 0.7; m.roughnessNode = mix(float(0.9), float(0.66), thr.x); return m
+    m.colorNode = col; m.emissiveNode = col.mul(lit); m.normalNode = worldNormal(normalize(nor)); m.through = mix(pal.tip, pal.lush.mul(2), 0.25).mul(thr.x).mul(1.5); m.wrap = 0.7; m.roughnessNode = mix(float(0.9), float(0.66), thr.x); return m
   }
   update(eye: THREE.Vector3, fr: THREE.Frustum) {
     const A = this.land.area, R = this.rings, far = R[2].to; for (const r of R) r.n = 0; this.order.length = 0

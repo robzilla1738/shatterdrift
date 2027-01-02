@@ -9,7 +9,7 @@ import { loot } from './things'
 import { clamp, fdist2, own } from './vec'
 
 export const MATCH_SECONDS = 1800, ACT2 = 1200, ACT3 = 600, SURGE = 180
-export const POINTS = { ko: 5, shutdown: 5, camp: 5, wellEvery: 6 }
+export const POINTS = { ko: 6, bounty: 5, shutdown: 6, camp: 5, wellEvery: 6 }
 /** The rules' own memory. Add to it freely. */
 export type Rules = { count: number; camps: number[]; drip: number; first: boolean; lead: number; minute: number; surge: boolean; relics: number; multi: { n: number; t: number }[]; over: number; x: Record<string, number>; acts: Acts; /** Where each side's points came from. */ src: Record<string, [number, number]> }
 const say = (m: Sim, what: MatchEv, team = -1, x = 0, p?: V3) => tell(m, { k: 'match', what, team, x, ...(p ? { p: own(p) } : {}) })
@@ -84,8 +84,8 @@ function fell(m: Sim, o: Body, by: Body | null) {
     if (!m.f.some((f) => f !== o && !hero(f) && living(f) && (m.minds[f.idx] as Beast).camp === w.camp)) { r.camps[w.camp] = 130; if (by && hero(by)) { say(m, 'campDown', by.team, w.camp, o.p); award(m, by.team, POINTS.camp, 'camps'); gainAll(m, by.team, 30); by.score += POINTS.camp } } return
   }
   o.backT = downTime(m, o); if (m.phase === 'over') return
-  const team = by ? by.team : 1 - o.team; award(m, team, POINTS.ko, 'knock-outs'); loot(m, o.home, 2 + Math.round(3 * behind(m, 1 - o.team))); if (!by || !hero(by)) return
-  by.score += POINTS.ko; gainXp(m, by, 34 + 4 * o.level); if (o.x.run >= 3) { say(m, 'shutdown', by.team, o.x.run, o.p); award(m, team, POINTS.shutdown, 'knock-outs'); by.score += POINTS.shutdown } o.x.run = 0; by.x.run = (by.x.run ?? 0) + 1
+  const team = by ? by.team : 1 - o.team; const pay = POINTS.ko + Math.round(POINTS.bounty * behind(m, team)); award(m, team, pay, 'knock-outs'); loot(m, o.home, 2 + Math.round(3 * behind(m, 1 - o.team))); if (!by || !hero(by)) return
+  by.score += pay; gainXp(m, by, 34 + 4 * o.level); if (o.x.run >= 3) { say(m, 'shutdown', by.team, o.x.run, o.p); award(m, team, POINTS.shutdown, 'knock-outs'); by.score += POINTS.shutdown } o.x.run = 0; by.x.run = (by.x.run ?? 0) + 1
   if (!r.first) { r.first = true; say(m, 'firstKo', by.team, by.id, o.p) }
   const q = r.multi[by.idx]; q.n = q.t > 0 ? q.n + 1 : 1; q.t = 6; if (q.n > 1) say(m, 'multiKo', by.team, q.n, o.p)
 }

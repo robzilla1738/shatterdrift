@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { T, type N } from '../../render/tsl'
-import { air, fbm2, maps, meadow, pal, turf, worldNormal, sstep, type Area, type Mask } from './kit'
+import { air, clump, fbm2, maps, meadow, pal, poolLight, turf, worldNormal, sstep, type Area, type Mask } from './kit'
 import { wrap } from './stone'
 const { Fn, float, max, mix, normalWorldGeometry, normalize, positionWorld, positionGeometry, smoothstep, texture, uniform, vec2, vec3, vec4, varying, sin } = T
 /** What lies on the ground at a place, each 0..1. `grass` scales the sward's height and thickness. */
@@ -44,7 +44,7 @@ export class Terrain {
     const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 }), o = this.opt, p = positionWorld as N, n = normalize(normalWorldGeometry).toVar(), L = (texture(this.look, this.toUv(p.xz)) as N).toVar(), steep = o.steep ?? 0.72; m.name = 'terrain'
     const near = (k: Parameters<typeof wrap>[0], s: number) => { const u = p.xz.mul(s), a = texture(maps[k], u) as N, b = texture(maps[k], vec2(u.y.negate(), u.x).mul(0.31).add(0.2)) as N; return mix(a, b, 0.4).toVar() }
     const big = (texture(air.noise, p.xz.mul(0.033)) as N).toVar(), sm = (texture(air.noise, p.xz.mul(0.21)) as N).toVar(), md = meadow(p.xz).toVar(), tu = near('turf', 0.55), di = near('dirt', 0.36), pe = near('pebble', 0.3)
-    const close = o.far ? float(0) : smoothstep(4, 30, T.length(T.cameraPosition.sub(p))).oneMinus().mul((texture(this.field, this.toUv(p.xz)) as N).w), g = turf(p.xz, tu.z.mul(0.42).add(sm.g.mul(0.16)).add(o.far ? 0.3 : 0.14).mul(close.mul(-0.55).add(1)), md).mul(close.mul(-0.3).add(1)).mul(o.far ? 0.95 : 0.9)
+    const close = o.far ? float(0) : smoothstep(4, 30, T.length(T.cameraPosition.sub(p))).oneMinus().mul((texture(this.field, this.toUv(p.xz)) as N).w), g = turf(p.xz, tu.z.mul(0.42).add(sm.g.mul(0.16)).add(o.far ? 0.3 : 0.14).mul(close.mul(-0.55).add(1)), md).mul(close.mul(-0.3).add(1)).mul(o.far ? float(0.95) : clump(p.xz).mul(0.5).add(0.66))
     const dirt = mix(pal.dirtLo, pal.dirtHi, di.z.mul(0.8).add(sm.r.mul(0.3))), peb = mix(pal.rockLo.mul(0.8), pal.rockHi.mul(0.85), pe.z).mul(mix(vec3(1), vec3(1.05, 0.95, 0.78), big.g)), st = wrap('rock', p, n, 0.3).toVar()
     const edge = (a: N, h: N) => smoothstep(0.36, 0.64, a.add(h.sub(0.5).mul(0.5))), wd = edge(L.x, di.z.mul(0.6).add(sm.b.mul(0.5))).toVar(), wp = edge(L.w, pe.z.mul(0.7).add(0.15)).toVar(), wr = smoothstep(steep + 0.07, steep - 0.07, n.y.add(st.w.sub(0.5).mul(0.22)).add(sm.g.sub(0.5).mul(0.2))).toVar()
     const moss = mix(pal.moss.mul(0.6), pal.mossHi, tu.z), wm = smoothstep(0.35, 0.65, L.y.add(tu.z.sub(0.5).mul(0.5)))
@@ -52,7 +52,7 @@ export class Terrain {
     const wet = L.z.max(pal.wet).toVar(), rough = mix(float(0.95), float(0.36), smoothstep(0.45, 1, wet))
     let c = mix(mix(mix(mix(g, moss, wm.mul(0.8)), dirt, wd), peb, wp), rock, wr).mul(mix(float(1), float(0.42), wet)) as N
     const d = (s: N, k: number) => vec3(s.x.sub(0.5), 0, s.y.sub(0.5).negate()).mul(k), flat = n.add(mix(mix(d(tu, 1.3), d(di, 1.5), wd), d(pe, 1.9), wp))
-    m.colorNode = c; m.roughnessNode = rough; m.normalNode = worldNormal(normalize(mix(flat, st.xyz, wr))); return m
+    m.colorNode = c; m.emissiveNode = c.mul(poolLight(p)); m.roughnessNode = rough; m.normalNode = worldNormal(normalize(mix(flat, st.xyz, wr))); return m
   }
   /** Where blades grow densest in a box, for skipping bare tiles. */
   peak(x: number, z: number, w: number) { let b = 0, lo = 1e9, hi = -1e9; const s = this.step, i0 = Math.max(0, Math.floor((x - this.area.x) / s)), i1 = Math.min(this.nx - 1, Math.ceil((x + w - this.area.x) / s)), j0 = Math.max(0, Math.floor((z - this.area.z) / s)), j1 = Math.min(this.nz - 1, Math.ceil((z + w - this.area.z) / s)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * this.nx + i; b = Math.max(b, this.dens[k]); lo = Math.min(lo, this.H[k]); hi = Math.max(hi, this.H[k]) } return { b, lo, hi } }

@@ -32,6 +32,8 @@ Names: `relic crystal anvil wellstone_a|b|c wellhead crown shrine boon_stone|win
 
 **Making.** `tools/blender/golem.py`, `titan.py` (slabs, from `hewn.py`), `blocks_motion.py` (poses by handles, limbs that stretch, gaits, the heap). Every slab is a bone with no turn at rest. Then `node tools/heroes/pack.mjs raw.glb public/heroes/golem.glb .7 .3 .1`. `REST=1` skips the clips, `SIZE=1024` is quicker. Material `tree` is `leaf` that is never thinned from afar.
 
+**Faces.** `mask.py`: one carved landscape `relief(x, y)` (lintel brow, sunk slits with the light behind them, wedge nose, shut lips, tracks under the eyes, a ringed third eye, a crack) cut into a face and a jaw for both; `to` carries it to the Titan's size. Waking, the eyes stay dark until the head is up (`lit` in beast.ts); dying, they gutter. The Titan's fall is 2.5 s of acting (a hand to the sky, a knee, a last look, a bow) before the heap.
+
 **Look.** `?scene=beast&kind=titan&men=1`, `&pose=wake&t=1.4`, `&act=slam&actT=54`, `&v=4.4`, a strip over time with `&n=7&span=1&yaw=65&turn=0&fov=16`, `&build=small,plain,brute,elder&n=4`, `&team=0`. With effects: `?scene=fx&what=wake|titan|golem&at=tick`.
 
-Triangles (near / mid / far): golem 29k / 23k / 4.6k, titan 48k / 38k / 8k.
+Triangles (near / mid / far): golem 34k / 28k / 5k, titan 49k / 41k / 8k.
