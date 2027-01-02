@@ -84,7 +84,7 @@ export class Actor {
     else if (e.k === 'tech' && e.who === me) this.flip()
     else if (e.k === 'fire' && e.who === me) { if (e.what === 'alt' || e.what === 'shift' || (e.what === 'basic' && e.seq === 0)) this.heat.left = 1.6; else this.heat.right = e.what === 'r' ? 3 : 1.6 }
   }
-  hit(x: number, y: number, z: number, power = 1) { this.kickV.x += x * power * 16; this.kickV.y += y * power * 8; this.kickV.z += z * power * 16; this.look.flash = Math.max(this.look.flash, clamp(0.45 + power * 0.5, 0, 1)) }
+  hit(x: number, y: number, z: number, power = 1) { this.kickV.x += x * power * 16; this.kickV.y += y * power * 8; this.kickV.z += z * power * 16; if (power > 0.5) { this.wild = Math.max(this.wild, Math.min(0.75, power * 0.5)); this.wildT += 1.3 } this.look.flash = Math.max(this.look.flash, clamp(0.45 + power * 0.5, 0, 1)) }
   /** A somersault the way it is going. */
   flip() { const c = Math.cos(this.yaw), s = Math.sin(this.yaw), f = this.lastV.x * s + this.lastV.z * c, r = this.lastV.x * c - this.lastV.z * s; const l = Math.hypot(f, r); l > 1.5 ? this.spinAx.set(f / l, 0, -r / l) : this.spinAx.set(1, 0, 0); this.spin = Math.max(0, this.spin - 1); this.spinTo = this.spin = 1; }
   private clip(n: string) { return this.clips.get(n) ?? this.clips.get('idle')! }
