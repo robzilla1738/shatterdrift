@@ -28,7 +28,7 @@ export function sera(m: Sim, f: Body, p: Pad) {
     case 'shift':
       if (t === 1) { way(f.dir, f, p); f.dir.y = Math.max(f.dir.y, f.grounded ? 0 : 0.12); norm(f.dir, f.dir); f.power = f.flying ? 12 : len(f.v); f.safe = Math.max(f.safe, 8); f.flying = false; f.glide = 1; f.dodges = f.mods.dodges; fire(m, f, mid(A, f), f.dir, 1) }
       if (t <= 10) { mul(f.v, f.dir, mix(Math.max(26, f.power), Math.max(13, f.power * 0.9), smooth(4, 10, t))); if (f.dir.y > 0.1) f.grounded = false; f.drive = true } else if (t === 11) { f.jumpT = 20; if (!f.grounded) f.v.y = Math.max(f.v.y, 2) } return
-    case 'r': if (t === 14) { at(A, m, f); fire(m, f, A, f.aim, 3); const z = orbOf(m, f); if (z) z.life = 0; A.y += 1.2; lay(m, f, 'eye', A, 11.5, f.dir, 1.3) }
+    case 'r': if (t === 14) { at(A, m, f); fire(m, f, A, f.aim, 3); const z = orbOf(m, f); if (z) z.life = 0; A.y += 1.2; lay(m, f, 'eye', A, 8.5, f.dir, 1.3) }
   }
 }
 /** Turns everything in flight about her and her orb to where she looks. */

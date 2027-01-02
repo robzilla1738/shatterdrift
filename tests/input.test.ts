@@ -5,7 +5,7 @@ class Win extends EventTarget {}
 let win: any, doc: any, el: any, store: Record<string, string>, pad: any
 const key = (t: string, code: string, o = {}) => win.dispatchEvent(Object.assign(new Event(t, { cancelable: true }), { code, repeat: false }, o))
 const mouse = (t: string, o = {}) => win.dispatchEvent(Object.assign(new Event(t, { cancelable: true }), { button: 0, movementX: 0, movementY: 0 }, o))
-beforeEach(() => { win = new Win(); doc = new Win(); el = new Win(); store = {}; pad = null; doc.pointerLockElement = el; doc.exitPointerLock = () => { doc.pointerLockElement = null }; vi.stubGlobal('window', win); vi.stubGlobal('document', doc); vi.stubGlobal('navigator', { getGamepads: () => [pad] }); vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v } }) })
+beforeEach(() => { win = new Win(); doc = new Win(); doc.documentElement = new Win(); el = new Win(); store = {}; pad = null; doc.pointerLockElement = el; doc.exitPointerLock = () => { doc.pointerLockElement = null }; vi.stubGlobal('window', win); vi.stubGlobal('document', doc); vi.stubGlobal('navigator', { getGamepads: () => [pad] }); vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v } }) })
 const make = async () => { const { Input, emptyPad } = await import('../src/core/input'); return [new Input(el), emptyPad()] as const }
 describe('input', () => {
   test('a tap shorter than a tick still arrives, once', async () => { const [i, p] = await make(); key('keydown', 'KeyQ'); key('keyup', 'KeyQ'); i.fill(p); expect(p.hit).toBe(B.Q); expect(p.held).toBe(B.Q); p.hit = 0; i.fill(p); expect(p.hit).toBe(0); expect(p.held).toBe(0) })

@@ -13,9 +13,9 @@ export { council, mind, type Mind } from './bots_squad'
 
 /** Gentle, fair, fierce. `react`: ticks late; `shake`: how far the hand wanders; `turn`: fastest turn, radians a second; `di`: how well it steers its own flight; `lapse`: seconds between losing the thread. */
 export const SKILL = [
-  { react: 22, shake: 0.085, turn: 5.2, tech: 0.1, di: 0.25, combo: 0.28, pause: 62, press: 75, rest: 210, dodge: 0.08, herd: 0.25, lapse: 5, home: 14 },
-  { react: 14, shake: 0.045, turn: 8.5, tech: 0.4, di: 0.65, combo: 0.62, pause: 34, press: 110, rest: 140, dodge: 0.32, herd: 0.8, lapse: 11, home: 7 },
-  { react: 9, shake: 0.022, turn: 12.5, tech: 0.68, di: 0.9, combo: 0.9, pause: 17, press: 150, rest: 95, dodge: 0.55, herd: 1.15, lapse: 24, home: 3 },
+  { react: 22, shake: 0.085, turn: 5.2, tech: 0.1, di: 0.25, combo: 0.28, pause: 62, press: 65, rest: 290, dodge: 0.08, herd: 0.25, lapse: 5, home: 14 },
+  { react: 14, shake: 0.045, turn: 8.5, tech: 0.4, di: 0.65, combo: 0.62, pause: 34, press: 110, rest: 160, dodge: 0.32, herd: 0.8, lapse: 11, home: 7 },
+  { react: 9, shake: 0.022, turn: 12.5, tech: 0.68, di: 0.9, combo: 0.9, pause: 17, press: 150, rest: 120, dodge: 0.55, herd: 1.15, lapse: 24, home: 3 },
 ]
 const A = v3(), D = v3(), T = touch()
 const BITS = [B.ATTACK, B.Q, B.E, B.R, B.SHIFT, B.ALT, B.JUMP, B.CROUCH, B.USE, B.RELIC, B.DODGE]
@@ -23,7 +23,7 @@ const BITS = [B.ATTACK, B.Q, B.E, B.R, B.SHIFT, B.ALT, B.JUMP, B.CROUCH, B.USE, 
 export function botMind(m: Sim, f: Body, w: Mind) {
   const p = m.pads[f.idx], s = SKILL[f.tier]; p.hit = 0
   if (!living(f) || m.phase === 'count' || m.mode === 'range') { p.held = 0; set(p.go, 0, 0, 0); w.live = false; return }
-  if (!w.live) { w.live = true; if (!w.weight) { nature(m, f, w); w.weight = 1 } w.yaw = f.yaw; w.pitch = 0; w.wy = w.wp = 0; w.hold.fill(0); w.held = 0; w.cast = 0; w.rest = 20 + rand(m) * 40; w.foe = -1; w.easy = false; w.beat = s.press; put(w.was, f.p); w.stepT = 0; w.me.t = w.them.t = -99; put(w.step, f.p); put(w.spot, f.p) }
+  if (!w.live) { w.live = true; if (!w.weight) { nature(m, f, w); w.weight = 1 } w.yaw = f.yaw; w.pitch = 0; w.wy = w.wp = 0; w.hold.fill(0); w.held = 0; w.cast = 0; w.rest = 20 + rand(m) * 40; w.foe = -1; w.easy = false; w.beat = s.press; w.mate = -1; put(w.was, f.p); w.stepT = 0; w.me.t = w.them.t = -99; put(w.step, f.p); put(w.spot, f.p) }
   for (let k = 0; k < 11; k++) if (w.hold[k] > 0) w.hold[k]--
   if (w.castT > 0) w.castT--; else w.cast = 0
   if (w.rest > 0) w.rest--; if (w.sideT > 0) w.sideT--; if (w.hopT > 0) w.hopT--; if (w.lowT > 0) w.lowT--; if (w.freeT > 0) w.freeT--; if (w.after > 0) w.after--
