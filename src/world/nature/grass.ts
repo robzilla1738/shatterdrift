@@ -30,11 +30,13 @@ export class Grass {
     // the same sum as in the shader: tufts a square metre at a distance
     const keep = (d: number) => (near + (mid - near) * ss(a * 0.35, a * 0.92, d)) * (1 - ss(a, b * 0.95, d)) + low * (1 - 0.34 * ss(c, e, d)) * ss(a, b * 0.95, d)
     const mat = this.material({ near, mid, low, a, b, c, e, far, tall }); let from = 0
+    const ball = new THREE.Box3(new THREE.Vector3(A.x, this.peaks.reduce((q, v, i) => (i % 3 === 1 && this.peaks[i - 1] >= 0.05 ? Math.min(q, v) : q), 1e3) - 1, A.z), new THREE.Vector3(A.x + A.w, this.peaks.reduce((q, v, i) => (i % 3 === 2 && this.peaks[i - 2] >= 0.05 ? Math.max(q, v) : q), -1e3) + 2, A.z + A.d)).getBoundingSphere(new THREE.Sphere())
     const add = (blades: number, segs: number, w: number, to: number, tile: number, seed: number, flat: number) => {
-      if (to <= from) return; const g = tuft(blades, segs, w, seed), k = Math.ceil(keep(from) * tile * tile), m = new THREE.Mesh(g, mat), u = m.userData; u.k = k; u.at = 0; u.tile = tile; u.flat = flat; m.name = 'grass'; m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = -1; this.root.add(m); this.rings.push({ mesh: m, g, k, to, tile, n: 0, tris: g.index!.count / 3, at: [] }); from = to
+      if (to <= from) return; const g = tuft(blades, segs, w, seed), k = Math.ceil(keep(from) * tile * tile), m = new THREE.Mesh(g, mat), u = m.userData; u.k = k; u.at = 0; u.tile = tile; u.flat = flat; m.name = 'grass'; g.boundingSphere = ball; m.matrixAutoUpdate = false; m.receiveShadow = true; m.renderOrder = -1; this.root.add(m); this.rings.push({ mesh: m, g, k, to, tile, n: 0, tris: g.index!.count / 3, at: [] }); from = to
     }
     // a small plot gets by with half the draws
-    if (Math.max(land.area.w, land.area.d) < 30) { add(8, 2, 0.0195, a, HALF, 5, 0.3); add(7, 2, 0.03, b * 0.86, HALF, 6, 0.6); add(6, 1, 0.075, far, HALF, 7, 0.9); return }
+    const small = Math.max(land.area.w, land.area.d) < 30; if (small && lean.join >= 4) { add(6, 1, 0.06, far, HALF, 7, 0.8); return }
+    if (small || lean.join >= 4) { add(8, 2, 0.0195, a, HALF, 5, 0.3); add(7, 2, 0.03, b * 0.86, HALF, 6, 0.6); add(6, 1, 0.075, far, HALF, 7, 0.9); return }
     add(8, 3, 0.0195, a * 0.56, HALF, 5, 0.3); add(8, 2, 0.0195, a, HALF, 5, 0.3); add(7, 2, 0.03, a + (b - a) * 0.36, HALF, 6, 0.6); add(7, 2, 0.03, b * 0.86, HALF, 6, 0.6); add(6, 1, 0.075, Math.min(c, far), HALF, 7, 0.9); add(6, 1, 0.075, far, TILE, 7, 0.9)
   }
   private tiles = Array.from({ length: MOST }, () => new THREE.Vector4())

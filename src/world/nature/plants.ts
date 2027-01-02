@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { T, type N } from '../../render/tsl'
 import { air, sway } from '../../render/air'
 import { CLOSE, copy, Copies, Heap, LeafMaterial, lerp, maps, pal, poolLight, place, placeDir, rng, worldNormal, type Level, type Spot } from './kit'
+import { lean } from '../../render/lean'
 import { bendAt } from './bend'
 import { melting } from '../../render/melt'
 const { Fn, attribute, cameraPosition, float, fract, length, mix, normalGeometry, normalize, positionGeometry, smoothstep, sin, texture, uniform, uv, varying, vec2, vec3, positionWorld } = T
@@ -111,5 +112,7 @@ const SHEETED: PlantKind[] = ['fern', 'shrub', 'ivy'], CAST: PlantKind[] = ['shr
 /** Strews one kind of plant at given spots. */
 export function plants(kind: PlantKind, spots: Spot[], q: Level, seed = 1) {
   far.value = q.plantFar; const mat = SHEETED.includes(kind) ? sheet() : flowers(), cast = CAST.includes(kind) && q.shadowPlants, n = kind === 'shrub' ? 11 : kind === 'daisy' ? 6.5 : 4.5, thin = /^(daisy|buttercup|lupin|heather|herb|seed|bell|tuft)$/.test(kind) && spots.length > 60
-  return new Copies([{ geo: shape(kind, 0, seed), mat, to: n, cast: false, also: cast ? [{ geo: shape(kind, 1, seed), on: [CLOSE] }] : [] }, { geo: shape(kind, 1, seed), mat, to: thin ? 11 : q.plantFar, cast: cast && kind === 'shrub' }, ...(thin ? [{ geo: shape(kind, 2, seed), mat, to: q.plantFar }] : [])], spots, 4, 2, SHEETED.includes(kind) ? 1e9 : THIN)
+  // weaker machines do without the finest shape: one draw less a kind, and nobody kneels to look
+  const l: ConstructorParameters<typeof Copies>[0] = [{ geo: shape(kind, 0, seed), mat, to: n, cast: false, also: cast ? [{ geo: shape(kind, 1, seed), on: [CLOSE] }] : [] }, { geo: shape(kind, 1, seed), mat, to: thin ? 11 : q.plantFar, cast: cast && kind === 'shrub' }, ...(thin ? [{ geo: shape(kind, 2, seed), mat, to: q.plantFar }] : [])]
+  if (lean.join > 1) l.shift(); return new Copies(l, spots, 4, 2, SHEETED.includes(kind) ? 1e9 : THIN)
 }

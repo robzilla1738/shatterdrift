@@ -8,7 +8,7 @@ import { BONES, NB, PARENT, PP, at, blend, loadClips, makePose, sample, type Cli
 import { IDLE, SHOW, WIN, playOf, type Play } from './moves'
 import { Springs, type Bar } from './springs'
 import { lean, mirrored } from '../render/lean'
-import { CASTS, CASTS_MID, around, fold, outline, shade } from './thrift'
+import { CASTS, CASTS_MID, around, fold, hushBones, outline, shade } from './thrift'
 import { Face } from './face'
 import { clamp, ease, mix, qaxis, qdiv, qmix, qmul, qrot, qswing, step, wrap } from './math'
 
@@ -72,15 +72,15 @@ export class Actor {
     fig.traverse((x) => { const n = /^mid_(.+)$/.exec(x.name)?.[1]; if (!n || !(x as THREE.Bone).isBone) return; const of = at(n), arm = n.startsWith('upperarm'), side = n.endsWith('_l') ? 1 : -1; this.mids.push({ b: x, of, q: x.quaternion.clone(), rest: this.bones[of].quaternion.clone(), w: arm ? 0.4 : 0.5, hang: arm ? new THREE.Vector3(side * 0.3, -0.95, 0.05).normalize().applyQuaternion(x.parent!.getWorldQuaternion(tmpQ).invert()) : null }) })
     for (const m of meshes) m.renderOrder = 1; const plain = this.lod[2].length ? this.lod[2] : this.lod[0]; if (plain.length) { this.veil = veilOf(plain as THREE.SkinnedMesh[], this.look); plain[0].parent!.add(this.veil) }
     if (eyes.length) { this.face = new Face(this.kind, this.bones[HEAD], meshes.filter((m) => /_L0$/.test(m.name))); eyes.forEach((m) => { m.userData.gaze = this.face!.gaze; balls(m.geometry); m.userData.ball = m.geometry.userData.ball }) }
-    { const far = this.lod[2] as THREE.SkinnedMesh[], of = (m: THREE.Object3D) => /_([a-z]+)_L\d$/.exec(m.name)?.[1] ?? '', soft = far.filter((m) => SOFT.has(of(m)) && !(of(m) === 'hair' && EMBER[this.kind])), map = ((meshes[0].material as any).plain ?? null) as THREE.Texture | null, k = this.kind
+    { const far = this.lod[2] as THREE.SkinnedMesh[], of = (m: THREE.Object3D) => /_([a-z]+)_L\d$/.exec(m.name)?.[1] ?? '', soften = (m: THREE.Object3D) => SOFT.has(of(m)) || (lean.detail < 0.7 && /^(metal|stone)$/.test(of(m))) /* weaker machines: armour shares the cloth's paint */, soft = far.filter((m) => soften(m) && !(of(m) === 'hair' && EMBER[this.kind])), map = ((meshes[0].material as any).plain ?? null) as THREE.Texture | null, k = this.kind
       if (o.ink !== false) for (const m of meshes) if (m.morphTargetInfluences && !m.userData.noInk) { m.userData.ink.width ??= 2.7; for (const h of addInk(m)) h.layers.set(7); m.userData.noInk = true } // a face that moves takes its line along
       if (o.ink !== false) for (let l = 0; l < 3; l++) { const s = outline(`${k} L${l}`, this.lod[l] as THREE.SkinnedMesh[], dress(k, 'cloth', map), this.look); if (s) { if (l === 2) this.line = s; this.lod[l].push(s) } }
       this.dark = shade(k, far, this.look); this.lod[2] = [...this.lod[2].filter((m) => !soft.includes(m as THREE.SkinnedMesh)), ...fold(`${k}_soft_L2`, soft, dress(k, 'cloth', map), this.look)]
-      if (lean.detail < 0.5) { const mid = (this.lod[1] as THREE.SkinnedMesh[]).filter((m) => !m.userData.isInk && SOFT.has(of(m)) && !(of(m) === 'hair' && EMBER[k])); this.lod[1] = [...this.lod[1].filter((m) => !mid.includes(m as THREE.SkinnedMesh)), ...fold(`${k}_soft_L1`, mid, dress(k, 'cloth', map), this.look)] }
+      if (lean.detail < 0.5) { const mid = (this.lod[1] as THREE.SkinnedMesh[]).filter((m) => !m.userData.isInk && soften(m) && !(of(m) === 'hair' && EMBER[k])); this.lod[1] = [...this.lod[1].filter((m) => !mid.includes(m as THREE.SkinnedMesh)), ...fold(`${k}_soft_L1`, mid, dress(k, 'cloth', map), this.look)] }
       const H = BODY[k].h; for (const m of [...this.lod.flat(), this.dark] as THREE.SkinnedMesh[]) around(m, H * 0.55, H * 1.15 + 0.4) }
     const b = (n: string) => this.bones[at(n)], k = this.scale, bars: Bar[] = [{ a: b('thigh_l'), b: b('calf_l'), r: 0.088 * k }, { a: b('thigh_r'), b: b('calf_r'), r: 0.088 * k }, { a: b('calf_l'), b: b('foot_l'), r: 0.066 * k }, { a: b('calf_r'), b: b('foot_r'), r: 0.066 * k }, { a: b('pelvis'), b: b('spine_02'), r: 0.118 * k }, { a: b('spine_02'), b: b('neck_01'), r: 0.112 * k }]
     fig.traverse((x) => { if ((x as THREE.Bone).isBone && /^orbit_\d$/.test(x.name)) this.orbs.push(x) })
-    this.springs = new Springs(fig, bars); this.setLevel(0); mirrored.add(this.glass); this.ready = true; return this
+    this.springs = new Springs(fig, bars); this.setLevel(0); mirrored.add(this.glass); hushBones(fig); this.ready = true; return this
   }
   /** 0 near, 1 middle, 2 far. Or call watch(eye) each frame. */
   setLevel(l: number) { this.level = l; this.lod.forEach((ms, i) => ms.forEach((m) => (m.visible = i === l))) }

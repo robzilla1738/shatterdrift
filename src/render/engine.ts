@@ -4,6 +4,7 @@ import { air, tickAir } from './air'
 import { grab as grabFrom } from './grab'
 import { PRESETS, type Grade, type Sky } from './sky'
 import { Pace } from './pace'
+import { quicken } from './quick'
 import type { Quality } from '../core/types'
 const { Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, getNormalFromDepth, hash, int, interleavedGradientNoise, length, max, min, mix, pow, screenCoordinate, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3, vec4 } = T
 export { loadGLB, loadTex } from './load'
@@ -33,6 +34,7 @@ export class Engine {
   private w = 1; private h = 1; private scene3 = rt('scene', { depthBuffer: true }); private aoT = rt('ao', { type: THREE.UnsignedByteType }); private aoB = rt('ao blur', { type: THREE.UnsignedByteType }); private shT = rt('shafts'); private dofT = rt('blur'); private down: THREE.RenderTarget[] = []; private up: THREE.RenderTarget[] = []
   private m: Record<string, THREE.NodeMaterial> = {}; private downM: THREE.NodeMaterial[] = []; private upM: THREE.NodeMaterial[] = []
   private u = { near: uniform(0.1), far: uniform(1000), pi: uniform(new THREE.Matrix4()), p: uniform(new THREE.Matrix4()), tanH: uniform(1), aspect: uniform(1), exposure: uniform(1), contrast: uniform(1), sat: uniform(1), sh: uniform(new THREE.Vector3(1, 1, 1)), li: uniform(new THREE.Vector3(1, 1, 1)), vig: uniform(0.3), bloom: uniform(0.5), bloomAt: uniform(1), shafts: uniform(0.5), ao: uniform(1), sun: uniform(new THREE.Vector3(0.5, 0.5, 0)), shC: uniform(new THREE.Color(1, 1, 1)), impact: uniform(0), lines: uniform(0), hurt: uniform(0), drain: uniform(0), blur: uniform(0), focus: uniform(5), fade: uniform(0), at: uniform(new THREE.Vector2(0.5, 0.5)), t: uniform(0), texel: uniform(new THREE.Vector2(1, 1)), sharp: uniform(0.25) } as Record<string, N>
+  /** Things asked after in full and passed over, all told. */ readonly passed: { asked: number; passed: number }
   /** Finds the size of picture this machine can carry. */ readonly pace = new Pace(); private out: THREE.RenderTarget | null = null
 
   /** WebGPU when the browser has it, else WebGL2; the same picture either way. */
@@ -42,7 +44,7 @@ export class Engine {
     return new Engine(r, quality)
   }
   constructor(readonly renderer: THREE.WebGPURenderer, quality: Quality) {
-    this.backend = (renderer.backend as any).isWebGPUBackend ? 'webgpu' : 'webgl2'; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false
+    this.backend = (renderer.backend as any).isWebGPUBackend ? 'webgpu' : 'webgl2'; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false; this.passed = quicken(renderer)
     const d = new THREE.DepthTexture(1, 1); d.type = THREE.UnsignedIntType; d.name = 'scene depth'; this.scene3.depthTexture = d; this.quality = quality; this.level = LEVELS[quality]; this.setQuality(quality)
   }
   setQuality(q: Quality) { this.quality = q; const L = (this.level = LEVELS[q]); this.pace.limits(L.scale, L.floor); this.scale = L.scale; this.scene3.dispose(); this.scene3.samples = L.samples; this.build(); this.resize(this.w, this.h) }
@@ -150,7 +152,7 @@ export class Engine {
     u.near.value = camera.near; u.far.value = camera.far; u.tanH.value = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom; u.aspect.value = camera.aspect; u.exposure.value = g.exposure; u.contrast.value = g.contrast; u.sat.value = g.saturation; u.sh.value.fromArray(g.shadows); u.li.value.fromArray(g.lights); u.vig.value = g.vignette; u.bloom.value = g.bloom; u.bloomAt.value = g.bloomAt; u.ao.value = g.ao
     u.impact.value = l.impact; u.lines.value = l.lines; u.hurt.value = l.hurt; u.drain.value = l.drain; u.blur.value = l.blur; u.focus.value = l.focus; u.fade.value = l.fade; u.at.value.copy(l.at); u.t.value = (u.t.value + dt) % 100
     const cs = r.outputColorSpace, tm = r.toneMapping; r.outputColorSpace = THREE.ColorManagement.workingColorSpace; r.toneMapping = THREE.NoToneMapping
-    r.setRenderTarget(this.scene3); r.setClearColor(BLACK, 1); r.render(scene, camera); this.stats.tris = r.info.render.triangles; this.stats.draws = r.info.render.drawCalls
+    r.setRenderTarget(this.scene3); r.setClearColor(BLACK, 1); scene.updateMatrixWorld(); const own = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false /* once is enough: three would place everything anew for each shadow map and the mirror */; r.render(scene, camera); scene.matrixWorldAutoUpdate = own; this.stats.tris = r.info.render.triangles; this.stats.draws = r.info.render.drawCalls
     if (L.ao && g.ao > 0) { this.q(this.m.ao, this.aoT); this.q(this.m.aoB, this.aoB) }
     for (let i = 0; i < this.down.length; i++) this.q(this.downM[i], this.down[i]); for (let i = this.upM.length - 1; i >= 0; i--) this.q(this.upM[i], this.up[i])
     if (L.shafts) { const star = air.starColor.value.r > 0.01, s = S.copy(star ? air.starPos.value : air.sunDir.value); if (!star) s.multiplyScalar(500).add(camera.position); const f = camera.getWorldDirection(D).dot(E.copy(s).sub(camera.position).normalize()); s.project(camera); const on = THREE.MathUtils.smoothstep(f, 0.15, 0.6) * (1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(s.x), Math.abs(s.y)), 1.1, 2.2)); u.sun.value.set(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5, on); u.shC.value.copy(air.fogSun.value).lerp(WHITE, 0.3); u.shafts.value = on > 0.001 ? g.shafts : 0; if (on > 0.001) this.q(this.m.shafts, this.shT) }
@@ -171,7 +173,7 @@ export class Engine {
     })
     try {
       camera.layers.enableAll(); camera.layers.disable(8); camera.layers.disable(9); r.setRenderTarget(this.scene3); await r.compileAsync(scene, camera)
-      const b = this.lens.blur, cs = r.outputColorSpace; this.sky?.sun.redraw(); this.lens.blur = 1; r.outputColorSpace = THREE.ColorManagement.workingColorSpace; r.setRenderTarget(this.scene3); r.render(scene, camera); r.outputColorSpace = cs; this.q(this.m.dof, this.dofT); if (this.level.shafts) this.q(this.m.shafts, this.shT); this.lens.blur = b // the shadow maps' own shaders, and the lens's
+      const b = this.lens.blur, cs = r.outputColorSpace; this.sky?.sun.every(); this.lens.blur = 1; r.outputColorSpace = THREE.ColorManagement.workingColorSpace; r.setRenderTarget(this.scene3); r.render(scene, camera); r.outputColorSpace = cs; this.q(this.m.dof, this.dofT); if (this.level.shafts) this.q(this.m.shafts, this.shT); this.lens.blur = b // the shadow maps' own shaders, and the lens's
     } finally { for (const f of back) f(); for (const o of off) o.removeFromParent(); camera.layers.mask = mask; this.sky?.sun.redraw(); r.setRenderTarget(null) }
   }
   /** The finished picture as RGBA bytes, top row first. */

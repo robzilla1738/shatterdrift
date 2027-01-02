@@ -37,7 +37,7 @@ function tangents(g: THREE.BufferGeometry) { const p = g.attributes.position, G 
 export function boneMaterial(moss = 0.72, glow?: N) {
   const gl = varying(attribute('gl', 'vec3')) as N, gt = varying(attribute('gt', 'vec3')) as N
   const m = stoneMaterial({ map: 'face', moss, scale: 0.3, lift: -0.05, carve: (_p: N, n: N) => { const s = (texture(maps.glyph, gl.xy.clamp(0.002, 0.998)) as N).toVar(), d = s.z.mul(gl.z), t = normalize(gt.add(vec3(1e-5))), b = n.cross(t), k = s.xy.sub(0.5).mul(2).mul(gl.z); return { dark: smoothstep(0.1, 0.65, d).mul(1.05), normal: t.mul(k.x).sub(b.mul(k.y)).mul(1.6), glow: glow ? glow.mul(smoothstep(0.4, 0.9, d)) : undefined } } })
-  if (!moss) return m
+  if (!glow) m.userData.hewn = true; if (!moss) return m
   // Old growth: moss in cushions over the shoulders, out of the joints and down the weather side in ragged tongues, never over a sign.
   const p = positionWorld as N, n = normalize(normalWorldGeometry) as N, vc = varying(attribute('color', 'vec3')) as N, along = p.x.add(p.z), a = (texture(air.noise, vec2(along, p.y).mul(0.052)) as N).toVar(), b = (texture(air.noise, vec2(along.mul(0.21), p.y.mul(0.085))) as N).toVar(), tf = (texture(maps.turf, vec2(along.mul(1.25), p.y.mul(-1.6))) as N).toVar()
   const grown = smoothstep(0.485, 0.60, a.g.mul(0.5).add(b.b.mul(0.3)).add(tf.z.mul(0.12)).add(n.y.mul(0.17)).add(vc.z.mul(0.14)).sub(vc.y.mul(0.1)).sub(gl.z.mul(0.16)).add((moss - 0.72) * 0.6)).toVar(), green = mix(pal.moss.mul(0.5), pal.mossHi, smoothstep(0.1, 0.95, tf.z.mul(0.75).add(b.a.mul(0.3)))).mul(vc.x.mul(0.5).add(0.5))

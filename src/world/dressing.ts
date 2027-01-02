@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import type { MapData, Match, V3 } from '../core/types'
 import { T, type N } from '../render/tsl'
 import { air } from '../render/air'
+import { lean } from '../render/lean'
 import { rng } from './nature/chance'
 import { boneMaterial } from './nature/cliff'
 import { clearWay } from './nature/plants'
@@ -23,7 +24,7 @@ export type Dressing = { root: THREE.Group; update(t: number, dt: number, m: Mat
 export function dressing(d: MapData, land: (x: number, z: number) => number, o: { /** Strength of all light, lower at night. */ glow?: number; moss?: number; /** The same for wind spirals alone. */ wind?: number; /** The carved things; without them plain blocks mark the places. */ props?: Props; /** Turn of a well's standing stones. */ turn?: (id: string) => number; flags?: Flag[] } = {}): Dressing {
   const root = new THREE.Group(), stone: THREE.BufferGeometry[] = [], glow = o.glow ?? 1, goals = d.goals.filter((g) => g.kind !== 'titan'), places: (G | { id: string; kind: 'camp'; p: V3; r: number })[] = [...goals, ...d.camps.map((c, i) => ({ id: 'camp' + i, kind: 'camp' as const, p: c.p, r: 3.4 }))]; root.name = 'dressing'
   // state of each place: colour and openness; hold, pulse, kind
-  const S1 = Array.from({ length: MAX }, () => new THREE.Vector4(0, 0, 0, 0)), S2 = Array.from({ length: MAX }, () => new THREE.Vector4()), u1 = uniformArray(S1) as N, u2 = uniformArray(S2) as N
+  const S1 = Array.from({ length: MAX }, () => new THREE.Vector4(0, 0, 0, 0)), S2 = Array.from({ length: MAX }, () => new THREE.Vector4()), u1 = uniformArray(S1).setGroup(T.renderGroup) as N, u2 = uniformArray(S2).setGroup(T.renderGroup) as N
   const put = (g: THREE.BufferGeometry, m: THREE.Matrix4) => stone.push(laid(g, m))
   // ── stonework ──
   places.forEach((p, i) => {
@@ -40,21 +41,21 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
   if (d.rails.length) root.add(railing(d.rails.map((r) => r.pts), land, o.moss ?? 0.5, stone))
   if (stone.length) { const mat = boneMaterial(o.moss ?? 0.5); melting(mat, clearWay()); for (const q of joinNear(stone, 60)) { const m = new THREE.Mesh(q, mat); m.castShadow = m.receiveShadow = true; m.name = 'kerbs'; root.add(m) } }
   // ── carved things: all of one place is one shape, near and far ──
-  const stands: { c: V3; i: number; near: THREE.Group }[] = [], P = o.props, S3 = Array.from({ length: MAX }, () => new THREE.Vector4(1, 0, 0, 0)), u3 = uniformArray(S3) as N
+  const stands: { c: V3; i: number; near: THREE.Group }[] = [], P = o.props, S3 = Array.from({ length: MAX }, () => new THREE.Vector4(1, 0, 0, 0)), u3 = uniformArray(S3).setGroup(T.renderGroup) as N
   if (P) {
     const glowOf = (k: number) => Fn(() => { const s = u1.element((varying(attribute('spot', 'float')) as N).add(0.5).toInt()).toVar(); return s.rgb.mul(s.a.mul(0.9).add(0.12)).mul(k) })() as N, skins = new Map(['stone', 'leaf', 'crystal'].map((m) => [m, P.skin(m, glowOf(glow < 1 ? 0.9 : 1.5))])), all = standing(goals.map((g) => ({ kind: g.kind, x: g.p.x, z: g.p.z, r: g.r, turn: o.turn?.(g.id) })), d.camps.map((c) => ({ x: c.p.x, z: c.p.z, yaw: c.yaw })))
     const tall = places.map((p) => p.kind === 'shrine' || p.kind === 'camp')
     // near, each place by itself; far, all of them in one, where a place shrinks to nothing while its near shape stands
     const put = (q: (typeof all)[number]) => ({ name: q.name, m: at(q.x, land(q.x, q.z), q.z, q.yaw, 0, 0, q.s), of: q.of }), show = (to: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, cast: boolean) => { const o2 = new THREE.Mesh(g, m); o2.castShadow = cast; o2.receiveShadow = true; o2.name = 'stands'; to.add(o2) }
-    places.forEach((p, i) => { const mine = all.filter((q) => q.of === i); if (!mine.length) return; const near = new THREE.Group(); for (const b of P.cluster(mine.map(put), 1)) show(near, b.g, skins.get(b.mat)!, b.mat === 'stone'); near.visible = false; root.add(near); stands.push({ c: p.p, i, near }) })
+    places.forEach((p, i) => { const mine = all.filter((q) => q.of === i); if (!mine.length || lean.join >= 4) return; const near = new THREE.Group(); for (const b of P.cluster(mine.map(put), 1)) show(near, b.g, skins.get(b.mat)!, b.mat === 'stone'); near.visible = false; root.add(near); stands.push({ c: p.p, i, near }) })
     const away = new Map(['stone', 'crystal'].map((m) => { const k = P.skin(m, glowOf(glow < 1 ? 0.9 : 1.5)); k.positionNode = (T.positionLocal as N).mul(u3.element((attribute('spot', 'float') as N).add(0.5).toInt()).x); return [m, k] }))
-    for (const high of [true, false]) for (const b of P.cluster(all.filter((q) => tall[q.of] === high).map(put), 2)) if (b.mat !== 'leaf') show(root, b.g, away.get(b.mat)!, high && b.mat === 'stone')
+    for (const high of lean.join >= 4 ? [null] : [true, false]) for (const b of P.cluster(all.filter((q) => high === null || tall[q.of] === high).map(put), 2)) if (b.mat !== 'leaf') show(root, b.g, away.get(b.mat)!, high !== false && b.mat === 'stone')
   }
   // One Crown hangs over whichever hill is open, one emblem in whichever shrine is.
   const hung = (o2: THREE.LOD) => { o2.autoUpdate = false; o2.visible = false; root.add(o2); return o2 }, crown = P ? hung(P.make('crown', { shadow: false })) : null, plates = P ? BOONS.map((b) => hung(P.make(`boon_${b}`, { shadow: false }))) : []; let crownK = 0
   const levelOf = (o2: THREE.LOD, e: V3) => { const q = Math.hypot(o2.position.x - e.x, o2.position.y - e.y, o2.position.z - e.z), k = q < 26 ? 1 : 2; o2.levels.forEach((l, i) => (l.object.visible = i === k)) }
   // ── rings of light lying on the land ──
-  const light = (name: string) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }); m.name = name; return m }
+  const light = (name: string) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, forceSinglePass: true }); m.name = name; return m }
   const haze = () => { const e = length(cameraPosition.sub(positionWorld)) as N; return smoothstep(170, 60, e) as N }
   {
     const P: number[] = [], A: number[] = [], ix: number[] = []; places.forEach((p, i) => { if (p.kind === 'camp') return; const n = 96, inn = p.r - (p.kind === 'crown' ? 0.75 : 0.55), out = p.r + 0.02, K = 3; for (let k = 0; k <= n; k++) for (let j = 0; j <= K; j++) { const a = (k / n) * 6.2832, q = inn + ((out - inn) * j) / K, x = p.p.x + Math.sin(a) * q, z = p.p.z + Math.cos(a) * q; P.push(x, land(x, z) + 0.17, z); A.push(k / n, j / K, i); if (k < n && j < K) { const b = P.length / 3 - 1; ix.push(b, b + 1, b + K + 1, b + 1, b + K + 2, b + K + 1) } } })
@@ -132,7 +133,7 @@ export function spirals(l: MapData['geysers'], glow = 1) {
     for (let s = 0; s < 8; s++) { const a0 = (s / 8) * 6.283 + r(), turns = 1.35 + r() * 0.9, wide = 0.16 + r() * 0.34, R0 = g.r * (0.34 + r() * 0.2), y0 = r() * 1.0, h = H * (0.55 + r() * 0.45), b = P.length / 3; for (let k = 0; k <= n; k++) { const t = k / n, a = a0 + t * turns * 6.283, R = R0 * (1 - 0.45 * Math.sin(Math.min(1, t * 1.5) * Math.PI) ) + g.r * 0.62 * t ** 2.2; for (const e of [0, 1]) { const y = g.p.y + y0 + t * h + (e - 0.5) * wide * (1 + t); P.push(g.p.x + Math.sin(a) * (R + e * 0.12), y, g.p.z + Math.cos(a) * (R + e * 0.12)); A.push(g.p.x, g.p.y, g.p.z, s * 0.19 + gi * 0.07); U.push(t, e, 0) } if (k < n) { const q = b + k * 2; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2) } } }
     for (let s = 0; s < 3; s++) { const b = P.length / 3, R1 = g.r * (1.0 + s * 0.35); for (let k = 0; k <= n; k++) { const a = (k / n) * 6.2832; for (const e of [0, 1]) { const R = R1 * (e ? 1 : 0.55); P.push(g.p.x + Math.sin(a) * R, g.p.y + 0.14 + e * 0.3 * (s + 0.4), g.p.z + Math.cos(a) * R); A.push(g.p.x, g.p.y, g.p.z, s * 0.31); U.push(k / n, e, 1) } if (k < n) { const q = b + k * 2; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2) } } } })
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('ga', new THREE.BufferAttribute(new Float32Array(A), 4)); g.setAttribute('gu', new THREE.BufferAttribute(new Float32Array(U), 3)); g.setIndex(ix); g.computeBoundingSphere(); if (g.boundingSphere) g.boundingSphere.radius += 4
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }); m.name = 'spirals'; const ga = attribute('ga', 'vec4') as N, gu = varying(attribute('gu', 'vec3')) as N, s = varying(ga.w) as N, an = air.time.mul(mix(float(2.6), float(1.1), attribute('gu', 'vec3').z)).add(ga.w.mul(9)).mul(-1), q = positionGeometry.sub(ga.xyz)
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, forceSinglePass: true }); m.name = 'spirals'; const ga = attribute('ga', 'vec4') as N, gu = varying(attribute('gu', 'vec3')) as N, s = varying(ga.w) as N, an = air.time.mul(mix(float(2.6), float(1.1), attribute('gu', 'vec3').z)).add(ga.w.mul(9)).mul(-1), q = positionGeometry.sub(ga.xyz)
   m.positionNode = vec3(q.x.mul(cos(an)).add(q.z.mul(sin(an))), q.y.add(sin(air.time.mul(1.7).add(ga.w.mul(50))).mul(0.12)), q.z.mul(cos(an)).sub(q.x.mul(sin(an)))).add(ga.xyz)
   m.colorNode = Fn(() => {
     const t = gu.x, e = gu.y.sub(0.5).abs().mul(2), n1 = (texture(air.noise, vec2(t.mul(0.55).sub(air.time.mul(0.35)).add(s.mul(7)), gu.y.mul(0.16).add(s.mul(3)))) as N).g, n2 = (texture(air.noise, vec2(t.mul(1.5).sub(air.time.mul(0.7)).add(s.mul(11)), gu.y.mul(0.5))) as N).a

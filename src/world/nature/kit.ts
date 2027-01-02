@@ -121,13 +121,13 @@ export class Copies {
       for (const s of l) { b.expandByPoint(v.set(s.x, s.y, s.z)); big = Math.max(big, s.s); this.data.set([s.x, s.y, s.z, s.s, Math.sin(s.yaw), Math.cos(s.yaw), s.nx, s.nz, s.r, s.tint], i++ * 10) }
       const c = b.getBoundingSphere(new THREE.Sphere()); c.radius += rr * big; this.chunks.push({ c, from, n: l.length, lod: -1, few: thin < 1e9 ? l.filter((s) => s.r < 0.5).length : l.length, far: false })
     }
-    this.to = lods.map((l) => l.to)
+    this.to = lods.map((l) => l.to); const all = new THREE.Sphere().makeEmpty(); for (const q of this.chunks) all.union(q.c); all.radius += 1.5 // what stands together is left out of every picture, the sun's too, that does not reach it
     for (const l of lods) {
       const g = new THREE.InstancedBufferGeometry(); for (const k in l.geo.attributes) g.setAttribute(k, l.geo.attributes[k]); g.setIndex(l.geo.index); g.instanceCount = 0
       const a = new THREE.InstancedInterleavedBuffer(new Float32Array(spots.length * 10), 10) // no DynamicDrawUsage: three sends such a buffer anew for every picture, changed or not
       g.setAttribute('iA', new THREE.InterleavedBufferAttribute(a, 4, 0)); g.setAttribute('iB', new THREE.InterleavedBufferAttribute(a, 4, 4)); g.setAttribute('iC', new THREE.InterleavedBufferAttribute(a, 2, 8))
-      const m = new THREE.Mesh(g, l.mat); m.frustumCulled = false; m.castShadow = !!l.cast; m.receiveShadow = true; m.visible = false; if (lods.length > 2) m.layers.set(l === lods[0] ? NEAR : l === lods[lods.length - 1] ? FAR : MID); this.root.add(m)
-      const twins = (l.also ?? []).map((t) => { const h = new THREE.InstancedBufferGeometry(); for (const k in t.geo.attributes) h.setAttribute(k, t.geo.attributes[k]); for (const k of ['iA', 'iB', 'iC']) h.setAttribute(k, g.getAttribute(k)); h.setIndex(t.geo.index); h.instanceCount = 0; const o = new THREE.Mesh(h, l.mat); o.frustumCulled = false; o.castShadow = t.cast ?? true; o.receiveShadow = true; o.visible = false; o.layers.disableAll(); for (const n of t.on) o.layers.enable(n); o.userData.keep = true; this.root.add(o); return o }); this.meshes.push({ m, g, a, n: 0, twins, has: new Int32Array(this.chunks.length).fill(-1), i: 0, same: -1 })
+      const m = new THREE.Mesh(g, l.mat); g.boundingSphere = all; m.matrixAutoUpdate = false; m.castShadow = !!l.cast; m.receiveShadow = true; m.visible = false; if (lods.length > 2) m.layers.set(l === lods[0] ? NEAR : l === lods[lods.length - 1] ? FAR : MID); this.root.add(m)
+      const twins = (l.also ?? []).map((t) => { const h = new THREE.InstancedBufferGeometry(); for (const k in t.geo.attributes) h.setAttribute(k, t.geo.attributes[k]); for (const k of ['iA', 'iB', 'iC']) h.setAttribute(k, g.getAttribute(k)); h.setIndex(t.geo.index); h.instanceCount = 0; const o = new THREE.Mesh(h, l.mat); h.boundingSphere = all; o.matrixAutoUpdate = false; o.castShadow = t.cast ?? true; o.receiveShadow = true; o.visible = false; o.layers.disableAll(); for (const n of t.on) o.layers.enable(n); o.userData.keep = true; this.root.add(o); return o }); this.meshes.push({ m, g, a, n: 0, twins, has: new Int32Array(this.chunks.length).fill(-1), i: 0, same: -1 })
     }
   }
   private to: number[]; private sph = new THREE.Sphere()
