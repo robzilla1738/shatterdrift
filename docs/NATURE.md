@@ -17,9 +17,10 @@ Units are metres. Masks are `(x, z) => 0..1`. `Area` is `{ x, z, w, d }` (corner
 |---|---|
 | `terrain({ area, height, step = 0.5, paint?, hole?, steep = 0.72 })` | A `Terrain`. `paint(x, z, p)` fills `p.grass, p.dirt, p.moss, p.wet, p.pebble` (0..1, they arrive as 1,0,0,0,0). Rock shows by itself where it is steep. `hole` = no ground there (use it past a cliff's lip). Also `height(x,z)`, `slope`, `grassAt`, `solid(k)`. Later calls make extra ground (far hills: `step: 2`) |
 | `grass({ height = 0.6, density = 1, far? })` | The sward over the land: three draws, no popping, bends under bodies |
-| `scatter(kind, mask, density, area?, { size:[lo,hi], gap, seed, bare })` | `daisy buttercup lupin heather glowflower bell herb seed fern shrub ivy fir`. Only on grassy ground unless `bare` |
+| `scatter(kind, mask, density, area?, { size:[lo,hi], gap, seed, bare })` | `daisy buttercup lupin heather glowflower bell herb seed tuft fern shrub ivy fir`. Only on grassy ground unless `bare` |
 | `plant(kind, spots)` | The same at chosen `new Spot(x, y, z, size, yaw)`. Ivy hangs down from its spot; yaw points away from the wall |
 | `rock(name, x, z, size, yaw, sink, look)` / `rocks(name, spots, look)` | Names: `outcrop0-2` (4 m stepped slabs), `boulder0-3`, `scan0-3`, `tooth0-2` (2 m), `shard0-1` (3 m tall), `slab0-2` (flat stepping stones), `stone0-2` (pebbles; scale 0.1-0.3), `crag0-1` (6 m), `col0-4` (cliff blocks). `look`: `{ moss: 0..1, wet: 0..1, solid }` |
+| `keepOut(x, z, r)` | No plants here. Stones and bones do it by themselves, so **place stones before you scatter plants**. Mossy stones grow their own tufts |
 | `cliff(path, { depth, size, top, shelves, moss, wet, loop, dress })` | A rock face along a lip. **The drop is on your right hand as you walk the path.** Stepped ledges, turf on top, ivy. Returns `{ root, blocks, ledge, hang }` |
 | `bone(points, { r0, r1, block, glyphs: [{ at, len, wide, face }], moss, broken })` | A colossal carved titan rib, horn or finger along a curve |
 | `boneMaterial(moss, glow?)`, `n.stone({ moss, wet, copies, map })` | The same stone for your own meshes (wants `color` = ambient, edge, crack; pass `masks: false` if it has none). `boneMaterial` also wants `gl` and `gt`; fill them with zeros for no signs |
@@ -30,6 +31,8 @@ Units are metres. Masks are `(x, z) => 0..1`. `Area` is `{ x, z, w, d }` (corner
 | `solid()` | `{ ground, surf }` exactly as `MapData` wants: terrain, rocks, cliffs, bones, tree trunks, crystal. `addSolid(geometry, matrix, surf)` adds your own |
 | `tris()` | Triangles shown now, without shadows |
 
+- **Order**: terrain, stones, cliffs and bones, then grass and plants, then water and air.
+- **Cost** at `high`, looking over a whole headland: about 1.9 M triangles and 330 draws with shadows counted once; the first frame draws every shadow map and is dearer. Keep cliffs to what can be seen; `dress: 0` for far ones.
 - **Bending**: `setActor` bodies press the grass and leave a trail. `blast(x, z, radius, force)` sends a ring of wind out (landings, heavy blows); `press(x, z, r, f, dx, dz)` once.
 - **Mood**: `pal` holds the land's colours as uniforms (`pal.leaf`, `pal.tip`, `pal.rockHi` …), `pal.wet` rains on everything, `pal.glow` lights night flowers and the crystal (1 in the hollow).
 - Small things sit on layer 7, so mirrors leave them out; `update` turns it on for your camera. Any other camera that should see grass needs `camera.layers.enable(7)`.

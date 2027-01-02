@@ -123,7 +123,7 @@ def chunks(F, lay, sect, amp, groove, P=None, tilt=(0, 0)):
 def column(F):  # one block of a cliff: tall flat faces, few beds, a flat top for turf
     N, D = ring(F, int(F.rng.integers(6, 8)), 1.14, .42, .05); D = [d * F.rng.uniform(.86, 1.08) for d in D]; N += [np.array([F.rng.uniform(-.1, .1), F.rng.uniform(-.1, .1), 1.])]; D += [2.3]; P = F.warp(.07, .7); b = F.planes(N, D, P, .025) + chunks(F, (.7, 1.9), 4, .1, .075) * np.clip((2.35 - F.P[..., 2]) * 2, .25, 1) + cracks(F, 2, .09, .024)
     M, E = ring(F, 9, 1.1, .5, .11); return np.maximum(smax(b, F.planes(M, [e * F.rng.uniform(1.0, 1.12) for e in E], P, .02), .02) + F.fbm(2.2, 2, 9) * .025 + np.abs(F.noise(3.4, 33)) * .035, -2.3 - F.P[..., 2])
-for i in range(5): sculpt(f'col{i}', (-1.75, -1.75, -2.45), (1.75, 1.75, 2.95), 165, 40 + i, column, tris=(2600, 700, 150))
+for i in range(5): sculpt(f'col{i}', (-1.75, -1.75, -2.45), (1.75, 1.75, 2.95), 165, 40 + i, column, tris=(1700, 430, 84))
 def outcrop(F):  # thick tilted plates, stepped, as in the meadow's foreground
     r = None; n = 5; t = F.rng.uniform(.12, .2), F.rng.uniform(-.1, .1)
     for i in range(n):
