@@ -20,7 +20,7 @@ const P: Record<string, Ink> = {
   steel: [[2.1, 1.95, 1.65], [0.95, 0.72, 0.42], [0.1, 0.07, 0.05], [0.7, 0.5, 0.25]],
   void: [[2.5, 1.7, 3.3], [0.85, 0.18, 1.9], [0.07, 0.008, 0.2], [0.5, 0.1, 1.25]],
   ours: [[1.5, 2.2, 2.8], [0.1, 0.55, 1.6], [0.005, 0.05, 0.24], [0.06, 0.32, 1.1]],
-  theirs: [[2.9, 1.7, 1.3], [1.75, 0.18, 0.09], [0.24, 0.008, 0.012], [1.2, 0.12, 0.06]],
+  theirs: [[2.5, 1.0, 0.85], [1.45, 0.055, 0.075], [0.2, 0.004, 0.012], [1, 0.05, 0.05]],
   heal: [[2.1, 2.9, 1.5], [0.35, 1.3, 0.2], [0.02, 0.17, 0.03], [0.2, 0.8, 0.13]],
   gold: [[3, 2.5, 1.35], [1.5, 0.85, 0.16], [0.22, 0.09, 0.01], [0.95, 0.55, 0.1]],
   dust: [[0.4, 0.35, 0.27], [0.25, 0.215, 0.165], [0.13, 0.11, 0.095], [0.3, 0.27, 0.2]],
@@ -70,7 +70,9 @@ export class Batch {
   /** Room for one that is rewritten every frame, or -1 when full. */
   hold() { if (this.liveN >= this.live) return -1; return (this.o = this.liveN++ * this.stride) }
   flush(t: number) {
-    const b = this.buf, n = this.liveN, s = this.stride; b.clearUpdateRanges(); let any = false
+    const b = this.buf, n = this.liveN, s = this.stride, R = b.updateRanges; let any = false
+    // Ranges are forgotten by the renderer once sent, never here: out of sight they wait, folded into one.
+    if (R.length > 3) { let lo = 1e9, hi = 0; for (const r of R) { lo = Math.min(lo, r.start); hi = Math.max(hi, r.start + r.count) } b.clearUpdateRanges(); b.addUpdateRange(lo, hi - lo) }
     for (let i = n; i < this.liveWas; i++) this.data[i * s + this.lifeAt] = 0
     const l = Math.max(n, this.liveWas); if (l) { b.addUpdateRange(0, l * s); any = true } this.liveWas = n; this.liveN = 0
     if (this.hi >= 0) { b.addUpdateRange(this.lo * s, (this.hi - this.lo + 1) * s); any = true; this.lo = 1e9; this.hi = -1 }

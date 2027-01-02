@@ -16,7 +16,7 @@ export class Chips {
   b: Batch
   constructor(ice: boolean, private scale: () => number) {
     const b = (this.b = new Batch(ice ? splinter() : stone(), 5, ice ? 420 : 700, 32, 7)), A = b.row(0), B = b.row(1), C = b.row(2), D = b.row(3), E = b.row(4), vn = varying(vec3(0, 1, 0)) as N, col = varying(ink(E.x, 1)) as N, hot = varying(ink(E.x, 0)) as N, vg = varying(vec2(0)) as N, kind: CelKind = ice ? 'crystal' : 'stone'
-    const face = fract(sin(vn.dot(vec3(12.3, 45.1, 31.7)).mul(9)).mul(437.5)).mul(0.24).add(0.86), m = new CelMaterial({ kind, colorNode: (ice ? mix(col, hot, 0.25).min(1).mul(0.9) : col).mul(face) }), view = normalize(cameraPosition.sub(positionWorld)), rim = float(1).sub(vn.dot(view).abs())
+    const face = (varying(fract(sin(attribute('normal', 'vec3').dot(vec3(12.3, 45.1, 31.7)).mul(9)).mul(437.5))) as N).mul(0.24).add(0.86), m = new CelMaterial({ kind, colorNode: (ice ? mix(col, hot, 0.25).min(1).mul(0.9) : col).mul(face) }), view = normalize(cameraPosition.sub(positionWorld)), rim = float(1).sub(vn.dot(view).abs())
     ;(m as any).emissiveNode = ice ? col.mul(0.25).add(hot.mul(smoothstep(0.5, 0.95, rim)).mul(0.32)).mul(vg.x) : mix(col, hot, 0.4).mul(vg.x)
     m.maskNode = vg.y.greaterThan(0.5); m.normalNode = T.cameraViewMatrix.transformDirection(normalize(vn)); m.name = ice ? 'fx ice' : 'fx stone'
     // A place born | B speed life | C axis, turns | D size xyz, pull | E hue, floor, when it lands, glow
