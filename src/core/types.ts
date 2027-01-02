@@ -73,6 +73,11 @@ export type Ev =
   | { k: 'zone' | 'zoneEnd' | 'projEnd'; id: number; kind: string; who: number; p: V3 }
   | { k: 'match'; what: MatchEv; team: number; x: number; p?: V3 }
 export type MatchEv = 'count' | 'go' | 'act' | 'goalOpen' | 'goalTaken' | 'goalContested' | 'campDown' | 'titanWakes' | 'titanFalls' | 'cliffBreaks' | 'surge' | 'lead' | 'minute' | 'overtime' | 'end' | 'multiKo' | 'shutdown' | 'firstKo'
+  /** `goalClosed`: a Crown or shrine sleeps again. `kindle`: a well burns and pays thrice for `x` seconds. `elder`: a great golem rises at `p`. `boon`: a squad is blessed, `x` indexes BOONS. `weather`: the sky takes a hand, `x` indexes SKIES, or -1 when it lets go. `titanLeaves`: its service is over. `cliffBreaks` comes twice: `x` 1 when it cracks, 0 when it falls. */
+  | 'goalClosed' | 'kindle' | 'elder' | 'boon' | 'weather' | 'titanLeaves'
+/** What a shrine gives a squad for a while, and what the sky may do to everyone. */
+export const BOONS = ['stone', 'wind', 'storm', 'tide'] as const
+export const SKIES = ['gale', 'storm', 'moontide'] as const
 export type Element = 'stone' | 'ice' | 'bolt' | 'aether' | 'wind' | 'water' | 'fire' | 'steel' | 'void'
 
 /** A place worth fighting over, as the rules see it. */
@@ -84,9 +89,14 @@ export type Match = {
   f: Fighter[]; pads: Pad[]; proj: Proj[]; zones: Zone[]; goals: Goal[]; events: Ev[]
   /** Time runs this fast (slow motion below 1). */
   pace: number; you: number
+  /** Each side's blessing now and its seconds left; the weather at work, its heading and seconds left. */
+  boons?: [{ id: (typeof BOONS)[number]; t: number } | null, { id: (typeof BOONS)[number]; t: number } | null]
+  weather?: { kind: (typeof SKIES)[number]; dir: V3; t: number } | null
+  /** The next thing to happen and the seconds until it does, for the interface. */
+  next?: { what: 'kindle' | 'elder' | 'crown' | 'shrine' | 'weather' | 'titan' | 'cliff' | 'surge' | 'act' | 'relic'; t: number; p?: V3 } | null
 }
 
-/** What a map hands over: the sim needs `ground`, `spots` and limits; the renderer needs `build`. */
+/** What a map hands over. `goals`: three wells; three to five places of kind 'crown', used in turn; two or more of kind 'shrine'; one 'titan', where it wakes (flat, wide, near the middle). What is missing the rules place on `nav` themselves. The sim needs `ground`, `spots` and limits; the renderer needs `build`. */
 export type Rail = { pts: V3[] }
 export type MapData = {
   id: MapId; name: string; sky: string
@@ -98,7 +108,7 @@ export type MapData = {
   blast: { c: V3; r: number; lo: number; hi: number }
   /** Waypoints for bots and the links between them. */
   nav: { p: V3; to: number[] }[]
-  /** Pieces of cliff that fall away in act 3: triangles [from, to) of ground and the scene node that goes with them. */
+  /** Pieces of cliff that fall away in act 3: triangles [from, to) of ground and the scene node that goes with them. `at` is the match clock, in seconds left, at which it falls (between 600 and 0; anything else lets the rules choose). It cracks twelve seconds before: see 'cliffBreaks'. */
   breaks: { id: string; tris: [number, number]; at: number; p: V3 }[]
 }
 /** A view of a map: added to the scene once, then updated each frame. */
