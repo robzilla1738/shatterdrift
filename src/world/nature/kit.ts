@@ -5,22 +5,8 @@ import { T, type N } from '../../render/tsl'
 import { air, sway, cloudLight } from '../../render/air'
 import type { Quality } from '../../core/types'
 const { Fn, attribute, cos, float, mix, normalMap, normalWorldGeometry, positionGeometry, positionLocal, positionViewDirection, positionWorld, cameraPosition, renderGroup, sin, smoothstep, texture, uniform, vec2, vec3, vec4, transformNormalToView, faceDirection, varying } = T
-export type Area = { x: number; z: number; w: number; d: number }
-export type Mask = (x: number, z: number) => number
-
-// ---------- chance and noise on the processor ----------
-export const rng = (seed: number) => { let s = (seed * 2654435761) >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
-const cell = (i: number, j: number) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 }
-/** Smooth noise, 0..1, one lump per unit. */
-export function noise2(x: number, z: number) { const i = Math.floor(x), j = Math.floor(z), a = x - i, b = z - j, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b), u = cell(i, j), v = cell(i, j + 1); return (u + (cell(i + 1, j) - u) * p) * (1 - q) + (v + (cell(i + 1, j + 1) - v) * p) * q }
-export function fbm2(x: number, z: number, o = 4) { let r = 0, a = 0.5, n = 0; for (let k = 0; k < o; k++, a *= 0.5) { r += a * noise2(x + k * 17.3, z - k * 9.7); n += a; x *= 2.03; z *= 2.03 } return r / n }
-export const sstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-/** Distance from a point to a path on the ground, and how far along it (0..1). */
-export function pathDist(x: number, z: number, pts: readonly { x: number; z: number }[]) {
-  let best = 1e9, at = 0; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(x - a.x - dx * t, z - a.z - dz * t); if (d < best) { best = d; at = (i + t) / (pts.length - 1) } }
-  return { d: best, t: at }
-}
+import { fbm2, lerp, noise2, pathDist, rng, Spot, sstep, type Area, type Mask } from './chance'
+export { fbm2, lerp, noise2, pathDist, rng, Spot, sstep, type Area, type Mask }
 
 // ---------- quality ----------
 export type Level = { grass: number; grassFar: number; plants: number; plantFar: number; treeNear: number; treeMid: number; rockNear: number; reflect: number; motes: number; mist: number; triplanar: boolean; shadowPlants: boolean }
@@ -99,7 +85,6 @@ export const placeDir = (n: N) => { const r = vec3(n.x.mul(iB.y).add(n.z.mul(iB.
 export const worldNormal = (n: N) => T.cameraViewMatrix.transformDirection(n)
 export { sway, cloudLight, air }
 
-export class Spot { constructor(public x: number, public y: number, public z: number, public s: number, public yaw: number, public nx = 0, public nz = 0, public r = 0, public tint = 0) {} }
 type Chunk = { c: THREE.Sphere; from: number; n: number; lod: number }
 /** Copies of a few shapes, sorted in chunks; each chunk picks a level of detail or vanishes. Buffers change only when the seen set does. */
 export class Copies {

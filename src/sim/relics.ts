@@ -20,7 +20,7 @@ export const RELICS: Relic[] = [
 ]
 export const relicOf = (id: string) => RELICS.find((r) => r.id === id)!
 export const MAX_LEVEL = 10
-export const xpNeed = (level: number) => 70 + 35 * level
+export const xpNeed = (level: number) => 110 + 58 * level
 
 /** Works out what level, relics and boons make of a body. Call after changing any of them. */
 export function refit(f: Body) {
@@ -40,6 +40,7 @@ export function refit(f: Body) {
     case 'engine': q.surge = 0.6; break
   }
   if (f.boon) for (const k in f.boon) { const v = (f.boon as any)[k]; (q as any)[k] = typeof v === 'number' ? (k === 'mass' || k === 'extra' || k === 'leech' || k === 'thorns' || k === 'techHeal' ? (q as any)[k] + v : (q as any)[k] * v) : v }
+  if (f.x.light) q.grav *= 0.7
   for (const k of ['q', 'e', 'r', 'shift', 'alt'] as const) f.cdMax[k] = moveOf(f.kind, k).cd * q.haste
   f.cdMax.relic = 45
 }

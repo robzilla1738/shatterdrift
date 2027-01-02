@@ -146,6 +146,10 @@ export class Sound {
       case 'titanWakes': this.score.cue(key + 'Titan'); this.mix.play('titan_wake', e.p ? { p: e.p } : {}); this.mix.duck('music', 6, 3, 1); this.say('titanWakes', 9); this.heat = 1; return
       case 'titanFalls': this.say('titanFalls', 8); if (e.team === 0 || e.team === 1) this.say(ours ? 'titanOurs' : 'titanTheirs', 7); return
       case 'cliffBreaks': this.mix.play(e.x === 1 ? 'cliff_crack' : 'cliff_fall', e.p ? { p: e.p } : {}); if (e.x !== 1) this.mix.play('cliff_crack', e.p ? { p: e.p } : {}); this.mix.duck('music', 6, 1.5, 1); this.say('cliff', 7); return
+      case 'kindle': case 'boon': this.mix.play('offer', { gain: 0.7 }); return
+      case 'elder': this.mix.play('titan_wake', { ...(e.p ? { p: e.p } : {}), gain: 0.5 }); return
+      case 'weather': if (e.x >= 0) this.mix.play('thunder', { gain: 0.9 }); return
+      case 'titanLeaves': this.mix.play('cliff_fall', e.p ? { p: e.p } : {}); return
       case 'surge': this.mix.play('bell', { gain: 1.2 }); this.score.cue(key + 'Act'); this.say('surge', 10); return
       case 'lead': this.mix.play(ours ? 'gain' : 'loss'); this.say(e.team < 0 ? 'tie' : ours ? 'lead' : 'behind', 2); return
       case 'minute': if (e.x === 10 || e.x === 5 || e.x === 1) { if (e.x !== 10) this.mix.play('bell'); this.say(e.x === 1 ? 'minute' : e.x === 5 ? 'five' : 'ten', e.x === 1 ? 9 : 4) } return

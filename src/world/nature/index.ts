@@ -15,6 +15,7 @@ export { pal, fbm2, noise2, pathDist, sstep, lerp, rng, Spot, LEVELS } from './k
 export type { Area, Mask } from './kit'
 export type { PlantKind } from './plants'
 export { brook } from './water'
+export { cliffSpots } from './cliff'
 export { boneMaterial } from './cliff'
 export { stoneMaterial, Terrain, Grass }
 
@@ -66,9 +67,13 @@ export class Nature {
   rock(name: string, x: number, z: number, size = 1, yaw = 0, sink = 0.15, o: StoneOpts & { solid?: boolean } = {}) { return this.rocks(name, [new Spot(x, this.land.height(x, z) - sink * size, z, size, yaw)], o) }
   /** A rock face along a lip (the drop on the right hand of the walk), stepped, with turfed ledges and hanging ivy. */
   cliff(path: readonly { x: number; z: number }[], o: CliffOpts = {}) {
-    const lip = o.top ?? ((x: number, z: number) => this.land.height(x, z)), c = cliffSpots(path, o, lip), look = { moss: o.moss ?? 0.62, wet: o.wet ?? 0, solid: (o.solid ?? true) && ((s: Spot) => s.y + 4.7 * s.s > lip(s.x, s.z) - 9) }, root = new THREE.Group(), all = c.blocks.map((b, i) => (b.length ? this.rocks(`col${i}`, b, look) : null)), dress = o.dress ?? 0.7, r = rng(o.seed ?? 8)
-    for (const a of all) if (a) root.add(a.root); this.root.add(root); const pick = (l: Spot[], k: number) => l.filter(() => r() < k)
-    if (dress) { const e = pick(c.ledge, dress); this.plant('tuft', c.ledge.flatMap((s) => Array.from({ length: 7 }, () => { const a = r() * 6.28, d = r() * 1.0 * (o.size ?? 1.25); return new Spot(s.x + Math.cos(a) * d, s.y, s.z + Math.sin(a) * d, 0.8 + r() * 0.8, a * 3, 0, 0, r(), r()) }))); this.plant('seed', e.filter((_, i) => i % 2 === 0)); this.plant('herb', e.map((s) => new Spot(s.x, s.y, s.z, s.s * 1.5, s.yaw, 0, 0, s.r, s.tint))); this.plant('heather', e.filter((_, i) => i % 5 === 1)); this.plant('ivy', pick(c.hang, dress * 0.6)) } return { root, ...c }
+    const lip = o.top ?? ((x: number, z: number) => this.land.height(x, z)), c = cliffSpots(path, o, lip); return { root: this.face([c], { ...o, solid: (o.solid ?? true) && ((s: Spot) => s.y + 4.7 * s.s > lip(s.x, s.z) - 9) }), ...c }
+  }
+  /** Many cliffs (from `cliffSpots`) in one set of draws. `kinds` fewer than 5 saves draws for small pieces. */
+  face(cs: ReturnType<typeof cliffSpots>[], o: { moss?: number; wet?: number; size?: number; dress?: number; seed?: number; kinds?: number; solid?: boolean | ((s: Spot) => boolean) } = {}) {
+    const root = new THREE.Group(), K = o.kinds ?? 5, sets: Spot[][] = Array.from({ length: K }, () => []), r = rng(o.seed ?? 8), dress = o.dress ?? 0.7, pick = (l: Spot[], k: number) => l.filter(() => r() < k), ledge = cs.flatMap((c) => c.ledge), add = (x: { root: THREE.Object3D }) => root.add(x.root)
+    for (const c of cs) c.blocks.forEach((b, i) => sets[i % K].push(...b)); sets.forEach((b, i) => b.length && add(this.rocks(`col${i}`, b, { moss: o.moss ?? 0.62, wet: o.wet ?? 0, solid: o.solid ?? false }))); this.root.add(root)
+    if (dress) { const e = pick(ledge, dress); add(this.plant('tuft', ledge.flatMap((s) => Array.from({ length: 7 }, () => { const a = r() * 6.28, d = r() * (o.size ?? 1.25); return new Spot(s.x + Math.cos(a) * d, s.y, s.z + Math.sin(a) * d, 0.8 + r() * 0.8, a * 3, 0, 0, r(), r()) })))); add(this.plant('seed', e.filter((_, i) => i % 2 === 0))); add(this.plant('herb', e.map((s) => new Spot(s.x, s.y, s.z, s.s * 1.5, s.yaw, 0, 0, s.r, s.tint)))); add(this.plant('heather', e.filter((_, i) => i % 5 === 1))); add(this.plant('ivy', pick(cs.flatMap((c) => c.hang), dress * 0.6))) } return root
   }
   /** A carved titan rib or horn along a curve. */
   bone(pts: THREE.Vector3[], o: BoneOpts) { const b = titanBone(pts, o); this.root.add(b.mesh); this.addSolid(b.solid); for (const p of pts) if (p.y < this.land.height(p.x, p.z) + o.r0) this.keepOut(p.x, p.z, o.r0 * 0.9); return b.mesh }

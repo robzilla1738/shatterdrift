@@ -23,8 +23,9 @@ const rt = (name: string, o: THREE.RenderTargetOptions = {}) => { const t = new 
 const pass = (name: string, node: N) => { const m = new THREE.NodeMaterial(); m.name = name; m.fragmentNode = node; m.depthTest = m.depthWrite = false; m.fog = false; m.lights = false; return m }
 
 export class Engine {
+  /** The camera of the last frame. */ camera: THREE.Camera | null = null
   readonly backend: 'webgpu' | 'webgl2'; quality: Quality; level: Level
-  /** Real size of the 3D picture against the canvas; moves by itself while `auto`. */ scale = 1; auto = true
+  /** Real size of the 3D picture against the canvas; moves by itself while `auto`. */ scale = 1; auto = true; /** The player's own wish for more or fewer pixels; call `resize` after changing it. */ sharp = 1
   readonly lens: Lens = { impact: 0, lines: 0, hurt: 0, drain: 0, blur: 0, focus: 5, fade: 0, at: new THREE.Vector2(0.5, 0.5) }
   grade: Grade = { ...PRESETS.crest.grade }; sky: Sky | null = null
   /** Triangles and draws of the last frame. */ stats = { tris: 0, draws: 0, ms: 16 }
@@ -45,7 +46,7 @@ export class Engine {
   }
   setQuality(q: Quality) { this.quality = q; const L = (this.level = LEVELS[q]); this.scale = L.scale; this.cap = 1; this.scene3.dispose(); this.scene3.samples = L.samples; this.build(); this.resize(this.w, this.h) }
   /** Call with the canvas's size in CSS pixels; picks the real pixel count itself. */
-  resize(w: number, h: number, dpr = globalThis.devicePixelRatio ?? 1) { this.w = Math.max(1, w); this.h = Math.max(1, h); this.renderer.setPixelRatio(Math.min(dpr, this.level.dpr)); this.renderer.setSize(this.w, this.h, false); this.fit() }
+  resize(w: number, h: number, dpr = globalThis.devicePixelRatio ?? 1) { this.w = Math.max(1, w); this.h = Math.max(1, h); this.renderer.setPixelRatio(Math.min(dpr, this.level.dpr) * this.sharp); this.renderer.setSize(this.w, this.h, false); this.fit() }
   private fit() {
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(8, Math.round(s.x * this.scale)), h = Math.max(8, Math.round(s.y * this.scale)); this.scene3.setSize(w, h); this.u.texel.value.set(1 / w, 1 / h); this.u.sharp.value = this.scale < 0.95 ? 0.45 : 0.22
     const H = (n: number, x: number) => Math.max(1, Math.round(x / n)); this.aoT.setSize(H(2, w), H(2, h)); this.aoB.setSize(H(2, w), H(2, h)); this.shT.setSize(H(4, w), H(4, h)); this.dofT.setSize(H(2, w), H(2, h)); this.down.forEach((t, i) => t.setSize(H(2 << i, w), H(2 << i, h))); this.up.forEach((t, i) => t.setSize(H(2 << i, w), H(2 << i, h)))
@@ -128,7 +129,7 @@ export class Engine {
   setSky(s: Sky | null) { this.sky = s; if (s) this.grade = { ...s.grade } }
   private q(m: THREE.NodeMaterial, t: THREE.RenderTarget | null) { quad.material = m; this.renderer.setRenderTarget(t); quad.render(this.renderer) }
   /** One finished picture. `dt` drives wind, lens and the automatic resolution; pass 0 to redraw the same moment. */
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number) {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number) { this.camera = camera;
     const r = this.renderer, u = this.u, g = this.grade, L = this.level, l = this.lens; r.info.reset(); tickAir(dt); if (dt > 0) this.adapt(dt)
     l.impact = l.impact < 0.01 ? 0 : l.impact * Math.exp(-dt * 11); l.lines = l.lines < 0.01 ? 0 : l.lines * Math.exp(-dt * 7)
     camera.updateMatrixWorld(); this.sky?.update(camera, dt)

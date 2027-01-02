@@ -13,7 +13,9 @@ export class Shape {
   }
   build() { const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(this.pos, 3)); g.setIndex(this.idx); g.computeVertexNormals(); return g }
 }
-export function flatMap(half = 44): MapData {
+/** The same floor with everything a whole war asks for: places for the Crown, shrines, the Titan's bed and two ledges that break away. */
+export function warMap(): MapData { return flatMap(44, true) }
+export function flatMap(half = 44, war = false): MapData {
   const s = new Shape(), N = 11, c = (half * 2) / N
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x = -half + i * c, z = -half + j * c; s.quad(v3(x, 0, z + c), v3(x + c, 0, z + c), v3(x + c, 0, z), v3(x, 0, z), 0) }
   for (const [x, z, w, d] of [[0, half, half, 0], [0, -half, half, 0], [half, 0, 0, half], [-half, 0, 0, half]]) s.quad(v3(x - w, 0, z - d), v3(x + w, 0, z + d), v3(x + w, -7, z + d), v3(x - w, -7, z - d), 1)
@@ -26,11 +28,13 @@ export function flatMap(half = 44): MapData {
   const rail: V3[] = []; for (let k = 0; k <= 24; k++) { const a = k / 24 * Math.PI; rail.push(v3(Math.cos(a) * 34, 2.2 + Math.sin(a) * 4, -6 - Math.sin(a) * 28)) }
   const nav: MapData['nav'] = [], at = (i: number, j: number) => i * 5 + j
   for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { const to: number[] = []; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (i + a >= 0 && i + a < 5 && j + b >= 0 && j + b < 5) to.push(at(i + a, j + b)); nav.push({ p: v3((i - 2) * 15, 0, (j - 2) * 15), to }) }
+  const breaks: MapData['breaks'] = []
+  if (war) for (const z of [0, 1]) { const g = z ? -1 : 1, from = s.idx.length / 3; s.block(g * (half + 7.02), -3, g * -4, 7, 3, 8); breaks.push({ id: 'ledge' + z, tris: [from, s.idx.length / 3], at: z ? 290 : 400, p: v3(g * (half + 7), 0, g * -4) }); nav.push({ p: v3(g * (half + 6), 0, g * -4), to: [z ? at(0, 2) : at(4, 2)] }); nav[z ? at(0, 2) : at(4, 2)].to.push(nav.length - 1) }
   return {
     id: 'range', name: 'Proving Floor', sky: 'day', ground: s.build(), surf: Uint8Array.from(s.surf),
     spawns: [-1, 0, 1].flatMap((k) => [{ team: 0, p: v3(-34, 0.05, k * 4 + 6), yaw: Math.PI / 2 }, { team: 1, p: v3(34, 0.05, k * 4 - 6), yaw: -Math.PI / 2 }]),
-    goals: [{ id: 'A', kind: 'well', p: v3(-16, 0, 26), r: 5, value: 1 }, { id: 'B', kind: 'well', p: v3(0, 0, 0), r: 5, value: 1 }, { id: 'C', kind: 'well', p: v3(16, 0, -32), r: 5, value: 1 }],
+    goals: [{ id: 'A', kind: 'well', p: v3(-16, 0, 26), r: 5, value: 1 }, { id: 'B', kind: 'well', p: v3(0, 0, 0), r: 5, value: 1 }, { id: 'C', kind: 'well', p: v3(16, 0, -32), r: 5, value: 1 }, ...(war ? ([[-30, 2], [30, -2], [0, -18], [0, 17]] as const).map(([x, z], k) => ({ id: 'crown' + k, kind: 'crown' as const, p: v3(x, 0, z), r: 5, value: 1 })).concat([[-34, 34], [34, -34]].map(([x, z], k) => ({ id: 'shrine' + k, kind: 'shrine' as never, p: v3(x, 0, z), r: 3.5, value: 1 })), [{ id: 'titan', kind: 'titan' as never, p: v3(0, 0, 0), r: 12, value: 40 }]) : [])],
     camps: [{ p: v3(30, 0, 32), yaw: Math.PI, n: 1 }, { p: v3(-30, 0, -34), yaw: 0, n: 1 }], rails: [{ pts: rail }], geysers: [{ p: v3(32, 0, 14), v: v3(0, 23, 0), r: 1.8 }, { p: v3(-32, 0, 24), v: v3(0, 23, 0), r: 1.8 }],
-    blast: { c: v3(), r: half + 34, lo: -28, hi: 60 }, nav, breaks: [],
+    blast: { c: v3(), r: half + 34, lo: -28, hi: 60 }, nav, breaks,
   }
 }

@@ -223,6 +223,7 @@ function stick(m: Sim, f: Body, before: V3, free: boolean) {
 }
 function land(m: Sim, f: Body, before: V3, free: boolean) {
   const hard = bump.fhard
+  if (f.doom > 0 && f.doom < 138) return fall(m, f, 'broken') // The last flight ends where it comes down.
   if (!free) {
     if (f.flying && f.tech <= 7 && f.stun > 0 && f.stance !== 'stun' && f.doom === 0) { // Caught the ground well: up at once.
       const go = m.pads[f.idx].go; f.stun = 0; f.flying = false; f.safe = 12; f.act = 'tech'; f.actT = 0; f.tech = 99; set(f.v, go.x * 9, 0, go.z * 9); f.grounded = true; refresh(f); pose(f, 'ground'); mend(f, f.mods.techHeal * f.hpMax * 0.5); tell(m, { k: 'tech', who: f.id, p: own(f.p), d: own(f.n), mag: 0.5 }); return

@@ -49,14 +49,14 @@ export const refresh = (f: Body) => { f.jumps = 1 + f.mods.extra; f.dodges = f.m
 export const endAct = (f: Body) => { if (f.act === 'basic' || f.act === 'knee') f.chainT = 0; f.act = ''; f.actT = 0; f.landed = 0 }
 
 /** How much each can take. The bar shows a share of it, and launches go by that share. */
-export const VIGOUR: Partial<Record<Kind, number>> = { wren: 90, vane: 96, bastion: 155, sera: 98, kael: 120 }
+export const VIGOUR: Partial<Record<Kind, number>> = { wren: 88, vane: 96, bastion: 172, sera: 98, kael: 138 }
 const cds = () => ({ q: 0, e: 0, r: 0, shift: 0, alt: 0, relic: 0 })
 export function makeBody(id: number, kind: Kind, team: number, name: string, bot: boolean, tier: Tier, hp = VIGOUR[kind] ?? 100): Body {
   return {
     id, kind, team, bot, tier, name, p: v3(), v: v3(), yaw: 0, aim: v3(0, 0, 1), at: v3(0, 0, 20), stance: 'ground', stanceT: 0, grounded: false, n: v3(0, 1, 0), hp, hpMax: hp, broken: false, energy: 100,
     act: '', actT: 0, seq: 0, dir: v3(0, 0, 1), cd: cds(), cdMax: cds(), ult: 0, stop: 0, stun: 0, mag: 0, combo: 0, level: 1, xp: 0, relics: [], shards: 0, hook: null, carrying: '',
     kos: 0, falls: 0, assists: 0, rescues: 0, dealt: 0, streak: 0, score: 0, backT: 0, safe: 0, offer: null,
-    x: { charge: 0, stacks: 0, chill: 0, frozen: -5, slow: 0, haste: 0, armor: 0, heavy: 0, over: 0, arcs: 0, hot: 0, run: 0 },
+    x: { charge: 0, stacks: 0, chill: 0, frozen: -5, slow: 0, haste: 0, armor: 0, heavy: 0, over: 0, arcs: 0, hot: 0, run: 0, light: 0 },
     mods: plain(), boon: null, want: 0, wantT: 99, press: 99, coyote: 0, jumpT: 99, cut: false, jumps: 1, dodges: 1, hops: 0, glide: 1, flying: false, spiked: false,
     launch: v3(), cling: 0, wall: v3(), wallV: v3(), wallT: 99, tech: 99, landT: 99, chainT: 99, airT: 0, foot: 0, age: 0, drive: false, from: v3(), power: 0, done: 0, struck: 0, landed: 0,
     hookLen: 0, hookWho: -1, latched: false, by: -1, byT: 99, byWhat: '', aid: -1, aidT: 99, shatterAt: 120, comboT: 9, stale: new Array(20).fill(0), rail: 0, railS: 0, railDir: 1,

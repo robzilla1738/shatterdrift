@@ -64,6 +64,6 @@ export const HERO_INFO: Record<Hero, { title: string; line: string; role: string
   sera: { title: 'The Tide Dancer', line: 'Never where the blow lands; always where it sends you.', role: 'Control and flight' },
   kael: { title: 'The Ember Fist', line: 'One more step in. Always one more step in.', role: 'Close combat' },
 }
-export const RUN: Record<Kind, number> = { wren: 8.7, vane: 9.4, bastion: 7.5, sera: 8.4, kael: 8.9, golem: 4.4, titan: 2.8 }
+export const RUN: Record<Kind, number> = { wren: 8.7, vane: 9.4, bastion: 7.7, sera: 8.4, kael: 9.2, golem: 4.4, titan: 2.8 }
 /** How hard each pushes itself about in the air. */
 export const AIR: Record<Kind, number> = { wren: 31, vane: 34, bastion: 22, sera: 31, kael: 30, golem: 8, titan: 4 }
