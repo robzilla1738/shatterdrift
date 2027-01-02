@@ -15,7 +15,7 @@ const plan = (h: Hero): Step[] => [
   { say: HERO[h].basic[0], sub: HERO[h].basic[1], keys: ['basic'], done: (c) => { c.tick(c.saw('hit', (e) => e.who === c.f.id)); return c.n / 4 } },
   art(h, 'alt', 'alt'), art(h, 'q', 'q'), art(h, 'e', 'e'), art(h, 'shift', 'shift'),
   { say: HERO[h].r[0], sub: HERO[h].r[1] + ' It fills as you fight; here it is full.', keys: ['r'], begin: (f) => { f.ult = 1 }, help: (f) => { f.ult = 1 }, done: once('fire', () => (e) => e.what === 'r') },
-  { say: 'Now send one over the edge', sub: 'The green bar is how steady a body stands. The emptier it is, the farther they fly. Wear one down, then hit hard.', keys: ['basic', 'q'], help: (f) => { f.energy = Math.max(f.energy, 60) }, done: once('ko') },
+  { say: 'Now send one over the edge', sub: 'The bar over a head is how steady a body stands. The emptier it is, the farther they fly. Wear one down, then hit hard.', keys: ['basic', 'q'], help: (f) => { f.energy = Math.max(f.energy, 60) }, done: once('ko') },
 ]
 export class Lessons {
   private card: HTMLElement; private i = -1; private list: Step[]; private n = 0; private far = 0; private wait = 1.2; private t = 0; private evs: Ev[] = []

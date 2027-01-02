@@ -24,7 +24,8 @@ const CREST: Partial<Record<Shot, Frame>> = {
 const HOLLOW: Partial<Record<Shot, Frame>> = {
   title: { at: [-2.6, 12.5], yaw: Math.PI - 0.01, cam: [-0.5, 1.75, -3.9], to: [-2.4, 2.35, 3], fov: 52, blur: 0 },
   select: { at: [-9, 13], yaw: -0.12, cam: [0.75, 1.1, 5.3], to: [0, 0.84, 0], fov: 27, blur: 0.7 },
-  results: { at: [-9, 13], yaw: -0.14, cam: [0.5, 0.5, 6.4], to: [0, 1.3, 0], fov: 38, blur: 0.35, row: true },
+  // level ground, wide enough for three, with the moon, the star and the hands behind
+  results: { at: [7, 23.5], yaw: 0.11, cam: [0.5, 0.95, 6.4], to: [0, 1.25, 0], fov: 38, blur: 0.35, row: true },
 }
 export const SHOTS: Partial<Record<MapId, Partial<Record<Shot, Frame>>>> = { crest: CREST, range: CREST, hollow: HOLLOW }
 const V = new THREE.Vector3(), L = new THREE.Vector3(), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt)
