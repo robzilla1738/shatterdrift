@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { T, type N } from '../../render/tsl'
-import { air, cloudLight, LeafMaterial, meadow, pal, rng, turf, worldNormal, type Level } from './kit'
+import { air, cloudLight, LeafMaterial, meadow, pal, poolLight, rng, turf, worldNormal, type Level } from './kit'
 import { gust, sway } from '../../render/air'
 import { bendAt } from './bend'
 import type { Terrain } from './terrain'
@@ -33,7 +33,7 @@ export class Grass {
   private material(tiles: N, K: number, lod: number, d: { near: number; mid: number; low: number; a: number; b: number; far: number; tall: number }) {
     const m = new LeafMaterial({ side: THREE.DoubleSide, roughness: 0.62, metalness: 0 }), ba = attribute('ba', 'vec4') as N, bo = attribute('bo', 'vec2') as N; m.name = 'grass' + lod
     const vCol = T.property('vec3', 'gCol') as N, vN = T.property('vec3', 'gN') as N
-    const col = varying(vec3(0), 'vGrassCol') as N, nor = varying(vec3(0, 1, 0), 'vGrassNor') as N, thr = varying(vec3(0), 'vGrassThr') as N
+    const col = varying(vec3(0), 'vGrassCol') as N, nor = varying(vec3(0, 1, 0), 'vGrassNor') as N, thr = varying(vec3(0), 'vGrassThr') as N, lit = varying(vec3(0), 'vGrassLit') as N
     m.positionNode = Fn(() => {
       const i = instanceIndex.mod(uint(K)).toVar(), tile = tiles.element(instanceIndex.div(uint(K))).toVar(), fi = float(i).add(1)
       // Evenly strewn points; any first part of the list is even too, which is how the far rings thin out.
@@ -53,9 +53,9 @@ export class Grass {
       q.y.mulAssign(down.oneMinus()); q.xz.addAssign(b.xy.mul(t.mul(hh).mul(1.0))); q.addAssign(sway(base, t.mul(t).mul(hh).mul(1.25)).mul(b.z.oneMinus()))
       const shine = g.mul(0.5).mul(air.wind.clamp(0, 1.5)).mul(t), tt = t.mul(0.94).add(h2.sub(0.5).mul(0.2).mul(t))
       const c = turf(xz, tt, md).mul(ba.y.mul(0.5).add(0.72)).mul(lump.mul(0.3).add(0.82)).mul(shine.mul(0.45).add(1)); col.assign(mix(c, turf(xz, float(0.34), md), smoothstep(d.far * 0.35, d.far, dist).mul(0.55)).mul(mix(mix(mix(float(0.62), float(0.2), smoothstep(0.1, 0.42, hh)), float(1), smoothstep(0, 0.85, t)), float(0.9), smoothstep(d.b * 0.5, d.far * 0.8, dist)).mul(b.z.mul(-0.2).add(1))))
-      nor.assign(gn.mul(1.0).add(vec3(dir.x, 0, dir.y).mul(t.mul(0.5))).add(vec3(side.x, 0, side.y).mul(T.sign(positionGeometry.x).mul(0.22)))); thr.assign(vec3(t, g, on)); return base.add(q)
+      nor.assign(gn.mul(1.0).add(vec3(dir.x, 0, dir.y).mul(t.mul(0.5))).add(vec3(side.x, 0, side.y).mul(T.sign(positionGeometry.x).mul(0.22)))); thr.assign(vec3(t, g, on)); lit.assign(poolLight(base.add(q), true)); return base.add(q)
     })() as N
-    m.colorNode = col; m.normalNode = worldNormal(normalize(nor)); m.through = mix(pal.tip, pal.lush.mul(2), 0.25).mul(thr.x).mul(1.5); m.wrap = 0.7; m.roughnessNode = mix(float(0.9), float(0.66), thr.x); return m
+    m.colorNode = col; m.emissiveNode = col.mul(lit); m.normalNode = worldNormal(normalize(nor)); m.through = mix(pal.tip, pal.lush.mul(2), 0.25).mul(thr.x).mul(1.5); m.wrap = 0.7; m.roughnessNode = mix(float(0.9), float(0.66), thr.x); return m
   }
   update(eye: THREE.Vector3, fr: THREE.Frustum) {
     const A = this.land.area, R = this.rings, far = R[2].to; for (const r of R) r.n = 0; this.order.length = 0
