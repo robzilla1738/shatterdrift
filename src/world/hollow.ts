@@ -30,10 +30,10 @@ const night = () => {
 export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality): Promise<MapView> {
   const [n, sky] = await Promise.all([makeNature(quality), makeSky('hollow', e.renderer, { quality })]), back = night(), data = hollowData(), root = new THREE.Group(), base = import.meta.env.BASE_URL; root.name = 'moonhollow'; root.add(n.root)
   sky.apply(scene); e.setSky(sky); await Promise.all([loadStones(base + 'world/hand.glb'), loadStones(base + 'world/crystal.glb')]); mirrored('hand', 'hand_r')
-  const rich = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1, path = [{ x: 0, z: -11 }, { x: -1.6, z: -17 }, { x: 0.8, z: -23 }, { x: -0.3, z: -30 }, { x: 0, z: -36 }]
+  n.q = { ...n.q, rockNear: n.q.rockNear * 0.7 }; const rich = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1, path = [{ x: 0, z: -11 }, { x: -1.6, z: -17 }, { x: 0.8, z: -23 }, { x: -0.3, z: -30 }, { x: 0, z: -36 }]
   const land = n.terrain({ area: NEAR, height: seen, step: 0.5, steep: 0.7, hole: (x, z) => firm(x, z) < -2.6 && ravine(x, z) > 2.6, paint: (x, z, p) => {
     stream.paint(x, z, p); const d = firm(x, z), w = ravine(x, z); p.moss = Math.max(p.moss, sstep(0.5, 0.75, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.8, sstep(9, 3, hyp(x, z + 38)) * 0.6); p.grass *= sstep(0.25, 1.4, d)
-    p.dirt = Math.max(p.dirt, sstep(1.5, 0.5, pathDist(x, z, path).d + (noise2(x * 0.7, z * 0.7) - 0.5) * 1.1) * 0.95); for (const g of GOALS) if (g.kind !== 'titan') { const q = hyp(x - g.x, z - g.z); p.grass *= 1 - 0.72 * sstep(g.r + 0.9, g.r - 0.2, q); p.dirt = Math.max(p.dirt, sstep(g.r + 0.4, g.r - 1.6, q + (noise2(x * 0.6, z * 0.6) - 0.5) * 2.2) * 0.45) } if (w < 2) p.dirt = Math.max(p.dirt, sstep(2.5, 0, w) * 0.35)
+    p.dirt = Math.max(p.dirt, sstep(1.5, 0.5, pathDist(x, z, path).d + (noise2(x * 0.7, z * 0.7) - 0.5) * 1.1) * 0.95); for (const g of GOALS) if (g.kind !== 'titan') { const q = hyp(x - g.x, z - g.z); p.grass *= 1 - 0.4 * sstep(g.r + 0.9, g.r - 0.2, q); p.dirt = Math.max(p.dirt, sstep(g.r + 0.4, g.r - 1.6, q + (noise2(x * 0.6, z * 0.6) - 0.5) * 2.2) * 0.45) } if (w < 2) p.dirt = Math.max(p.dirt, sstep(2.5, 0, w) * 0.35)
   } }, false)
   const FAR = { x: -170, z: -210, w: 340, d: 290 }; n.terrain({ area: FAR, height: seen, step: 2.5, steep: 0.72, far: true, hole: (x, z) => (x > NEAR.x + 1 && x < NEAR.x + NEAR.w - 3 && z > NEAR.z + 1 && z < NEAR.z + NEAR.d - 3) || (ravine(x, z) > 6 && z > -140) }, false)
 
