@@ -11,6 +11,6 @@ const flat = { data: async () => (await import('../sim/testmap')).flatMap(), vie
 /** To add a place: a module of its own with `data` and `view`, imported lazily here. */
 export const MAPS: Record<MapId, MapMaker> = {
   crest: { data: async () => ({ ...(await flat.data()), id: 'crest', name: "Titan's Crest" }), view: flat.view },
-  hollow: { data: async () => ({ ...(await flat.data()), id: 'hollow', name: 'Moonhollow' }), view: flat.view },
+  hollow: { data: async () => (await import('./hollow_land')).hollowData(), view: async (e, s, q) => (await import('./hollow')).hollowView(e, s, q) },
   range: flat,
 }

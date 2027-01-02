@@ -22,7 +22,7 @@ const decode = (v: N) => { const q = v.mul(v).min(0.985); return q.div(float(1).
 const moonFace = Fn(([q]: N) => {
   const r = length(q).toVar(), px = length(vec2(dFdx(q.x), dFdy(q.y))).max(0.002).toVar(), z = float(1).sub(r.mul(r)).max(0).sqrt(), n = vec3(q, z)
   const a = (texture(air.noise, q.mul(0.23).add(0.31)).level(0) as N).toVar(), b = (texture(air.noise, q.mul(0.61).add(0.7)).level(0) as N).toVar()
-  const lit = n.dot(vec3(-0.9, -0.24, -0.02).normalize()).add(a.b.sub(0.5).mul(0.3)).toVar()
+  const lit = n.dot(vec3(-0.9, -0.26, -0.40).normalize()).add(a.b.sub(0.5).mul(0.3)).toVar()
   const jag = a.g.sub(0.5).mul(0.5).add(a.a.sub(0.5).mul(0.42)).add(b.a.sub(0.5).mul(0.2)), bite = smoothstep(px.mul(-1), px, q.x.mul(0.92).add(q.y.mul(0.2)).add(jag).add(0.16)).oneMinus()
   const maria = smoothstep(0.42, 0.68, a.r.mul(0.6).add(a.g.mul(0.4))).mul(0.35), pit = smoothstep(0.5, 0.8, b.b).mul(0.25), day = smoothstep(-0.02, 0.5, lit).pow(0.6)
   const rim = smoothstep(0.22, 0.0, q.x.mul(0.92).add(q.y.mul(0.2)).add(jag).add(0.16).negate()).mul(0.5)
@@ -72,7 +72,8 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
       c.addAssign(vec3(0.16, 0.24, 0.4).mul(sd.max(0).pow(10).mul(0.18).add(sd.max(0).pow(90).mul(0.5)))) // its halo
       const st = stars(d, float(46), float(0.72)).add(stars(d, float(95), float(0.8)).mul(0.55)), m = moonFace(q.clamp(-2, 2)).mul(smoothstep(0, 0.1, sd)).toVar(), disc = smoothstep(1.04, 1, length(q)).mul(smoothstep(0, 0.1, sd))
       c.addAssign(st.mul(smoothstep(0.02, 0.3, d.y)).mul(disc.oneMinus()).mul(forEnv.oneMinus())); c.assign(mix(c, m.rgb.add(c.mul(0.5)), m.a))
-      c.assign(c.mul(s.a.oneMinus()).add(s.rgb.mul(smoothstep(0.0, 0.07, d.y))))
+      const clear = smoothstep(0.7, 2.4, length(q)).mul(0.9).add(0.1).oneMinus().mul(smoothstep(0, 0.1, sd)).oneMinus().toVar() // no bank lies across the moon
+      c.assign(c.mul(s.a.mul(clear).oneMinus()).add(s.rgb.mul(clear).mul(smoothstep(0.0, 0.07, d.y))))
     }
     const low = smoothstep(0.02, -0.25, d.y).mul(forEnv); return vec4(mix(c, vec3(air.groundColor).mul(night ? 0.5 : 0.55), low), 1)
   })()

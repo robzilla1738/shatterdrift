@@ -1,0 +1,97 @@
+// Moonhollow as it is seen: a ravine under a broken moon, two stone hands holding a star over the gulf. hollow_land.ts has its shape and rules.
+import * as THREE from 'three/webgpu'
+import type { MapView, Match, Quality, V3 } from '../core/types'
+import type { Engine } from '../render/engine'
+import { air } from '../render/air'
+import { makeSky } from '../render/sky'
+import { makeNature, fbm2, lerp, loadStones, noise2, pal, pathDist, rng, sstep, Spot } from './nature/index'
+import { dressing } from './dressing'
+import { crystalMaterial, makeFall, makeStar, mirrored, rootBundle, rootMaterial, still } from './hollow_parts'
+import { stoneMaterial } from './nature/stone'
+import { CRYSTAL, GOALS, CAMPS, HANDS, PIECES, ROOTS, ROOT_R, SLABS, SPAWNS, STACKS, STONES, firm, ground, hollowData, landY, lips, loose, room, spotOf, stream, turfY } from './hollow_land'
+
+const hyp = Math.hypot, NEAR = { x: -58, z: -58, w: 116, d: 114 }
+// ---------- the ravine beyond the fight ----------
+/** Walls of the whole ravine, past the arena too: wide in the middle, shut in the far north. */
+const ravine = (x: number, z: number) => { const t = sstep(-36, -56, z); if (t <= 0) return room(x, z); const a = Math.abs(x), w = 46 + 15 * sstep(-48, -78, z) - 12 * sstep(-92, -120, z) + (noise2(x * 0.02 + 5, z * 0.05 + (x < 0 ? 40 : 3)) - 0.5) * 22, far = Math.min(w - a, z + 128 + (noise2(x * 0.035 + 2, 7) - 0.5) * 26) + (fbm2(x * 0.11, z * 0.11, 2) - 0.5) * 7; return lerp(room(x, z), far, t) }
+/** How high the walls stand: great shelves, tallest in the west. */
+const rim = (x: number, z: number) => { const b = fbm2(x * 0.021 + 8, z * 0.021, 2), w = sstep(10, 46, -x) * sstep(24, -8, z), s = 13 + b * 13 + w * 15 + sstep(8, 46, x) * sstep(20, -20, z) * 4 - sstep(-70, -120, z) * 9 * (1 - w * 0.6), st = 5.5, q = s / st, i = Math.floor(q); return (i + sstep(0.35, 0.65, q - i)) * st + (fbm2(x * 0.08, z * 0.08, 2) - 0.5) * 2.4 }
+const seen = (x: number, z: number) => {
+  let d = ground(x, z), j = -9; for (const p of PIECES) j = Math.max(j, loose(p, x, z)); if (j > -3) d = Math.max(firm(x, z), -9) + 0.65; const w = ravine(x, z)
+  let h = z > -56 ? turfY(x, z) : 0; if (z < -42) d = Math.min(d, firm(x, z)); if (d < 0.1) h -= 30 * sstep(0.1, -2, d); if (w < -0.3) h = lerp(h, rim(x, z) + Math.min(-w, 40) * 0.16, sstep(-0.3, -2.2, w)); return h
+}
+const night = () => {
+  const k: [keyof typeof pal, number, number, number][] = [['root', 0.008, 0.020, 0.010], ['leaf', 0.030, 0.072, 0.026], ['tip', 0.092, 0.168, 0.060], ['dry', 0.125, 0.150, 0.066], ['lush', 0.016, 0.058, 0.028], ['moss', 0.030, 0.050, 0.014], ['mossHi', 0.088, 0.120, 0.034], ['rockLo', 0.020, 0.024, 0.033], ['rockHi', 0.235, 0.255, 0.300], ['rockTint', 0.125, 0.132, 0.150], ['dirtLo', 0.024, 0.021, 0.019], ['dirtHi', 0.120, 0.104, 0.086], ['fir', 0.50, 0.66, 0.62]], was = k.map(([n]) => pal[n].value.clone()), glow = pal.glow.value, sheen = pal.sheen.value
+  for (const [n, r, g, b] of k) pal[n].value.setRGB(r, g, b); pal.glow.value = 1; pal.sheen.value = 0.14; return () => { k.forEach(([n], i) => pal[n].value.copy(was[i])); pal.glow.value = glow; pal.sheen.value = sheen }
+}
+
+export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality): Promise<MapView> {
+  const [n, sky] = await Promise.all([makeNature(quality), makeSky('hollow', e.renderer, { quality })]), back = night(), data = hollowData(), root = new THREE.Group(), base = import.meta.env.BASE_URL; root.name = 'moonhollow'; root.add(n.root)
+  sky.apply(scene); e.setSky(sky); await Promise.all([loadStones(base + 'world/hand.glb'), loadStones(base + 'world/crystal.glb')]); mirrored('hand', 'hand_r')
+  const rich = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1, path = [{ x: 0, z: -11 }, { x: -1.6, z: -17 }, { x: 0.8, z: -23 }, { x: -0.3, z: -30 }, { x: 0, z: -36 }]
+  const land = n.terrain({ area: NEAR, height: seen, step: 0.5, steep: 0.7, hole: (x, z) => firm(x, z) < -2.6 && ravine(x, z) > 2.6, paint: (x, z, p) => {
+    stream.paint(x, z, p); const d = firm(x, z), w = ravine(x, z); p.moss = Math.max(p.moss, sstep(0.5, 0.75, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.8, sstep(9, 3, hyp(x, z + 38)) * 0.6); p.grass *= sstep(0.25, 1.4, d)
+    p.dirt = Math.max(p.dirt, sstep(1.5, 0.5, pathDist(x, z, path).d + (noise2(x * 0.7, z * 0.7) - 0.5) * 1.1) * 0.95); for (const g of GOALS) if (g.kind !== 'titan') p.dirt = Math.max(p.dirt, sstep(g.r + 0.4, g.r - 1.6, hyp(x - g.x, z - g.z) + (noise2(x * 0.6, z * 0.6) - 0.5) * 2.2) * 0.45); if (w < 2) p.dirt = Math.max(p.dirt, sstep(2.5, 0, w) * 0.35)
+  } }, false)
+  const FAR = { x: -170, z: -210, w: 340, d: 290 }; n.terrain({ area: FAR, height: seen, step: 2.5, steep: 0.72, far: true, hole: (x, z) => (x > NEAR.x + 1 && x < NEAR.x + NEAR.w - 3 && z > NEAR.z + 1 && z < NEAR.z + NEAR.d - 3) || (ravine(x, z) > 6 && z > -140) }, false)
+
+  // Rock: lips of the gulf, walls of the ravine, and the great far faces.
+  const wallsN = lips((x, z) => -ravine(x, z), 0.9, { x: -58, z: -46, w: 116, d: 102 }, 1), gulf = lips(firm, -0.15, { x: -50, z: -50, w: 100, d: 82 }, 1).map((l) => l.filter((p) => ravine(p.x, p.z) > -1.5)).filter((l) => l.length > 3)
+  for (const l of gulf) n.cliff(l, { depth: 15, size: 1.22, wet: 0.4, moss: 0.62, shelves: 0.62, top: (x, z) => turfY(x, z) + 0.03, solid: false, dress: 0.6 * rich })
+  for (const l of wallsN) for (const [lo, hi, depth] of [[-24, 99, 0], [-99, -22, 44]]) { let run: V3[] = []; const go = () => { if (run.length > 3) n.cliff(run, { depth: depth || 24, size: 2.15, wet: 0.25, moss: 0.58, shelves: 0.55, top: (x, z) => rim(x, z) - 0.1, solid: false, dress: 0.55 * rich, seed: 5 }); run = [] }; for (const p of l) if (p.z >= lo && p.z <= hi) run.push({ x: p.x, y: 0, z: p.z }); else go(); go() }
+  const back0 = lips((x, z) => -ravine(x, z), 1.5, { x: -110, z: -165, w: 220, d: 125 }, 2.5); for (const l of back0) { const q = l.filter((p) => p.z < -42); if (q.length > 3) n.cliff(q, { depth: 44, size: 3.3, wet: 0.2, moss: 0.55, shelves: 0.75, top: (x, z) => rim(x, z) - 0.1, solid: false, dress: 0, seed: 9 }) }
+  // Buttresses break the walls: great torn blocks leaning out of them at every height.
+  { const R = rng(52), by: Record<string, Spot[]> = {}; for (const l of [...wallsN, ...back0.map((l) => l.filter((p) => p.z < -46))]) { let gone = 6; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], L = hyp(b.x - a.x, b.z - a.z); gone += L; if (gone < 9 + R() * 11) continue; gone = 0; const far = b.z < -46, k = ['outcrop0', 'crag1', 'outcrop2', 'outcrop1'][(R() * 4) | 0], s = (far ? 5.5 : 3.1) + R() * (far ? 4 : 2.2), ox = -(b.z - a.z) / L, oz = (b.x - a.x) / L, u = 0.4 - (k === 'crag1' ? 1.7 : 2.05) * s, x = b.x + ox * u, z = b.z + oz * u, y0 = far || z < -26 ? -14 + R() * 20 : turfY(b.x, b.z) - 1 + (R() < 0.45 ? R() * 7 : 0); (by[k] ??= []).push(new Spot(x, y0, z, s, R() * 6.283, (R() - 0.5) * 0.16, (R() - 0.5) * 0.16, R(), R())) } }
+    for (const k in by) n.rocks(k, by[k], { moss: 0.6, wet: 0.2, solid: false }) }
+  // Stones of the place, by kind and look.
+  const sets = new Map<string, { n: string; moss: number; wet: number; l: Spot[] }>(); for (const s of [...STONES, ...SLABS]) { const k = `${s.n}|${s.moss ?? 0.6}|${s.wet ?? 0}`, g = sets.get(k) ?? { n: s.n, moss: s.moss ?? 0.6, wet: s.wet ?? 0, l: [] }; g.l.push(spotOf(s)); sets.set(k, g) }
+  for (const g of sets.values()) n.rocks(g.n, g.l, { moss: g.moss, wet: g.wet, solid: false })
+  for (const s of STACKS) n.cliff(Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * -6.2832; return { x: s.x + Math.cos(a) * s.r * 0.55, z: s.z + Math.sin(a) * s.r * 0.55 } }), { depth: 16, size: 0.95, loop: true, wet: 0.4, shelves: 0.3, top: () => s.y + 0.05, solid: false, dress: 0.5 })
+  // Wet slabs and cobbles along the banks.
+  { const R = rng(31), sl: Spot[][] = [[], [], []], st: Spot[][] = [[], [], []]; for (let i = 0; i < 900; i++) { const x = -15 + R() * 30, z = -11 + R() * 55, d = stream.edge(x, z), k = R(), y = turfY(x, z); if (ground(x, z) < 0.5) continue; if (d > -0.5 && d < 0.5 && k < 0.34) sl[i % 3].push(new Spot(x, y - 0.13, z, 0.28 + R() * 0.55, R() * 6.28, 0, 0, R(), R())); else if (d > -1.6 && d < 0.8 && k < 0.8) st[i % 3].push(new Spot(x, y - 0.05, z, 0.1 + R() ** 3 * 0.34, R() * 6.28, 0, 0, R(), R())) }
+    sl.forEach((l, i) => n.rocks(`slab${i}`, l, { wet: 0.95, moss: 0.34, solid: false })); st.forEach((l, i) => n.rocks(`stone${i}`, l, { wet: 0.9, moss: 0.3, solid: false })) }
+
+  // The hands and their star.
+  const M = new THREE.Matrix4(), hs = stoneMaterial({ moss: 0.66, scale: 0.34, lift: 0.1 }), hy = turfY(HANDS.x, HANDS.z); hs.shadowSide = THREE.DoubleSide
+  root.add(still('hand', hs, M.makeScale(HANDS.s, HANDS.s, HANDS.s).setPosition(-HANDS.x, hy, HANDS.z), [34, 80])); root.add(still('hand_r', hs, M.makeScale(HANDS.s, HANDS.s, HANDS.s).setPosition(HANDS.x, hy, HANDS.z), [34, 80])); for (const s of [-1, 1]) n.keepOut(s * HANDS.x, HANDS.z, 2.9)
+  const star = makeStar(HANDS.star); root.add(star.root)
+  const cm = crystalMaterial(), cy = turfY(CRYSTAL.x, CRYSTAL.z); root.add(still('crystal', cm, M.makeRotationY(CRYSTAL.yaw).setPosition(CRYSTAL.x, cy - 0.1, CRYSTAL.z), [30, 70])); n.keepOut(CRYSTAL.x, CRYSTAL.z, 3.9)
+  const cl = new THREE.PointLight(0x46ff8a, 26, 15, 1.8); cl.position.set(CRYSTAL.x - 2.5, cy + 2.2, CRYSTAL.z + 5); root.add(cl)
+  const rm = rootMaterial(), roots: THREE.BufferGeometry[] = ROOTS.map((l, i) => rootBundle(l, ROOT_R, 4 + i)); for (const g of roots) { const m = new THREE.Mesh(g, rm); m.castShadow = m.receiveShadow = true; root.add(m) }
+  // Thin falls feeding the stream and leaving it.
+  const falls = [makeFall({ x: 0.3, y: rim(0.3, 46) + 0.4, z: 44.6 }, 3.2, rim(0.3, 46) - 1.1, Math.PI, 0.8), ...[-1, 1].map((s) => makeFall({ x: s * 11.5, y: -0.2, z: -9.6 }, 4.2, 22, s < 0 ? Math.PI + 0.75 : Math.PI - 0.75, 1.1)), makeFall({ x: -58, y: rim(-64, -74) - 2, z: -76 }, 4, 50, 0.9, 1.5)]; for (const f of falls) root.add(f)
+
+  n.grass({ height: 0.6 })
+  n.water({ area: { x: -16, z: -12, w: 32, d: 58 }, level: stream.level, where: (x, z) => (stream.edge(x, z) < 1 && ground(x, z) > -0.4 ? 1 : 0), step: 0.35, flow: stream.flow, mirrorY: 0.02, calm: 0.55 })
+  // Growing things.
+  const A = { x: -46, z: -50, w: 92, d: 96 }, dry = (m: (x: number, z: number) => number) => (x: number, z: number) => (ravine(x, z) > 1 && ground(x, z) > 0.5 ? m(x, z) * sstep(0.5, 1.2, stream.edge(x, z)) : 0), patch = (f: number, o: number, a: number, b: number) => dry((x, z) => sstep(a, b, fbm2(x * f + o, z * f - o, 2))), open = (x: number, z: number) => GOALS.every((g) => hyp(x - g.x, z - g.z) > g.r + 0.6) && CAMPS.every((g) => hyp(x - g.x, z - g.z) > 5) && SPAWNS.every(([a, b]) => hyp(Math.abs(x) - a, z - b) > 3)
+  n.scatter('glowflower', patch(0.25, 3, 0.52, 0.64), 0.62, A); n.scatter('bell', patch(0.22, 13, 0.54, 0.68), 0.62, A); n.scatter('daisy', patch(0.22, 23, 0.58, 0.7), 0.45, A); n.scatter('herb', patch(0.3, 41, 0.45, 0.7), 0.9, A); n.scatter('seed', patch(0.2, 51, 0.52, 0.72), 0.4, A)
+  const nook = dry((x, z) => Math.max(sstep(7, 2.5, ravine(x, z)), sstep(3.4, 1.2, stream.edge(x, z)) * 0.8, sstep(3, 1, ground(x, z)) * 0.5) * (open(x, z) ? 1 : 0)); n.scatter('fern', nook, 0.3, A, { size: [0.85, 1.55], gap: 0.85 })
+  n.scatter('fir', (x, z) => (open(x, z) && ground(x, z) > 3 ? sstep(6.5, 3.2, ravine(x, z)) * (ravine(x, z) > 2.2 ? 1 : 0) * (z > -24 ? 1 : 0) * sstep(8, 14, Math.abs(x)) : 0), 0.07, A, { size: [0.75, 1.45], gap: 3.1, seed: 12 })
+  const crown = { x: -110, z: -165, w: 220, d: 235 }, up = n.spots((x, z) => sstep(-3.2, -6, ravine(x, z)) * sstep(-34, -14, ravine(x, z)) * (0.35 + 0.65 * sstep(0.4, 0.6, fbm2(x * 0.05, z * 0.05, 2))), 0.034, crown, { size: [0.9, 1.9], gap: 3.4, bare: true, seed: 77 }).filter((s) => s.x > -108); for (const s of up) s.y = seen(s.x, s.z) - 0.3; n.plant('fir', up)
+
+  // Loose pieces: each its own ground and rock, ready to go.
+  const pieces = PIECES.map((p, i) => {
+    const g = new THREE.Group(), keep = n.root.children.length, L = 2 * p.r + 5, t = n.terrain({ area: { x: p.x - L / 2, z: p.z - L / 2, w: L, d: L }, step: 0.5, steep: 0.7, height: (x, z) => turfY(x, z) + 0.02 - 30 * sstep(-0.55, -2.4, loose(p, x, z)), hole: (x, z) => loose(p, x, z) < -2.2, paint: (x, z, q) => { q.grass = sstep(0.1, 1, loose(p, x, z)); q.moss = sstep(0.5, 0.75, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.8 } }, false); n.grass({ height: 0.6 }, t)
+    for (const l of lips((x, z) => loose(p, x, z), -0.2, { x: p.x - 10, z: p.z - 10, w: 20, d: 20 }, 1)) n.cliff([...l.slice(0, -1)], { depth: 11, size: 1.15, loop: true, wet: 0.4, shelves: 0.45, top: (x, z) => turfY(x, z), solid: false, dress: 0, seed: i + 20 })
+    for (const c of n.root.children.slice(keep)) g.add(c); g.position.set(p.x, 0, p.z); for (const c of g.children) c.position.set(-p.x, 0, -p.z); root.add(g); return { g, v: 0, t: 0, s: 0, side: p.x < 0 ? 1 : -1 }
+  })
+
+  n.mist((x, z) => (ravine(x, z) > 2 ? sstep(1, -5, firm(x, z)) * 0.9 + 0.05 : 0), 0.022, { x: -55, z: -118, w: 110, d: 158 }, { size: [9, 20], strength: 0.42, color: 0x8ea6c8 }); n.motes('firefly', 130); n.motes('pollen', 110)
+  const dress = dressing(data, (x, z) => turfY(x, z), { glow: 0.62, moss: 0.66 }); root.add(dress.root); star.set(1)
+    return {
+    root, update(t, dt, _eye, m) {
+      star.set(1 + Math.sin(t * 0.9) * 0.05 + Math.sin(t * 2.3) * 0.03); dress.update(t, dt, m); fallDown(pieces, m, t, dt)
+      if (e.camera) n.update(e.camera, t, dt)
+    },
+    dispose() { back(); n.dispose(); dress.dispose(); sky.dispose?.(); for (const g of roots) g.dispose(); for (const f of falls) f.geometry.dispose(); for (const m of [hs, cm, rm]) m.dispose() },
+  }
+}
+type Piece = { g: THREE.Group; v: number; t: number; s: number; side: number }
+/** They shudder while they crack, then tip over and go. */
+function fallDown(l: Piece[], m: Match | null, t: number, dt: number) {
+  const gone = (m as any)?.rules?.acts?.gone as number[] | undefined; for (let k = 0; k < l.length; k++) {
+    const p = l[k], s = gone?.[k] ?? 0; if (s < p.s) { p.v = p.t = 0; p.g.visible = true; p.g.position.y = 0; p.g.rotation.set(0, 0, 0) } p.s = s; if (!s || !p.g.visible) continue; p.t += dt
+    if (s === 1) { const a = Math.min(1, p.t / 10) * 0.012; p.g.rotation.set(Math.sin(t * 31) * a * 0.5, 0, Math.sin(t * 37 + k) * a * 0.6); p.g.position.y = -Math.min(0.12, p.t * 0.01) } else { p.v += 17 * dt; p.g.position.y -= p.v * dt; p.g.rotation.x -= dt * 0.16 * Math.min(1, p.t); p.g.rotation.z += dt * 0.12 * p.side; if (p.g.position.y < -60) p.g.visible = false }
+  }
+}

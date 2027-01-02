@@ -128,7 +128,10 @@ export class Engine {
   setSky(s: Sky | null) { this.sky = s; if (s) this.grade = { ...s.grade } }
   private q(m: THREE.NodeMaterial, t: THREE.RenderTarget | null) { quad.material = m; this.renderer.setRenderTarget(t); quad.render(this.renderer) }
   /** One finished picture. `dt` drives wind, lens and the automatic resolution; pass 0 to redraw the same moment. */
+  /** The camera last drawn with: places cull what they strew by it. */
+  camera: THREE.PerspectiveCamera | null = null
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number) {
+    this.camera = camera
     const r = this.renderer, u = this.u, g = this.grade, L = this.level, l = this.lens; r.info.reset(); tickAir(dt); if (dt > 0) this.adapt(dt)
     l.impact = l.impact < 0.01 ? 0 : l.impact * Math.exp(-dt * 11); l.lines = l.lines < 0.01 ? 0 : l.lines * Math.exp(-dt * 7)
     camera.updateMatrixWorld(); this.sky?.update(camera, dt)

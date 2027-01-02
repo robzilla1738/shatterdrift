@@ -47,6 +47,7 @@ export const pal = {
   root: col(0.030, 0.058, 0.010), leaf: col(0.104, 0.146, 0.018), tip: col(0.285, 0.325, 0.066), dry: col(0.370, 0.315, 0.110), lush: col(0.064, 0.118, 0.020),
   moss: col(0.070, 0.092, 0.014), mossHi: col(0.165, 0.185, 0.034), rockLo: col(0.052, 0.050, 0.050), rockHi: col(0.440, 0.405, 0.345), rockTint: col(0.275, 0.228, 0.155), dirtLo: col(0.055, 0.040, 0.024), dirtHi: col(0.270, 0.205, 0.125), fir: col(0.98, 0.9, 0.78),
   /** Rain on everything, 0..1. */ wet: uniform(0).setGroup(renderGroup) as N,
+  /** How much leaves and blades shine: 1 by day; less under a hard moon, or they look frosted. */ sheen: uniform(1).setGroup(renderGroup) as N,
   /** How strongly night flowers burn. */ glow: uniform(0).setGroup(renderGroup) as N,
 }
 /** Broad colour change over the meadow: x = dry, y = lush, z = light patches. Grass and ground both read it, so they agree. */
@@ -67,8 +68,9 @@ class LeafLight extends THREE.PhysicalLightingModel {
   direct(d: any, b: any) {
     const L = d.lightDirection, back = positionViewDirection.dot(L.negate()).max(0).pow(3).mul(1.5).add(0.22), soft = (T.normalView as N).dot(L).negate().add(this.wrap).div(1 + this.wrap).clamp()
     d.reflectedLight.directDiffuse.addAssign(this.through.mul(d.lightColor).mul(back).mul(soft).mul(0.32))
-    super.direct(d, b)
+    const was = d.reflectedLight.directSpecular.toVar(); super.direct(d, b); d.reflectedLight.directSpecular.assign(mix(was, d.reflectedLight.directSpecular, pal.sheen))
   }
+  indirect(b: any) { super.indirect(b); b.context.reflectedLight.indirectSpecular.mulAssign(pal.sheen) }
 }
 /** A standard material whose thin parts glow when the sun is behind them. `through` is the colour of that light. */
 export class LeafMaterial extends THREE.MeshStandardNodeMaterial {
