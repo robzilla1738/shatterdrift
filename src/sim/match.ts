@@ -1,4 +1,5 @@
 // Putting it together: a match is made here and moves on one sixtieth of a second at a time.
+import { unpin } from './pinned'
 import { B, HEROES, TICK, type Hero, type MapData, type Match, type ModeId, type Tier } from '../core/types'
 import { apart, bounds, frozen, move } from './body'
 import { beastMind } from './beasts'
@@ -44,6 +45,7 @@ export function tickMatch(match: Match) {
     kit(m, f)
     if (living(f) && f.stop === 0) move(m, f)
     if (living(f)) bounds(m, f)
+    if (living(f) && hero(f)) unpin(m, f)
   }
   shots(m); fields(m); apart(m); rulesAfter(m)
   for (const p of m.pads) p.hit = 0
