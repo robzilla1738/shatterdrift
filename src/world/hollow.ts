@@ -32,7 +32,7 @@ const seen = (x: number, z: number) => {
 /** How the ravine's stone is broken (see `hewn.webp`). */
 const HEWN = { map: 'hewn', scale: 0.36 } as const
 const night = () => {
-  const k: [keyof typeof pal, number, number, number][] = [['root', 0.008, 0.019, 0.009], ['leaf', 0.036, 0.084, 0.028], ['tip', 0.135, 0.232, 0.092], ['dry', 0.150, 0.172, 0.090], ['lush', 0.026, 0.086, 0.034], ['moss', 0.034, 0.060, 0.018], ['mossHi', 0.092, 0.140, 0.042], ['rockLo', 0.018, 0.020, 0.024], ['rockHi', 0.300, 0.316, 0.340], ['rockTint', 0.125, 0.135, 0.145], ['dirtLo', 0.030, 0.028, 0.026], ['dirtHi', 0.100, 0.096, 0.084], ['fir', 0.62, 0.80, 0.62], ['frond', 0.38, 0.64, 0.46], ['carved', 0.62, 0.66, 0.66]], was = k.map(([n]) => pal[n].value.clone()), glow = pal.glow.value, sheen = pal.sheen.value, fill = pal.firFill.value
+  const k: [keyof typeof pal, number, number, number][] = [['root', 0.008, 0.019, 0.009], ['leaf', 0.036, 0.084, 0.028], ['tip', 0.135, 0.232, 0.092], ['dry', 0.150, 0.172, 0.090], ['lush', 0.026, 0.086, 0.034], ['moss', 0.034, 0.060, 0.018], ['mossHi', 0.092, 0.140, 0.042], ['rockLo', 0.018, 0.020, 0.024], ['rockHi', 0.300, 0.316, 0.340], ['rockTint', 0.125, 0.135, 0.145], ['dirtLo', 0.030, 0.028, 0.026], ['dirtHi', 0.100, 0.096, 0.084], ['fir', 0.62, 0.80, 0.62], ['frond', 0.32, 0.50, 0.36], ['carved', 0.62, 0.66, 0.66]], was = k.map(([n]) => pal[n].value.clone()), glow = pal.glow.value, sheen = pal.sheen.value, fill = pal.firFill.value
   for (const [n, r, g, b] of k) pal[n].value.setRGB(r, g, b); pal.glow.value = 1; pal.sheen.value = 0.14; pal.firFill.value = 0.5; return () => { k.forEach(([n], i) => pal[n].value.copy(was[i])); pal.glow.value = glow; pal.sheen.value = sheen; pal.firFill.value = fill }
 }
 
@@ -58,10 +58,10 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   { const R = rng(8), tuft = ledges.flatMap((s) => Array.from({ length: R() < 0.4 ? 3 : 0 }, () => new Spot(s.x + (R() - 0.5), s.y - 0.1, s.z + (R() - 0.5), 0.8 + R() * 0.9, R() * 6, 0, 0, R(), R()))); n.plant('tuft', tuft); n.plant('fern', ledges.filter(() => R() < 0.09).map((s) => new Spot(s.x, s.y - 0.1, s.z, 0.9 + R() * 0.5, R() * 6, 0, 0, R(), R()))); n.plant('ivy', brows.filter((s) => R() < (noise2(s.x * 0.16 + 5, s.z * 0.16 + s.y * 0.08) > 0.53 ? 0.6 : 0.02)).map((s) => new Spot(s.x, s.y, s.z, 1.2 + R() ** 2 * 1.9, s.yaw + (R() - 0.5) * 0.5, 0, 0, R(), R()))) }
   const crown = { x: -110, z: -165, w: 220, d: 235 }, up = n.spots((x, z) => sstep(-3.2, -6, ravine(x, z)) * sstep(-34, -14, ravine(x, z)) * (0.35 + 0.65 * sstep(0.4, 0.6, fbm2(x * 0.05, z * 0.05, 2))), 0.034, crown, { size: [0.9, 1.9], gap: 3.4, bare: true, seed: 77 }).filter((s) => s.x > -108); for (const s of up) s.y = seen(s.x, s.z) - 0.3; n.plant('fir', up)
   // Stones of the place, by kind and look.
-  const sets = new Map<string, { n: string; moss: number; wet: number; l: Spot[] }>(); for (const s of [...STONES, ...SLABS]) { const k = `${s.n}|${s.moss ?? 0.6}|${s.wet ?? 0}`, g = sets.get(k) ?? { n: s.n, moss: s.moss ?? 0.6, wet: s.wet ?? 0, l: [] }; g.l.push(spotOf(s)); sets.set(k, g) }
-  for (const g of sets.values()) n.rocks(g.n, g.l, { ...HEWN, moss: g.moss, wet: Math.max(g.wet, 0.6), solid: false })
+  const sets = new Map<string, { moss: number; l: Spot[] }>(); for (const t of STONES) { const g = sets.get(t.n) ?? { moss: t.moss ?? 0.66, l: [] }; g.l.push(spotOf(t)); sets.set(t.n, g) } // one look a shape, so each is one draw
+  for (const [k, g] of sets) n.rocks(k, g.l, { ...HEWN, moss: g.moss, wet: 0.6, solid: false })
   // Wet slabs and cobbles along the banks.
-  { const R = rng(31), sl: Spot[][] = [[], [], []], st: Spot[][] = [[], [], []]; for (let i = 0; i < 900; i++) { const x = -15 + R() * 30, z = -11 + R() * 55, d = stream.edge(x, z), k = R(), y = turfY(x, z); if (ground(x, z) < 0.5) continue; if (d > -0.5 && d < 0.5 && k < 0.34) sl[i % 3].push(new Spot(x, y - 0.13, z, 0.28 + R() * 0.55, R() * 6.28, 0, 0, R(), R())); else if (d > -1.6 && d < 0.8 && k < 0.8) st[i % 3].push(new Spot(x, y - 0.05, z, 0.1 + R() ** 3 * 0.34, R() * 6.28, 0, 0, R(), R())) }
+  { const R = rng(31), sl: Spot[][] = [0, 1, 2].map((i) => SLABS.filter((q) => q.n === `slab${i}`).map((q) => spotOf(q))), st: Spot[][] = [[], [], []]; for (let i = 0; i < 900; i++) { const x = -15 + R() * 30, z = -11 + R() * 55, d = stream.edge(x, z), k = R(), y = turfY(x, z); if (ground(x, z) < 0.5) continue; if (d > -0.5 && d < 0.5 && k < 0.34) sl[i % 3].push(new Spot(x, y - 0.13, z, 0.28 + R() * 0.55, R() * 6.28, 0, 0, R(), R())); else if (d > -1.6 && d < 0.8 && k < 0.8) st[i % 3].push(new Spot(x, y - 0.05, z, 0.1 + R() ** 3 * 0.34, R() * 6.28, 0, 0, R(), R())) }
     sl.forEach((l, i) => n.rocks(`slab${i}`, l, { ...HEWN, wet: 0.95, moss: 0.34, solid: false })); st.forEach((l, i) => n.rocks(`stone${i}`, l, { wet: 0.9, moss: 0.3, solid: false })) }
 
   // The hands and their star.
@@ -86,7 +86,7 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   shine('mushroom', dry((x, z) => (open(x, z) ? Math.max(sstep(4.5, 1.8, ravine(x, z)), sstep(2.6, 1.3, ground(x, z)) * 0.5, sstep(2.2, 0.9, stream.edge(x, z)) * 0.5) * sstep(0.56, 0.68, noise2(x * 0.3 + 9, z * 0.3)) : 0)), 0.5, [0.9, 2.1])
   n.scatter('fir', (x, z) => (open(x, z) && ground(x, z) > 3 ? sstep(6.5, 3.2, ravine(x, z)) * (ravine(x, z) > 2.2 ? 1 : 0) * (z > -24 ? 1 : 0) * (SPAWNS.every(([a, b]) => pathDist(Math.abs(x), z, [{ x: a + 4, z: b + 3 }, { x: a * 0.62, z: b * 0.55 }]).d > 4.5) ? 1 : 0) * sstep(8, 14, Math.abs(x)) * (CARVINGS.some((c) => hyp(x - c.x * 0.93, z - c.z * 0.93) < c.r + 1.6) ? 0 : 1) : 0), 0.07, A, { size: [0.75, 1.45], gap: 3.1, seed: 12 })
 
-  lit.push({ x: CRYSTAL.x, y: cy + 0.8, z: CRYSTAL.z, r: 10, c: [0.15, 1.5, 0.55] }); for (const k of [-1, 1]) lit.push({ x: k * 40, y: turfY(k * 40, 23) + 0.3, z: 23, r: 11, c: [0.62, 0.66, 0.50] }) // a pale ground where each squad arrives: dark figures stand out on it
+  lit.push({ x: CRYSTAL.x, y: cy + 0.8, z: CRYSTAL.z, r: 10, c: [0.15, 1.5, 0.55] }); for (const k of [-1, 1]) lit.push({ x: k * 40, y: turfY(k * 40, 23) + 0.3, z: 23, r: 14, c: [1.55, 1.62, 1.28] }) // a pale ground where each squad arrives: dark figures stand out on it
   const dark = paintPools(lit, NEAR, turfY)
 
   // Loose pieces: each its own ground and rock, ready to go.
