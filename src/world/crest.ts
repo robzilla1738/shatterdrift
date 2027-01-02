@@ -5,15 +5,17 @@ import type { Engine } from '../render/engine'
 import { makeSky } from '../render/sky'
 import { T, type N } from '../render/tsl'
 import { air } from '../render/air'
-import { BREAKS, CAMPS, GOALS, blocks, broken, cliffs, crestData, cuts, firs, geysers, height, inland, lying, rangeData, ribs, rillAt, rills, stones } from './crest_plan'
+import { BREAKS, CAMPS, GOALS, SLIDES, STANDS, wellTurn, blocks, broken, cliffs, crestData, cuts, firs, geysers, height, inland, lying, rangeData, ribs, rillAt, rills, stones } from './crest_plan'
 import { curve } from './land'
 import { at, joinNear, laid, ruin } from './masonry'
-import { dressing } from './dressing'
+import { TEAL, dressing, type Flag } from './dressing'
+import { Props } from './props'
 import { Spot, Terrain, boneMaterial, fbm2, lerp, makeNature, noise2, pathDist, rng, sstep } from './nature'
 const { Fn, attribute, cameraPosition, float, mix, normalize, positionWorld, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } = T
 export const SUN_AZ = 0.95
 const PATHS: [number, number][][] = [[[0, 76], [1.5, 62], [-1, 50], [1.5, 40], [-0.5, 28], [0.5, 12], [-0.5, -12], [0.5, -28], [-1.5, -40], [1, -50], [-1.5, -62], [0, -76]], [[0, 41], [-14, 36], [-27, 24], [-38, 19], [-45, 6], [-45, -8], [-45, -22], [-37, -30]], [[0, -41], [14, -36], [27, -24], [38, -19], [45, -6], [45, 8], [45, 22], [37, 30]], [[1, 38], [14, 31], [25, 28], [36, 31]], [[-1, -38], [-14, -31], [-25, -28], [-36, -31]], [[20, -8], [29, -2], [45, 0], [57, -2]], [[-20, 8], [-29, 2], [-45, 0], [-57, 2]]]
 const ways = PATHS.map((p) => p.map(([x, z]) => ({ x, z }))), way = (x: number, z: number) => { let d = 99; for (const p of ways) d = Math.min(d, pathDist(x, z, p).d); return d }
+const runs = SLIDES.flatMap((p) => [1, -1].map((k) => p.map(([x, z]) => ({ x: x * k, z: z * k })))), run = (x: number, z: number) => { let d = 99; for (const p of runs) d = Math.min(d, pathDist(x, z, p).d); return d }
 export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality, practice = false): Promise<MapView> {
   const sky = await makeSky('crest', e.renderer, { quality, az: SUN_AZ }); sky.apply(scene); e.setSky(sky)
   const d = practice ? rangeData() : crestData(), n = await makeNature(quality), root = new THREE.Group(), high = quality === 'high' || quality === 'ultra'; root.name = 'crest'; root.add(n.root)
@@ -23,6 +25,7 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
     const w = way(x, z) + (noise2(x * 0.5, z * 0.5) - 0.5) * 1.6, i = inland(x, z), r = rillAt(x, z), s = scar(x, z); let ring = 0
     for (const g of GOALS) if (g.kind !== 'titan') { const q = Math.hypot(x - g.x, z - g.z); if (q < g.r + 2) ring = Math.max(ring, sstep(1.1, 0.35, Math.abs(q - g.r)), g.kind === 'anvil' || g.kind === 'shrine' ? sstep(g.r + 0.6, g.r - 0.8, q) * 0.7 : sstep(1.7, 0.9, q)) } for (const c of CAMPS) ring = Math.max(ring, sstep(4.6, 2.6, Math.hypot(x - c.x, z - c.z)) * 0.75); for (const g of geysers) ring = Math.max(ring, sstep(2.5, 1.3, Math.hypot(x - g.p.x, z - g.p.z)) * 0.8)
     p.dirt = Math.min(1, sstep(1.9, 0.3, w) * sstep(0.44, 0.62, fbm2(x * 0.24, z * 0.24 + 7, 3)) * 0.92 + ring * 0.8 + sstep(0.5, 0.1, s) * (i > 0 ? 0.55 : 0)); p.pebble = sstep(1.0, 0.6, r) * 0.5; p.dirt = Math.max(p.dirt, sstep(1.5, 0.9, r) * 0.6); p.wet = sstep(2.3, 1.3, r)
+    const u = sstep(1.75, 0.7, run(x, z) + (noise2(x * 0.9, z * 0.9) - 0.5) * 0.9); p.dirt = Math.max(p.dirt, u * 0.95); ring = Math.max(ring, u * 0.9)
     p.moss = Math.max(sstep(0.6, 0.85, fbm2(x * 0.2 + 40, z * 0.2, 2)) * 0.7, sstep(2.6, 1.2, r)); p.grass = lerp(1, 0.52, sstep(0.45, 0.75, fbm2(x * 0.11 + 20, z * 0.11, 2))) * lerp(1, 0.72, sstep(3, 0.8, w)) * sstep(-0.35, 1.1, i) * (1 - ring) * sstep(0.35, 1.0, s)
   }
   const area = { x: -74, z: -89, w: 148, d: 178 }, hole = (x: number, z: number) => inland(x, z) < -0.25
@@ -35,7 +38,7 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
   for (const r of ribs) n.bone(V(r.pts), { r0: r.r0, r1: r.r1, block: r.block, seed: r.seed, moss: 0.74, glyphs: r.signs.map((s) => ({ at: s, len: r.block * 0.6, face: r.face, wide: r.block * 0.34 })), segs: high ? 90 : 60, sides: high ? 28 : 20 })
   for (const r of lying) n.bone(V(r.pts), { r0: r.r0, r1: r.r1, block: 2.6, seed: r.seed, moss: 0.8, broken: true, glyphs: [{ at: 1, len: 2, face: { x: 0, y: 1, z: 0.5 }, wide: 1.2 }], sides: 22 })
   { const g = blocks.map((b) => { n.keepOut(b.x, b.z, 0.9); return laid(ruin(b.w * 2, b.h, b.d * 2, b.seed + 3, high ? 0.36 : 0.55, b.sign), at(b.x, b.y, b.z, b.yaw)) }), mat = boneMaterial(0.66); for (const q of joinNear(g)) { const m = new THREE.Mesh(q, mat); m.name = 'blocks'; m.castShadow = m.receiveShadow = true; n.root.add(m) } }
-  for (const g of GOALS) if (g.kind !== 'titan') { n.keepOut(g.x, g.z, g.kind === 'anvil' || g.kind === 'shrine' ? g.r : 1.3); } for (const c of CAMPS) n.keepOut(c.x, c.z, 3.4); for (const g of geysers) n.keepOut(g.p.x, g.p.z, 1.8)
+  for (const s of STANDS) n.keepOut(s.x, s.z, s.s * (s.name === 'shrine' ? 1.5 : 0.7)); for (const g of GOALS) if (g.kind !== 'titan') { n.keepOut(g.x, g.z, g.kind === 'anvil' || g.kind === 'shrine' ? g.r : 1.3); } for (const c of CAMPS) n.keepOut(c.x, c.z, 3.4); for (const g of geysers) n.keepOut(g.p.x, g.p.z, 1.8)
   // ── what grows ──
   const safe = (x: number, z: number) => sstep(0.5, 1.5, inland(x, z)) * sstep(0.5, 1.2, scar(x, z)) * (broken(x, z) < 0 ? 1 : 0) * sstep(1.2, 2.2, rillAt(x, z)), patch = (f: number, o: number, a: number, b: number) => (x: number, z: number) => sstep(a, b, fbm2(x * f + o, z * f - o, 2)) * safe(x, z)
   const near = firs.filter((f) => broken(f.x, f.z) < 0); n.plant('fir', near)
@@ -54,7 +57,9 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
   // ── water over the edge, air ──
   n.root.add(falls()); n.motes('petal', 80, { box: 30, high: 6 }); n.motes('leaf', 36, { box: 30, high: 6 }); n.motes('pollen', 120); n.birds(16, { x: -60, y: 30, z: -110 }, 60); n.birds(12, { x: 80, y: 26, z: 60 }, 46)
   n.mist((x, z) => sstep(6, -4, inland(x, z)) * sstep(-14, -3, inland(x, z)) * 0.7, 0.0035, { x: -84, z: -98, w: 168, d: 196 }, { size: [14, 26], strength: 0.22 })
-  const marks = dressing(d, height, { moss: 0.5 }); root.add(marks.root)
+  // Pennants to steer by: teal pairs where a slide begins, violet ones behind each camp.
+  const flags: Flag[] = [], violet = new THREE.Color(0.62, 0.16, 0.95); for (const p of runs) { const a = p[0], b = p[1], yaw = Math.atan2(b.x - a.x, b.z - a.z), c = Math.cos(yaw), q = Math.sin(yaw); for (const k of [-1, 1]) flags.push({ x: a.x + c * 2.6 * k, z: a.z - q * 2.6 * k, yaw, h: 3.4, c: TEAL }) } for (const c of CAMPS) for (const k of [-1, 1]) { const q = Math.sin(c.yaw), w = Math.cos(c.yaw); flags.push({ x: c.x - q * 4.4 + w * 2.3 * k, z: c.z - w * 4.4 - q * 2.3 * k, yaw: c.yaw, h: 4.2, c: violet }) }
+  const marks = dressing(d, height, { moss: 0.5, props: practice ? undefined : await Props.load(), turn: wellTurn, flags: practice ? [] : flags }); root.add(marks.root)
   // ── three pieces that fall, on both sides at once ──
   const pieces = BREAKS.map((b, k) => {
     const g = new THREE.Group(), A = { x: Math.floor((b.x - b.r - 1 - area.x) / n.land.step) * n.land.step + area.x, z: Math.floor((b.z - b.r - 1 - area.z) / n.land.step) * n.land.step + area.z, w: Math.ceil((b.r * 2 + 2) / n.land.step) * n.land.step, d: Math.ceil((b.r * 2 + 2) / n.land.step) * n.land.step }
@@ -75,7 +80,7 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
   /** The sward of a fallen piece goes with it. */
   const bare = (b: { x: number; z: number; r: number }) => { const L = n.land, F = L.field.image.data as unknown as Uint16Array; for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) { const x = L.area.x + i * L.step, z = L.area.z + j * L.step; if (Math.hypot(x - b.x, z - b.z) < b.r + 0.4) F[(j * L.nx + i) * 4 + 3] = 0 } L.field.needsUpdate = true }
   return {
-    root, update(t, dt, eye, m, view) { if (m) fell(m); marks.update(t, dt, m); eyes.u.value += ((m?.f.some((f) => f.kind === 'titan' && f.stance !== 'dead' && f.hp > 0 && m.goals.some((g) => g.kind === 'titan' && g.open)) ? 1 : 0) - eyes.u.value) * Math.min(1, dt * 0.8); const c = view ?? e.camera; if (c) n.update(c, t, dt); else { cam.position.set(eye.x, eye.y, eye.z); n.update(cam, t, dt) } },
+    root, update(t, dt, eye, m, view) { sky.follow(m, dt); if (m) fell(m); marks.update(t, dt, m, eye); eyes.u.value += ((m?.f.some((f) => f.kind === 'titan' && f.stance !== 'dead' && f.hp > 0 && m.goals.some((g) => g.kind === 'titan' && g.open)) ? 1 : 0) - eyes.u.value) * Math.min(1, dt * 0.8); const c = view ?? e.camera; if (c) n.update(c, t, dt); else { cam.position.set(eye.x, eye.y, eye.z); n.update(cam, t, dt) } },
     dispose() { n.dispose(); marks.dispose(); sky.dispose(); for (const p of pieces) { p.terrain.dispose(); p.crack.mesh.geometry.dispose() } root.removeFromParent() },
   }
 }
