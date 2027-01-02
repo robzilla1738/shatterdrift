@@ -19,3 +19,7 @@ export const playOf = (k: Kind, a: Act, seq: number): Play | null => { if (!a) r
 export const IDLE: Partial<Record<Kind, string>> = { bastion: 'sword_idle' }
 export const SHOW: Partial<Record<Kind, string>> = { wren: 'pose_wren', kael: 'fold', vane: 'idle', bastion: 'sword_idle', sera: 'idle' }
 export const WIN: Partial<Record<Kind, string>> = { wren: 'win_wren', vane: 'dance', kael: 'fold' }
+/** Waiting in a fight. */
+export const READY: Partial<Record<Kind, string>> = {}
+/** Heroes with a clip file of their own, heroes/clips_<kind>.glb: its clips win over the shared ones. */
+export const OWN = new Set<Kind>([])

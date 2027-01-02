@@ -9,7 +9,10 @@ export const PARENT = BONES.map((n) => { const m = /^(index|middle|pinky|ring|th
 export type Clip = { name: string; n: number; dur: number; q: Float32Array; p: Float32Array }
 export const FPS = 30
 let all: Promise<Map<string, Clip>> | null = null
-export const loadClips = (url = 'heroes/clips.glb') => (all ??= loadGLB(url).then((g) => {
+const owned = new Map<string, Promise<Map<string, Clip>>>()
+/** The shared clips, and over them a hero's own file (`heroes/clips_<kind>.glb`) where there is one. */
+export const loadClips = (own?: string) => { const a = (all ??= loadGLB('heroes/clips.glb').then(read)); if (!own) return a; let o = owned.get(own); if (!o) owned.set(own, (o = Promise.all([a, loadGLB(`heroes/clips_${own}.glb`).then(read)]).then(([x, y]) => new Map([...x, ...y])))); return o }
+function read(g: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }) {
   const m = new Map<string, Clip>(), node = (n: string) => g.scene.getObjectByName(n)!
   for (const a of g.animations) {
     const n = Math.max(2, Math.round(a.duration * FPS) + 1), c: Clip = { name: a.name, n, dur: (n - 1) / FPS, q: new Float32Array(n * NB * 4), p: new Float32Array(n * 3) }
@@ -21,7 +24,7 @@ export const loadClips = (url = 'heroes/clips.glb') => (all ??= loadGLB(url).the
     m.set(a.name, c)
   }
   return m
-}))
+}
 /** A whole-body pose: 53 turns then the pelvis place. */
 export const makePose = () => new Float32Array(NB * 4 + 3)
 export const PP = NB * 4

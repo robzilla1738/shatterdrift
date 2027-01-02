@@ -39,6 +39,8 @@ Files: `skel.py` skeleton and fitting, `body.py` base body and face styling, `li
 ## Movement
 `tools/blender/clips.py` builds `public/heroes/clips.glb`, the one file all heroes share: library clips that are used, running turned to eight directions, and moves posed by hand. `python tools/blender/clips.py x`, then `node tools/heroes/pack.mjs clips_raw.glb public/heroes/clips.glb`.
 - Pose by hand with `Figure(hips=, turn=, spine=, rh=, lh=, rf=, lf=, ...)`: say where hands and feet are in metres and the joints follow. `play([(second, Figure, 'out'|'in'|'snap'|'over'|'io'), ...])` joins them. `st(...)` begins from the fighting stance.
+- **A hero's own moves live in a file of their own**: `tools/blender/clips_<kind>.py` (see `clips_kael.py`) writes `public/heroes/clips_<kind>.glb`; add the kind to `OWN` in `moves.ts`. Two people never have to rebuild the same file. `READY` names a hero's own waiting stance in a fight.
+- Lights: material `glow` follows `a.glow.right`, `crystal` and `glowl` follow `a.glow.left`, and hair of a kind listed in `EMBER` (actor.ts) burns at its bright tips by `a.glow.hair`.
 - `src/heroes/moves.ts` says which clip an act plays and the second its blow lands (`hit`). Windup and length come from the sim's own `MOVES`, so the hand is where the rules say. A new hero needs a row in `KITS`, and in `SHOW`, `WIN` if wanted.
 
 ## In the game
