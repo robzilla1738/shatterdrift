@@ -82,7 +82,7 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   // Mist: banks welling out of the gulf, and thin ones asleep on the turf under the walls.
   { const B = { x: -56, z: -112, w: 112, d: 152 }, R = rng(3), deep = n.spots((x, z) => (ravine(x, z) > 2 ? sstep(1.5, -2.5, firm(x, z)) : 0), 0.016, B, { size: [9, 19], bare: true, seed: 61 }), low = n.spots((x, z) => (ravine(x, z) > 1 && ground(x, z) > 0 ? 0.25 + 0.75 * Math.max(sstep(9, 2, ravine(x, z)), sstep(5, 0.5, ground(x, z))) : 0), 0.012 * n.q.mist, B, { size: [6, 12], bare: true, seed: 62 })
     for (const s of deep) s.y = -9 + R() * 8.5; for (const [l, k] of [[deep, 0.62], [low, 0.34]] as const) { const o = n.own(mistCards(land, l, { strength: k, color: 0x9fb6d6 }), 'mist'); o.root.traverse((q) => q.layers.set(7)) } }
-  n.motes('firefly', 130); n.motes('pollen', 110)
+  n.motes('firefly', 130); n.motes('pollen', 45, { colors: [0x4f6f8c, 0x6a7f6a] })
   const dress = dressing(data, (x, z) => (ground(x, z) < 0.3 ? -99 : turfY(x, z)), { glow: 0.5, moss: 0.66, wind: 0.17 }); root.add(dress.root); star.set(1)
     return {
     root, update(t, dt, _eye, m) {
