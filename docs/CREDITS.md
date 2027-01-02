@@ -13,5 +13,6 @@
 | The carvings of Moonhollow (`public/world/reliefs.webp`) | made here (tools/world/reliefs.py) | ours |
 | All other stones, grass, flowers, ferns, shrubs, firs, leaf sheet | made here (tools/nature, src/world/nature) | ours |
 - `public/dev/mannequin.glb` (debug scene only): Universal Animation Library 2, Quaternius, CC0.
+- `public/maps/*.webp` and `docs/pictures/*`: taken in this game.
 - `public/sky/*.webp`: made here by `tools/sky`.
 - `public/audio/*` (music, effects, voices): generated for this game with ElevenLabs on a paid plan from our own words, then edited here by `tools/audio`. The voices are invented, not copies of anyone; no artist was named in any request. Not CC0 and not covered by this repository's code licence: ElevenLabs' terms apply (https://elevenlabs.io/music-terms). In short, as read when made: commercial use in a game is allowed on a paid plan while the game and its maker stay under the terms' "Indie Game" revenue limits, above which a studio plan is needed; the files may not be resold or offered as a sound or music library.
