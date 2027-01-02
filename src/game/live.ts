@@ -7,13 +7,25 @@ import type { Cast } from './cast'
 import type { World } from './world'
 export type Shot = 'title' | 'select' | 'results'
 /** Where each picture is taken: the hero's place and the way it faces, then the camera from there: metres right, up and ahead of the hero as it looks out, the point it looks at the same way, and the lens. */
-type Frame = { at: [number, number]; yaw: number; cam: [number, number, number]; to: [number, number, number]; fov: number; blur: number }
+type Frame = { at: [number, number]; yaw: number; cam: [number, number, number]; to: [number, number, number]; fov: number; blur: number; /** Side by side, not staggered. */ row?: boolean }
 const PLAIN: Record<Shot, Frame> = {
   title: { at: [-20, 20], yaw: 2.2, cam: [1.5, 2.1, -3.9], to: [-1.5, 1.5, 3], fov: 46, blur: 0 },
   select: { at: [-20, 20], yaw: -0.9, cam: [0.75, 1.15, 5.3], to: [0, 0.84, 0], fov: 27, blur: 0.85 },
   results: { at: [-20, 20], yaw: -0.9, cam: [0.3, 0.8, 6.4], to: [0, 1.2, 0], fov: 36, blur: 0.5 },
 }
-export const SHOTS: Partial<Record<MapId, Partial<Record<Shot, Frame>>>> = {}
+const CREST: Partial<Record<Shot, Frame>> = {
+  title: { at: [1.5, 63.5], yaw: Math.PI + 0.08, cam: [-0.35, 1.85, -3.5], to: [-1.75, 1.72, 3], fov: 48, blur: 0 },
+  // on top of a hewn wall in the meadow, the hill and the far ribs behind
+  select: { at: [-9.4, 35.6], yaw: 0.35, cam: [0.75, 1.2, 5.3], to: [0, 0.84, 0], fov: 27, blur: 0.8 },
+  results: { at: [-9.4, 35.6], yaw: 0.35, cam: [0.5, 0.55, 6.4], to: [0, 1.22, 0], fov: 36, blur: 0.4, row: true },
+}
+// the drowned hands and their star behind everyone
+const HOLLOW: Partial<Record<Shot, Frame>> = {
+  title: { at: [-9.5, 12.5], yaw: Math.PI - 0.16, cam: [-0.35, 1.7, -3.7], to: [-1.75, 2.5, 3], fov: 52, blur: 0 },
+  select: { at: [-9, 13], yaw: -0.12, cam: [0.75, 1.1, 5.3], to: [0, 0.84, 0], fov: 27, blur: 0.7 },
+  results: { at: [-9, 13], yaw: -0.14, cam: [0.5, 0.5, 6.4], to: [0, 1.3, 0], fov: 38, blur: 0.35, row: true },
+}
+export const SHOTS: Partial<Record<MapId, Partial<Record<Shot, Frame>>>> = { crest: CREST, range: CREST, hollow: HOLLOW }
 const V = new THREE.Vector3(), L = new THREE.Vector3(), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt)
 export class Live {
   shot: Shot | '' = ''; private men: { a: Actor; f: Fighter; kind: Kind; t: number }[] = []; private going: { a: Actor; kind: Kind; t: number }[] = []; private t = 0; private turn = 0; private spin = 0; private frame_: Frame = PLAIN.title; private floor = 0; private want: Hero | '' = ''; private run = 0
@@ -22,7 +34,7 @@ export class Live {
   /** Takes up a picture in the world that is standing. */
   async open(w: World, shot: Shot, who: Hero, m?: Match) {
     const run = ++this.run; if (this.shot !== shot) this.t = 0; this.close(false); this.shot = shot; const F = (this.frame_ = SHOTS[w.id]?.[shot] ?? PLAIN[shot]); this.floor = w.floor(F.at[0], F.at[1]); this.turn = this.spin = 0; w.scene.add(this.key, this.rim); this.want = who
-    const squad = shot === 'results' && m ? m.f.filter((f) => f.team === (m.winner === 1 ? 1 : 0) && f.kind !== 'golem' && f.kind !== 'titan').sort((a, b) => b.score - a.score) : [], list: { kind: Kind; side: number; back: number }[] = squad.length ? squad.map((f, i) => ({ kind: f.kind, side: [0, 1.5, -1.5][i], back: i ? 0.75 : 0 })) : [{ kind: who, side: 0, back: 0 }]
+    const squad = shot === 'results' && m ? m.f.filter((f) => f.team === (m.winner === 1 ? 1 : 0) && f.kind !== 'golem' && f.kind !== 'titan').sort((a, b) => b.score - a.score) : [], list: { kind: Kind; side: number; back: number }[] = squad.length ? squad.map((f, i) => ({ kind: f.kind, side: [0, 1.5, -1.5][i], back: i && !F.row ? 0.75 : 0 })) : [{ kind: who, side: 0, back: 0 }]
     const back: Fighter[] = squad; for (const q of list) { const a = await this.cast.lend(q.kind); if (run !== this.run) { this.cast.give(q.kind, a); continue } this.stand(w.scene, a, q.kind, q.side, q.back, w) } return back
   }
   private stand(scene: THREE.Object3D, a: Actor, kind: Kind, side: number, back: number, w?: World) {
@@ -46,7 +58,7 @@ export class Live {
     c.position.copy(V); c.up.set(0, 1, 0); c.lookAt(L); if (Math.abs(c.fov - F.fov) > 0.01) { c.fov = F.fov; c.updateProjectionMatrix() } c.updateMatrixWorld()
     l.blur += (F.blur - l.blur) * damp(6, dt); l.focus = V.distanceTo(L) - 0.1 * big
     // one warm light before the figure and a cool one behind its shoulder
-    const at = (o: THREE.PointLight, x: number, y: number, z: number, p: number) => { put(o.position, [x, y, z], big); o.intensity = p }; if (this.shot === 'title') { at(this.key, -2, 2.6, 2.5, 0); at(this.rim, 1.8, 2.4, -2, 0) } else { at(this.key, 1.9, 2.5, 2.8, 9); at(this.rim, -1.5, 2.5, -1.7, 16) }
+    const at = (o: THREE.PointLight, x: number, y: number, z: number, p: number) => { put(o.position, [x, y, z], big); o.intensity = p }; if (this.shot === 'title') { at(this.key, -2, 2.6, 2.5, 0); at(this.rim, 1.8, 2.4, -2, 0) } else { at(this.key, 1.9, 2.5, 2.8, 5); at(this.rim, -1.5, 2.5, -1.7, 14) }
     this.turn += this.spin; this.spin = 0; if (!this.held) this.turn *= Math.exp(-dt * 0.35)
     for (const m of this.men) { m.t += dt; if (this.shot === 'select') { m.f.yaw = F.yaw + this.turn; m.a.look.dissolve = Math.max(0, 1 - m.t / 0.55) } m.a.watch(c.position, c.fov); m.a.update(m.f, dt) }
     for (let i = this.going.length - 1; i >= 0; i--) { const g = this.going[i]; g.t += dt; g.a.look.dissolve = Math.min(1, g.t / 0.22); if (g.t > 0.23) { this.cast.give(g.kind, g.a); this.going.splice(i, 1) } }

@@ -2,6 +2,7 @@
 // South (+z) is the blue side. From a spawn hill a slope runs through a gate of ribs to a meadow, then up the crest. West lies the big quarter with a well and a wood, east the small one with a Crown place; a pit and a land bridge part them from the other side.
 import type { MapData, V3 } from '../core/types'
 import { cliffSpots, fbm2, noise2, pathDist, rng, Spot, sstep } from './nature/chance'
+import { Ground, touch } from '../sim/ground'
 import { Solid, curve, inside, outline, walkNet, type P2 } from './land'
 type XZ = [number, number]
 const neg = (l: XZ[]): XZ[] => l.map(([x, z]) => [-x, -z])
@@ -87,10 +88,10 @@ export const blocks: Block[] = [0, 1].flatMap((k) => BLOCKS.map(([x, z, w, h, d,
 export type Rib = { pts: V3[]; r0: number; r1: number; block: number; signs: number[]; face: V3; seed: number }
 const P3 = (a: [number, number, number][], k: number): V3[] => a.map(([x, y, z]) => ({ x: k ? -x : x, y, z: k ? -z : z }))
 const RIBS: { p: [number, number, number][]; r0: number; r1: number; block: number; signs: number[]; face: [number, number, number] }[] = [
-  { p: [[15.2, -4, 47.5], [20.5, 1.6, 46.8], [26.2, 9.5, 46], [29.8, 19, 45], [30, 29, 44], [26.5, 38, 43]], r0: 3.5, r1: 1.7, block: 6.4, signs: [13.4, 21, 34], face: [-0.5, 0.2, 1] },
-  { p: [[-15.2, -4, 46.5], [-20.5, 1.6, 46], [-26.2, 9.5, 45.4], [-29.8, 19, 44.6], [-30, 29, 43.6], [-26.5, 38, 42.4]], r0: 3.5, r1: 1.7, block: 6.4, signs: [13.4, 21, 28], face: [0.5, 0.2, 1] },
-  { p: [[61, -5, -12.5], [66, 2, -13.5], [70.5, 12, -13], [70.5, 24, -11], [65, 35, -8.5], [56, 42, -6]], r0: 4.2, r1: 1.5, block: 7.4, signs: [15, 24, 33], face: [-1, 0.1, 0.4] },
-  { p: [[56, -5, 26.5], [62, 2, 28], [67, 11, 28.5], [67.8, 21, 27.5], [63.5, 30, 25.5]], r0: 3.6, r1: 1.4, block: 6.8, signs: [14, 22], face: [-1, 0.1, -0.3] },
+  { p: [[15.2, -4, 47.5], [20.5, 1.6, 46.8], [26.2, 9.5, 46], [29.8, 19, 45], [30, 29, 44], [26.5, 38, 43]], r0: 3.7, r1: 1.15, block: 6.4, signs: [13.4, 21, 34], face: [-0.5, 0.2, 1] },
+  { p: [[-15.2, -4, 46.5], [-20.5, 1.6, 46], [-26.2, 9.5, 45.4], [-29.8, 19, 44.6], [-30, 29, 43.6], [-26.5, 38, 42.4]], r0: 3.7, r1: 1.15, block: 6.4, signs: [13.4, 21, 28], face: [0.5, 0.2, 1] },
+  { p: [[61, -5, -12.5], [66, 2, -13.5], [70.5, 12, -13], [70.5, 24, -11], [65, 35, -8.5], [56, 42, -6]], r0: 4.4, r1: 1.0, block: 7.4, signs: [15, 24, 33], face: [-1, 0.1, 0.4] },
+  { p: [[56, -5, 26.5], [62, 2, 28], [67, 11, 28.5], [67.8, 21, 27.5], [63.5, 30, 25.5]], r0: 3.8, r1: 1.0, block: 6.8, signs: [14, 22], face: [-1, 0.1, -0.3] },
 ]
 export const ribs: Rib[] = [0, 1].flatMap((k) => RIBS.map((r, i) => ({ pts: P3(r.p, k), r0: r.r0, r1: r.r1, block: r.block, signs: r.signs, face: P3([r.face], k)[0], seed: 11 + i * 3 + k })))
 /** Ribs that broke long ago and lie in the grass. */
@@ -130,12 +131,21 @@ export const cliffs = {
 // ---------- firs ----------
 const clear = (x: number, z: number, r: number) => { for (const g of GOALS) if (g.kind !== 'titan' && Math.hypot(x - g.x, z - g.z) < g.r + r) return false; for (const c of CAMPS) if (Math.hypot(x - c.x, z - c.z) < 4.5 + r) return false; for (const g of geysers) if (Math.hypot(x - g.p.x, z - g.p.z) < 2.6 + r) return false; for (const l of stones.values()) for (const s of l) if (Math.hypot(x - s.x, z - s.z) < s.s * 1.5 + 0.5) return false; for (const b of blocks) if (Math.hypot(x - b.x, z - b.z) < b.w + 1) return false; for (const l of rails) for (const p of l) if (Math.hypot(x - p.x, z - p.z) < 2.2) return false; for (const l of lying) for (const p of l.pts) if (Math.hypot(x - p.x, z - p.z) < 3.4) return false; if (rillAt(x, z) < 2.4) return false; for (const r of ribs) for (const p of r.pts.slice(0, 2)) if (Math.hypot(x - p.x, z - p.z) < r.r0 + 1.2) return false; return true }
 /** Woods: centre, radius, how thick. */
-const WOODS: [number, number, number, number][] = [[-44, 31.5, 9, 0.9], [-33, 38.5, 6.5, 0.9], [-29, 17, 5, 0.55], [-60, 9, 5, 0.5], [26, 38, 5, 1], [43.5, 35, 4.5, 0.8], [-24, 38.5, 4.5, 1], [57, 15.2, 4, 0.6], [22.5, 21, 4.5, 0.5], [37, -6.5, 4, 0.45], [-22.5, 76.5, 4.5, 1], [22, 74, 4.5, 1], [18.5, 60.5, 3, 0.9], [-19, 61, 3, 0.8], [-63, -2, 4, 0.6]]
+const WOODS: [number, number, number, number][] = [[-44, 31.5, 9, 0.9], [-33, 38.5, 6.5, 0.9], [-29, 17, 5, 0.55], [-60, 9, 5, 0.5], [26, 38, 5, 1], [43.5, 35, 4.5, 0.8], [-24, 38.5, 4.5, 1], [57, 15.2, 4, 0.6], [22.5, 21, 4.5, 0.5], [37, -6.5, 4, 0.45], [-22.5, 76.5, 4.5, 1], [22, 74, 4.5, 1], [18.5, 60.5, 3, 0.9], [-19, 61, 3, 0.8], [-63, -2, 4, 0.6], [-15.5, 54.5, 2.6, 0.9], [15, 52.6, 2.4, 0.9], [-17.5, 39.5, 4, 0.9], [16.5, 39.5, 3.4, 0.9], [-20, 27.5, 3.4, 0.6], [20, 68, 3.4, 0.9], [-21, 67, 3, 0.7]]
 export const firs: Spot[] = []
 { const r = rng(77), half: Spot[] = []; for (const [cx, cz, rad, thick] of WOODS) for (let i = 0; i < rad * rad * 3 * thick; i++) { const a = r() * 6.2832, d = rad * Math.sqrt(r()), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, s = 0.58 + r() * 0.55 * (1 - d / rad / 2), i2 = inland(x, z); if (i2 < 1.5 || Math.hypot(x, z) < 22 || !clear(x, z, 0.8) || half.some((q) => Math.hypot(q.x - x, q.z - z) < 2.7)) continue; if (broken(x, z) < 0) half.push(new Spot(x, 0, z, s, r() * 6.28, 0, 0, r(), r())) } for (const k of [0, 1]) for (const s of half) { const [x, z] = turn(k, s.x, s.z); firs.push(new Spot(x, height(x, z) - 0.1, z, s.s, s.yaw + k * 1.7, 0, 0, k ? 1 - s.r : s.r, k ? 1 - s.tint : s.tint)) } }
 
 // ---------- what the rules stand on ----------
 let made: MapData | null = null
+/** Patches every spot of firm land that the coarse pieces left open or too low, so nobody ever drops through a seam. */
+function darn(s: Solid, near: (x: number, z: number) => number) {
+  const g = new Ground({ ground: s.geometry(), surf: Uint8Array.from(s.surf) } as MapData), t = touch(), H = (x: number, z: number): V3 => ({ x, y: height(x, z) - 0.02, z })
+  const go = (x0: number, x1: number, z0: number, z1: number, w: number) => { for (let x = x0; x < x1; x += w) for (let z = z0; z < z1; z += w) {
+    const q = near(x, z), up = x * x + z * z < 700; if (q < -2 || (q > 4 && !up)) continue; const i = inland(x, z); if (i < 0.2 || (i > 3 && !up)) continue; const y = height(x, z); if (g.below(t, x, y + 0.5, z, 0, 1.15) || broken(x, z) >= 0) continue
+    const r = Math.max(0.35, w * 0.7), c = [H(x - r, z - r), H(x - r, z + r), H(x + r, z + r), H(x + r, z - r)], ys = c.map((p) => p.y); if (Math.max(...ys) - Math.min(...ys) < (up ? 1.9 : 1.2)) s.quad(c[0], c[1], c[2], c[3], 0)
+  } }
+  go(-71.5, 72, -88, 88, 0.5); for (const k of [-1, 1]) go(k < 0 ? -52.5 : 47.5, k < 0 ? -47.5 : 52.5, k < 0 ? -21.5 : 7.5, k < 0 ? -7.5 : 21.5, 0.2) // the second look is for the narrow seams at the land bridges
+}
 export function crestData(): MapData {
   if (made) return made; const s = new Solid(), C = 1.6, N = 110, at = (i: number) => (i - N / 2) * C, Hs = new Float32Array((N + 1) * (N + 1)), I = new Float32Array((N + 1) * (N + 1)), q = (i: number, j: number): V3 => ({ x: at(i), y: Hs[j * (N + 1) + i], z: at(j) })
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = at(i), z = at(j), k = j * (N + 1) + i; I[k] = Math.abs(x) < 74 && Math.abs(z) < 89 ? inland(x, z) : -9; if (I[k] > -2) Hs[k] = height(x, z, 1.3) }
@@ -152,7 +162,7 @@ export function crestData(): MapData {
   for (const [n, l] of stones) for (const p of l) s.stone(n, p); for (const b of blocks) s.block(b.x, b.y, b.z, b.w, b.h, b.d, b.yaw, 1)
   for (const r of ribs) s.tube(curve(r.pts, 3), r.r0, r.r1, 16, 8); for (const r of lying) s.tube(r.pts, r.r0, r.r1, 1e9, 7); for (const f of firs) s.drum(f.x, f.y - 0.3, f.z, 0.3 * f.s, 7 * f.s, 5, 2, false, 0, 0.16 * f.s)
   const breaks: MapData['breaks'] = BREAKS.map((b, k) => { const a = s.tris; cell(k); const c = cliffs.falling[k]; s.wall(c.path, { top: c.top, foot: down(8) }); const x = b.x * (1 - (b.r * 0.45) / Math.hypot(b.x, b.z)), z = b.z * (1 - (b.r * 0.45) / Math.hypot(b.x, b.z)); return { id: b.id + b.half, tris: [a, s.tris], at: b.at, p: { x, y: height(x, z), z } } })
-  const P = (x: number, z: number, up = 0): V3 => ({ x, y: height(x, z) + up, z }), goals = GOALS.map((g) => ({ id: g.id, kind: g.kind, p: P(g.x, g.z), r: g.r, value: g.value }))
+  darn(s, (x, z) => I[Math.round(z / C + N / 2) * (N + 1) + Math.round(x / C + N / 2)]); const P = (x: number, z: number, up = 0): V3 => ({ x, y: height(x, z) + up, z }), goals = GOALS.map((g) => ({ id: g.id, kind: g.kind, p: P(g.x, g.z), r: g.r, value: g.value }))
   made = {
     id: 'crest', name: "Titan's Crest", sky: 'crest', ground: s.geometry(), surf: Uint8Array.from(s.surf), goals, camps: CAMPS.map((c) => ({ p: P(c.x, c.z), yaw: c.yaw, n: c.n })),
     spawns: ([[0, 76.5], [-4.5, 74.5], [4.5, 74.5], [0, 70.5], [-15.5, 71], [16, 71.5]] as XZ[]).flatMap(([x, z]) => pair(x, z, (X, Z, k) => ({ team: k, p: P(X, Z, 0.05), yaw: k ? 0 : Math.PI }))),

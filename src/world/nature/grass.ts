@@ -24,7 +24,7 @@ export class Grass {
   constructor(private land: Terrain, q: Level, o: GrassOpts = {}) {
     const dens = q.grass * (o.density ?? 1), far = o.far ?? q.grassFar, tall = o.height ?? 0.52, A = land.area; this.gw = Math.ceil(A.w / TILE); this.gd = Math.ceil(A.d / TILE); this.peaks = new Float32Array(this.gw * this.gd * 3)
     for (let j = 0; j < this.gd; j++) for (let i = 0; i < this.gw; i++) { const p = land.peak(A.x + i * TILE, A.z + j * TILE, TILE), k = (j * this.gw + i) * 3; this.peaks[k] = p.b; this.peaks[k + 1] = p.lo; this.peaks[k + 2] = p.hi }
-    const near = 34 * dens, mid = 17 * dens, low = 5 * dens, a = Math.min(10, far * 0.3), b = Math.min(30, far * 0.5)
+    const near = 34 * dens, mid = 15 * dens, low = 5 * dens, a = Math.min(7.5, far * 0.3), b = Math.min(26, far * 0.5)
     const add = (blades: number, segs: number, w: number, per: number, to: number, max: number, lod: number) => {
       const g = tuft(blades, segs, w, 5 + lod), k = Math.round(per * TILE * TILE), tiles = Array.from({ length: max }, () => new THREE.Vector4()), u = uniformArray(tiles) as N, m = new THREE.Mesh(g, this.material(u, k, lod, { near, mid, low, a, b, far, tall })); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = -1; this.root.add(m); this.rings.push({ mesh: m, g, tiles, k, to, max, n: 0, tris: g.index!.count / 3 })
     }
@@ -43,6 +43,8 @@ export class Grass {
       const keep = mix(mix(float(d.near), float(d.mid), smoothstep(d.a * 0.35, d.a * 0.92, dist)), float(d.low), smoothstep(d.a, d.b * 0.95, dist)).toVar(), rank = fi.div(TILE * TILE)
       const on = smoothstep(0, 0.12, keep.sub(rank).div(keep)).mul(smoothstep(d.far, d.far * 0.8, dist)).mul(smoothstep(0.0, 0.18, f.w.sub(h2.mul(0.55)))).toVar()
       const md = meadow(xz).toVar(), nz = (texture(air.noise, xz.mul(0.07)).level(0) as N).toVar(), lump = smoothstep(0.28, 0.76, nz.b.mul(0.55).add(nz.g.mul(0.45))).toVar(), hi = float(d.tall).mul(h1.mul(0.55).add(0.55)).mul(lump.mul(0.75).add(0.6)).mul(f.w.mul(0.5).add(0.5)).mul(md.y.mul(0.25).add(0.9)).mul(on).toVar()
+      // nothing tall between the lens and the fight
+      hi.assign(hi.min(mix(cameraPosition.y.sub(f.x).mul(0.75).sub(0.1).max(0.1), float(3), smoothstep(0.7, 3.4, length(eye)))))
       const ang = ba.z.add(h1.mul(6.283)).toVar(), dir = vec2(cos(ang), sin(ang)).toVar(), t = ba.x, hh = hi.mul(positionGeometry.z).toVar(), lean = ba.w.mul(h2.mul(0.7).add(0.65)).toVar(), wide = mix(float(1), float(1.5), smoothstep(d.a, d.b, dist)).mul(keep.div(d.near).oneMinus().mul(0.5).add(1))
       const comb = vec2(nz.r.sub(0.5), nz.a.sub(0.5)).mul(2.2).add(air.windDir.mul(0.22)), out = dir.mul(lean).add(comb).mul(t.mul(t)).mul(hh), up = t.mul(hh).mul(t.mul(t).mul(lean).mul(-0.42).add(1))
       const view = normalize(eye).toVar(), side = normalize(mix(vec2(dir.y.negate(), dir.x), vec2(view.y.negate(), view.x).mul(T.sign(dir.y.negate().mul(view.y.negate()).add(dir.x.mul(view.x)).add(1e-4))), lod === 2 ? 0.9 : lod === 1 ? 0.6 : 0.3)), ww = positionGeometry.x.mul(wide).mul(smoothstep(0.02, 0.34, hh).mul(0.75).add(0.25)).mul(on)

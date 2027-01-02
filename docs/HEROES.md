@@ -42,6 +42,7 @@ Files: `skel.py` skeleton and fitting, `body.py` base body and face styling, `li
 - Lights: material `glow` follows `a.glow.right`, `crystal` and `glowl` follow `a.glow.left`, and hair of a kind listed in `EMBER` (actor.ts) burns at its bright tips by `a.glow.hair`.
 - `src/heroes/moves.ts` says which clip an act plays and the second its blow lands (`hit`). Windup and length come from the sim's own `MOVES`, so the hand is where the rules say. A new hero needs a row in `KITS`, and in `SHOW`, `WIN` if wanted.
 
+- **Vane** (`vane.py`, `clips_vane.py`): his clips have one frame to a tick, so a shot at tick 5 is key 5 (`T(...)` in moves.ts). `grip_vane` is the closed hand laid over every clip (any hero with a `grip_<kind>` gets this). Pistols hang on `wp_gun_l` and `wp_gun_r`; `TWIRL` in actor.ts spins them about the trigger finger in chosen seconds of a clip. Lights: left pistol `glowl`, all else `glow`; stored charge (`f.x.charge`) warms both and each round flares the hand that fired.
 - **A hero's own clips go in a file of their own**, so that people working side by side never fight over one binary: `tools/blender/clips_<kind>.py` (imports `motion`, ends with `write('clips_<kind>', C)`), packed to `public/heroes/clips_<kind>.glb`, listed in `ownClips` in `actor.ts`. A clip named `idle_vane` stands in for `idle` when Vane plays it, and so for any shared name.
 
 ## In the game
@@ -61,3 +62,7 @@ Scenes: `scene=actor&kind=&clip=|act=&actT=&v=x,y,z|stance=&view=front|back|thre
 - Judge cloth while the body really travels: the turntable moves the figure by `v`.
 - Kael is packed leaner than the rest: `pack.mjs kael_raw.glb public/heroes/kael.glb .35 .2 .08`. Material `lacquer` is enamel: painted light instead of a mirror, which also keeps small gold readable.
 - The Comet Drop clip runs in real time from the dive on: the landing sits 110 ticks later, where the rules jump to when he touches ground.
+
+## Sera
+
+`sera.py` and `clips_sera.py`. Bones `orbit_0..2` carry her astrolabe orbs; any figure with `orbit_<n>` bones at the root gets them sent round the chest, drawn in to the hands by an act (`orbit` in `actor.ts`). Her sleeve ribbons and waist streamers are the spring group `ribbon`, her skirt `gown`. Orbs light with `glow.right`, jade with `glow.left`.
