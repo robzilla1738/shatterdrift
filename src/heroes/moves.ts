@@ -13,7 +13,7 @@ const KITS: Partial<Record<Kind, Partial<Record<Act, Play[]>>>> = {
   bastion: { basic: [P('swing_a', 0.2, 0.43, 9, 28), P('swing_b', 0.2, 0.43, 9, 28), P('swing_c', 0.25, 0.7, 10, 40)], alt: [P('swing_b', 0.2, 0.43, 11, 32)], q: [P('throw', 0.5, 1.1, 10, 34)], e: [P('pillar', 0.055, 0.42, 14, 30)], r: [P('fist_2', 0.135, 0.56, 16, 38, 0.3)] },
   sera: { basic: [P('fan', 0.115, 0.44, 5, 20, 1), P('push', 0.09, 0.36, 5, 20, 1), P('fist_2', 0.135, 0.56, 6, 28, 0.6)], alt: [P('fan', 0.115, 0.44, 6, 20)], q: [P('push', 0.09, 0.36, 8, 20)], e: [P('pillar', 0.1, 0.42, 5, 14, 0)], r: [P('pillar', 0.16, 0.42, 14, 34, 0)] },
   // Comet Drop runs in real time once the dive starts, so that the last ticks (the rules jump to 128 on touching ground) find the landing.
-  kael: { basic: [P('k_left', 0.1, 0.34, 4, 15), P('k_right', 0.1, 0.36, 4, 15), P('k_kick', 0.125, 0.44, 5, 27, 0.4)], knee: [P('k_knee', 0.09, 0.4, 4, 24, 0.3)], riposte: [P('k_upper', 0.1, 0.44, 4, 24, 0.3)], alt: [P('k_guard', 0.035, 0.7, 1, 36, 0.5)], q: [P('k_fissure', 0.2, 0.62, 8, 26, 0)], e: [P('k_hook', 0.06, 0.3, 2, 24)], shift: [P('k_step', 0.035, 0.28, 2, 12, 0)], r: [P('k_comet', 0.3, 2.5, 18, 150, 0)] },
+  kael: { basic: [P('k_left', 0.1, 0.34, 4, 15), P('k_right', 0.1, 0.36, 4, 15), P('k_kick', 0.125, 0.44, 5, 27, 0)], knee: [P('k_knee', 0.09, 0.4, 4, 24, 0)], riposte: [P('k_upper', 0.1, 0.44, 4, 24, 0.3)], alt: [P('k_guard', 0.035, 0.7, 1, 36, 0.5)], q: [P('k_fissure', 0.2, 0.62, 8, 26, 0)], e: [P('k_hook', 0.06, 0.3, 2, 24)], shift: [P('k_step', 0.035, 0.28, 2, 12, 0)], r: [P('k_comet', 0.3, 2.5, 18, 150, 0)] },
 }
 /** The rules' own numbers win over the ones written here. */
 const timed = new Set<Play>()
