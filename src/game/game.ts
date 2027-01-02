@@ -82,8 +82,8 @@ export class Game {
   /** Carries settings to where they work. */
   private settle(key?: keyof Prefs) {
     const P = this.ui.prefs, e = this.engine, all = key === undefined, is = (...k: (keyof Prefs)[]) => all || k.includes(key!)
-    if (is('master', 'music', 'sfx', 'voice', 'ambient', 'ui', 'mute')) this.sound.setVolumes(P); if (is('fov')) this.arm.style.fov = lens(P.fov); if (is('shake')) this.arm.motion = P.shake
-    if (is('sens')) this.input.sens = P.sens; if (is('padSens')) this.input.padSens = P.padSens; if (is('invertY')) this.input.invertY = P.invertY; if (is('rumble')) this.feel.rumble = P.rumble; if (is('flash')) this.feel.flash = this.cast.flash = P.flash
+    if (is('master', 'music', 'sfx', 'voice', 'ambient', 'ui', 'mute')) this.sound.setVolumes(P); if (is('fov')) this.arm.style.fov = lens(P.fov); if (is('shake', 'calm')) this.arm.motion = P.shake * (P.calm ? 0.25 : 1)
+    if (is('sens')) this.input.sens = P.sens; if (is('padSens')) this.input.padSens = P.padSens; if (is('invertY')) this.input.invertY = P.invertY; if (is('rumble')) this.feel.rumble = P.rumble; if (is('flash', 'calm')) this.feel.flash = this.cast.flash = P.flash && !P.calm
     if (is('teams')) { this.cast.team = TEAMS[P.teams]; this.cast.retint(this.fight?.m ?? null); this.fx?.teams(...TEAMS[P.teams]) } if (is('glow')) this.glow(); if (is('scale') && e.sharp !== P.scale) { e.sharp = P.scale; this.size() }
     if (this.fight) { this.fight.help = P.aimHelp; this.fight.holdSlide = P.holdSlide }
     if (is('quality') && !this.q.has('q')) { this.watch.on = P.quality === 'auto'; if (key === 'quality' && P.quality === 'auto') { Watch.forget(); void guess().then((q) => this.setLevel(q)) } else if (P.quality !== 'auto') this.setLevel(P.quality) } this.redraw = 1

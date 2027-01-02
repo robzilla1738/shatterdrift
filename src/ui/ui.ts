@@ -32,7 +32,7 @@ export class UI {
     try { this.pick = { ...this.pick, ...JSON.parse(localStorage.getItem('shatterdrift.pick') ?? '{}') } } catch { /* first visit */ }
     this.h = new Hud((c, x) => this.cue(c, x), () => this.prefs, (id, i) => this.emit('relic', { id, i })); this.t = new Touch((a) => a === 'pause' ? this.ask() : this.board(!this.brdOn))
     try { for (const k of JSON.parse(localStorage.getItem('shatterdrift.known') ?? '[]')) this.h.known.add(k) } catch { /* fine */ }
-    this.h.root.style.display = 'none'; this.root.append(this.h.root, this.t.root, this.brd)
+    this.h.onLearn = () => this.store(); this.h.root.style.display = 'none'; this.root.append(this.h.root, this.t.root, this.brd)
     for (const s of MENUS) { const n = el(`<section class="scr ${s}${s === 'play' || s === 'settings' || s === 'controls' ? ' dim' : ''}"></section>`); this.scr.set(s, n); this.root.append(n) }
     this.brd.addEventListener('click', () => { if (this.device === 'touch') this.board(false) })
     this.root.append(el('<div class="turn"><div>Turn your phone sideways</div></div>'))
@@ -115,7 +115,9 @@ export class UI {
       case 'defaults': this.prefs = { ...DEFAULTS }; this.apply(); savePrefs(this.prefs); for (const k of Object.keys(DEFAULTS) as (keyof Prefs)[]) this.emit('setting', { key: k, value: this.prefs[k], all: this.prefs }); this.redo(); break
     }
   }
-  private keep() { try { localStorage.setItem('shatterdrift.pick', JSON.stringify(this.pick)); localStorage.setItem('shatterdrift.known', JSON.stringify([...this.h.known])) } catch { /* private window */ } }
+  private keep() { try { localStorage.setItem('shatterdrift.pick', JSON.stringify(this.pick)) } catch { /* private window */ } this.store() }
+  /** What the player has learned is kept at once: nobody is taught twice. */
+  private store() { try { localStorage.setItem('shatterdrift.known', JSON.stringify([...this.h.known])) } catch { /* private window */ } }
   private click(e: Event) {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act],[data-set],[data-tab],[data-pref],[data-cyc],[data-ab]'); if (!t || !this.menu) return; const d = t.dataset
     if (d.act) this.act(d.act); else if (d.set) this.choice(d.set, d.v!); else if (d.tab) { this.tab = +d.tab; this.cue('tab'); this.redo() } else if (d.pref) { this.setPref(d.pref as keyof Prefs, d.v!); this.redo() } else if (d.cyc && (e as PointerEvent).detail === 0) { this.nudge(t, 1) }
@@ -125,8 +127,8 @@ export class UI {
     if (k === 'hero' && same && this.again === v && this.device !== 'touch') { this.act('start'); return } this.again = k === 'hero' ? v as Hero : ''
     if (k === 'map' && same && this.device !== 'touch') { this.act('select'); return } p[k] = n; if (k === 'map') this.pick.size = v === 'hollow' && !same ? 2 : this.pick.size; this.cue('press'); this.emit('pick', { ...this.pick }); this.redo()
   }
-  setPref(k: keyof Prefs, v: unknown) { const was = this.prefs[k], n = typeof was === 'number' ? +(v as number) : typeof was === 'boolean' ? v === true || v === 'true' : v; (this.prefs as Record<string, unknown>)[k] = n; savePrefs(this.prefs); this.apply(); this.cue('slide', typeof n === 'number' ? n : 0); this.emit('setting', { key: k, value: n, all: this.prefs }) }
-  private apply() { const p = this.prefs, [a, b] = TEAMS[p.teams]; css(this.root, '--us', a); css(this.root, '--them', b); flag(this.h.root, 'centre', p.hudPlace === 'centre'); this.fit(); this.h.device(this.device) }
+  setPref(k: keyof Prefs, v: unknown) { const was = this.prefs[k], n = typeof was === 'number' ? +(v as number) : typeof was === 'boolean' ? v === true || v === 'true' : v; (this.prefs as Record<string, unknown>)[k] = n; savePrefs(this.prefs); if (k === 'hints' && n === true && was !== true) { this.h.known.clear(); this.store() } this.apply(); this.cue('slide', typeof n === 'number' ? n : 0); this.emit('setting', { key: k, value: n, all: this.prefs }) }
+  private apply() { const p = this.prefs, [a, b] = TEAMS[p.teams]; css(this.root, '--us', a); css(this.root, '--them', b); flag(this.h.root, 'centre', p.hudPlace === 'centre'); flag(this.root, 'calm', p.calm); this.h.calm = p.calm; this.fit(); this.h.device(this.device) }
   /** Moves a setting one step. */
   private nudge(n: HTMLElement, dir: number) {
     const k = (n.dataset.slide ?? n.dataset.cyc) as keyof Prefs, r = M.rowOf(k); if (!r) return

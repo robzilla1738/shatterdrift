@@ -41,7 +41,7 @@ export class Feel {
   frame(m: Match, dt: number) {
     const f = m.f[m.you], l = this.e.lens, down = f.stance === 'dead' && m.phase !== 'over'
     this.slow -= dt; const to = this.slow > 0 ? this.slowTo : 1; this.pace += (to - this.pace) * (1 - Math.exp(-dt * (to < this.pace ? 40 : 7))); if (this.slow <= 0 && this.pace > 0.995) { this.pace = 1; this.slowTo = 1 }
-    this.hurt = Math.max(0, this.hurt - dt * 1.9); this.low += ((f.broken && !down ? 0.34 + 0.12 * Math.sin(m.t * 5.2) : f.hp / f.hpMax < 0.3 && !down ? 0.16 : 0) - this.low) * (1 - Math.exp(-dt * 6)); l.hurt = clamp((this.flash ? this.hurt : this.hurt * 0.4) + this.low, 0, 1)
+    this.hurt = Math.max(0, this.hurt - dt * 1.9); this.low += ((f.broken && !down ? 0.62 + (this.flash ? 0.16 : 0) * Math.sin(m.t * 4.2) : f.hp / f.hpMax < 0.3 && !down ? 0.4 + (this.flash ? 0.1 : 0) * Math.sin(m.t * 3) : 0) - this.low) * (1 - Math.exp(-dt * 6)); l.hurt = clamp((this.flash ? this.hurt : this.hurt * 0.4) + this.low, 0, 1)
     const dry = down ? 0.7 : clamp((1 - m.pace * this.pace) * 0.55, 0, 0.5); l.drain += (dry - l.drain) * (1 - Math.exp(-dt * 7)); this.dark += (this.darkTo - this.dark) * (1 - Math.exp(-dt * 9)); l.fade = this.dark < 0.01 ? 0 : this.dark
   }
 }
