@@ -88,18 +88,25 @@ export class Made {
   }
   dispose() { this.root.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); if (m.isSkinnedMesh) m.skeleton.dispose() } }); this.root.removeFromParent() }
 }
-/** Standing copies of a figure at a moment, in light: what a phase dash leaves. */
+/** Standing copies of a figure at a moment, in light: what a phase dash leaves. All share one material; how far each has faded and its colour lie with the thing drawn, so nothing is built when one appears. */
 export class Ghosts {
-  private all: { root: THREE.Group; meshes: THREE.SkinnedMesh[]; t: number; life: number; mat: THREE.Material; u: N }[] = []; private i = 0
-  constructor(private scene: THREE.Object3D, private most = 3) {}
-  leave(figure: THREE.Object3D, hue: THREE.Color, life: number, t: number) {
-    const src: THREE.SkinnedMesh[] = []; figure.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && !m.userData.isInk && /_L2$/.test(m.name)) src.push(m) }); if (!src.length) figure.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && !m.userData.isInk && m.visible) src.push(m) }); if (!src.length) return
-    let g = this.all[this.i]; if (!g) { const u = uniform(0) as N, c = uniform(new THREE.Color()) as N, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }), f = float(1).sub((normalWorld as N).dot(normalize(cameraPosition.sub(positionWorld))).abs()), n = (texture(air.noise, positionWorld.xy.mul(0.5).add(vec2(positionWorld.z, u))) as N).b, a = smoothstep(u.mul(1.1), u.mul(1.1).add(0.12), n.add(0.1)); m.colorNode = c.mul(smoothstep(0.42, 0.5, f).mul(1.6).add(0.35)); m.opacityNode = a.mul(u.oneMinus()).mul(smoothstep(0.3, 0.5, f).mul(0.6).add(0.3)); m.blending = THREE.AdditiveBlending; (m as any).hue = c; g = { root: new THREE.Group(), meshes: [], t: 0, life: 1, mat: m, u }; this.scene.add(g.root); this.all[this.i] = g }
-    this.i = (this.i + 1) % this.most; g.meshes[0]?.skeleton.dispose(); for (const m of g.meshes) m.removeFromParent(); g.meshes.length = 0; g.t = t; g.life = life; (g.mat as any).hue.value.copy(hue); g.root.visible = true; let sk: THREE.Skeleton | null = null
-    for (const s of src.slice(0, 7)) { if (!sk) { const from = s.skeleton; sk = new THREE.Skeleton(from.bones.map((b) => { const o = new THREE.Bone(); o.matrixWorld.copy(b.matrixWorld); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; return o }), from.boneInverses) } const m = new THREE.SkinnedMesh(s.geometry, g.mat); m.bind(sk, s.bindMatrix); m.matrixAutoUpdate = false; m.matrix.identity(); m.frustumCulled = false; m.renderOrder = 9; g.root.add(m); g.meshes.push(m) }
+  private all: { root: THREE.Group; meshes: THREE.SkinnedMesh[]; t: number; life: number; now: { fade: number; hue: THREE.Color } }[] = []; private i = 0; private mat: THREE.MeshBasicNodeMaterial; private shown = new THREE.Group(); private known = new Set<THREE.BufferGeometry>(); private met = new WeakSet<THREE.Object3D>()
+  constructor(private scene: THREE.Object3D, private most = 3) {
+    const u = uniform(0).onObjectUpdate(({ object }: any) => object.userData.now.fade) as N, c = uniform(new THREE.Color()).onObjectUpdate(({ object }: any) => object.userData.now.hue) as N, m = (this.mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })), f = float(1).sub((normalWorld as N).dot(normalize(cameraPosition.sub(positionWorld))).abs()), n = (texture(air.noise, positionWorld.xy.mul(0.5).add(vec2(positionWorld.z, u))) as N).b, a = smoothstep(u.mul(1.1), u.mul(1.1).add(0.12), n.add(0.1)); m.name = 'fx ghost'; m.colorNode = c.mul(smoothstep(0.42, 0.5, f).mul(1.6).add(0.35)); m.opacityNode = a.mul(u.oneMinus()).mul(smoothstep(0.3, 0.5, f).mul(0.6).add(0.3)); m.blending = THREE.AdditiveBlending
+    this.shown.visible = false; scene.add(this.shown)
   }
-  tick(t: number) { for (const g of this.all) if (g?.root.visible) { const k = (t - g.t) / g.life; if (k >= 1) g.root.visible = false; else g.u.value = k } }
+  private parts(figure: THREE.Object3D) { const src: THREE.SkinnedMesh[] = []; figure.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && !m.userData.isInk && /_L2$/.test(m.name)) src.push(m) }); if (!src.length) figure.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && !m.userData.isInk && m.visible) src.push(m) }); return src.slice(0, 7) }
+  private copy(s: THREE.SkinnedMesh, sk: THREE.Skeleton, now: unknown) { const m = new THREE.SkinnedMesh(s.geometry, this.mat); m.bind(sk, s.bindMatrix); m.matrixAutoUpdate = false; m.matrix.identity(); m.frustumCulled = false; m.renderOrder = 9; m.userData.now = now; return m }
+  /** A figure that will leave copies: unseen ones stand by from the start, so the engine builds their shaders while the place loads. */
+  ready(figure: THREE.Object3D) { if (this.met.has(figure)) return; this.met.add(figure); for (const s of this.parts(figure)) if (!this.known.has(s.geometry)) { this.known.add(s.geometry); this.shown.add(this.copy(s, s.skeleton, { fade: 1, hue: new THREE.Color() })) } }
+  leave(figure: THREE.Object3D, hue: THREE.Color, life: number, t: number) {
+    const src = this.parts(figure); if (!src.length) return
+    let g = this.all[this.i]; if (!g) { g = { root: new THREE.Group(), meshes: [], t: 0, life: 1, now: { fade: 0, hue: new THREE.Color() } }; this.scene.add(g.root); this.all[this.i] = g }
+    this.i = (this.i + 1) % this.most; g.meshes[0]?.skeleton.dispose(); for (const m of g.meshes) m.removeFromParent(); g.meshes.length = 0; g.t = t; g.life = life; g.now.fade = 0; g.now.hue.copy(hue); g.root.visible = true; let sk: THREE.Skeleton | null = null
+    for (const s of src) { if (!sk) { const from = s.skeleton; sk = new THREE.Skeleton(from.bones.map((b) => { const o = new THREE.Bone(); o.matrixWorld.copy(b.matrixWorld); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; return o }), from.boneInverses) } const m = this.copy(s, sk, g.now); g.root.add(m); g.meshes.push(m) }
+  }
+  tick(t: number) { for (const g of this.all) if (g?.root.visible) { const k = (t - g.t) / g.life; if (k >= 1) g.root.visible = false; else g.now.fade = k } }
   clear() { for (const g of this.all) if (g) g.root.visible = false }
-  dispose() { for (const g of this.all) if (g) { g.mat.dispose(); g.meshes[0]?.skeleton.dispose(); g.root.removeFromParent() } }
+  dispose() { for (const g of this.all) if (g) { g.meshes[0]?.skeleton.dispose(); g.root.removeFromParent() } this.shown.removeFromParent(); this.mat.dispose() }
 }
 void clamp; void Fn; void max

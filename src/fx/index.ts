@@ -41,7 +41,7 @@ export class Fx {
 
   // ---------- on people ----------
   private body(m: Match, view: View, i: number, dt: number, fig: Figure | undefined, beat: boolean) {
-    const k = this.kit, f = m.f[i], s = this.of(i), p = view.f[i]?.p ?? f.p, h = BODY[f.kind].h, c = at(C, p.x, p.y + h * 0.55, p.z), sp = Math.hypot(f.v.x, f.v.y, f.v.z), t = f.actT, near = k.near(p); if (f.stance === 'dead') { s.body.stop(); s.left.stop(); s.right.stop(); s.foot.stop(); return }
+    const k = this.kit, f = m.f[i], s = this.of(i), p = view.f[i]?.p ?? f.p, h = BODY[f.kind].h, c = at(C, p.x, p.y + h * 0.55, p.z), sp = Math.hypot(f.v.x, f.v.y, f.v.z), t = f.actT, near = k.near(p); if (f.kind === 'vane' && fig) k.ghosts.ready(fig.model); if (f.stance === 'dead') { s.body.stop(); s.left.stop(); s.right.stop(); s.foot.stop(); return }
     let body = false, hands = false, foot = false; const act = f.act
     // Sent flying: a line that shows where it came from, brighter the harder, in the colour of whoever did it.
     if (f.stance === 'tumble' && sp > 11 && f.stop === 0) { body = true; const hard = Math.min(1, (sp - 11) / 26), by = (f as any).by as number, hue: Hue = m.f[by] ? hueOf(m, by) : 'foam'; s.body.to(c, 0.55 + hard * 0.8, 'foam', 'wind', 0.55 + hard * 0.5, 1.6); s.foot.to(at(P, c.x, c.y + 0.05, c.z), 0.2 + 0.5 * hard, hard > 0.35 ? hue : 'foam', hard > 0.35 ? 'streak' : 'dust', 0.3 + hard * 0.45, 0.4); foot = true; if (beat) { s.spray += sp / 60; if (s.spray > 5.5) { s.spray = 0; if (hard > 0.3) k.ring(c, f.v, hard > 0.6 ? hue : 'foam', 1.2 + hard, 0.34, 'wind', 0.35) } if (hard > 0.5 && m.tick % 3 === 0) k.sparks(c, at(D, -f.v.x, -f.v.y, -f.v.z), hue, 2, 6, { cone: 0.6 }) } }
