@@ -74,7 +74,7 @@ function feet(m: Sim, f: Body, w: Mind, go: V3) {
       const to = w.direct ? w.spot : w.step, gap = Math.sqrt(fdist2(to, f.p)), dy = to.y - f.p.y; if (!w.direct && gap > 2 && gap < 17 && dy < 5 && (to.x - f.p.x) * D.x + (to.z - f.p.z) * D.z > 0.8 * gap) { if (!m.g.below(T, f.p.x + D.x * 0.7, f.p.y, f.p.z + D.z * 0.7, 1, 3) || v > 6) { tap(w, B.JUMP, 22); w.free.x = D.x; w.free.z = D.z; w.freeT = 20 } }
       else if (w.direct || dy > -3 || gap > 17) { sub(A, m.data.blast.c, f.p); if (w.me.t > m.tick - 90) inland(w, A); level(A, A); const c = go.x * A.x + go.z * A.z; if (c < 0.2) { set(go, go.x * 0.25 + A.x, 0, go.z * 0.25 + A.z); w.side = -w.side; w.sideT = 30 } }
     }
-    if (f.wallT < 4 && f.wall.x * D.x + f.wall.z * D.z < -0.4) tap(w, B.JUMP, 14)
+    if (l > 2.5 && f.wallT < 4 && f.wall.x * D.x + f.wall.z * D.z < -0.4) tap(w, B.JUMP, 14)
     // Speed is the fun of it: slide where there is room, leap out of the slide.
     const fast = w.flair * (0.5 + 0.25 * f.tier), calm = !o || w.far > 13
     if (w.lowT > 0) { w.hold[7] = 2; if (w.lowT === 1 && rand(m) < 0.75) tap(w, B.JUMP, 12) } else if (calm && v > 7 && f.slideCd <= 0 && l > 9 && (m.tick + f.idx * 7) % 20 === 0 && rand(m) < fast) w.lowT = 24 + rand(m) * 22
