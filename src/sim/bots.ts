@@ -1,105 +1,116 @@
-// Plain seek-and-fight minds, good enough to run whole matches with. They press pads like anyone else, so nothing here can cheat.
+// Minds for everyone nobody holds the controls of. They press pads like anyone else, see the others a little late, aim with a hand that shakes, turn no faster than a wrist, lose the thread now and then, and never know anything a person could not.
+// Three layers: the squad shares out work twice a second (bots_squad), each settles whom, where and with what eight times a second (bots_fight), and here, every tick, feet, eyes and reflexes carry it out.
 import { B, BODY, TICK, type V3 } from '../core/types'
-import { type Body, type Sim, hero, living, mid, rand } from './core'
+import { type Body, type Sim, living, mid, rand } from './core'
 import { ready } from './kit'
 import { offstage } from './body'
 import { touch } from './ground'
-import { moveOf } from './moves'
-import { orbOf } from './kit_sera'
-import { boulderNear } from './things'
-import { clamp, dist2, fdist2, flen, len, level, mad, mix, mul, norm, put, set, sub, v3 } from './vec'
-export type Mind = { to: V3; foe: number; goal: number; look: number; act: number; side: number; sideT: number; err: V3; node: number; hop: number; stuck: number; was: V3; tech: number; hold: number; holdT: number; /** Seconds left of running straight at them. */ rush: number }
-export const mind = (): Mind => ({ to: v3(), foe: -1, goal: -1, look: 0, act: 0, side: 1, sideT: 0, err: v3(), node: -1, hop: 0, stuck: 0, was: v3(), tech: 0, hold: 0, holdT: 0, rush: 0 })
-const A = v3(), C = v3(), D = v3(), T = touch()
-/** Next step from any waypoint to any other. */
-const roads = new WeakMap<object, Int16Array>()
-function roadsOf(nav: Sim['data']['nav']) {
-  let r = roads.get(nav); if (r) return r; const n = nav.length; r = new Int16Array(n * n).fill(-1); const dist = new Float64Array(n), done = new Uint8Array(n)
-  for (let b = 0; b < n; b++) { dist.fill(1e9); done.fill(0); dist[b] = 0; r[b * n + b] = b // From the end backwards, so what is kept is the way on.
-    for (let k = 0; k < n; k++) { let u = -1; for (let i = 0; i < n; i++) if (!done[i] && dist[i] < 1e9 && (u < 0 || dist[i] < dist[u])) u = i; if (u < 0) break; done[u] = 1
-      for (let i = 0; i < n; i++) if (!done[i] && nav[i].to.includes(u)) { const d = dist[u] + Math.sqrt(dist2(nav[i].p, nav[u].p)) + Math.max(nav[u].p.y - nav[i].p.y, 0) * 2; if (d < dist[i]) { dist[i] = d; r[i * n + b] = u } } } }
-  roads.set(nav, r); return r
-}
-const nearest = (m: Sim, p: V3) => { let b = -1, top = 1e9; m.data.nav.forEach((n, i) => { const d = fdist2(n.p, p) + (n.p.y - p.y) ** 2 * 4; if (d < top) { top = d; b = i } }); return b }
-const WANT = { wren: 7, vane: 13, bastion: 2.2, sera: 11, kael: 2, golem: 2, titan: 2 }
-/** Seconds between decisions, aim error in metres at ten metres, chance to answer a wall in time. */
-const SKILL = [{ act: 0.75, err: 1.5, tech: 0.15, turn: 0.09 }, { act: 0.42, err: 0.8, tech: 0.5, turn: 0.14 }, { act: 0.22, err: 0.35, tech: 0.85, turn: 0.22 }]
+import { hands, tactics, tap, warned } from './bots_fight'
+import { lost, nodeAt, onward } from './bots_nav'
+import { type Mind, nature } from './bots_squad'
+import { clamp, dist2, fdist2, flen, len, level, mad, mix, mul, norm, put, set, sub, v3, wrap } from './vec'
+export { council, mind, type Mind } from './bots_squad'
+
+/** Gentle, fair, fierce. `react`: ticks late; `shake`: how far the hand wanders; `turn`: fastest turn, radians a second; `di`: how well it steers its own flight; `lapse`: seconds between losing the thread. */
+export const SKILL = [
+  { react: 22, shake: 0.085, turn: 5.2, tech: 0.1, di: 0.25, combo: 0.28, pause: 62, press: 75, rest: 210, dodge: 0.08, herd: 0.25, lapse: 5, home: 14 },
+  { react: 14, shake: 0.045, turn: 8.5, tech: 0.4, di: 0.65, combo: 0.62, pause: 34, press: 110, rest: 140, dodge: 0.32, herd: 0.8, lapse: 11, home: 7 },
+  { react: 9, shake: 0.022, turn: 12.5, tech: 0.68, di: 0.9, combo: 0.9, pause: 17, press: 150, rest: 95, dodge: 0.55, herd: 1.15, lapse: 24, home: 3 },
+]
+const A = v3(), D = v3(), T = touch()
+const BITS = [B.ATTACK, B.Q, B.E, B.R, B.SHIFT, B.ALT, B.JUMP, B.CROUCH, B.USE, B.RELIC, B.DODGE]
 
 export function botMind(m: Sim, f: Body, w: Mind) {
-  const p = m.pads[f.idx], s = SKILL[f.tier]; p.hit = 0; let held = 0; const press = (b: number) => { p.hit |= b; held |= b }
-  if (!living(f) || m.phase === 'count') { p.held = 0; set(p.go, 0, 0, 0); return }
-  if (m.mode === 'range') { p.held = 0; set(p.go, 0, 0, 0); return }
-  w.look -= TICK; w.act -= TICK; w.sideT -= TICK; w.holdT -= TICK; w.rush -= TICK; if (w.holdT > 0) held |= w.hold
-  if (w.look <= 0) { w.look = 0.35 + rand(m) * 0.2; decide(m, f, w); w.node = -1; set(w.err, rand(m) - 0.5, rand(m) - 0.5, rand(m) - 0.5) }
-  if (w.sideT <= 0) { w.sideT = 0.6 + rand(m) * 1.3; w.side = rand(m) < 0.5 ? -1 : rand(m) < 0.85 ? 1 : 0 }
-  const o = w.foe >= 0 && living(m.f[w.foe]) ? m.f[w.foe] : null
-  // ── thrown, or over nothing ──
-  if (f.stop > 0 || f.stun > 0) {
-    sub(D, m.data.blast.c, f.p); level(D, D); put(p.go, D); if (f.cling > 0 && w.tech === 0) w.tech = rand(m) < s.tech ? 1 : 2; if (f.cling > 0 && w.tech === 1) press(B.JUMP); if (f.cling === 0) w.tech = 0
-    p.held = held; return
+  const p = m.pads[f.idx], s = SKILL[f.tier]; p.hit = 0
+  if (!living(f) || m.phase === 'count' || m.mode === 'range') { p.held = 0; set(p.go, 0, 0, 0); w.live = false; return }
+  if (!w.live) { w.live = true; if (!w.weight) { nature(m, f, w); w.weight = 1 } w.yaw = f.yaw; w.pitch = 0; w.wy = w.wp = 0; w.hold.fill(0); w.held = 0; w.cast = 0; w.rest = 20 + rand(m) * 40; w.foe = -1; w.easy = false; w.beat = s.press; put(w.was, f.p); w.stepT = 0; w.me.t = w.them.t = -99; put(w.step, f.p); put(w.spot, f.p) }
+  for (let k = 0; k < 11; k++) if (w.hold[k] > 0) w.hold[k]--
+  if (w.castT > 0) w.castT--; else w.cast = 0
+  if (w.rest > 0) w.rest--; if (w.sideT > 0) w.sideT--; if (w.hopT > 0) w.hopT--; if (w.lowT > 0) w.lowT--; if (w.freeT > 0) w.freeT--; if (w.after > 0) w.after--
+  if (w.beat > 0) w.beat--; else { w.easy = !w.easy; const n = w.easy ? s.rest * (1.5 - w.nerve) : s.press * (0.6 + 0.8 * w.nerve); w.beat = n * (0.6 + 0.8 * rand(m)) }
+  // Everybody's mind wanders: for half a second nothing is pressed and nothing is noticed.
+  if (--w.lapse < -25 - 14 * (2 - f.tier)) w.lapse = s.lapse * 60 * (0.5 + rand(m))
+  set(p.go, 0, 0, 0)
+  if ((m.tick + f.idx * 3) % 7 === 0) tactics(m, f, w)
+  if (f.stop > 0 && (f.launch.x || f.launch.y || f.launch.z || f.cling > 0) || f.stun > 0) hurt(m, f, w, p)
+  else { w.hurt = false; w.tech = 0
+    if (f.stance === 'grapple' && f.hookWho < 0) grappled(m, f, w, p.go)
+    else if (w.freeT <= 0 && f.act !== 'mantle' && falling(m, f)) home(m, f, w, p.go, s.home)
+    else { w.homeT = 0; feet(m, f, w, p.go) }
+    if (w.lapse > 0) hands(m, f, w) }
+  eyes(m, f, w, p, s)
+  let held = 0; for (let k = 0; k < 11; k++) if (w.hold[k] > 0) held |= BITS[k]
+  p.held = held; p.hit = held & ~w.held; w.held = held
+  const l = flen(p.go); if (l > 1) mul(p.go, p.go, 1 / l)
+}
+const falling = (m: Sim, f: Body) => !f.grounded && f.stance !== 'rail' && offstage(m, f, 15) && f.p.y < f.home.y + 4 && (f.v.y < 2 || f.p.y < f.home.y)
+
+/** In flight from a blow: lean toward the middle of things, and be ready for the wall. */
+function hurt(m: Sim, f: Body, w: Mind, p: Sim['pads'][0]) {
+  const s = SKILL[f.tier]; w.cast = 0
+  if (!w.hurt) { w.hurt = true; w.tech = rand(m) < s.tech ? 1 : 2; if (rand(m) < s.di) { sub(D, m.data.blast.c, f.p); level(D, D); w.out.x = D.x; w.out.z = D.z } else set(w.out, rand(m) - 0.5, 0, rand(m) - 0.5) }
+  const v = f.stop > 0 ? f.launch : f.v; set(p.go, w.out.x, 0, w.out.z); if (v.y > 14 && Math.abs(v.y) > flen(v)) w.hold[7] = 2; else if (flen(v) > 24 && v.y < 10) w.hold[6] = 2
+  if (w.tech === 1) { if (f.cling > 0 && f.cling < 6) tap(w, B.JUMP, 2); else if (!f.grounded && f.v.y < -6 && f.tech > 18 && m.g.below(T, f.p.x, f.p.y, f.p.z, 0.5, -f.v.y * TICK * 5 + 0.2)) tap(w, B.JUMP, 2) }
+}
+
+/** Running, sliding, leaping: gets to `spot` if it is set to walk, circles if it is there. */
+function feet(m: Sim, f: Body, w: Mind, go: V3) {
+  const o = w.foe >= 0 && living(m.f[w.foe]) ? m.f[w.foe] : null, air = !f.grounded
+  if (w.sideT <= 0) { w.sideT = 35 + rand(m) * 70; w.side = rand(m) < 0.5 ? -1 : 1 }
+  if (w.freeT > 0) { put(go, w.free); return }
+  if (f.stance === 'rail') { if (f.stanceT > 40 && fdist2(f.p, w.spot) < 90 && rand(m) < 0.1) tap(w, B.JUMP, 3); return }
+  sub(D, w.spot, f.p); const far = flen(D)
+  if (!w.direct) { if (--w.stepT <= 0 || fdist2(w.step, f.p) < 3) { put(w.step, onward(m, f.p, w.spot)); w.stepT = 16 } sub(D, w.step, f.p) }
+  const l = flen(D); level(D, D)
+  if (l > w.slack) { const q = o && w.see && w.far < 20 && far < 9 ? w.side * 0.5 : 0; set(go, D.x - D.z * q, 0, D.z + D.x * q); mul(go, go, clamp(l / 2.5, 0.35, 1)) }
+  else if (o && w.see && w.far < 24) { sub(D, o.p, f.p); level(D, D); set(go, -D.z * w.side * 0.85, 0, D.x * w.side * 0.85) } // Never quite still in front of someone.
+  else { sub(D, w.spot, f.p); const k = clamp(flen(D) - 1.4, -0.6, 0.6); level(D, D); set(go, D.x * k - D.z * w.side * 0.45, 0, D.z * k + D.x * w.side * 0.45) }
+  warned(m, f, w, go)
+  const gl = flen(go), v = flen(f.v), run = gl > 0.3
+  if (!air && run) {
+    level(D, go); const sp = Math.max(v * 0.22, 1.1)
+    if (!m.g.below(T, f.p.x + D.x * sp, f.p.y, f.p.z + D.z * sp, 1.2, 4)) {
+      // Nothing ahead. If the way on lies beyond, leap it; otherwise stay here.
+      const to = w.direct ? w.spot : w.step, gap = Math.sqrt(fdist2(to, f.p)), dy = to.y - f.p.y; if (!w.direct && gap > 2 && gap < 17 && dy < 5 && (to.x - f.p.x) * D.x + (to.z - f.p.z) * D.z > 0.8 * gap) { if (!m.g.below(T, f.p.x + D.x * 0.7, f.p.y, f.p.z + D.z * 0.7, 1, 3) || v > 6) { tap(w, B.JUMP, 22); w.free.x = D.x; w.free.z = D.z; w.freeT = 20 } }
+      else if (w.direct || dy > -3 || gap > 17) { sub(A, m.data.blast.c, f.p); if (w.me.t > m.tick - 90) inland(w, A); level(A, A); const c = go.x * A.x + go.z * A.z; if (c < 0.2) { set(go, go.x * 0.25 + A.x, 0, go.z * 0.25 + A.z); w.side = -w.side; w.sideT = 30 } }
+    }
+    if (f.wallT < 4 && f.wall.x * D.x + f.wall.z * D.z < -0.4) tap(w, B.JUMP, 14)
+    // Speed is the fun of it: slide where there is room, leap out of the slide.
+    const fast = w.flair * (0.5 + 0.25 * f.tier), calm = !o || w.far > 13
+    if (w.lowT > 0) { w.hold[7] = 2; if (w.lowT === 1 && rand(m) < 0.75) tap(w, B.JUMP, 12) } else if (calm && v > 7 && f.slideCd <= 0 && l > 9 && (m.tick + f.idx * 7) % 20 === 0 && rand(m) < fast) w.lowT = 24 + rand(m) * 22
+    else if (!calm && w.hopT <= 0) { w.hopT = 50 + rand(m) * 130; if (rand(m) < fast) tap(w, B.JUMP, 4 + rand(m) * 14) }
+    if (calm && l > 15 && w.rest <= 0 && ready(f, 'shift') && f.energy > 75 && f.kind !== 'bastion' && rand(m) < 0.02 * fast && m.g.below(T, f.p.x + D.x * 11, f.p.y, f.p.z + D.z * 11, 3, 6)) { put(w.free, D); w.freeT = 8; tap(w, B.SHIFT, f.kind === 'wren' ? 34 : 3); w.rest = 40 }
+  } else if (air && run) {
+    if (f.wallT < 4 && f.v.y < 2 && f.hops < 3 && (w.spot.y > f.p.y + 1 || !w.direct)) tap(w, B.JUMP, 10)
+    // A long leap is stretched by the second jump, at its top or when it will fall short.
+    const to = w.direct ? w.spot : w.step; if (f.v.y < -1 && f.jumps > 0 && f.airT > 14 && (to.y > f.p.y + 0.5 || !m.g.below(T, f.p.x + f.v.x * 0.35, f.p.y, f.p.z + f.v.z * 0.35, 1, 7)) && fdist2(to, f.p) > 6) tap(w, B.JUMP, 14)
   }
-  if (offstage(m, f, 24) && f.p.y < f.home.y + 1.5) { home(m, f, p, w, press); p.held = held | p.held & (B.JUMP | B.E); return }
-  // ── where to ──
-  let far = 1e9; if (o) { mid(C, o); far = Math.sqrt(dist2(o.p, f.p)) }
-  const see = o && far < 30 && m.g.open(mid(A, f), C)
-  if (o && see && far < 22) {
-    sub(D, o.p, f.p); level(D, D); const want = f.hp < 25 && f.kind !== 'kael' ? WANT[f.kind] + 5 : WANT[f.kind] + BODY[o.kind].r, k = clamp((far - want) / 3, -1, 1)
-    { const q = w.side * (far > want * 1.8 + 1 ? 0.3 : 0.7); set(p.go, D.x * k - D.z * q, 0, D.z * k + D.x * q) }; if (w.rush > 0) put(p.go, D); if (!hero(o) && o.act !== '' && o.actT < 40 && far < 7) set(p.go, -D.x, 0, -D.z)
-  } else { travel(m, f, w); sub(D, w.to, f.p); const l = flen(D); level(D, D); if (l > 2.6) put(p.go, D); else { const k = (l - 1.6) * 0.5, q = w.side * 0.55; set(p.go, D.x * k - D.z * q, 0, D.z * k + D.x * q) } } // Whoever holds a place paces it.
-  const gl = flen(p.go); if (gl > 1) mul(p.go, p.go, 1 / gl)
-  // ── aim ──
-  if (o && see) { const sp = f.kind === 'vane' ? 84 : f.kind === 'sera' ? 36 : f.kind === 'wren' ? 60 : 40, t = Math.min(far / sp, 0.5); mad(C, C, o.v, t * (0.6 + 0.2 * f.tier)); mad(C, C, w.err, s.err * far * 0.1 * (o.stun > 0 ? 0.4 : 1)) } else { mad(C, mid(A, f), flen(p.go) > 0.1 ? p.go : f.aim, 20); C.y = mix(C.y, f.p.y + 1, 0.5) }
-  mid(A, f); A.y += 0.5; sub(D, C, A); const l = len(D) || 1; mul(D, D, 1 / l); norm(p.aim, set(p.aim, mix(p.aim.x, D.x, s.turn), mix(p.aim.y, D.y, s.turn), mix(p.aim.z, D.z, s.turn))); mad(p.at, A, p.aim, l)
-  // ── edges and obstacles ──
-  if (f.grounded && flen(p.go) > 0.1) {
-    level(D, p.go); const sp = Math.max(flen(f.v) * 0.3, 1.4); if (!m.g.below(T, f.p.x + D.x * sp, f.p.y, f.p.z + D.z * sp, 1.5, 7)) { sub(A, m.data.blast.c, f.p); level(A, A); set(p.go, A.x, 0, A.z); w.side = -w.side }
-    if (f.wallT < 3 && rand(m) < 0.2) press(B.JUMP)
-  }
-  if (!f.grounded && f.wallT < 3 && f.v.y < 0 && rand(m) < 0.15) press(B.JUMP)
-  if (fdist2(f.p, w.was) < 0.02 && flen(p.go) > 0.5) { if (++w.stuck > 30) { press(B.JUMP); w.stuck = 0; w.side = -w.side } } else w.stuck = 0; put(w.was, f.p)
-  if (!o || !see) { if (flen(f.v) > 7 && f.grounded && m.tick % 90 < 40) held |= B.CROUCH; if (far > 30 && w.act <= 0 && f.grounded && ready(f, 'shift') && f.energy > 70) { press(B.SHIFT); w.act = 2 } p.held = held | (p.hit & B.JUMP); return }
-  // ── blows ──
-  const danger = o.act !== '' && o.actT < moveOf(o.kind, o.act, o.seq).w && far < 6 && o.act !== 'basic' && f.tier > 0
-  if (danger && rand(m) < 0.02 * (f.tier + 1)) { if (f.kind === 'kael' && ready(f, 'alt')) press(B.ALT); else press(B.DODGE) }
-  held |= fight(m, f, o, far, w, press); if (rand(m) < 0.006 || (o.p.y > f.p.y + 2 && f.grounded && far < 8 && rand(m) < 0.06) || (!f.grounded && o.p.y > f.p.y + 1.5 && f.v.y < 1 && rand(m) < 0.05)) { press(B.JUMP); w.hold = B.JUMP; w.holdT = 0.3 }
-  if (f.mods.vent && f.hp < 35 && f.cd.relic <= 0) press(B.RELIC)
-  p.held = held
+  if (run && fdist2(f.p, w.was) < 0.0016 * (1 + v)) { if (++w.stuck > 26) { w.stuck = 0; tap(w, B.JUMP, 14); w.side = -w.side; if (rand(m) < 0.4) { set(w.free, rand(m) - 0.5, 0, rand(m) - 0.5); level(w.free, w.free); w.freeT = 22 } w.stepT = 0 } } else if (w.stuck > 0) w.stuck--; put(w.was, f.p)
 }
-/** What to do about someone: one art at a time, as fast as its skill allows. */
-function fight(m: Sim, f: Body, o: Body, d: number, w: Mind, press: (b: number) => void): number {
-  let hold = 0; const air = !o.grounded, aimed = (o.p.x - f.p.x) * f.aim.x + (o.p.z - f.p.z) * f.aim.z > 0.8 * d, far = f.kind === 'vane' ? 30 : f.kind === 'wren' || f.kind === 'sera' ? 23 : 4.5
-  if (aimed && d < far && !(o.safe > 0)) hold |= B.ATTACK
-  if (w.act > 0 || !aimed || o.safe > 20) return hold
-  const go = (k: 'alt' | 'q' | 'e' | 'r' | 'shift', b: number, when: boolean, chance = 1) => { if (!when || !ready(f, k) || rand(m) > chance) return false; press(b); w.act = SKILL[f.tier].act * (0.7 + rand(m) * 0.6); if (k === 'shift' && !(f.kind === 'sera' && d < 6)) { level(D, sub(D, o.p, f.p)); set(m.pads[f.idx].go, D.x, 0, D.z); w.rush = 0.35 } return true }
-  const weak = o.hp < 55, ult = weak || o.stun > 15
-  switch (f.kind) {
-    case 'wren': (d > 5 && d < 15 && go('shift', B.SHIFT, true, 0.35) && (w.hold = B.SHIFT, w.holdT = 0.5, true)) || go('r', B.R, d < 24 && ult && o.grounded, 0.5) || go('q', B.Q, d < 26 && (air || o.stun > 8 || rand(m) < 0.3)) || go('e', B.E, d < 16 && o.grounded, 0.7) || go('alt', B.ALT, d < 9) || (f.energy > 10 && boulderNear(m, f, f.p, 20, 0.2) && rand(m) < 0.5 && (press(B.Q), (w.act = 0.4), true)); break
-    case 'vane': go('r', B.R, d < 18 && ult, 0.6) || go('alt', B.ALT, d > 8 && (f.x.charge > 0.5 || o.stun > 8)) || go('q', B.Q, d < 20) || go('shift', B.SHIFT, d < 5 || d > 18) || go('e', B.E, d < 14, 0.1); break
-    case 'bastion': go('shift', B.SHIFT, d > 4 && d < 12, 0.5) || go('r', B.R, d < 12 && (air || ult), 0.5) || go('q', B.Q, d > 5 && d < 20) || go('alt', B.ALT, d < 4 || (!f.grounded && d < 8)) || go('e', B.E, d < 5 && weak, 0.5); break
-    case 'sera': go('r', B.R, ult && (orbOf(m, f) ? dist2(orbOf(m, f)!.p, o.p) < 100 : d < 9), 0.7) || go('alt', B.ALT, (o.flying && d < 15) || d < 4) || go('q', B.Q, d < 22) || go('e', B.E, d < 3.4) || go('shift', B.SHIFT, d < 5, 0.5); break
-    case 'kael': go('shift', B.SHIFT, d > 3.5 && d < 12, 0.6) || go('r', B.R, d < 16 && ult, 0.6) || go('q', B.Q, d < 13 && o.grounded) || go('alt', B.ALT, d < 4 && o.act === 'basic', 0.3); break
-  }
-  return hold
-}
-/** Whom to fight and what to hold. */
-function decide(m: Sim, f: Body, w: Mind) {
-  let best = -1, top = -1e9
-  for (const o of m.f) { if (o.team === f.team || !living(o) || (!hero(o) && o.kind !== 'titan' && fdist2(o.p, f.p) > 196)) continue; const d = Math.sqrt(dist2(o.p, f.p)); let v = -d + (100 - o.hp / o.hpMax * 100) * 0.12 + (o.idx === w.foe ? 4 : 0) - (hero(o) ? 0 : 6); if (offstage(m, o, 20)) v -= 14; if (v > top) { top = v; best = o.idx } }
-  w.foe = best
-  // One in three guards the work; the others take whatever is nearest and not theirs.
-  let g = -1, gt = -1e9; m.goals.forEach((q, i) => { if (!q.open || (q.kind !== 'well' && q.kind !== 'crown' && q.kind !== 'shrine')) return; const d = Math.sqrt(fdist2(q.p, f.p)); let v = -d * 0.6 + (q.team === f.team ? -45 : 12) + (i === w.goal ? 8 : 0) + ((i + f.id) % 3 === 0 ? 14 : 0); if (q.kind === 'crown') v += 30; for (const o of m.f) if (o !== f && o.team === f.team && living(o) && fdist2(o.p, q.p) < q.r * q.r) v -= 16; if (v > gt) { gt = v; g = i } })
-  w.goal = g; if (g >= 0 && top < -16) put(w.to, m.goals[g].p); else if (best >= 0) put(w.to, m.f[best].p)
-}
-function travel(m: Sim, f: Body, w: Mind) {
-  const nav = m.data.nav; if (!nav.length) return; const end = w.goal >= 0 && (w.foe < 0 || dist2(m.f[w.foe].p, f.p) > 256) ? m.goals[w.goal].p : w.foe >= 0 ? m.f[w.foe].p : w.to
-  if (fdist2(end, f.p) < 196 && Math.abs(end.y - f.p.y) < 3 && m.g.clear(f.p.x, f.p.y + 1, f.p.z, end.x, end.y + 1, end.z)) { put(w.to, end); return }
-  if (w.node < 0) { const a = nearest(m, f.p), b = nearest(m, end); if (a < 0 || b < 0) return; const r = roadsOf(nav), n = nav.length, next = r[a * n + b]; w.node = next >= 0 && (fdist2(nav[a].p, f.p) < 20 || fdist2(nav[next].p, f.p) < fdist2(nav[next].p, nav[a].p)) ? next : a }
-  put(w.to, nav[w.node].p); if (fdist2(w.to, f.p) < 6) w.node = -1
-}
+const inland = (w: Mind, o: V3) => { let x = 0, z = 0; for (let k = 0; k < 12; k++) { const e = Math.min(w.me.edge[k], 20); x += Math.sin(k * 0.5236) * e; z += Math.cos(k * 0.5236) * e } if (x * x + z * z > 4) set(o, x, 0, z) }
+
 /** Everything it has, in order, to get back to where it last stood. */
-function home(m: Sim, f: Body, p: Sim['pads'][0], w: Mind, press: (b: number) => void) {
-  sub(D, f.home, f.p); const l = flen(D); level(D, D); set(p.go, D.x, 0, D.z); const y = f.home.y - f.p.y; norm(p.aim, set(p.aim, D.x, clamp(y / Math.max(l, 3) + 0.5, 0.2, 1.6), D.z)); mid(A, f); mad(p.at, A, p.aim, 25)
-  if (f.stance === 'grapple') { p.held = B.E; return } p.held = 0; if (f.kind === 'sera' || f.v.y > 3) p.held |= B.JUMP
-  if (f.v.y > 1.5 || w.act > 0 && f.v.y > -6) return; w.act = 0.16 + (2 - f.tier) * 0.12
-  if (f.kind === 'kael' && ready(f, 'e')) { set(p.at, f.home.x, f.home.y - 0.6, f.home.z); sub(p.aim, p.at, A); norm(p.aim, p.aim); press(B.E); p.held |= B.E } else if (f.jumps > 0) { press(B.JUMP); p.held |= B.JUMP } else if ((f.kind === 'wren' || f.kind === 'sera') && ready(f, 'e')) press(B.E); else if (ready(f, 'shift') || f.dodges > 0) { press(B.SHIFT); w.hold = B.SHIFT; w.holdT = 0.3 } else if (f.wind) press(B.JUMP)
+function home(m: Sim, f: Body, w: Mind, go: V3, late: number) {
+  w.cast = 0; if (++w.homeT < late) return
+  if (w.homeT === late + 1) { const n = nodeAt(m, f.p); put(w.out, f.home); if (n >= 0 && (lost(m, f.home) || dist2(m.data.nav[n].p, f.p) < dist2(f.home, f.p) * 0.6)) put(w.out, m.data.nav[n].p) }
+  const H = w.out; sub(D, H, f.p); const l = flen(D), y = H.y - f.p.y; level(D, D); put(go, D); put(w.look, H); w.look.y += Math.max(l * 0.35, 1)
+  if (f.stance === 'glide' || f.kind === 'sera' && f.glide > 0 && f.v.y < 1) w.hold[6] = 2
+  if (f.v.y > 1.5 || w.rest > 24) return; if (w.after > 0 && f.v.y > -7) return; w.after = 10 + (2 - f.tier) * 7
+  if (f.kind === 'kael' && ready(f, 'e') && l < 24) { set(w.look, H.x, H.y - 0.7, H.z); if (aimed(f, w) < 0.2) { tap(w, B.E, 24) } else w.after = 0 }
+  else if (f.jumps > 0) tap(w, B.JUMP, 12)
+  else if (f.kind === 'wren' && ready(f, 'e')) { w.hold[6] = 6; w.cast = 0; tap(w, B.E, 3) } else if (f.kind === 'sera' && ready(f, 'e')) tap(w, B.E, 3)
+  else if (ready(f, 'shift')) { if (y > 1) w.hold[6] = 8; tap(w, B.SHIFT, f.kind === 'wren' ? 30 : 3) } else if (f.dodges > 0) { if (y > 1) w.hold[6] = 6; tap(w, B.DODGE, 3) } else if (f.wind) { w.hold[6] = 0; tap(w, B.JUMP, 3) }
+}
+/** On the line: pump toward the way on and let go when it rises. */
+function grappled(m: Sim, f: Body, w: Mind, go: V3) { sub(D, w.homeT > 0 ? f.home : w.spot, f.p); level(D, D); put(go, D); w.hold[2] = f.actT < 16 || (f.v.y < 4 && f.actT < 70) ? 2 : 0; void m }
+
+/** Radians between where the eyes are and the mark. */
+export const aimed = (f: Body, w: Mind) => { mid(A, f); A.y += 0.5; sub(D, w.look, A); const l = len(D) || 1, c = Math.cos(w.pitch); return Math.sqrt(Math.max(2 - 2 * (D.x / l * Math.sin(w.yaw) * c + D.y / l * Math.sin(w.pitch) + D.z / l * Math.cos(w.yaw) * c), 0)) }
+/** The eyes turn to the mark: quick, smooth, a little late and never quite true. */
+function eyes(m: Sim, f: Body, w: Mind, p: Sim['pads'][0], s: (typeof SKILL)[0]) {
+  mid(A, f); A.y += 0.5; sub(D, w.look, A); const l = len(D); if (l < 0.3) { put(D, f.aim) } else mul(D, D, 1 / l)
+  const near = l < 5 ? 1.6 : 1; w.ey = w.ey * 0.965 + (rand(m) - 0.5) * s.shake * near * 0.95; w.ep = w.ep * 0.965 + (rand(m) - 0.5) * s.shake * near * 0.55
+  const ty = wrap(Math.atan2(D.x, D.z) + w.ey - w.yaw), tp = clamp(Math.asin(clamp(D.y, -1, 1)), -1.45, 1.45) + w.ep - w.pitch, k = 11 + f.tier * 3.5
+  w.wy = mix(w.wy, clamp(ty * k, -s.turn, s.turn), 0.42); w.wp = mix(w.wp, clamp(tp * k, -s.turn, s.turn), 0.42); w.yaw = wrap(w.yaw + w.wy * TICK); w.pitch = clamp(w.pitch + w.wp * TICK, -1.5, 1.5)
+  const c = Math.cos(w.pitch); norm(p.aim, set(p.aim, Math.sin(w.yaw) * c, Math.sin(w.pitch), Math.cos(w.yaw) * c)); mad(p.at, A, p.aim, Math.max(l, 2))
 }
