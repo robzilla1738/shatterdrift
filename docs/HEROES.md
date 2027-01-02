@@ -7,7 +7,6 @@ Every figure is built by a script, so it can be rebuilt, changed and shared. `to
 SD_CACHE=<folder> OUT=<folder> <python with bpy> tools/blender/wren.py x body face arms legs   # the words pick clay-studio sheets
 QUICK=1 ...                                                                                   # small picture, rough light: about 15 s
 node tools/heroes/pack.mjs <OUT>/wren_raw.glb public/heroes/wren.glb                           # detail levels, meshopt, final file
-node tools/heroes/slim.mjs public/heroes/wren.glb public/heroes/wren.glb                       # lighter middle and far shapes on the near one's points: a third off the file
 npm run -s build && node tools/shot.mjs out.png "scene=actor&kind=wren&view=sheet" 960x540 3    # the real look
 ```
 `SD_CACHE` holds untouched CC0 downloads: `mh/` (MakeHuman hm08 pack: `hm08.json` and its `.bin` files), `ual1/`, `ual2/` (Quaternius Universal Animation Library 1 and 2, unpacked).
@@ -19,7 +18,7 @@ Files: `skel.py` skeleton and fitting, `body.py` base body and face styling, `li
 - **Extra bones** swing by themselves: `sp_<group>_<column>_<row>`, each column ending in `_end`, made by `chains()`. Groups: `cloak`, `mantle` (a half cape that may not fold over the shoulder), `skirt`, `tab`, `hair`, `hood`; new group names work too (see `SPRING` in `src/heroes/actor.ts` for stiffness). Weapons: one bone `wp_<name>` on the hand.
 - **Materials**, by name: `skin cloth leather metal hair crystal stone eye glow`. The cel factory decides how each takes light. One picture (2048 WebP) serves the whole figure.
 - **`_INK`** (vec4, `_ink` in three): xyz is a smooth normal to push the outline along (skin it as you would a normal), w is outline width 0..1 (0 on eyes, lashes, linings and gems). Always displace by `_ink.xyz`, never by `normal`, or hard edges tear.
-- 25-45 thousand triangles at level 0; levels 1 and 2 are made by `slim.mjs` after `pack.mjs` (about 42 % and 15 %, sharing level 0's points) and named `<kind>_<material>_L0|L1|L2`.
+- 25-45 thousand triangles at level 0; levels 1 and 2 are made by `slim.mjs`, which `pack.mjs` runs at its end (about 42 % and 15 %, sharing level 0's points) and named `<kind>_<material>_L0|L1|L2`.
 
 ## How a figure is put together
 1. **Body**: `Human({target: amount})` mixes MakeHuman shapes, `style_face()` draws the face larger-eyed and finer, `stretch_legs()`, `scale_hands()`. `joints()` then `skel.fit()` gives the rig; `body_weights()` gives skin weights from the library mannequin. Only keep skin that shows (`cut()`), and drop faces nobody can see (`outside()`).

@@ -102,7 +102,7 @@ export const COACH: Record<string, Hint> = {
   strike: ['Strike a foe', 'Blows drain the bar over their head. The emptier it is, the farther they fly.'],
   arts: ['Use your abilities', 'They cost energy, the blue bar. Landing blows brings it back.'],
   air: ['Jump, then jump again', 'The second jump, in the air, is how you come home when someone throws you.'],
-  ko: ['Knock someone out', 'Wear them down, then hit them off an edge or into stone. Every knock-out pays six points, and up to eleven while your squad is behind.'],
+  ko: ['Knock someone out', 'Wear them down, then hit them off an edge or into stone. Every knock-out pays six points, and up to ten while your squad is behind.'],
   camp: ['Break a golem camp', 'Five points, and everyone in your squad grows stronger.'],
   relic: ['Choose a relic', 'You get three in a match, and each one lasts to the end.'],
   crown: ['Take the Crown', 'It opens for about a minute, each time in a new place. While only your squad stands in it, it pays a point every second.'],

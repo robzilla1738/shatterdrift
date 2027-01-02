@@ -29,6 +29,13 @@ describe('together', () => {
   test('gentle minds pull their punches against a person, fierce ones do not, and never against one another', () => { const took = (tier: 0 | 1 | 2, bot: boolean) => { const m = lab(); m.f[0].bot = true; m.f[0].tier = tier; m.f[1].bot = bot; strike(m, m.f[0], m.f[1], blow); return 100 - m.f[1].hp }; expect(took(0, false) / took(0, true)).toBeCloseTo(PULL[0]); expect(took(1, false)).toBeLessThan(took(2, false)); expect(took(2, false)).toBeCloseTo(took(2, true)) })
   test('the ice is not cut short by a strike that was held all along', () => { const m = lab('wren'); place(m, 1, 30, 0, 30); m.pads[0].held = B.ATTACK; run(m, 20, () => { m.pads[0].held = B.ATTACK }); m.pads[0].hit = B.SHIFT; run(m, 25, () => { m.pads[0].held = B.ATTACK | B.SHIFT }); expect(m.f[0].act).toBe('shift'); expect(m.f[0].actT).toBeGreaterThan(18) })
 })
+describe('the sky is no place to live', () => {
+  for (const kind of ['sera', 'wren', 'vane', 'kael', 'bastion'] as const) test(`${kind}: lifting herself again and again brings her down in the end`, () => {
+    const m = lab(kind), f = m.f[0]; place(m, 0, 0, 8, 0); let high = 0, t = 0
+    for (; t < 60 * 30 && f.stance !== 'dead' && !f.grounded; t++) { f.energy = 100; for (const k of ['e', 'shift'] as const) f.cd[k] = Math.min(f.cd[k], 3); m.pads[0].aim = { x: 0, y: 0.9, z: 0.1 }; m.pads[0].hit = t % 90 === 0 ? B.E : t % 90 === 45 ? B.SHIFT : t % 90 === 70 ? B.JUMP : 0; m.pads[0].held = m.pads[0].hit || B.JUMP; tickMatch(m); high = Math.max(high, f.p.y) }
+    expect(high).toBeLessThan(45); expect(t).toBeLessThan(60 * 30)
+  })
+})
 describe('a match stays open', () => {
   test('a knock-out pays the side that is behind more, and never the side that leads', () => {
     const pays = (ours: number, theirs: number) => { const m = createMatch({ mode: 'war', map: MAP, size: 1, hero: 'kael', tier: 0, seed: 1 }) as Sim; while (m.phase === 'count') tickMatch(m); m.score[0] = ours; m.score[1] = theirs; const o = m.f[1]; o.by = 0; o.byT = 0; o.safe = 0; o.p.x = 300; tickMatch(m); expect(o.stance).toBe('dead'); return m.score[0] - ours }

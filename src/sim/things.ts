@@ -1,6 +1,6 @@
 // Things in the air and things that stay: bolts, blades and boulders; walls, winds, eyes and hands.
 import { BODY, TICK, WILD, type Act, type Element, type V3 } from '../core/types'
-import { type Body, type Field, type Shot, type Sim, endAct, hero, living, mid, pose, refresh, rand, tell } from './core'
+import { type Body, type Field, type Shot, type Sim, endAct, hero, living, mid, pose, hoist, refresh, rand, tell } from './core'
 import { GRAVITY, type Hit, blame, strike, wave } from './blows'
 import { shift } from './body'
 import { SOLID, touch } from './ground'
@@ -161,7 +161,7 @@ function draw(m: Sim, z: Field) {
 function column(m: Sim, z: Field) {
   for (const o of m.f) {
     if (!living(o) || !hero(o) || o.stop > 0 || z.mask & ids(o)) continue; const y = o.p.y - z.p.y; if (y < -1 || y > 7 || fdist2(o.p, z.p) > z.r * z.r) continue
-    z.mask |= ids(o); const was = o.act, lost = o.flying || (!o.grounded && !m.g.below(T, o.p.x, o.p.y, o.p.z, 1, 30)); set(o.v, o.v.x * 0.8, Math.sqrt(2 * GRAVITY * o.mods.grav * 16), o.v.z * 0.8); o.grounded = false; o.coyote = 0; o.press = 99; o.jumpT = 0; o.cut = true; o.act = was === 'mantle' ? '' : was; o.jumps = 1 + o.mods.extra; pose(o, 'air')
+    z.mask |= ids(o); const k = o.team === z.team && !o.flying ? hoist(o) : 1, was = o.act, lost = o.flying || (!o.grounded && !m.g.below(T, o.p.x, o.p.y, o.p.z, 1, 30)); set(o.v, o.v.x * 0.8, Math.sqrt(2 * GRAVITY * o.mods.grav * 16) * k, o.v.z * 0.8); o.grounded = false; o.coyote = 0; o.press = 99; o.jumpT = 0; o.cut = true; o.act = was === 'mantle' ? '' : was; if (k > 0.5) o.jumps = 1 + o.mods.extra; pose(o, 'air')
     if (o.team !== z.team) { o.stun = 16; o.flying = true; blame(o, z.who, 'e') } else { o.flying = false; o.stun = 0; if (lost && o.id !== z.who) { m.f[z.who].rescues++; tell(m, { k: 'rescue', who: z.who, p: own(o.p), mag: 1, other: o.id }) } }
     tell(m, { k: 'geyser', who: o.id, p: own(z.p), mag: o.v.y, other: z.who })
   }
