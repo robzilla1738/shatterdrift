@@ -45,7 +45,7 @@ export class Beast extends Actor {
       const k = /_([a-z]+)_L(\d)$/.exec(m.name)!, mat = k[1], l = +k[2], map = (m.material as THREE.MeshStandardMaterial).map!; map.anisotropy = 8; inkData(m.geometry); m.material = hewnDrawn(mat === 'tree' ? 'leaf' : mat, map, nm, { glow: hue, key: 'beast' }); m.frustumCulled = false; m.castShadow = mat !== 'crystal'; m.receiveShadow = mat !== 'crystal'; m.userData.look = this.glowL; m.userData.hue = this.hue
       m.userData.ink = { width: this.b === 'titan' ? 3.4 : 2.8 }; if (l === 2 || (mat === 'leaf' && this.b === 'golem')) m.userData.noInk = true; this.tiers[l].push(m)
     }
-    if (o.ink !== false) addInk(fig); this.setLevel(0); this.ready = true; return this
+    for (const m of ms) m.renderOrder = 1; if (o.ink !== false) addInk(fig); this.setLevel(0); this.ready = true; return this
   }
   override setLevel(l: number) { this.level = l; this.tiers.forEach((t, i) => t.forEach((m) => (m.visible = i === l))) }
   override watch(eye: THREE.Vector3, fov = 60) { const s = this.b === 'titan' ? 2.4 : 1.3, d = eye.distanceTo(this.root.position) * fov / 60 / s, l = this.level, n = d > (l === 2 ? 30 : 36) ? 2 : d > (l >= 1 ? 11 : 13.5) ? 1 : 0; if (n !== l) this.setLevel(n) }
@@ -95,7 +95,7 @@ export class Beast extends Actor {
     // ── light
     const L = this.look, G = this.glowL, tame = f.team < 2 && L.teamAmt > 0; V.set(VIOLET.r, VIOLET.g, VIOLET.b); if (tame) { const t = L.team, m = Math.max(t.r, t.g, t.b, 0.01); V.set(t.r / m * 1.1 + 0.03, t.g / m * 1.1 + 0.03, t.b / m * 1.1 + 0.03) } const hk2 = 1 - Math.exp(-2.5 * dt); this.hue.r += (V.x - this.hue.r) * hk2; this.hue.g += (V.y - this.hue.g) * hk2; this.hue.b += (V.z - this.hue.b) * hk2
     const pre = acting && mv ? step(0, mv.w, f.actT) * step(mv.n, mv.w, f.actT) : 0, want = (dead ? 0.12 * step(1.2, 0.2, this.at) : this.mode === 'wake' ? step(0, 0.6, this.at) * 1.6 : 1) + pre * 1.6 + (big ? (1 - clamp(f.hp / Math.max(f.hpMax, 1), 0, 1)) * 0.5 : 0); this.burn = ease(this.burn, 0, 4, dt); this.shown = ease(this.shown, want, 9, dt)
-    G.flash = L.flash; G.flashColor = L.flashColor; G.team = L.team; G.teamAmt = L.teamAmt * 0.6; G.dissolve = L.dissolve; G.dissolveColor = L.dissolveColor; G.fade = L.fade; G.ink = L.ink; G.lift = L.lift * 0.4; G.liftColor = L.liftColor; G.glow = L.glow * this.glow.right * (this.shown + this.burn) * (1 + 0.14 * Math.sin(this.tt * (big ? 1.6 : 2.6)) + 0.05 * Math.sin(this.tt * 11))
+    G.flash = L.flash; G.flashColor = L.flashColor; G.team = L.team; G.teamAmt = L.teamAmt * 0.6; G.mark = L.mark * 0.7; G.dissolve = L.dissolve; G.dissolveColor = L.dissolveColor; G.fade = L.fade; G.ink = L.ink; G.lift = L.lift * 0.4; G.liftColor = L.liftColor; G.glow = L.glow * this.glow.right * (this.shown + this.burn) * (1 + 0.14 * Math.sin(this.tt * (big ? 1.6 : 2.6)) + 0.05 * Math.sin(this.tt * 11))
     L.flash = Math.max(0, L.flash - dt * 7)
     const grab = (o: THREE.Vector3, n: string) => { o.setFromMatrixPosition(this.nodes[this.ix[n]].matrixWorld) }; grab(this.hand.left, 'hand_l'); grab(this.hand.right, 'hand_r'); grab(this.chest, 'heart'); grab(this.head, 'head')
   }
