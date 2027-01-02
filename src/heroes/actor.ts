@@ -13,7 +13,7 @@ const files: Partial<Record<Kind, string>> = { wren: 'heroes/wren.glb', vane: 'h
 /** Heroes with clips of their own beside the shared file (tools/blender/clips_<kind>.py). */
 const ownClips: Partial<Record<Kind, string>> = {
   sera: 'heroes/clips_sera.glb',
-  kael: 'heroes/clips_kael.glb',
+  kael: 'heroes/clips_kael.glb', bastion: 'heroes/clips_bastion.glb',
   vane: 'heroes/clips_vane.glb',
 }
 /** Colleagues' figures join here: path under public/. */
@@ -37,11 +37,12 @@ export class Actor {
   /** Hold one clip instead of following the fighter (menus, winners); '' lets go. */ pose = ''
   /** Turns the eyes' and chest's aim off for pictures. */ aiming = true
   ready = false; level = 0
-  /** Places the last frame, in the world. */ readonly hand = { left: new THREE.Vector3(), right: new THREE.Vector3() }; readonly chest = new THREE.Vector3(); readonly head = new THREE.Vector3()
+  /** Places the last frame, in the world. */ readonly hand = { left: new THREE.Vector3(), right: new THREE.Vector3() }; readonly chest = new THREE.Vector3(); readonly head = new THREE.Vector3(); /** Bastion's chimney mouths. */ readonly vents: THREE.Vector3[] = []
   /** Bones named orbit_0.. : things that circle the body, drawn in toward the working hand by an act. */ private orbs: THREE.Object3D[] = []; private orbT = 0; private orbIn = 0; private orbC = new THREE.Vector3()
   /** 0 open, 1 shut; it blinks by itself. */ readonly lids = { v: 0 }; private nextBlink = 2
   private lookL = makeLook(); private lookR = makeLook(); private lookH = makeLook(); private bones: THREE.Bone[] = []; private lod: THREE.Object3D[][] = [[], [], []]; private clips!: Map<string, Clip>; private springs: Springs | null = null
-  private grip: Float32Array | null = null; private guns: { b: THREE.Object3D; q: THREE.Quaternion }[] = []; private showing = ''; private showT = 0
+  /** Helper bones of armour: mid_<bone> takes a share of that bone's turn. `hang`: measured as a swing away from this drawn direction. */ private mids: { b: THREE.Object3D; of: number; q: THREE.Quaternion; rest: THREE.Quaternion; hang: THREE.Vector3 | null; w: number }[] = []
+  private ventAt: THREE.Vector3[] = []; private grip: Float32Array | null = null; private guns: { b: THREE.Object3D; q: THREE.Quaternion }[] = []; private showing = ''; private showT = 0
   private T = new Float32Array(NB * 3); private scale = 1
   private out = makePose(); private base = makePose(); private A = makePose(); private B = makePose(); private actP = makePose(); private was = makePose(); private off = makePose(); private offT = 1; private offLen = 0.2
   private wq = new Float32Array(NB * 4); private wp = new Float32Array(NB * 3); private q = new Float32Array(32)
@@ -60,6 +61,8 @@ export class Actor {
       inkData(m.geometry); m.material = dress(this.kind, mat, (m.material as THREE.MeshStandardMaterial).map); m.userData.look = mat === 'crystal' || mat === 'glowl' ? this.lookL : mat === 'glow' ? this.lookR : mat === 'hair' && EMBER[this.kind] ? this.lookH : this.look; if (mat === 'eye') m.userData.blink = this.lids; if (mat === 'eye' || mat.startsWith('glow') || l === 2) m.userData.noInk = true; m.userData.ink = { width: mat === 'skin' ? 2.1 : 2.7 }; this.lod[l].push(m)
     }
     for (const n of ['wp_gun_l', 'wp_gun_r']) { const b = fig.getObjectByName(n); if (b) this.guns.push({ b, q: b.quaternion.clone() }) }
+    if (this.kind === 'bastion') for (const v of VENT) { this.ventAt.push(this.bones[S3].worldToLocal(fig.localToWorld(new THREE.Vector3(v[0], v[1], v[2])))); this.vents.push(new THREE.Vector3()) }
+    fig.traverse((x) => { const n = /^mid_(.+)$/.exec(x.name)?.[1]; if (!n || !(x as THREE.Bone).isBone) return; const of = at(n), arm = n.startsWith('upperarm'), side = n.endsWith('_l') ? 1 : -1; this.mids.push({ b: x, of, q: x.quaternion.clone(), rest: this.bones[of].quaternion.clone(), w: arm ? 0.4 : 0.5, hang: arm ? new THREE.Vector3(side * 0.3, -0.95, 0.05).normalize().applyQuaternion(x.parent!.getWorldQuaternion(tmpQ).invert()) : null }) })
     if (o.ink !== false) addInk(fig)
     const b = (n: string) => this.bones[at(n)], k = this.scale, bars: Bar[] = [{ a: b('thigh_l'), b: b('calf_l'), r: 0.088 * k }, { a: b('thigh_r'), b: b('calf_r'), r: 0.088 * k }, { a: b('calf_l'), b: b('foot_l'), r: 0.066 * k }, { a: b('calf_r'), b: b('foot_r'), r: 0.066 * k }, { a: b('pelvis'), b: b('spine_02'), r: 0.118 * k }, { a: b('spine_02'), b: b('neck_01'), r: 0.112 * k }]
     fig.traverse((x) => { if ((x as THREE.Bone).isBone && /^orbit_\d$/.test(x.name)) this.orbs.push(x) })
@@ -110,6 +113,10 @@ export class Actor {
     if (this.guns.length) { // stored charge warms both pistols; each round flares the one that fired it
       const c = (f.x.charge ?? 0) * 0.9, t = f.actT; let l = c, r = c; if (act === 'basic' && t >= 2 && t < 11) { const n = t < 5 ? 0 : t < 8 ? 1 : 2, hotR = (n + f.seq) % 2 === 0; if (t - 2 - n * 3 < 2) hotR ? r += 2.4 : l += 2.4 } else if (act === 'alt') l = r = t < 12 ? c + t * 0.14 : t < 15 ? 3 : 0.3; else if (act === 'r') l = r = 1.9; else if (act === 'q') l = r = 1.3; else if (act === 'e') l = 1.6; else if (act === 'shift') l = r = 1.4
       L.left = ease(this.warm.l, l, l > this.warm.l ? 40 : 9, dt); L.right = ease(this.warm.r, r, r > this.warm.r ? 40 : 9, dt); this.warm.l = L.left; this.warm.r = L.right }
+    if (this.kind === 'bastion') { // the coil drinks in the wind-up and spends it on the blow; the furnace answers the heavy arts, and gutters when he is shaken
+      const w = act === 'basic' ? (f.seq === 2 ? 10 : 9) : act === 'alt' ? 11 : act === 'q' ? 10 : 0, t = f.actT, low = f.stance === 'dead' ? -0.9 : f.stance === 'stun' ? -0.45 - 0.25 * Math.sin(this.loopT * 31) * Math.sin(this.loopT * 7) : 0
+      const l = w ? (t < w ? t / w * 0.9 : Math.max(0, 2.4 - (t - w) * 0.16)) : act === 'e' ? 0.5 : act === 'r' ? (t < 16 ? t * 0.1 : 2.6) : 0, r = act === 'shift' ? 1.8 : act === 'r' ? (t < 16 ? 0.4 + t * 0.08 : 2.2) : act === 'e' ? (t < 14 ? 0.5 : 1.4) : w ? 0.35 : 0
+      L.left = ease(this.warm.l, l + low, l > this.warm.l ? 40 : 7, dt); L.right = ease(this.warm.r, r + low, r > this.warm.r ? 26 : 5, dt); this.warm.l = L.left; this.warm.r = L.right }
     this.look.flash = Math.max(0, this.look.flash - dt * 7); for (let k = 0; k < 3; k++) { const l = k === 2 ? this.lookH : k ? this.lookR : this.lookL, gl = k === 2 ? this.glow.hair : k ? this.glow.right : this.glow.left, h = k === 2 ? L.hair : k ? L.right : L.left, o = this.look; l.flash = o.flash; l.flashColor = o.flashColor; l.team = o.team; l.teamAmt = o.teamAmt * (k === 2 ? 1 : 0.3); l.dissolve = o.dissolve; l.dissolveColor = o.dissolveColor; l.fade = o.fade; l.ink = o.ink; l.lift = o.lift; l.liftColor = o.liftColor; l.glow = o.glow * (gl + h + Math.sin(this.loopT * (k ? 2.6 : 1.9)) * 0.08) }
     this.nextBlink -= dt; if (this.nextBlink < -0.16) this.nextBlink = 1.4 + Math.abs(Math.sin(this.loopT * 7.3)) * 3.4; const shut = f.stance === 'dead' ? 1 : f.stance === 'stun' ? 0.55 : this.look.flash > 0.3 ? 0.8 : this.nextBlink < 0 ? Math.sin(clamp(-this.nextBlink / 0.16, 0, 1) * Math.PI) : REST[this.kind] ?? 0; this.lids.v = ease(this.lids.v, shut, 60, dt)
   }
@@ -146,7 +153,7 @@ export class Actor {
   }
   /** Lays the act over it: whole body when standing, chest and arms when the legs are busy. */
   private act(f: Fighter, d: number, alpha: number, flat: number, vf: number, vr: number) {
-    const O = this.out; O.set(this.base); const loose = f.stance === 'tumble' || f.stance === 'held' || f.stance === 'dead' || f.stance === 'stun', p = this.pose || loose ? null : playOf(this.kind, f.act, f.seq)
+    const O = this.out; O.set(this.base); const loose = f.stance === 'tumble' || f.stance === 'held' || f.stance === 'dead' || f.stance === 'stun', p = this.pose || loose ? null : playOf(this.kind, f.act, this.kind === 'bastion' && f.act === 'alt' ? (this.high = this.actKey.startsWith('alt') ? this.high : f.grounded ? 0 : 1) : f.seq)
     const key = p ? f.act + f.seq : ''; if (key !== this.actKey) { const again = key.startsWith('beam') && this.actKey.startsWith('beam'); this.actKey = key; if (!again) this.smoothFrom(p ? 0.07 : 0.2) } else if (p && f.actT < this.lastT - 1 && !p.loop) this.smoothFrom(0.06); this.lastT = f.actT
     this.upper = p ? p.aim : ease(this.upper, 0, 10, d); if (!p) { this.legsIn = 0; return }
     const x = f.actT + (f.stop > 0 ? 0 : alpha), t = p.loop ? this.loopT : x < p.w ? x / Math.max(p.w, 1e-3) * p.hit : p.hit + (x - p.w) / Math.max(1, p.n - p.w) * (p.end - p.hit), A = this.actP
@@ -156,7 +163,7 @@ export class Actor {
     const q = this.q; qmul(q, 0, A, PEL * 4, A, S1 * 4); qmul(q, 4, O, PEL * 4, O, S1 * 4); qmix(q, 8, q, 4, q, 0, fade); for (let i = 0; i < NB; i++) { const w = mix(UPPER[i], 1, legs) * fade; if (w > 0) qmix(O, i * 4, O, i * 4, A, i * 4, w) } for (let i = PP; i < PP + 3; i++) O[i] = mix(O[i], A[i], legs * fade)
     qdiv(q, 12, O, PEL * 4, q, 8); for (let i = 0; i < 4; i++) O[S1 * 4 + i] = q[12 + i]
   }
-  private lastT = 0
+  private lastT = 0; /** Bastion's heave began in the air. */ private high = 0
   /** Aim, recoil, knees and feet; then the bones, the cloth and the sockets. */
   private finish(f: Fighter, dt: number, upright: number) {
     const O = this.out, q = this.q, wq = this.wq, wp = this.wp, T = this.T, k = this.scale
@@ -174,9 +181,10 @@ export class Actor {
       if (Math.abs(drop) > 0.003 || tilt) { const tx = FEET; tx[0] = wp[fl]; tx[1] = wp[fl + 1] + hl; tx[2] = wp[fl + 2]; tx[3] = wp[fr]; tx[4] = wp[fr + 1] + hr; tx[5] = wp[fr + 2]; for (let i = PEL; i < NB; i++) wp[i * 3 + 1] += drop; this.leg(0, tx[0], tx[1], tx[2]); this.leg(3, tx[3], tx[4], tx[5]) }
       qrot(q, 0, wq, 0, 0, 0, 0); const ry = wp[PEL * 3 + 1]; conj(wq, 0, q); qrot(q, 12, q, 8, wp[PEL * 3], ry, wp[PEL * 3 + 2]); T[PEL * 3] = q[12]; T[PEL * 3 + 1] = q[13]; T[PEL * 3 + 2] = q[14]
     }
-    if (this.grip) for (const h of [at5, at6]) for (let i = (h + 1) * 4; i < (h + 16) * 4; i++) O[i] = this.grip[i]
+    if (this.grip) for (const h of this.kind === 'bastion' ? RIGHT : BOTH) for (let i = (h + 1) * 4; i < (h + 16) * 4; i++) O[i] = this.grip[i]
     if (this.guns.length) { const w = TWIRL[this.showing]; for (let g = 0; g < 2; g++) { const o = this.guns[g]; o.b.quaternion.copy(o.q); if (w) for (const [a, e, l, r] of w) if (this.showT > a && this.showT < e) o.b.quaternion.multiply(tmpQ.setFromAxisAngle(AXIS, step(a, e, this.showT) * (g ? r : l) * Math.PI * 2)) } }
     for (let i = 1; i < NB; i++) { B[i].quaternion.set(O[i * 4], O[i * 4 + 1], O[i * 4 + 2], O[i * 4 + 3]) } B[PEL].position.set(T[PEL * 3], T[PEL * 3 + 1], T[PEL * 3 + 2])
+    for (const m of this.mids) { const b = this.bones[m.of].quaternion; if (m.hang) { tmpQ.setFromUnitVectors(m.hang, tmpV.set(0, 1, 0).applyQuaternion(b)); m.b.quaternion.identity().slerp(tmpQ, m.w).multiply(m.q) } else m.b.quaternion.copy(m.rest).slerp(b, m.w).multiply(tmpQ.copy(m.rest).invert().multiply(m.q)) }
     // the whole figure: lean from the soles, turn over about the middle
     const M = this.model, R = this.root, half = BODY[this.kind].h * 0.5; R.rotation.set(0, this.yaw, 0); M.rotation.set(0, 0, 0); M.position.set(0, 0, 0); M.scale.set(1, 1, 1)
     if (this.spin > 0) { this.spin = Math.max(0, this.spin - dt / 0.42); const t = 1 - this.spin; tmpV.copy(this.spinAx); M.quaternion.setFromAxisAngle(tmpV, t * t * (3 - 2 * t) * Math.PI * 2) ; pivot(M, half) }
@@ -184,7 +192,7 @@ export class Actor {
     else { if (this.tumbleA) { this.tumbleA = 0 } M.rotation.set(this.pitch, 0, this.lean); const sq = clamp(-this.dip * 0.16, -0.02, 0.06), air = !f.grounded && f.stance === 'air' ? clamp(Math.abs(f.v.y) * 0.0022, 0, 0.05) : 0; M.scale.set(1 + sq - air * 0.5, 1 - sq + air, 1 + sq - air * 0.5) }
     R.updateMatrixWorld(true); if (this.level < 2) this.springs?.update(Math.min(dt, 0.05)); else this.springs?.reset()
     if (this.orbs.length) this.orbit(f, dt)
-    const grab = (o: THREE.Vector3, b: number, y: number) => o.set(0, y, 0).applyMatrix4(B[b].matrixWorld); grab(this.hand.left, at5, 0.09); grab(this.hand.right, at6, 0.09); grab(this.chest, S3, 0.06); grab(this.head, HEAD, 0.1)
+    const grab = (o: THREE.Vector3, b: number, y: number) => o.set(0, y, 0).applyMatrix4(B[b].matrixWorld); grab(this.hand.left, at5, 0.09); grab(this.hand.right, at6, 0.09); grab(this.chest, S3, 0.06); grab(this.head, HEAD, 0.1); for (let i = 0; i < this.vents.length; i++) this.vents[i].copy(this.ventAt[i]).applyMatrix4(B[S3].matrixWorld)
   }
   /** Small worlds on a tilted ring: a wide slow turn at rest, tight and quick about the hands while an act runs, trailing when she darts off. */
   private orbit(f: Fighter, dt: number) {
@@ -208,6 +216,7 @@ export { SHOW, WIN }
 export type { Play }
 /** How shut the eyes of the body being drawn are. */
 const blink = (N.uniform(0) as any).onObjectUpdate(({ object }: any) => object.userData.blink?.v ?? 0)
+const VENT = [1, -1].map((g) => { const a = new THREE.Vector3(g * 0.2, 1, -0.16).normalize().multiplyScalar(0.47); return [g * 0.262 + a.x, 1.8 + a.y, -0.315 + a.z] }), RIGHT = [at('hand_r')], BOTH = [at('hand_l'), at('hand_r')]
 const FEET = new Float64Array(6), SOLE = new Float64Array(4), ID = [0, 0, 0, 1], T0R = [0, 0, 0, 1], at5 = at('hand_l'), at6 = at('hand_r'), SPINE: [number, number, number][] = [[S1, 0.3, 0.05], [S2, 0.35, 0.1], [S3, 0.35, 0.15], [NECK, 0, 0.3], [HEAD, 0, 0.4]]
 const conj = (a: ArrayLike<number>, i: number, o: Float32Array) => { o[8] = -a[i]; o[9] = -a[i + 1]; o[10] = -a[i + 2]; o[11] = a[i + 3]; return o }
 /** Turns an upright joint about the body's up, side and front. The spine's own axes are near enough those of the body. */
