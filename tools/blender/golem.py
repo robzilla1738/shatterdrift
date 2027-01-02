@@ -2,6 +2,7 @@
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import hewn as hw
+from mask import Mask
 from hewn import Block, tablet, prism, turn, SLATE, PALE, V3, goldwork, shard, sward, vine
 OUT = os.environ.get('OUT', '/tmp'); size = int(os.environ.get('SIZE', 2048)); B = []
 J = {'root': (None, (0, 0, 0)), 'pelvis': ('root', (0, 1.02, -.02)), 'waist': ('pelvis', (0, 1.26, -.02)), 'chest': ('waist', (0, 1.72, 0)), 'heart': ('chest', (0, 1.80, .20)), 'head': ('chest', (0, 2.36, .42)), 'jaw': ('head', (0, 2.30, .52)), 'horn': ('chest', (0, 2.45, -.2))}
@@ -33,17 +34,19 @@ for s, k in (('l', 1), ('r', -1)):
 add('waist', 'waist', tablet(.60, .30, .46, top=1.1), (0, 1.30, -.04), base=SLATE, strike=3, moss=.1, glow=[('+z', [(-.2, .05), (.0, -.04), (.2, .06)], .010)])
 add('pelvis', 'pelvis', [(x*w, y, z) for x in (-1, 1) for y, w, z in ((1.14, .44, .24), (1.14, .42, -.28), (.98, .50, .28), (.98, .48, -.30), (.80, .26, .20), (.80, .26, -.22))], base=PALE, strike=3, deep=.18, moss=.35, dens=1.2, bands=[('y', 1.03, .065, 'key')])
 add('loin', 'pelvis', [(x*w, y, z) for x in (-1, 1) for y, w, z in ((.26, .17, .03), (.26, .17, -.05), (-.16, .19, .05), (-.16, .19, -.03))]+[(0, -.34, .05), (0, -.34, 0)], (0, .86, .32), turn(x=3), base=SLATE, strike=1, moss=.15, dens=1.4, signs=[('+z', 0, .03, .105, 'wave')])
-# ---- the mask
-m = 'head'; add('skull', m, [(x*w, y, z) for x in (-1, 1) for y, w, z in ((2.74, .20, .46), (2.80, .17, .22), (2.56, .25, .08), (2.24, .20, .10), (2.22, .20, .40))], base=SLATE, strike=3, moss=.62, bevel=.022)
-for k in (-1, 1): add(f'brow{k}', m, [(k*x, y, z) for x, y, z in ((.0, 2.485, .70), (.0, 2.60, .735), (.0, 2.70, .66), (.0, 2.50, .50), (.31, 2.575, .58), (.32, 2.68, .60), (.29, 2.74, .54), (.31, 2.60, .38), (.28, 2.74, .36), (.0, 2.70, .45))], base=PALE, strike=0, bevel=.016, moss=.2, dens=2., lump=.005)
-add('front', m, [(x*w, y, z) for x in (-1, 1) for y, w, z in ((2.66, .27, .60), (2.66, .27, .34), (2.90, .30, .56), (2.92, .29, .30), (2.99, .20, .50), (3.0, .19, .34))]+[(0, 2.66, .69), (0, 2.90, .66), (0, 3.07, .55), (0, 3.06, .36)], base='#a89f8c', strike=1, deep=.1, bevel=.016, moss=.34, dens=2., lump=.005, bands=[('y', 2.80, .050, 'key')])
-add('nose', m, [(0, 2.60, .74), (.05, 2.58, .60), (-.05, 2.58, .60), (.095, 2.31, .60), (-.095, 2.31, .60), (.045, 2.30, .785), (-.045, 2.30, .785), (.055, 2.25, .62), (-.055, 2.25, .62)], base='#cfc6ae', strike=0, bevel=.012, moss=0, dens=2., lump=.003, grain=.07)
+# ---- the mask (mask.py): one tall carved stone, older than the body that wears it. The face is a landscape, z over (x, y): a heavy brow, sunk eyes, a long nose, a shut mouth, tracks worn by something that ran down from the eyes.
+m = 'head'; add('skull', m, [(x*w, y, z) for x in (-1, 1) for y, w, z in ((2.84, .22, .44), (2.90, .17, .18), (2.56, .25, .08), (2.24, .17, .10), (2.22, .17, .42))], base=SLATE, strike=3, moss=.62, bevel=.022)
+MASK = Mask('mask', 2.212, 3.10, m, 51, 84, base='#c3bba6', moss=.16, tone='#8f948f', worn=.5, grit=.38); B.append(MASK)
+CHIN = Mask('jaw', 1.945, 2.200, 'jaw', 29, 26, base='#c3bba6', moss=.20, tone='#8f948f', worn=.5, grit=.38); B.append(CHIN)
 for k in (-1, 1):
-    add(f'cheek{k}', m, [(k*x, y, z) for x, y, z in ((.06, 2.44, .585), (.27, 2.46, .54), (.28, 2.44, .36), (.055, 2.24, .60), (.20, 2.18, .57), (.23, 2.20, .38), (.07, 2.20, .40), (.15, 2.35, .645))], base=PALE, strike=0, bevel=.014, moss=.1, dens=2., lump=.004, grain=.07)
-    add(f'ear{k}', m, [(k*x, y, z) for x, y, z in ((.27, 2.66, .40), (.27, 2.34, .38), (.27, 2.62, .24), (.27, 2.36, .24), (.35, 2.74, .32), (.36, 2.28, .30), (.34, 2.70, .22), (.35, 2.30, .22))], base=SLATE, strike=1, bevel=.014, moss=.2, dens=1.6, bands=[('y', 2.50, .035, 'line')])
-    crys(f'eye{k}', m, (k*.15, 2.475, .545), (k*.15, -.12, 1), .050, .052, sides=4, tip=.5, ink=0.)
-add('jaw', 'jaw', [(x*w, y, z) for x in (-1, 1) for y, w, z in ((2.21, .19, .60), (2.21, .20, .40), (2.10, .17, .62), (2.06, .14, .42))]+[(0, 2.02, .63), (0, 2.215, .655), (0, 2.02, .48)], base=PALE, strike=0, bevel=.014, moss=.25, dens=2., lump=.004, grain=.08, bands=[('y', 2.15, .030, 'key')])
-crys('maw', m, (0, 2.20, .50), (0, 0, 1), .05, .13, sides=6, tip=.3, ink=0.)
+    crys(f'eye{k}', m, (k*.082, 2.521, .566), (k*1., .16, -.22), .128, .0155, sides=6, tip=.45, ink=0.)   # not eyes: a light behind the stone
+    add(f'ear{k}', m, [(k*x, y, z) for x, y, z in ((.285, 2.74, .46), (.20, 2.28, .44), (.285, 2.74, .26), (.20, 2.28, .28), (.37, 2.82, .40), (.315, 2.20, .38), (.36, 2.80, .28), (.31, 2.22, .28))], base=SLATE, strike=1, bevel=.014, moss=.3, dens=1.6, bands=[('y', 2.62, .035, 'line'), ('y', 2.36, .035, 'line')])
+    gold(f'plug{k}', m, prism([(np.sin(q*np.pi/4)*.058, np.cos(q*np.pi/4)*.058) for q in range(8)], -.03, .05, .8), (k*.335, 2.49, .38), turn(y=k*62), f=2.)
+crys('third', m, (0, 2.885, .585), (0, 0, 1), .05, .024, sides=6, tip=.5, ink=0.)
+# a sun of split stones stands behind the face; one ray was lost
+for i, (a, h, w, bs) in enumerate(((-74, .30, .088, SLATE), (-48, .40, .095, PALE), (-22, .47, .10, SLATE), (4, .56, .105, PALE), (30, .24, .10, SLATE), (54, .38, .092, PALE), (78, .28, .085, SLATE))):
+    R_ = turn(z=-a)@turn(x=-8); add(f'ray{i}', m, [(x*q, y, z) for x in (-1, 1) for y, q in ((0, w*.72), (h*.82, w), (h, w*(.55 if i != 4 else .95))) for z in (-.055, .05)], V3(0, 2.78, .30)+R_@V3(0, .17, 0), R_, base=bs, strike=1 if i != 4 else 4, deep=.3, bevel=.014, moss=.45, dens=1.3, bands=[('y', h*.66, .030, 'line')])
+crys('maw', m, (0, 2.205, .50), (0, 0, 1), .05, .11, sides=6, tip=.3, ink=0.)
 # ---- the heart, and light in the joints
 crys('heart', 'heart', (0, 1.66, .20), (0, 1, .06), .36, .115, tip=.5, ink=.3); crys('heart2', 'heart', (0, 1.72, .20), (0, -1, .1), .26, .10, tip=.6, ink=.3)
 for i, (x, y) in enumerate(((.10, .6), (-.11, .5), (.05, -.7), (-.06, -.6))): crys(f'heart{i+3}', 'heart', (x*.5, 1.74, .22), (x*5, y, .7), .17, .035, tip=.5, ink=.2)

@@ -2,6 +2,7 @@
 import os, sys, math; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import hewn as hw
+from mask import Mask
 from hewn import Block, tablet, prism, turn, SLATE, PALE, V3, goldwork, shard, sward, vine, fir, unit
 OUT = os.environ.get('OUT', '/tmp'); size = int(os.environ.get('SIZE', 2048)); B = []
 J = {'root': (None, (0, 0, 0)), 'pelvis': ('root', (0, 2.55, -.35)), 'waist': ('pelvis', (0, 3.15, -.35)), 'chest': ('waist', (0, 4.4, -.2)), 'heart': ('chest', (0, 4.75, .85)), 'head': ('chest', (0, 6.05, 1.15)), 'jaw': ('head', (0, 5.95, 1.55)), 'crown': ('head', (0, 7.0, 1.0)), 'horn': ('chest', (0, 6.3, -.9)),
@@ -52,15 +53,14 @@ for i, (x, z) in enumerate(((-.24, .16), (.02, .26), (.26, .14), (.0, -.2))): ad
 for i, (x, z, l, r, a) in enumerate(((.35, -.1, 1.1, .16, .9), (.42, .25, .8, .13, .6), (.30, -.4, .75, .12, .8), (.1, .45, .6, .1, .3))): crys(f'spike{i}', 'fore_l', (2.88+x, 3.5+.12*i, .25+z), (a, .5, z), l, r)
 # ---- the face
 m = 'head'; add('skull', m, pair([(7.25, .62, 1.05), (7.35, .5, .35), (6.7, .80, .15), (5.75, .58, .30), (5.7, .58, 1.05), (6.6, .78, 1.3)]), base=SLATE, strike=4, moss=.7, bevel=.06)
-for k in two: add(f'brow{k}', m, [(k*x, y, z) for x, y, z in ((0, 6.50, 2.02), (0, 6.82, 2.12), (0, 7.10, 1.90), (0, 6.5, 1.4), (.95, 6.74, 1.62), (.98, 7.02, 1.68), (.88, 7.20, 1.45), (.92, 6.8, 1.0), (.84, 7.2, .9), (0, 7.1, 1.1))], base=PALE, strike=1, deep=.08, bevel=.045, moss=.45, dens=1.5, lump=.015, size=1.3)
-add('front', m, pair([(7.05, .74, 1.70), (7.75, .44, 1.42), (7.70, .40, .9), (7.05, .72, .9)])+[(0, 7.05, 1.95), (0, 7.95, 1.52), (0, 7.85, 1.1)], base='#a89f8c', strike=2, deep=.1, bevel=.045, moss=.5, dens=1.5, lump=.015, size=1.3, signs=[('+z', 0, 7.38, .19, 'diamond')])
-add('nose', m, [(0, 6.85, 2.10), (.15, 6.8, 1.75), (-.15, 6.8, 1.75), (.30, 6.02, 1.72), (-.30, 6.02, 1.72), (.15, 5.98, 2.28), (-.15, 5.98, 2.28), (.18, 5.84, 1.78), (-.18, 5.84, 1.78)], base='#cfc6ae', strike=0, bevel=.035, moss=.1, dens=1.5, lump=.01, size=1.3)
+FACE = dict(to=(2.95, 2.55, 2.7, 5.68-2.206*2.55, 2.02-.69*2.7), base='#c3bba6', tone='#8a9090', size=1.1, worn=.5, grit=.5)
+B.append(Mask('mask', 2.212, 3.10, m, 51, 84, dens=1.7, moss=.30, **FACE)); B.append(Mask('jaw', 1.945, 2.200, 'jaw', 29, 26, dens=1.7, moss=.42, **FACE))
 for k in two:
-    add(f'cheek{k}', m, [(k*x, y, z) for x, y, z in ((.18, 6.42, 1.72), (.84, 6.50, 1.58), (.88, 6.42, 1.05), (.17, 5.80, 1.76), (.62, 5.60, 1.66), (.72, 5.68, 1.1), (.22, 5.68, 1.2), (.48, 6.14, 1.92))], base=PALE, strike=1, deep=.08, bevel=.04, moss=.25, dens=1.5, lump=.012, size=1.3)
-    add(f'ear{k}', m, [(k*x, y, z) for x, y, z in ((.84, 7.1, 1.1), (.84, 6.05, 1.05), (.84, 7.0, .55), (.84, 6.1, .55), (1.12, 7.4, .85), (1.14, 5.85, .8), (1.08, 7.3, .5), (1.1, 5.95, .5))], base=SLATE, strike=2, bevel=.05, moss=.4, bands=[('y', 6.55, .11, 'key')])
-    crys(f'eye{k}', m, (k*.47, 6.50, 1.58), (k*.2, -.14, 1), .17, .165, sides=4, tip=.5, ink=0.)
-add('jaw', 'jaw', pair([(5.66, .58, 1.80), (5.68, .62, 1.15), (5.30, .50, 1.85), (5.20, .42, 1.25)])+[(0, 5.05, 1.9), (0, 5.68, 1.98), (0, 5.05, 1.4)], base=PALE, strike=1, deep=.08, bevel=.045, moss=.5, dens=1.5, lump=.015, size=1.3, bands=[('y', 5.50, .085, 'key')])
-for i, x in enumerate((-.36, -.13, .1, .34)): add(f'beard{i}', 'jaw', pair([(.12, .11, .10), (.12, .11, -.1), (-.3-.22*(i in (1, 2)), .07, .05)]), (x, 5.05, 1.72), turn(x=-6), base=SLATE if i % 2 else PALE, strike=1, bevel=.025, moss=.5, grain=.25)
+    add(f'ear{k}', m, [(k*x, y, z) for x, y, z in ((.84, 7.1, 1.4), (.66, 5.95, 1.35), (.84, 7.0, .75), (.66, 6.0, .75), (1.12, 7.4, 1.15), (1.0, 5.75, 1.1), (1.08, 7.3, .7), (.98, 5.85, .7))], base=SLATE, strike=2, bevel=.05, moss=.4, bands=[('y', 6.75, .09, 'line'), ('y', 6.15, .09, 'line')])
+    gold(f'plug{k}', m, prism([(math.sin(q*math.pi/4)*.17, math.cos(q*math.pi/4)*.17) for q in range(8)], -.08, .15, .8), (k*1.03, 6.45, 1.15), turn(y=k*62))
+    crys(f'eye{k}', m, (k*.245, 6.475, 1.675), (k*1., .14, -.20), .37, .044, sides=6, tip=.45, ink=0.)   # not eyes: a light behind the stone
+crys('third', m, (0, 7.411, 1.72), (0, 0, 1), .13, .065, sides=6, tip=.5, ink=0.)
+for i, x in enumerate((-.36, -.13, .1, .34)): add(f'beard{i}', 'jaw', pair([(.12, .11, .10), (.12, .11, -.1), (-.3-.22*(i in (1, 2)), .07, .05)]), (x, 4.97, 1.66), turn(x=-6), base=SLATE if i % 2 else PALE, strike=1, bevel=.025, moss=.5, grain=.25)
 crys('maw', m, (0, 5.72, 1.45), (0, 0, 1), .16, .40, tip=.3, ink=0.)
 # ---- a crown of broken columns
 for i, (h, r, tl) in enumerate(((1.15, .25, 0), (1.75, .28, 1), (1.1, .26, 0), (2.25, .32, 1), (1.35, .28, 0), (1.95, .28, 1), (.85, .25, 0))):
@@ -77,7 +77,7 @@ for s, k in (('l', 1), ('r', -1)):
 g = np.random.default_rng(12); orb = [add(f'orb{i}', f'orbit_{i}', unit(g.normal(size=(14, 3)))*V3(.5, .36, .46)*(.7+.28*(i % 3)), (0, 6., 0), base=SLATE if i % 2 else PALE, strike=3, bevel=.05, moss=.75, signs=[]) for i in range(8)]
 # ---- what has grown in an age of sleep
 S = [b for b in B if isinstance(b, Block)]; by = lambda *n: [b for b in S if b.name in n]; G = []
-G += sward('gr', [pr]+by('crag_r', 'crag_r2'), 'pad_r', 1000, .46, 3, lo=.6, bloom=.05)+sward('gl', [pl], 'pad_l', 600, .42, 4, lo=.6, bloom=.05)+sward('gy', by('yoke', 'back'), 'chest', 620, .42, 5, lo=.6, keep=lambda P: hw.step(.9, .2, P[:, 2]), open_=.8, bloom=.04)+sward('gh', by('skull', 'front'), 'head', 190, .30, 6, lo=.5)+sward('gf', by('fore_r'), 'fore_r', 90, .28, 7, lo=.5)+sward('ghd', by('hand_r'), 'hand_r', 60, .26, 7, lo=.6)+[q for i in (1, 4, 6) for q in sward(f'go{i}', [orb[i]], f'orbit_{i}', 60, .26, 8+i)]
+G += sward('gr', [pr]+by('crag_r', 'crag_r2'), 'pad_r', 1000, .46, 3, lo=.6, bloom=.05)+sward('gl', [pl], 'pad_l', 600, .42, 4, lo=.6, bloom=.05)+sward('gy', by('yoke', 'back'), 'chest', 620, .42, 5, lo=.6, keep=lambda P: hw.step(.9, .2, P[:, 2]), open_=.8, bloom=.04)+sward('gh', by('skull'), 'head', 190, .30, 6, lo=.5)+sward('gf', by('fore_r'), 'fore_r', 90, .28, 7, lo=.5)+sward('ghd', by('hand_r'), 'hand_r', 60, .26, 7, lo=.6)+[q for i in (1, 4, 6) for q in sward(f'go{i}', [orb[i]], f'orbit_{i}', 60, .26, 8+i)]
 for s in 'lr': G += sward('gt'+s, by('foot_'+s, f'toe0_{s}', f'toe1_{s}', f'toe2_{s}'), 'foot_'+s, 130, .28, 8+ord(s), lo=.6)
 T = hw.scatter([pr], 400, 31, .75)[0]; pick = []
 for p in T[np.argsort(-T[:, 1])]:
