@@ -111,7 +111,7 @@ export class Actor {
       const c = (f.x.charge ?? 0) * 0.9, t = f.actT; let l = c, r = c; if (act === 'basic' && t >= 2 && t < 11) { const n = t < 5 ? 0 : t < 8 ? 1 : 2, hotR = (n + f.seq) % 2 === 0; if (t - 2 - n * 3 < 2) hotR ? r += 2.4 : l += 2.4 } else if (act === 'alt') l = r = t < 12 ? c + t * 0.14 : t < 15 ? 3 : 0.3; else if (act === 'r') l = r = 1.9; else if (act === 'q') l = r = 1.3; else if (act === 'e') l = 1.6; else if (act === 'shift') l = r = 1.4
       L.left = ease(this.warm.l, l, l > this.warm.l ? 40 : 9, dt); L.right = ease(this.warm.r, r, r > this.warm.r ? 40 : 9, dt); this.warm.l = L.left; this.warm.r = L.right }
     this.look.flash = Math.max(0, this.look.flash - dt * 7); for (let k = 0; k < 3; k++) { const l = k === 2 ? this.lookH : k ? this.lookR : this.lookL, gl = k === 2 ? this.glow.hair : k ? this.glow.right : this.glow.left, h = k === 2 ? L.hair : k ? L.right : L.left, o = this.look; l.flash = o.flash; l.flashColor = o.flashColor; l.team = o.team; l.teamAmt = o.teamAmt * (k === 2 ? 1 : 0.3); l.dissolve = o.dissolve; l.dissolveColor = o.dissolveColor; l.fade = o.fade; l.ink = o.ink; l.lift = o.lift; l.liftColor = o.liftColor; l.glow = o.glow * (gl + h + Math.sin(this.loopT * (k ? 2.6 : 1.9)) * 0.08) }
-    this.nextBlink -= dt; if (this.nextBlink < -0.16) this.nextBlink = 1.4 + Math.abs(Math.sin(this.loopT * 7.3)) * 3.4; const shut = f.stance === 'dead' ? 1 : f.stance === 'stun' ? 0.55 : this.look.flash > 0.3 ? 0.8 : this.nextBlink < 0 ? Math.sin(clamp(-this.nextBlink / 0.16, 0, 1) * Math.PI) : 0; this.lids.v = ease(this.lids.v, shut, 60, dt)
+    this.nextBlink -= dt; if (this.nextBlink < -0.16) this.nextBlink = 1.4 + Math.abs(Math.sin(this.loopT * 7.3)) * 3.4; const shut = f.stance === 'dead' ? 1 : f.stance === 'stun' ? 0.55 : this.look.flash > 0.3 ? 0.8 : this.nextBlink < 0 ? Math.sin(clamp(-this.nextBlink / 0.16, 0, 1) * Math.PI) : REST[this.kind] ?? 0; this.lids.v = ease(this.lids.v, shut, 60, dt)
   }
   private enter(s: string, t: number) { if (this.state !== s) { this.state = s; this.clock = 0; this.smoothFrom(t) } }
   /** The body's own pose, before any act. Returns how upright it is (for leg work). */
@@ -219,8 +219,10 @@ function inkData(g: THREE.BufferGeometry) {
 }
 /** Hair whose bright tips burn. */
 const EMBER: Partial<Record<Kind, boolean>> = { kael: true }
+/** How far the lids rest shut. */
+const REST: Partial<Record<Kind, number>> = { sera: 0.27 }
 /** The eyelids' colour, linear. */
-const LID: Partial<Record<Kind, [number, number, number]>> = { wren: [0.4, 0.17, 0.095] }
+const LID: Partial<Record<Kind, [number, number, number]>> = { sera: [0.5, 0.255, 0.18], wren: [0.4, 0.17, 0.095] }
 /** One material per name and figure, shared by every copy. */
 function dress(kind: Kind, name: string, map: THREE.Texture | null) {
   const k = kind + ' ' + name; let m = mats.get(k); if (m) return m; if (map) { map.anisotropy = 8 }
