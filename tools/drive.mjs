@@ -13,6 +13,6 @@ const lay = () => p.evaluate(async () => { const c = document.getElementById('vi
 for (const o of orders) {
   const i = o.indexOf(':'), k = i < 0 ? o : o.slice(0, i), v = i < 0 ? '' : o.slice(i + 1)
   if (k === 'shot') { await lay(); await P.screenshot({ path: v }); console.log('wrote', v, Date.now() - t0) } else if (k === 'step') for (let n = 0; n < +v; n++) await p.evaluate('window.step(1/60)'); else if (k === 'run') await p.evaluate(`window.advance(${+v})`)
-  else if (k === 'click') { await p.waitForSelector(v, { timeout: 5000 }); await p.locator(v).first().click() } else if (k === 'key') await P.keyboard.press(v); else if (k === 'wait') await P.waitForTimeout(+v); else if (k === 'until') await p.waitForFunction(v, null, { timeout: 60000 }); else if (k === 'move') { const [x, y] = v.split(',').map(Number); await P.mouse.move(W / 2 + x, H / 2 + y) } else if (k === 'js') console.log(JSON.stringify(await p.evaluate(v)))
+  else if (k === 'click') { await p.waitForSelector(v, { timeout: 5000 }); await p.locator(v).first().click() } else if (k === 'key') await P.keyboard.press(v); else if (k === 'wait') await P.waitForTimeout(+v); else if (k === 'until') await p.waitForFunction(v, null, { timeout: +(process.env.WAIT || 240000) }); else if (k === 'move') { const [x, y] = v.split(',').map(Number); await P.mouse.move(W / 2 + x, H / 2 + y) } else if (k === 'js') console.log(JSON.stringify(await p.evaluate(v)))
 }
 console.log('done', Date.now() - t0); await b.close(); srv.close(); process.exit(bad)
