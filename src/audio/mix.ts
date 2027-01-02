@@ -10,7 +10,7 @@ export type Play = { p?: V3 | null; gain?: number; rate?: number; delay?: number
 export const db = (x: number) => 10 ** (x / 20)
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 /** Levels of the buses at the standard volume settings, in dB. Tuned by tools/audio/measure.mjs. */
-export const LEVEL: Record<Bus, number> = { music: -1, fx: -7, own: -5.5, voice: 0, amb: -1, ui: -2 }, MASTER = 0
+export const LEVEL: Record<Bus, number> = { music: -1, fx: -7, own: -5.5, voice: -1.5, amb: -1, ui: -2 }, MASTER = 0
 /** What the glue compressor adds on its own account is taken off again here. */
 const AFTER = -2.4
 const STANDARD: Volumes = { master: 0.9, music: 0.7, sfx: 0.9, voice: 0.9, ambient: 0.8, ui: 0.7 }
