@@ -83,7 +83,7 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
     const H = d.y.max(0).toVar(), Y = c.dot(vec3(0.25, 0.6, 0.15)).toVar(), warmth = sd.mul(0.5).add(0.5).toVar()
     T.If(uLate.greaterThan(0.003), () => { // the same painting under another lamp: fire along the horizon and toward the sun, violet overhead
       if (!night) { const g = mix(mix(vec3(1.75, 0.78, 0.36), vec3(1.15, 0.72, 0.66), smoothstep(0.02, 0.3, H)), vec3(0.50, 0.50, 0.95), smoothstep(0.18, 0.75, H)), lit = mix(vec3(0.72, 0.66, 0.98), vec3(1.35, 0.98, 0.68), warmth.pow(1.6)); const Yd = dusk.dot(vec3(0.25, 0.6, 0.15)); c.assign(mix(c, mix(dusk, vec3(Yd), 0.8).mul(g).mul(lit).mul(1.05).add(vec3(1.5, 0.42, 0.1).mul(smoothstep(0.55, 1, warmth)).mul(exp(H.mul(-7))).mul(0.22)), uLate.mul(0.92))) }
-      else c.assign(mix(c, mix(c, vec3(Y), 0.7).mul(mix(vec3(1.95, 0.76, 0.52), vec3(0.95, 0.82, 1.12), smoothstep(0.06, 0.42, H))).mul(1.15).add(vec3(0.16, 0.03, 0.06).mul(exp(H.mul(-5)))), uLate.mul(0.85)))
+      else c.assign(mix(c, mix(c, vec3(Y), 0.7).mul(mix(vec3(1.90, 0.84, 0.50), vec3(0.92, 0.86, 1.04), smoothstep(0.06, 0.42, H))).mul(1.15).add(vec3(0.16, 0.03, 0.06).mul(exp(H.mul(-5)))), uLate.mul(0.85)))
     })
     T.If(uVeil.greaterThan(0.003), () => { // curtains of light hang in folds and run along themselves
       const az2 = atan(d.x, d.z), t = air.time, sum = vec3(0).toVar()
