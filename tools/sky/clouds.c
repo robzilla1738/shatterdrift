@@ -48,14 +48,14 @@ static int NIGHT; static V L, SUN, ZEN, MID, HOR, AMB_UP, AMB_DN; static float E
 #define SEA_LO -.75f
 static float seaTop(float x, float z) { float w = fb2(x * .035f, z * .035f, 2), b = fb2(x * .16f + 3, z * .16f, 3); return -.34f + (w - .38f) * .75f + (b - .4f) * .62f; }
 // heaps: az (radians from the sun), distance, half-width, top
-static const float H[][5] = {{.9f, 11, 4.2f, 5.9f, 3}, {1.2f, 13, 4.6f, 4.6f, 3.2f}, {1.02f, 19, 6, 8.2f, 4}, {.6f, 24, 6, 5, 4}, {1.5f, 17, 3.4f, 3.6f, 3}, {2.0f, 10.5f, 3.2f, 4.1f, 2.5f}, {2.25f, 15, 5, 6.6f, 3.6f}, {2.6f, 20, 7, 7.6f, 4.5f}, {3.05f, 26, 8, 6.2f, 4}, {-2.75f, 12, 4, 4.3f, 3}, {-2.45f, 16, 5.4f, 6.8f, 3.6f}, {-2.1f, 21, 6.5f, 7.8f, 4}, {-1.72f, 10, 2.8f, 3.7f, 2.3f}, {-1.4f, 13, 4.6f, 5.9f, 3}, {-1.12f, 20, 7, 7, 4}, {-.55f, 27, 7, 5, 4}, {-.2f, 38, 10, 5, 5}, {.25f, 34, 8, 5.4f, 5}, {1.75f, 34, 9, 6, 5}, {-1.8f, 36, 9, 7, 5}};
+static const float H[][5] = {{.9f, 14, 3.8f, 5.2f, 2.8f}, {1.25f, 17, 4.2f, 4.2f, 2.9f}, {1.02f, 19, 6, 8.2f, 4}, {.6f, 26, 5, 4, 3.4f}, {1.5f, 19, 3.2f, 3.3f, 2.6f}, {2.0f, 13, 2.8f, 3.6f, 2.2f}, {2.25f, 15, 5, 6.6f, 3.6f}, {2.6f, 20, 7, 7.6f, 4.5f}, {3.05f, 28, 7, 5, 3.4f}, {-2.75f, 15, 3.6f, 3.9f, 2.6f}, {-2.45f, 16, 5.4f, 6.8f, 3.6f}, {-2.1f, 21, 6.5f, 7.8f, 4}, {-1.72f, 13, 2.6f, 3.4f, 2.1f}, {-1.4f, 16, 4.2f, 5.2f, 2.8f}, {-1.12f, 20, 7, 7, 4}, {-.55f, 27, 7, 5, 4}, {-.2f, 38, 10, 5, 5}, {.25f, 34, 8, 5.4f, 5}, {1.75f, 34, 9, 6, 5}, {-1.8f, 36, 9, 7, 5}};
 static float cloud(V p, int fine) {
   float d = 0;
   if (!NIGHT && p.y < .35f) {
     float t = seaTop(p.x, p.z), h = (t - p.y) / .3f; if (h > -.2f) { float n = tex(A, p.x * .36f, p.y * .5f, p.z * .36f) * .7f + tex(A, p.x * .9f, p.y * 1.1f, p.z * .9f) * .3f; d = cl((h * .62f + n * 1.5f - .98f) * 2.4f); if (fine && d > 0 && d < 1) d = cl(d - (1 - d) * .9f * (1 - tex(B, p.x * 1.5f, p.y * 1.7f, p.z * 1.5f))); d *= 30; } }
   if (!NIGHT && p.y > .9f && p.y < 11.5f) {
     float cov = 0, top = 2.2f, w1 = tex(A, p.x * .045f + .3f, .21f + p.y * .05f, p.z * .045f) - .45f, w2 = tex(A, p.x * .045f, .71f + p.y * .05f, p.z * .045f + .6f) - .45f; for (unsigned i = 0; i < sizeof H / sizeof *H; i++) { float x = p.x - sinf(H[i][0]) * H[i][1] + w1 * 9, z = p.z - cosf(H[i][0]) * H[i][1] + w2 * 9, a = H[i][0], tx = x * cosf(a) - z * sinf(a), tz = x * sinf(a) + z * cosf(a), q = 1 - sqrtf(tx * tx / (H[i][2] * H[i][2]) + tz * tz / (H[i][4] * H[i][4])); if (q > 0) { if (q > cov) cov = q; top = fmaxf(top, mixf(1.7f, H[i][3] * 1.42f, ss(0, .8f, q) * (.72f + 1.1f * tex(A, p.x * .06f, .4f, p.z * .06f) * .6f))); } }
-    float s = fb2(p.x * .05f + 9, p.z * .05f + 2, 2); cov = fmaxf(ss(0, .55f, cov) * .84f, ss(.43f, .56f, s) * .56f); // scattered small ones fill the gaps
+    float s = fb2(p.x * .05f + 9, p.z * .05f + 2, 2); cov = fmaxf(ss(0, .55f, cov) * .84f, ss(.5f, .63f, s) * .5f); // scattered small ones fill the gaps
     float h = (p.y - 1.25f) / (top - 1.25f); if (cov > .02f && h > -.05f && h < 1.15f) {
       float hc = cl(h), prof = ss(-.05f, .07f, h) * (1 - .88f * powf(hc, 1.15f)) * (1 + .25f * ss(.12f, .3f, h) * (1 - hc)), n = tex(A, p.x * .1f + p.y * .03f, p.y * .15f + .2f, p.z * .1f - p.y * .02f) * .6f + tex(A, p.x * .25f, p.y * .33f, p.z * .25f + p.y * .05f) * .4f, bs = (tex(A, p.x * .21f, .9f + p.y * .1f, p.z * .21f) - .45f) * .45f; h -= bs * .5f; float q = (n - (1 - fminf(cov * 1.12f, .95f) * (.2f + .8f * prof)) * .9f) * 3.6f * ss(-.05f, .1f, h);
       if (q > 0) { if (fine && q < 1.4f) { float e = tex(B, p.x * .36f, p.y * .38f, p.z * .36f) * .62f + tex(B, p.x * 1.05f + .3f, p.y * 1.1f, p.z * 1.05f) * .38f; e = mixf(1 - e, e, ss(-.1f, .2f, h)); q -= (1.4f - q) * .8f * (1 - e) * .8f; } if (q > 0) d += fminf(q, 1) * 9 * (.55f + .45f * cl(h * 2)); } } }
@@ -104,7 +104,7 @@ static void *work(void *q) { (void)q; for (;;) { pthread_mutex_lock(&mu); int y 
 int main(int n, char **a) {
   NIGHT = !strcmp(a[1], "hollow"); W = atoi(a[2]); HH = NIGHT ? W / 4 : W / 2; if (n > 4) TH = atoi(a[4]); A = malloc(N * N * N * 4); B = malloc(N * N * N * 4); pthread_t t[64]; for (long i = 0; i < TH; i++) pthread_create(t + i, 0, fill, (void *)i); for (int i = 0; i < TH; i++) pthread_join(t[i], 0);
   if (NIGHT) { L = norm(v(0, .5f, .86f)); SUN = v(.34f, .43f, .62f); ZEN = v(.006f, .013f, .032f); MID = v(.018f, .038f, .080f); HOR = v(.060f, .105f, .175f); AMB_UP = v(.030f, .050f, .095f); AMB_DN = v(.020f, .032f, .058f); }
-  else { L = norm(v(0, .62f, .785f)); SUN = v(3.2f, 2.62f, 1.9f); ZEN = v(.10f, .205f, .40f); MID = v(.25f, .41f, .63f); HOR = v(.66f, .79f, .90f); AMB_UP = v(.33f, .43f, .62f); AMB_DN = v(.52f, .50f, .50f); EYE = .06f; }
+  else { L = norm(v(0, .62f, .785f)); SUN = v(3.2f, 2.62f, 1.9f); ZEN = v(.050f, .150f, .40f); MID = v(.150f, .335f, .66f); HOR = v(.54f, .735f, .93f); AMB_UP = v(.33f, .43f, .62f); AMB_DN = v(.52f, .50f, .50f); EYE = .06f; }
   O = malloc((size_t)W * HH * 4); for (long i = 0; i < TH; i++) pthread_create(t + i, 0, work, 0); for (int i = 0; i < TH; i++) pthread_join(t[i], 0);
   FILE *f = fopen(a[3], "wb"); fwrite(O, 4, (size_t)W * HH, f); fclose(f); return 0;
 }
