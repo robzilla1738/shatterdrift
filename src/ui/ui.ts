@@ -23,6 +23,8 @@ export type Events = {
   device: Dev
   /** A key or button for an action, by its code; nothing means put them all back. */ bind: { a: string; code: string } | undefined
 }
+/** What stays where it is, and the words for it. */
+const KEPT: Record<string, string> = { Tab: 'Tab always shows the scores. Choose another key.', Pad8: 'View always shows the scores. Choose another button.', Pad9: 'Menu always pauses. Choose another button.' }
 const MENUS: Screen[] = ['title', 'play', 'select', 'loading', 'pause', 'settings', 'controls', 'results']
 /** The whole interface. It reads the match and asks for things through events; it never changes the game. */
 export class UI {
@@ -66,6 +68,7 @@ export class UI {
   face(h: Hero, url: string) { setPortrait(h, url) }
   /** Names printed on key caps, if the player's keys differ: `keyNames('keys', { use: 'G' })`. */
   keyNames(d: Dev, names: Record<string, string>) { Object.assign(KEYS[d], names); this.h.device(this.device) }
+  /** Whether the player has given this key to something in the fight. */ owned: (code: string) => boolean = () => false
   /** Forget last match's story; call when a match starts. */
   begin() { this.h.begin() }
   /** Reads one tick's events. Call after every sim tick when several run in one frame; `hud` does it for the last one anyway. */
@@ -92,7 +95,7 @@ export class UI {
   private ctx() { return { dev: this.device, pick: this.pick, prefs: this.prefs, has: { full: !!document.documentElement.requestFullscreen } } }
   private fill(map?: MapId) {
     const n = this.scr.get(this.screen); if (!n) return; const c = this.ctx()
-    n.innerHTML = this.screen === 'title' ? M.title(c) : this.screen === 'play' ? M.play(c) : this.screen === 'select' ? M.select(c) : this.screen === 'loading' ? M.loading(c, map ?? (this.pick.mode === 'range' ? 'range' : this.pick.map)) : this.screen === 'pause' ? M.pause(c, this.m) : this.screen === 'settings' ? M.settings(c, this.tab) : this.screen === 'controls' ? M.controls(c, this.ear) : this.m ? M.results(c, this.m, this.h.tale, this.best(this.m)) : ''
+    n.innerHTML = this.screen === 'title' ? M.title(c) : this.screen === 'play' ? M.play(c) : this.screen === 'select' ? M.select(c) : this.screen === 'loading' ? M.loading(c, map ?? (this.pick.mode === 'range' ? 'range' : this.pick.map)) : this.screen === 'pause' ? M.pause(c, this.m) : this.screen === 'settings' ? M.settings(c, this.tab) : this.screen === 'controls' ? M.controls(c, this.ear, this.kept) : this.m ? M.results(c, this.m, this.h.tale, this.best(this.m)) : ''
   }
   private navs() { const n = this.scr.get(this.screen); return n ? [...n.querySelectorAll<HTMLElement>('[data-nav]')].filter((b) => b.offsetParent) : [] }
   private first() { const n = this.scr.get(this.screen); const b = n?.querySelector<HTMLElement>('[data-first]') ?? this.navs()[0]; b?.focus({ preventScroll: true }) }
@@ -102,7 +105,6 @@ export class UI {
     this.ear = null; const s = this.screen; if (s === 'hud') return this.ask(); if (s === 'title' || s === 'loading' || s === 'none') return
     this.cue('back'); if (s === 'pause') { this.show('hud'); this.emit('resume', undefined); return } if (s === 'results') { this.act('quit'); return } const p = this.back.pop() ?? 'title'; this.screen = 'none'; this.show(p)
   }
-  /** Asks the game to stop for a moment and opens the pause screen. */
   /** Opens the pause, but never over the last look at a finished match: letting the mouse go there is ours, not the player's. */
   ask() { if (this.screen !== 'hud' || this.m?.phase === 'over') return; this.emit('pause', undefined); this.show('pause') }
   private act(a: string) {
@@ -131,8 +133,9 @@ export class UI {
   private keep() { try { localStorage.setItem('shatterdrift.pick', JSON.stringify(this.pick)) } catch { /* private window */ } this.store() }
   /** What the player has learned is kept at once: nobody is taught twice. */
   private store() { try { localStorage.setItem('shatterdrift.known', JSON.stringify([...this.h.known])) } catch { /* private window */ } }
-  private listen(a: string, pad: boolean) { this.ear = { a, pad, till: performance.now() + 6000 }; this.cue('tab'); this.redo() }
-  private heard(code: string) { const q = this.ear; this.ear = null; if (q && code) this.emit('bind', { a: q.a, code }); this.cue(code ? 'press' : 'back'); this.deaf = performance.now() + 250; if (this.screen === 'controls') this.redo() }
+  /** Why the last key could not be had. */ private kept = ''
+  private listen(a: string, pad: boolean) { this.kept = ''; this.ear = { a, pad, till: performance.now() + 6000 }; this.cue('tab'); this.redo() }
+  private heard(code: string) { const q = this.ear; this.ear = null; this.kept = q && KEPT[code] || ''; if (this.kept) code = ''; if (q && code) this.emit('bind', { a: q.a, code }); this.cue(code ? 'press' : 'back'); this.deaf = performance.now() + 250; if (this.screen === 'controls') this.redo() }
   private deaf = 0; /** Whoever is still hammering the keys of the fight, or presses twice at the podium, does not choose anything by it. */ private hush = 0
   private click(e: Event) {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-bind]'); if (b && this.screen === 'controls') { if (performance.now() > this.deaf) this.listen(b.dataset.bind!, b.dataset.pad === '1'); return }
@@ -172,7 +175,7 @@ export class UI {
   private key(e: KeyboardEvent) {
     this.use('keys')
     if (this.screen === 'hud') {
-      if (e.code === 'Tab') { e.preventDefault(); this.board(true) } else if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); if (!e.repeat) this.ask() } else if (/^(Digit|Numpad)[123]$/.test(e.code) && !e.repeat) this.h.choose(+e.code.slice(-1) - 1); return
+      if (e.code === 'Tab') { e.preventDefault(); this.board(true) } else if (e.code === 'Escape' || (e.code === 'KeyP' && !this.owned(e.code))) { e.preventDefault(); if (!e.repeat) this.ask() } else if (/^(Digit|Numpad)[123]$/.test(e.code) && !e.repeat) this.h.choose(+e.code.slice(-1) - 1); return
     }
     if (!this.menu) return
     const at = document.activeElement as HTMLElement | null
@@ -205,7 +208,7 @@ export class UI {
   /** One unit is a tenth of a rem; the page is laid out as if 1080 high, and phones get larger parts. */
   private fit() {
     const W = innerWidth, H = innerHeight, small = H < 520 && (this.device === 'touch' || H < 440), u = (small ? Math.min(H / 560, W / 1180) : Math.min(H / 1080, W / 1700)) * (small ? 1 : 1)
-    flag(this.root, 'small', small); flag(this.root, 'dev-touch', this.device === 'touch'); document.documentElement.style.fontSize = `${(u * 10 * (this.screen === 'hud' ? this.prefs.hudSize : 1)).toFixed(3)}px`; this.h.size(W, H)
+    flag(this.root, 'small', small); flag(this.root, 'dev-touch', this.device === 'touch'); flag(this.root, 'dev-pad', this.device === 'pad'); document.documentElement.style.fontSize = `${(u * 10 * (this.screen === 'hud' ? this.prefs.hudSize : 1)).toFixed(3)}px`; this.h.size(W, H)
   }
   /** Draws the fight. Call once a frame after the camera has moved. */
   hud(m: Match, view: View, dt: number) {

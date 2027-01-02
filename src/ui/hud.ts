@@ -66,7 +66,7 @@ export class Hud {
   private home = this.q('.home'); private homeR = this.q('.home .ro'); private shout = this.q('.shout'); private deed = this.q('.deed'); private strip = this.q('.strip'); private gn = [this.q('.gn.a'), this.q('.gn.b')].map((n) => ({ n, t: 9, why: '', sum: 0 })); private cnt = this.q('.cnt'); private hint = this.q('.hint'); private hintW = this.q('.hint .w'); private deadBox = this.q('.dead'); private offer = this.q('.offer'); private offerT = this.q('.offer .tm u'); private fpsBox = this.q('.fps'); private useBox = this.q('.use1')
   private ouch = [...this.root.querySelectorAll<HTMLElement>('.ouch')].map((n) => ({ n, t: 9, d: { x: 0, y: 0, z: 0 } as V3, w: 0 })); private feed = [...this.root.querySelectorAll<HTMLElement>('.fd')].map((n) => ({ n, t: 99 })); private squad = [...this.root.querySelectorAll<HTMLElement>('.sq')].map((n) => ({ n, key: '', now: n, en: n, bk: n }))
   private tags: Tag[] = []; private ways: Way[] = []; private nums: Dmg[] = []; private gl: { n: HTMLElement; key: string }[] = []; private tl = new Map<Slot, { n: HTMLElement; sw: HTMLElement; num: HTMLElement; was: number; use: number }>()
-  private heard = -1; private hero = ''; private relKey = ''; private was = { hp: 100, a: 0, b: 0, ult: 0, clock: 0, when: '', sp: 0 }; private sp: SVGElement[] = []; private cmb = { n: 0, t: 9, sum: 0 }; private streak = { n: 0, t: 99 }; private herald = new Herald(); private word: Word | null = null; private deedT = 9; private src: Record<string, [number, number]> = {}; private rem = 10; private boxT = 0; private boxes: Box[] = []; private rim: Rim = { cx: 0, cy: 0, rx: 1, ry: 1, down: 1 }; private wants: Want[] = []; private bot = false; private told = new Map<string, number>()
+  private heard = -1; private hero = ''; private relKey = ''; private was = { hp: 100, a: 0, b: 0, ult: 0, clock: 0, when: '', sp: 0 }; private sp: SVGElement[] = []; private cmb = { n: 0, t: 9, sum: 0 }; private streak = { n: 0, t: 99 }; private herald = new Herald(); private word: Word | null = null; private deedT = 9; private src: Record<string, [number, number]> = {}; private rem = 10; private boxT = 0; private boxes: Box[] = []; /** What is being said just now: names, signs and numbers keep off it. */ private lid: Box = { x0: 0, y0: -999, x1: 0, y1: -999 }; /** The same for the great count. */ private tally: Box = { x0: 0, y0: -999, x1: 0, y1: -999 }; private tallyT = 0; /** All that signs keep off in this picture: the fixed parts and the names. */ private keep: Box[] = []; private names: Box[] = Array.from({ length: 24 }, () => ({ x0: 0, y0: 0, x1: 0, y1: 0 })); private rim: Rim = { cx: 0, cy: 0, rx: 1, ry: 1, down: 1 }; private wants: Want[] = []; private bot = false; private told = new Map<string, number>()
   private hintId = ''; private hintT = 0; private hintDone = -1; private hintGap = 0; private off = 0; private shore: V3 = { x: 0, y: 0, z: 0 }; private shoreT = 0; private mapT = 0; private W = 0; private H = 0; private killer: { who: number; how: string; id: number } = { who: NOBODY, how: 'ring', id: 0 }; private dead = false; private offerLife = 0; private offerAge = 0; private airT = 0; private airP: V3 = { x: 0, y: 0, z: 0 }; private near = new Float32Array(64); private teams: [string, string] = TEAMS['blue-red']; private key = ''; private tmp: V3 = { x: 0, y: 0, z: 0 }; private mourned = -1; private seenOffer: Fighter['offer'] = undefined
   constructor(private say: (c: Cue, x?: number) => void, private prefs: () => Prefs, private pick: (id: string, i: number) => void) {
     this.guide = new Guide(this.known, (id) => { this.known.add(id); this.say('ready'); this.onLearn() }, (k) => k.flatMap((a) => this.keyOf(a).split(a === 'move' && this.dev === 'keys' ? ' ' : '\n')).filter(Boolean).map((w) => `<span class="kc">${w}</span>`).join('')); this.squad[0].n.parentElement!.after(this.guide.root)
@@ -156,8 +156,8 @@ export class Hud {
   private news(m: Match, e: Extract<Ev, { k: 'match' }>) {
     const mine = e.team === m.f[m.you].team, hue = e.team === NOBODY || e.team === WILD ? WHITE : mine ? this.teams[0] : this.teams[1], g = this.goalAt(m, e)
     switch (e.what) {
-      case 'count': if (e.x > 0) { text(this.cnt, String(e.x)); flag(this.cnt, 'go', false); kick(this.cnt, 'on'); this.say('count', e.x) } break
-      case 'go': text(this.cnt, 'Fight'); flag(this.cnt, 'go', true); kick(this.cnt, 'on'); this.say('go'); break
+      case 'count': if (e.x > 0) { text(this.cnt, String(e.x)); flag(this.cnt, 'go', false); this.tallyT = 1; kick(this.cnt, 'on'); this.say('count', e.x) } break
+      case 'go': text(this.cnt, 'Fight'); flag(this.cnt, 'go', true); this.tallyT = 1; kick(this.cnt, 'on'); this.say('go'); break
       case 'act': { const a = (e.x || m.act) as 1 | 2 | 3; this.banner(`ACT ${ROMAN[a]}`, ACT[a][0], ACT[a][1], a === 3 ? '#ff8f6a' : a === 2 ? '#a9d8ff' : '#ffd27a'); break }
       case 'goalOpen': if (g?.kind === 'crown') this.note('crown', g.value > 1 ? 'The last Crown has opened' : 'The Crown has opened', g.value > 1 ? 'It pays double. This decides it' : 'Stand in it alone: a point every second', '#ffd27a', 2.8); else if (g?.kind === 'shrine') this.note('shrine', 'A shrine is awake', 'Six points and a blessing for one squad', '#b9f5de'); break
       case 'goalTaken': {
@@ -260,8 +260,11 @@ export class Hud {
     for (; n < 3; n++) flag(this.squad[n].n, 'on', false)
   }
   private spot(v: View, p: V3) { const q = v.project(p); return { x: q.x, y: q.y, ok: q.front ?? (q.z === undefined || (q.z < 1 && q.z > -1.01)) } }
+  private under(t: Tag, q: Box) { return t.y - t.h < q.y1 && t.y > q.y0 && t.x + t.w / 2 > q.x0 && t.x - t.w / 2 < q.x1 }
   private labels(m: Match, you: Fighter, v: View, dt: number) {
-    let n = 0; const P = this.prefs(), u = this.rem, top = 11.6 * u
+    let n = 0; const P = this.prefs(), u = this.rem, top = 11.6 * u, word = this.word, W2 = this.W / 2, wide = !word ? 0 : word.cls === 'big' ? 40 * u : word.cls === 'fell' ? 26 * u : 30 * u
+    this.lid.x0 = W2 - wide; this.lid.x1 = W2 + wide; this.lid.y0 = word ? 0 : -999; this.lid.y1 = word ? top + (word.cls === 'big' ? 16 : 9) * u : -999
+    const C = this.tally, count = (this.tallyT -= dt) > 0, half = this.cnt.classList.contains('go') ? 26 : 9; C.x0 = W2 - half * u; C.x1 = W2 + half * u; C.y0 = count ? this.H * 0.3 : -999; C.y1 = count ? this.H * 0.3 + 22 * u : -999
     for (let i = 0; i < m.f.length && n < this.tags.length; i++) {
       const f = m.f[i]; if (i < 64) this.near[i] += dt; if (i === m.you || !alive(f) || !P.tags) continue
       const d = Math.hypot(f.p.x - you.p.x, f.p.y - you.p.y, f.p.z - you.p.z), mine = f.team === you.team, big = f.kind === 'titan', hot = i < 64 && this.near[i] < 3; if (d > (mine ? 90 : big ? 120 : 60) && !hot) continue
@@ -271,20 +274,20 @@ export class Hud {
       const hp = f.hp / f.hpMax, k = clamp(1.1 - d / 110, 0.72, 1); fill(t.now, hp); fill(t.lag, hp); flag(t.n, 'broken', f.broken); flag(t.n, 'far', d > (mine ? 45 : 30) && !hot); const st = f.stance === 'stun' && f.stun > 18 ? 'Stunned' : f.broken ? 'Cracked' : ''; text(t.st, st)
       // On a tall body near the lens the bar stays under the plate at the top, not behind it.
       // Nobody's name is written across what is being said.
-      const w = this.word, lid = w && Math.abs(s.x - this.W / 2) < (w.cls === 'big' ? 46 : 34) * u ? top + (w.cls === 'big' ? 16 : 9) * u : 0
-      t.k = k; t.w = (big ? 24 : 12.5) * u * k; t.h = (big ? 4.4 : 3.6) * u * k; t.x = s.x; t.y = Math.max(s.y, Math.abs(s.x - this.W / 2) < 34 * u ? top + t.h : t.h + u); see(t.n, t.y - t.h < lid ? 0 : clamp((mine ? 95 : hot ? 200 : big ? 130 : 64) / Math.max(1, d) * 1.6 - 1.2, 0.5, 1)); css(t.n, 'z-index', String(Math.round(200 - d)))
+      t.k = k; t.w = (big ? 24 : 12.5) * u * k; t.h = (big ? 4.4 : 3.6) * u * k; t.x = s.x; t.y = Math.max(s.y, Math.abs(s.x - this.W / 2) < 34 * u ? top + t.h : t.h + u); see(t.n, this.under(t, this.lid) || this.under(t, C) ? 0 : clamp((mine ? 95 : hot ? 200 : big ? 130 : 64) / Math.max(1, d) * 1.6 - 1.2, 0.5, 1)); css(t.n, 'z-index', String(Math.round(200 - d)))
     }
     // Two heads in a line: the farther one's bar is lifted clear of the nearer one's.
     for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) { const p = this.tags[a], q = this.tags[b]; if (Math.abs(p.x - q.x) < (p.w + q.w) / 2 && Math.abs(p.y - q.y) < Math.min(p.h, q.h)) { const up = p.k < q.k ? p : q, lo = up === p ? q : p; up.y = lo.y - lo.h } }
-    for (let a = 0; a < n; a++) { const t = this.tags[a]; place(t.n, t.x, t.y, t.k) }
+    this.keep.length = 0; for (const q of this.boxes) this.keep.push(q)
+    for (let a = 0; a < n; a++) { const t = this.tags[a], q = this.names[a]; place(t.n, t.x, t.y, t.k); if (q) { q.x0 = t.x - t.w / 2; q.x1 = t.x + t.w / 2; q.y0 = t.y - t.h; q.y1 = t.y; this.keep.push(q) } }
     for (; n < this.tags.length; n++) { see(this.tags[n].n, 0); this.tags[n].id = -1 }
   }
   /** Where the fixed parts stand, once a second: signs over the field keep off them. */
   private plan(dt: number) {
-    if ((this.boxT -= dt) > 0) return; this.boxT = 1; if (this.boxes.length) setTimeout(() => this.measure()); else this.measure() // between two pictures the places of things are known; in the middle of one the whole screen would be laid out anew
+    if ((this.boxT -= dt) > 0) return; this.boxT = 1; if (this.boxes.length > 2) setTimeout(() => this.measure()); else this.measure() // between two pictures the places of things are known; in the middle of one the whole screen would be laid out anew
   }
   private measure() {
-    const W = this.W, H = this.H, small = H < 520 && this.dev === 'touch'; this.rim = { cx: W / 2, cy: H / 2, rx: Math.min(W * (small ? 0.3 : 0.42), H * 0.78), ry: H * 0.3, down: H * (small ? 0.24 : 0.3) }; this.boxes.length = 0
+    const W = this.W, H = this.H, small = H < 520 && this.dev === 'touch'; this.rim = { cx: W / 2, cy: H / 2, rx: Math.min(W * (small ? 0.3 : 0.42), H * 0.78), ry: H * 0.3, down: H * (small ? 0.24 : 0.3) }; this.boxes.length = 0; this.boxes.push(this.lid, this.tally)
     for (const s of ['.strip', '.map', '.me', '.squad', '.coach', '.hint', '.feed']) { const b = this.q(s).getBoundingClientRect(); if (b.width > 4 && b.height > 4 && (s !== '.coach' || this.guide.at)) this.boxes.push({ x0: b.left - 4, y0: s === '.strip' ? 0 : b.top - 4, x1: b.right + 4, y1: b.bottom + 4 }) }
     // The thumb's buttons count as one part, or a sign would be handed from one to the next.
     if (this.dev === 'touch') { const b = this.root.parentElement?.querySelector('.touch [data-a=use]')?.getBoundingClientRect(), r = this.root.parentElement?.querySelector('.touch [data-a=r]')?.getBoundingClientRect(); if (b?.width && r) this.boxes.push({ x0: b.left - 4, y0: r.top - 4, x1: W + 99, y1: H + 99 }) }
@@ -304,7 +307,7 @@ export class Hud {
       if (at && !this.wants.some((q, i) => i < n && q.key === at.key) && (at.key === 'foe' || at.key === 'camp')) put(at.key, icon(at.key === 'foe' ? 'broken' : 'camp'), at.p, 1.1, at.key === 'foe' ? 'var(--them)' : '#d8b7ff', Math.hypot(at.p.x - you.p.x, at.p.z - you.p.z), false, false, 8)
       for (const f of m.f) if (f.team === you.team && f.id !== you.id && alive(f) && isHero(f.kind) && (f.broken || f.hp < 25)) put(f.kind, icon('broken'), f.p, 1.2, '#ffb0a0', 0, true, true, 4)
     }
-    spread(this.wants, n, this.rim, this.boxes); const ease = 1 - Math.exp(-dt * 14)
+    spread(this.wants, n, this.rim, this.keep); const ease = 1 - Math.exp(-dt * 14)
     for (let i = 0; i < n; i++) {
       const q = this.wants[i], w = this.ways[i], jump = w.key !== q.key; if (jump) { w.key = q.key; w.ic.innerHTML = q.html }
       // The way out of another's path is taken gently; the place itself never lags.
@@ -321,7 +324,7 @@ export class Hud {
       q.t += dt; q.pop += dt; const o = m.f[q.other]; if (o && alive(o)) { q.p.x = o.p.x; q.p.y = o.p.y; q.p.z = o.p.z }
       this.tmp.x = q.p.x; this.tmp.y = q.p.y + q.h; this.tmp.z = q.p.z; const a = this.spot(v, this.tmp), ax = a.x, ay = a.y; if (!a.ok) { see(q.n, 0); continue } this.tmp.y = q.p.y; const b = this.spot(v, this.tmp), tall = Math.min(Math.abs(b.y - ay), this.H * 0.5)
       if (!q.side) q.side = ax < cx - u ? -1 : 1
-      let x = ax + q.side * (tall * 0.3 + 3.4 * u), y = ay + tall * 0.22; const e = Math.hypot(x - cx, y - cy), free = 9 * u; if (e < free) x = cx + q.side * Math.sqrt(Math.max(0, free * free - (y - cy) ** 2))
+      let x = ax + q.side * (tall * 0.3 + 3.4 * u), y = ay + tall * 0.22; const e = Math.hypot(x - cx, y - cy), free = 9 * u; if (e < free) x = cx + q.side * Math.sqrt(Math.max(0, free * free - (y - cy) ** 2)); if (x > this.lid.x0 && x < this.lid.x1) y = Math.max(y, this.lid.y1 + 2.4 * u)
       const k = Math.max(0, (q.t - HOLD) / GONE), pop = this.calm ? 1 : q.pop < 0.14 ? 1.3 - 0.3 * q.pop / 0.14 : 1; if (!this.calm) { x += q.side * 7 * u * k * k; y -= 3.5 * u * k }
       place(q.n, x, y, q.s * pop); see(q.n, 1 - k)
     }
