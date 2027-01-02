@@ -7,6 +7,8 @@ import { T as N } from '../render/tsl'
 import { BONES, NB, PARENT, PP, at, blend, loadClips, makePose, sample, type Clip } from './clips'
 import { IDLE, SHOW, WIN, playOf, type Play } from './moves'
 import { Springs, type Bar } from './springs'
+import { lean } from '../render/lean'
+import { CASTS, CASTS_MID, around, fold, outline, shade } from './thrift'
 import { Face } from './face'
 import { clamp, ease, mix, qaxis, qdiv, qmix, qmul, qrot, qswing, step, wrap } from './math'
 
@@ -21,6 +23,8 @@ const ownClips: Partial<Record<Kind, string>> = {
 export const setHeroFile = (k: Kind, url: string) => { files[k] = url }
 const PEL = at('pelvis'), S1 = at('spine_01'), S2 = at('spine_02'), S3 = at('spine_03'), NECK = at('neck_01'), HEAD = at('Head')
 const LEGS = [at('thigh_l'), at('calf_l'), at('foot_l'), at('thigh_r'), at('calf_r'), at('foot_r')]
+/** What may be one cloth-like skin from afar. */
+const SOFT = new Set(['skin', 'eye', 'cloth', 'leather', 'hair', 'lacquer'])
 /** How much an act's pose rules each bone when the legs are busy running. */
 const UPPER = new Float32Array(NB).fill(1); for (const n of ['root', 'pelvis', ...['l', 'r'].flatMap((s) => [`thigh_${s}`, `calf_${s}`, `foot_${s}`, `ball_${s}`])]) UPPER[at(n)] = 0; UPPER[NECK] = UPPER[HEAD] = 0.5
 const GAITS: [number, string][] = [[-180, 'jog_180'], [-135, 'jog_n135'], [-90, 'jog_n90'], [-45, 'jog_n45'], [0, 'jog'], [45, 'jog_45'], [90, 'jog_90'], [135, 'jog_135'], [180, 'jog_180']]
@@ -58,21 +62,29 @@ export class Actor {
     this.bones = BONES.map((n) => fig.getObjectByName(n) as THREE.Bone); this.bones.forEach((b, i) => b.position.toArray(this.T, i * 3)); this.scale = (this.T[LEGS[1] * 3 + 1] + this.T[LEGS[2] * 3 + 1]) / 0.8274
     let sk: THREE.Skeleton | null = null; const meshes: THREE.SkinnedMesh[] = [], eyes: THREE.SkinnedMesh[] = []; fig.traverse((x) => { if ((x as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(x as THREE.SkinnedMesh) })
     for (const m of meshes) {
-      const l = +(/_L(\d)$/.exec(m.name)?.[1] ?? 0), mat = /_([a-z]+)_L\d$/.exec(m.name)?.[1] ?? (m.material as THREE.Material).name; sk ??= m.skeleton; m.bind(sk, m.bindMatrix); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = mat !== 'eye' && !mat.startsWith('glow')
-      inkData(m.geometry); m.material = dress(this.kind, mat, (m.material as THREE.MeshStandardMaterial).map); m.userData.look = mat === 'crystal' || mat === 'glowl' ? this.lookL : mat === 'glow' ? this.lookR : mat === 'hair' && EMBER[this.kind] ? this.lookH : this.look; if (mat === 'eye') { m.userData.blink = this.lids; eyes.push(m) } if (mat === 'eye' || mat.startsWith('glow') || l === 2) m.userData.noInk = true; m.userData.ink = { width: mat === 'skin' ? 2.1 : 2.7 }; this.lod[l].push(m)
+      const l = +(/_L(\d)$/.exec(m.name)?.[1] ?? 0), mat = /_([a-z]+)_L\d$/.exec(m.name)?.[1] ?? (m.material as THREE.Material).name; sk ??= m.skeleton; m.bind(sk, m.bindMatrix); m.castShadow = false; m.receiveShadow = mat !== 'eye' && !mat.startsWith('glow')
+      if (mat === 'eye' || m.morphTargetInfluences) inkData(m.geometry); m.material = dress(this.kind, mat, (m.material as THREE.MeshStandardMaterial).map); m.userData.look = mat === 'crystal' || mat === 'glowl' ? this.lookL : mat === 'glow' ? this.lookR : mat === 'hair' && EMBER[this.kind] ? this.lookH : this.look; if (mat === 'eye') { m.userData.blink = this.lids; eyes.push(m) } if (mat === 'eye' || mat.startsWith('glow')) m.userData.noInk = true; m.userData.ink = { width: mat === 'skin' ? 2.1 : 2.7 }; this.lod[l].push(m)
     }
     for (const n of ['wp_gun_l', 'wp_gun_r']) { const b = fig.getObjectByName(n); if (b) this.guns.push({ b, q: b.quaternion.clone() }) }
     if (this.kind === 'bastion') for (const v of VENT) { this.ventAt.push(this.bones[S3].worldToLocal(fig.localToWorld(new THREE.Vector3(v[0], v[1], v[2])))); this.vents.push(new THREE.Vector3()) }
     fig.traverse((x) => { const n = /^mid_(.+)$/.exec(x.name)?.[1]; if (!n || !(x as THREE.Bone).isBone) return; const of = at(n), arm = n.startsWith('upperarm'), side = n.endsWith('_l') ? 1 : -1; this.mids.push({ b: x, of, q: x.quaternion.clone(), rest: this.bones[of].quaternion.clone(), w: arm ? 0.4 : 0.5, hang: arm ? new THREE.Vector3(side * 0.3, -0.95, 0.05).normalize().applyQuaternion(x.parent!.getWorldQuaternion(tmpQ).invert()) : null }) })
-    for (const m of meshes) m.renderOrder = 1; if (o.ink !== false) addInk(fig); const plain = this.lod[2].length ? this.lod[2] : this.lod[0]; if (plain.length) { this.veil = veilOf(plain as THREE.SkinnedMesh[], this.look); plain[0].parent!.add(this.veil) }
+    for (const m of meshes) m.renderOrder = 1; const plain = this.lod[2].length ? this.lod[2] : this.lod[0]; if (plain.length) { this.veil = veilOf(plain as THREE.SkinnedMesh[], this.look); plain[0].parent!.add(this.veil) }
     if (eyes.length) { this.face = new Face(this.kind, this.bones[HEAD], meshes.filter((m) => /_L0$/.test(m.name))); eyes.forEach((m) => { m.userData.gaze = this.face!.gaze; balls(m.geometry); m.userData.ball = m.geometry.userData.ball }) }
+    { const far = this.lod[2] as THREE.SkinnedMesh[], of = (m: THREE.Object3D) => /_([a-z]+)_L\d$/.exec(m.name)?.[1] ?? '', soft = far.filter((m) => SOFT.has(of(m)) && !(of(m) === 'hair' && EMBER[this.kind])), map = ((meshes[0].material as any).plain ?? null) as THREE.Texture | null, k = this.kind
+      if (o.ink !== false) for (const m of meshes) if (m.morphTargetInfluences && !m.userData.noInk) { m.userData.ink.width ??= 2.7; for (const h of addInk(m)) h.layers.set(7); m.userData.noInk = true } // a face that moves takes its line along
+      if (o.ink !== false) for (let l = 0; l < 3; l++) { const s = outline(`${k} L${l}`, this.lod[l] as THREE.SkinnedMesh[], dress(k, 'cloth', map), this.look); if (s) { if (l === 2) this.line = s; this.lod[l].push(s) } }
+      this.dark = shade(k, far, this.look); this.lod[2] = [...this.lod[2].filter((m) => !soft.includes(m as THREE.SkinnedMesh)), ...fold(`${k}_soft_L2`, soft, dress(k, 'cloth', map), this.look)]
+      const H = BODY[k].h; for (const m of [...this.lod.flat(), this.dark] as THREE.SkinnedMesh[]) around(m, H * 0.55, H * 1.15 + 0.4) }
     const b = (n: string) => this.bones[at(n)], k = this.scale, bars: Bar[] = [{ a: b('thigh_l'), b: b('calf_l'), r: 0.088 * k }, { a: b('thigh_r'), b: b('calf_r'), r: 0.088 * k }, { a: b('calf_l'), b: b('foot_l'), r: 0.066 * k }, { a: b('calf_r'), b: b('foot_r'), r: 0.066 * k }, { a: b('pelvis'), b: b('spine_02'), r: 0.118 * k }, { a: b('spine_02'), b: b('neck_01'), r: 0.112 * k }]
     fig.traverse((x) => { if ((x as THREE.Bone).isBone && /^orbit_\d$/.test(x.name)) this.orbs.push(x) })
     this.springs = new Springs(fig, bars); this.setLevel(0); this.ready = true; return this
   }
   /** 0 near, 1 middle, 2 far. Or call watch(eye) each frame. */
   setLevel(l: number) { this.level = l; this.lod.forEach((ms, i) => ms.forEach((m) => (m.visible = i === l))) }
-  watch(eye: THREE.Vector3, fov = 60) { const d = eye.distanceTo(this.root.position) * fov / 60, l = this.level; const n = d > (l === 2 ? 36 : 42) ? 2 : d > (l >= 1 ? 13 : 16) ? 1 : 0; if (n !== l) this.setLevel(n) }
+  watch(eye: THREE.Vector3, fov = 60) { const m = eye.distanceTo(this.root.position), d = m * fov / 60 / lean.detail, l = this.level, n = d > (l === 2 ? 22 : 25) ? 2 : d > (l >= 1 ? 7 : 8.5) ? 1 : 0; if (n !== l) this.setLevel(n); this.far(m, d) }
+  protected dark: THREE.SkinnedMesh | null = null; protected line: THREE.SkinnedMesh | null = null
+  /** Far figures lose first the line, then the near shadow map, then the shadow. */
+  protected far(m: number, d: number, big = 1) { if (this.line && this.level === 2) this.line.visible = d < 48 * big; if (this.dark) { this.dark.visible = m < lean.shade * big; this.dark.layers.set(m < 19 * big ? CASTS : CASTS_MID) } }
   /** What shows of it through cover; made by load, switched by whoever knows who may be seen. */ protected veil: THREE.SkinnedMesh | null = null
   /** How much the eye is helped to find it, 0..1, and whether it may show through cover. */
   find(mark: number, through: boolean) { this.look.mark = mark; if (this.veil) this.veil.visible = through && mark > 0.2 && this.look.dissolve < 0.1 }
@@ -112,8 +124,8 @@ export class Actor {
     if (cut) this.offT = 1
     // the seam of any change fades away
     if (this.offT < 1) { this.offT = Math.min(1, this.offT + dt / this.offLen); const k = 1 - this.offT, w = k * k * k * (k * (k * 6 - 15) + 10); if (this.offT - dt / this.offLen <= 0.0001) { for (let i = 0; i < PP; i += 4) { qmul(this.q, 0, this.was, i, conj(this.out, i, this.q), 8); this.off[i] = this.q[0]; this.off[i + 1] = this.q[1]; this.off[i + 2] = this.q[2]; this.off[i + 3] = this.q[3] } for (let i = PP; i < PP + 3; i++) this.off[i] = this.was[i] - this.out[i] } for (let i = 0; i < PP; i += 4) { qmix(this.q, 0, ID, 0, this.off, i, w); qmul(this.q, 4, this.q, 0, this.out, i); this.out[i] = this.q[4]; this.out[i + 1] = this.q[5]; this.out[i + 2] = this.q[6]; this.out[i + 3] = this.q[7] } for (let i = PP; i < PP + 3; i++) this.out[i] += this.off[i] * w }
-    const heavy = this.kind === 'bastion' ? 0.6 : 1, thrown = f.stance === 'tumble' || (f.stance === 'dead' && !f.grounded), drop = !f.grounded && f.stance === 'air' && !f.act && !this.pose ? clamp((-v.y - 9) / 15, 0, 1) : 0
-    this.flail(d, this.pose ? 0 : thrown ? 1 : f.stance === 'held' ? 0.7 : drop * 0.85, (thrown ? 5 + clamp(Math.hypot(flat, v.y) * 0.22, 0, 7) : f.stance === 'held' ? 9 : 10) * heavy)
+    const heavy = this.kind === 'bastion' ? 0.6 : 1, thrown = f.stance === 'tumble' || (f.stance === 'dead' && !f.grounded), drop = !f.grounded && f.stance === 'air' && !f.act && !this.pose ? clamp((-v.y - 2.5) / 17, 0, 1) : 0
+    this.flail(d, this.pose ? 0 : thrown ? 1 : f.stance === 'held' ? 0.7 : drop * 0.85, (thrown ? 5 + clamp(Math.hypot(flat, v.y) * 0.22, 0, 7) : f.stance === 'held' ? 9 : 5 + drop * 5) * heavy)
     this.finish(f, dt, upright)
     // glove light and passing looks
     const act = f.act, L = this.heat, hot = (x: number, to: number) => ease(x, to, to > x ? 30 : 5, dt); L.left = hot(L.left, act === 'alt' || act === 'shift' ? 1.1 : act === 'r' ? 0.6 : 0); L.right = hot(L.right, act === 'beam' || act === 'r' ? 1.5 : act === 'q' || act === 'e' ? 1.2 : 0); L.hair = hot(L.hair, (f.x.stacks ?? 0) * 0.55 + (act === 'r' ? 1.6 : act === 'riposte' ? 1 : 0))
@@ -271,8 +283,9 @@ const LID: Partial<Record<Kind, [number, number, number]>> = { sera: [0.5, 0.255
 function dress(kind: Kind, name: string, map: THREE.Texture | null) {
   const k = kind + ' ' + name; let m = mats.get(k); if (m) return m; if (map) { map.anisotropy = 8 }
   let eyeColor: any = null; const tex = map ? (N.texture(map) as any).rgb : N.vec3(0.5), cel: CelKind = name.startsWith('glow') ? 'crystal' : name === 'lacquer' ? 'leather' : (name as CelKind), rough: Record<string, number> = { metal: 0.34, leather: 0.55, hair: 0.45, crystal: 0.2, lacquer: 0.24 }
-  if (name === 'eye' && map) { const y = (N.varying(turnEye(N.positionGeometry).y.sub(ball.y).div(ball.w).mul(0.5).add(0.5)) as any), lid = blink.mul(1.16).sub(0.2).oneMinus(), fold = (N.smoothstep as any)(lid.sub(0.03), lid.add(0.03), y), edge = (N.smoothstep as any)(0.03, 0.13, y.sub(lid).abs()).oneMinus(); eyeColor = N.mix(N.mix(tex, N.vec3(...(LID[kind] ?? [0.4, 0.17, 0.095])), fold), N.vec3(0.012, 0.008, 0.012), edge.mul((N.smoothstep as any)(0.02, 0.12, blink))) }
-  m = celMaterial({ map, ...(name === 'eye' && eyeColor ? { colorNode: eyeColor } : {}), kind: cel, roughness: rough[name] ?? 0.6, ...(name.startsWith('glow') ? { emissiveNode: tex.mul(tex).mul(1.4), emissivePower: 3.6 } : name === 'crystal' ? { emissiveNode: tex.mul(tex).mul(0.3), emissivePower: 1 } : name === 'eye' ? { emissiveNode: (eyeColor ?? tex).mul(0.14), emissivePower: 1 } : name === 'skin' ? { emissiveNode: tex.mul(0.1), emissivePower: 1 } : name === 'hair' && EMBER[kind] ? { emissiveNode: tex.mul((N.smoothstep as any)(0.1, 0.5, tex.g)).mul(0.75), emissivePower: 1 } : {}) }); if (name === 'eye') (m as CelMaterial).bend = turnEye; m.name = name; mats.set(k, m); return m
+  if (name === 'eye' && map) { // kept under the skin's brightness, and shaded by the lid, so that bright light never makes lamps of them
+    const y = (N.varying(turnEye(N.positionGeometry).y.sub(ball.y).div(ball.w).mul(0.5).add(0.5)) as any), lid = blink.mul(1.16).sub(0.2).oneMinus(), fold = (N.smoothstep as any)(lid.sub(0.03), lid.add(0.03), y), edge = (N.smoothstep as any)(0.03, 0.13, y.sub(lid).abs()).oneMinus(), wet = tex.pow(1.3).mul(0.62).mul((N.mix as any)(0.5, 1, (N.smoothstep as any)(0.02, 0.5, lid.sub(y)))); eyeColor = N.mix(N.mix(wet, N.vec3(...(LID[kind] ?? [0.4, 0.17, 0.095])), fold), N.vec3(0.012, 0.008, 0.012), edge.mul((N.smoothstep as any)(0.02, 0.12, blink))) }
+  m = celMaterial({ map, ...(name === 'eye' && eyeColor ? { colorNode: eyeColor } : {}), kind: cel, roughness: rough[name] ?? 0.6, ...(name.startsWith('glow') ? { emissiveNode: tex.mul(tex).mul(1.4), emissivePower: 3.6 } : name === 'crystal' ? { emissiveNode: tex.mul(tex).mul(0.3), emissivePower: 1 } : name === 'eye' ? { emissiveNode: (eyeColor ?? tex).mul(0.1), emissivePower: 1 } : name === 'skin' ? { emissiveNode: tex.mul(0.1), emissivePower: 1 } : name === 'hair' && EMBER[kind] ? { emissiveNode: tex.mul((N.smoothstep as any)(0.1, 0.5, tex.g)).mul(0.75), emissivePower: 1 } : {}) }); if (name === 'eye') (m as CelMaterial).bend = turnEye; m.name = name; (m as any).plain = map; mats.set(k, m); return m
 }
 /** A fighter standing still, for menus and pictures. */
 export const standIn = (kind: Kind): Fighter => ({ id: 0, kind, team: 0, bot: false, tier: 1, name: kind, p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, yaw: 0, aim: { x: 0, y: 0, z: 1 }, at: { x: 0, y: 1, z: 20 }, stance: 'ground', stanceT: 0, grounded: true, n: { x: 0, y: 1, z: 0 }, hp: 100, hpMax: 100, broken: false, energy: 100, act: '', actT: 0, seq: 0, dir: { x: 0, y: 0, z: 1 }, cd: { q: 0, e: 0, r: 0, shift: 0, alt: 0, relic: 0 }, cdMax: { q: 1, e: 1, r: 1, shift: 1, alt: 1, relic: 1 }, ult: 0, stop: 0, stun: 0, mag: 0, combo: 0, level: 1, xp: 0, relics: [], shards: 0, hook: null, carrying: '', kos: 0, falls: 0, assists: 0, rescues: 0, dealt: 0, streak: 0, score: 0, backT: 0, safe: 0, x: {} })

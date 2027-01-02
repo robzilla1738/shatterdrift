@@ -45,18 +45,20 @@ export const pick = (m: Sim, n: number) => Math.min(Math.floor(rand(m) * n), n -
 export const range = (m: Sim, a: number, b: number) => a + (b - a) * rand(m)
 export const pose = (f: Body, s: Fighter['stance']) => { if (f.stance !== s) { f.stance = s; f.stanceT = 0 } }
 /** What touching ground or a good recovery gives back. */
+/** What is left of a lift an art gives, for every one since it last stood, hung on a rail or was struck: whole, half, next to nothing. Nobody climbs into the sky for good. */
+export const hoist = (f: Body) => { const k = f.x.lifts > 1 ? 0.2 : f.x.lifts ? 0.7 : 1; if (!f.grounded) f.x.lifts++; return k }
 export const refresh = (f: Body) => { f.jumps = 1 + f.mods.extra; f.dodges = f.mods.dodges; f.hops = 0; f.glide = 1; f.wind = true }
 export const endAct = (f: Body) => { if (f.act === 'basic' || f.act === 'knee') f.chainT = 0; f.act = ''; f.actT = 0; f.landed = 0 }
 
 /** How much each can take. The bar shows a share of it, and launches go by that share. */
-export const VIGOUR: Partial<Record<Kind, number>> = { wren: 84, vane: 109, bastion: 210, sera: 99, kael: 160 }
+export const VIGOUR: Partial<Record<Kind, number>> = { wren: 83, vane: 112, bastion: 212, sera: 99, kael: 163 }
 const cds = () => ({ q: 0, e: 0, r: 0, shift: 0, alt: 0, relic: 0 })
 export function makeBody(id: number, kind: Kind, team: number, name: string, bot: boolean, tier: Tier, hp = VIGOUR[kind] ?? 100): Body {
   return {
     id, kind, team, bot, tier, name, p: v3(), v: v3(), yaw: 0, aim: v3(0, 0, 1), at: v3(0, 0, 20), stance: 'ground', stanceT: 0, grounded: false, n: v3(0, 1, 0), hp, hpMax: hp, broken: false, energy: 100,
     act: '', actT: 0, seq: 0, dir: v3(0, 0, 1), cd: cds(), cdMax: cds(), ult: 0, stop: 0, stun: 0, mag: 0, combo: 0, level: 1, xp: 0, relics: [], shards: 0, hook: null, carrying: '',
     kos: 0, falls: 0, assists: 0, rescues: 0, dealt: 0, streak: 0, score: 0, backT: 0, safe: 0, offer: null,
-    x: { charge: 0, stacks: 0, chill: 0, frozen: -5, slow: 0, haste: 0, armor: 0, heavy: 0, over: 0, arcs: 0, hot: 0, run: 0, light: 0, rush: 0, gust: 0, trip: 0 },
+    x: { charge: 0, stacks: 0, chill: 0, frozen: -5, slow: 0, haste: 0, armor: 0, heavy: 0, over: 0, arcs: 0, hot: 0, run: 0, light: 0, rush: 0, gust: 0, trip: 0, lifts: 0 },
     mods: plain(), boon: null, want: 0, wantT: 99, press: 99, coyote: 0, jumpT: 99, cut: false, jumps: 1, dodges: 1, hops: 0, glide: 1, flying: false, spiked: false,
     launch: v3(), cling: 0, wall: v3(), wallV: v3(), wallT: 99, tech: 99, landT: 99, chainT: 99, airT: 0, foot: 0, age: 0, drive: false, from: v3(), power: 0, done: 0, struck: 0, landed: 0,
     hookLen: 0, hookWho: -1, latched: false, by: -1, byT: 99, byWhat: '', aid: -1, aidT: 99, shatterAt: 112, comboT: 9, stale: new Array(20).fill(0), rail: 0, railS: 0, railDir: 1,
@@ -69,7 +71,7 @@ export function revive(m: Sim, f: Body, p: V3, yaw: number) {
   f.stance = 'ground'; f.stanceT = 0; f.grounded = false; f.hp = f.hpMax; f.broken = false; f.energy = 100; endAct(f); f.seq = 0; f.stop = 0; f.stun = 0; f.mag = 0; f.combo = 0; f.hook = null; f.hookWho = -1; f.latched = false; f.carrying = ''; f.streak = 0; f.backT = 0
   f.safe = hero(f) ? 120 : 0; f.want = 0; f.wantT = 99; f.press = 99; f.coyote = 0; f.jumpT = 99; f.cut = false; f.flying = false; f.spiked = false; f.cling = 0; f.wallT = 99; f.tech = 99; f.landT = 99; f.chainT = 99; f.airT = 0; f.drive = false; f.by = -1; f.byT = 99; f.aid = -1; f.aidT = 99
   f.comboT = 9; f.stale.fill(0); f.railCd = f.dashCd = f.ventCd = f.slideCd = 0; f.hurtT = 99; f.doom = 0; f.age = 0; f.n.x = 0; f.n.y = 1; f.n.z = 0
-  const x = f.x; x.charge = x.stacks = x.chill = x.slow = x.haste = x.armor = x.heavy = x.over = x.arcs = x.hot = x.rush = x.gust = x.trip = 0; x.frozen = -5
+  const x = f.x; x.charge = x.stacks = x.chill = x.slow = x.haste = x.armor = x.heavy = x.over = x.arcs = x.hot = x.rush = x.gust = x.trip = x.lifts = 0; x.frozen = -5
   const pad = m.pads[f.idx]; if (pad) { put(pad.aim, f.aim); put(pad.at, f.at) } // until someone thinks for it, it looks where the map says: at the fight
   refresh(f); tell(m, { k: 'spawn', who: f.id, p: { ...f.p }, mag: 0 })
 }

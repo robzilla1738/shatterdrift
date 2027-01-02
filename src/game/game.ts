@@ -15,6 +15,7 @@ import { Fight } from './fight'
 import { makeFx, type Fx } from './fx'
 import { Live } from './live'
 import { Podium } from './podium'
+import { leanTo } from '../render/lean'
 import { Watch, guess } from './tier'
 import { World } from './world'
 type State = 'menu' | 'busy' | 'fight' | 'pause' | 'results'
@@ -38,7 +39,7 @@ export class Game {
     const q = this.q, U = this.ui, m = q.get('map') as MapId | null, h = q.get('hero') as Hero | null, P = U.pick; if (h && HEROES.includes(h)) P.hero = h; if (m) { P.map = m; P.mode = m === 'range' ? 'range' : 'war' } if (q.get('mode')) P.mode = q.get('mode') as ModeId; if (q.get('size')) P.size = +q.get('size')! as 1; if (q.get('tier')) P.tier = +q.get('tier')! as Tier
     const load = this.sound.load().catch((e) => console.info('No sound:', e)); void load; this.keys()
     if (q.has('auto') || q.has('skip') || q.has('play') || (m && !q.has('shot'))) { bootDone(); await this.start({ ...P }); return }
-    await this.stand(P.map === 'range' ? 'crest' : P.map, (x) => bootAt(0.2 + x * 0.6)); bootAt(0.85, 'Opening the sky'); const shot = q.get('shot') === 'select' ? 'select' : 'title'; await this.live.open(this.world!, shot, P.hero); this.live.frame(0); this.world!.view.update(0, 0.01, this.cam.position, null); await this.warm(); this.draw(0); this.state = 'menu'; U.show(shot); this.sound.music('menu'); bootDone()
+    await this.stand(P.map === 'range' ? 'crest' : P.map, (x) => bootAt(0.2 + x * 0.6)); bootAt(0.85, 'Opening the sky'); const shot = q.get('shot') === 'select' ? 'select' : 'title'; await this.live.open(this.world!, shot, P.hero); this.live.frame(0); this.world!.view.update(0, 0.01, this.cam.position, null, this.cam); await this.warm(); this.draw(0); this.state = 'menu'; U.show(shot); this.sound.music('menu'); bootDone()
   }
   private get still() { return navigator.webdriver && !this.q.has('live') }
   /** Makes sure a place is loaded and standing, at the level wished for. */
@@ -46,7 +47,7 @@ export class Game {
     if (this.world?.id === id && !this.stale) { say(1, 'Coming back'); return } this.live.close(); this.cast.leave(); this.cast.forget(); this.fx?.dispose(); this.fx = null; this.world?.dispose(); this.world = null; this.stale = false
     this.world = await World.load(this.engine, id, this.level, say); this.bloom = this.engine.grade.bloom; this.glow()
   }
-  private async warm() { const e = this.engine; await e.warm(this.world!.scene, this.cam).catch((x) => console.warn('warming', x)); this.watch.rest() }
+  private async warm() { const e = this.engine; await e.warm(this.world!.scene, this.cam, this.cast.waiting).catch((x) => console.warn('warming', x)); this.watch.rest() }
   private loading = false
   async start(p: Pick) {
     if (this.loading) return; this.loading = true; this.wakeUp(); const run = ++this.asked, U = this.ui; this.state = 'busy'; this.input.on_ = false; const map: MapId = p.mode === 'range' ? 'range' : p.map; U.show('loading', { map }); U.progress(0.02, 'Carving the land'); if (!this.fight) this.sound.music('select'); await nap(); const t0 = performance.now()
@@ -68,7 +69,7 @@ export class Game {
   }
   private wire(canvas: HTMLCanvasElement) {
     const U = this.ui, S = this.sound, wake = () => S.unlock(); for (const k of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(k, wake, { capture: true })
-    U.on('start', (p) => void this.start(p)); U.on('restart', () => void this.start({ ...U.pick })); U.on('cue', (c) => S.ui(c.cue)); U.on('relic', (r) => this.fight?.take(r.i))
+    U.on('start', (p) => void this.start(p)); U.on('restart', () => void this.start({ ...U.pick })); U.on('cue', (c) => S.ui(c.cue, c.x)); U.on('relic', (r) => this.fight?.take(r.i))
     U.on('pick', (p) => { if (this.live.shot === 'select' && this.live.shot) { const was = this.hero; void this.live.choose(p.hero); if (p.hero !== was) S.voice(p.hero, 'pick'); this.hero = p.hero } })
     U.on('screen', (s) => { if (this.state === 'results' && s === 'select') { void this.home('select'); return } if (this.state !== 'menu') return; const want = s === 'select' ? 'select' : 'title'; if (this.live.shot !== want && (s === 'select' || s === 'title' || s === 'play')) { this.dim = 0.9; this.hero = U.pick.hero; void this.live.open(this.world!, want, U.pick.hero).then(() => this.cast.stock(HEROES)); S.music(want === 'select' ? 'select' : 'menu') } })
     U.on('pause', () => { if (this.state !== 'fight') return; this.state = 'pause'; this.redraw = 1; this.input.on_ = false; this.input.unlock(); S.ctx instanceof AudioContext && void S.ctx.suspend() })
@@ -89,7 +90,7 @@ export class Game {
     if (is('quality') && !this.q.has('q')) { this.watch.on = P.quality === 'auto'; if (key === 'quality' && P.quality === 'auto') { Watch.forget(); void guess().then((q) => this.setLevel(q)) } else if (P.quality !== 'auto') this.setLevel(P.quality) } this.redraw = 1
   }
   private setLevel(q: Quality) { if (q === this.level) return; this.level = q; this.engine.setQuality(q); this.glow(); this.stale = !!this.world && this.world.quality !== q; this.redraw = 1; this.watch.rest() }
-  private glow() { this.engine.grade.bloom = this.ui?.prefs.glow === false ? this.bloom * 0.3 : this.bloom }
+  private glow() { leanTo(this.level, this.world?.quality); this.engine.grade.bloom = this.ui?.prefs.glow === false ? this.bloom * 0.3 : this.bloom }
   private keys() {
     const I = this.input, A: [string, Parameters<Input['label']>[0]][] = [['basic', 'attack'], ['alt', 'alt'], ['q', 'q'], ['e', 'e'], ['r', 'r'], ['shift', 'shift'], ['jump', 'jump'], ['crouch', 'crouch'], ['dodge', 'dodge'], ['use', 'use'], ['relic', 'relic'], ['forward', 'forward'], ['back_', 'back'], ['left', 'left'], ['right', 'right']], was = I.device
     for (const d of ['keys', 'pad'] as const) { I.device = d; this.ui.keyNames(d, Object.fromEntries(A.map(([k, a]) => [k, I.label(a)]))) } I.device = 'keys'; this.ui.keyNames('keys', { move: (['forward', 'left', 'back', 'right'] as const).map((a) => I.label(a)).join(' ') }); I.device = was
@@ -100,7 +101,7 @@ export class Game {
     this.blind = !seen; const e = this.engine, w = this.world; if (!seen) e.calm(dt); if (this.state === 'busy' || !w) { this.sound.frame(dt); return }
     if (this.state === 'fight') { const f = this.fight!; f.frame(dt); this.watch.frame(dt); this.draw(dt); if (f.over > 4.2) void this.results(); else if (f.over > 3.6) e.lens.fade = (f.over - 3.6) / 0.6; return }
     if (this.state === 'pause') { if (this.redraw > 0 || e.lens.blur < 0.98) { e.lens.focus = 0.4; e.lens.blur = Math.min(1, e.lens.blur + dt * 5); this.redraw -= dt; e.render(w.scene, this.cam, 0) } return }
-    this.sound.frame(dt); this.live.frame(dt); this.podium?.frame(dt, (i) => this.live.under(i)); this.dim = Math.max(0, this.dim - dt * 2.4); e.lens.fade = this.dim; w.view.update((w.t += dt), dt, this.cam.position, null); this.watch.frame(dt); this.draw(dt)
+    this.sound.frame(dt); this.live.frame(dt); this.podium?.frame(dt, (i) => this.live.under(i)); this.dim = Math.max(0, this.dim - dt * 2.4); e.lens.fade = this.dim; w.view.update((w.t += dt), dt, this.cam.position, null, this.cam); this.watch.frame(dt); this.draw(dt)
   }
   private blind = false
   private draw(dt: number) { if (this.world && !this.blind) this.engine.render(this.world.scene, this.cam, dt) }

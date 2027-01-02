@@ -49,6 +49,17 @@ def trim(a, head=-24, tail=-48, pre=.003, fade=.3, most=None):
     e = env(a); p = e.max(); i = max(0, int(np.argmax(e > p * amp(head))) - int(pre * SR)); j = len(e) - int(np.argmax(e[::-1] > p * amp(tail)))
     a = a[i:min(j, i + int(most * SR)) if most else j].copy(); n = min(len(a), int(pre * SR)); a[:n] *= np.linspace(0, 1, n)[:, None]
     m = max(int(.012 * SR), int(len(a) * fade)); m = min(m, len(a)); a[-m:] *= (.5 + .5 * np.cos(np.linspace(0, np.pi, m)))[:, None]; return a
+def phone(a, win=.1): return loud(hp(a, 400, 4), win) - loud(a, win)
+def speak_up(a, want=-9., most=.1):
+    """Lets a deep sound be heard on a telephone: where too little lies above 400 Hz, overtones of its own lows are laid over it until `want` dB is reached."""
+    if phone(a, most) >= want: return a
+    x = hp(lp(a, 220), 45); e = np.sqrt(mean((x ** 2).max(1), 1200))[:, None] + 1e-5; y = S.resample_poly(np.tanh(2.2 * S.resample_poly(x / e, 2, 1, axis=0) + .5), 1, 2, axis=0)[:len(a)]; y = lp(hp(y, 380, 3), 2200) * e; full = loud(a, most); have = 10 ** (loud(hp(a, 400, 4), most) / 10); need = 10 ** ((full + want) / 10) - have
+    return a + y * amp(10 * np.log10(max(need, 1e-9)) - loud(hp(y, 400, 4), most))
+def strike(a, late=.03, pre=.012):
+    """A blow must be heard the frame it lands: a slow run-up longer than `late` s is cut to `pre`."""
+    e = env(a, 4); i = int(np.argmax(e > e.max() * amp(-10)))
+    if i < late * SR: return a
+    a = a[i - int(pre * SR):].copy(); n = int(pre * SR * .7); a[:n] *= np.sin(np.linspace(0, np.pi / 2, n))[:, None] ** 2; return a
 def narrow(a, f=140):
     """Lows to the middle."""
     if a.shape[1] == 1: return a
@@ -82,7 +93,7 @@ def tonal(a, want, most=4., oct=.8):
     d = w - q; d -= np.median(d[(c > 100) & (c < 5000)]); d = np.clip(N.gaussian_filter1d(d, 2) * .6, -most, most); g = np.interp(np.log(np.maximum(np.linspace(0, SR / 2, 4097), 1)), np.log(c), d)
     h = S.firwin2(8193, np.linspace(0, 1, 4097), amp(g)); return S.fftconvolve(a, h[:, None], 'same', axes=0), [round(float(v), 1) for v in d[::6]]
 def encode(a, kind, kbps):
-    """Ogg Opus or MP3 bytes."""
-    o = ['-c:a', 'libopus', '-b:a', f'{kbps}k', '-vbr', 'on', '-application', 'audio', '-frame_duration', '60' if kbps <= 64 else '20', '-f', 'ogg'] if kind == 'ogg' else ['-c:a', 'libmp3lame', '-b:a', f'{kbps}k', '-compression_level', '0', '-f', 'mp3']
+    """WebM Opus or MP3 bytes."""
+    o = ['-c:a', 'libopus', '-b:a', f'{kbps}k', '-vbr', 'on', '-application', 'audio', '-frame_duration', '60' if kbps <= 64 else '20', '-f', 'webm'] if kind == 'webm' else ['-c:a', 'libmp3lame', '-b:a', f'{kbps}k', '-compression_level', '0', '-f', 'mp3']
     return subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', str(a.shape[1]), '-i', '-', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', *o, '-'], input=a.astype('<f4').tobytes(), capture_output=True, check=True).stdout
 def decode(b, ch): return np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', '-', '-f', 'f32le', '-ar', str(SR), '-ac', str(ch), '-'], input=b, capture_output=True, check=True).stdout, '<f4').reshape(-1, ch).astype(np.float64)

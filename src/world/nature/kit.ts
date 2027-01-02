@@ -3,18 +3,20 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { T, type N } from '../../render/tsl'
 import { air, sway, cloudLight } from '../../render/air'
+import { lean } from '../../render/lean'
 import type { Quality } from '../../core/types'
 const { Fn, attribute, cos, float, mix, normalMap, normalWorldGeometry, positionGeometry, positionLocal, positionViewDirection, positionWorld, cameraPosition, renderGroup, sin, smoothstep, texture, uniform, vec2, vec3, vec4, transformNormalToView, faceDirection, varying } = T
 import { fbm2, lerp, noise2, pathDist, rng, Spot, sstep, type Area, type Mask } from './chance'
 export { fbm2, lerp, noise2, pathDist, rng, Spot, sstep, type Area, type Mask }
 
 // ---------- quality ----------
+// Distances for trees, stones and plants are those of `high`; `lean.detail` shortens or stretches them for the other levels.
 export type Level = { grass: number; grassFar: number; plants: number; plantFar: number; treeNear: number; treeMid: number; rockNear: number; reflect: number; motes: number; mist: number; triplanar: boolean; shadowPlants: boolean }
 export const LEVELS: Record<Quality, Level> = {
-  low: { grass: 0.35, grassFar: 34, plants: 0.5, plantFar: 32, treeNear: 9, treeMid: 32, rockNear: 9, reflect: 0, motes: 0.4, mist: 0.5, triplanar: false, shadowPlants: false },
-  medium: { grass: 0.6, grassFar: 60, plants: 0.8, plantFar: 48, treeNear: 16, treeMid: 55, rockNear: 14, reflect: 0, motes: 0.7, mist: 0.8, triplanar: true, shadowPlants: false },
-  high: { grass: 0.96, grassFar: 90, plants: 1, plantFar: 65, treeNear: 22, treeMid: 80, rockNear: 20, reflect: 0.5, motes: 1, mist: 1, triplanar: true, shadowPlants: true },
-  ultra: { grass: 1.5, grassFar: 130, plants: 1, plantFar: 90, treeNear: 36, treeMid: 120, rockNear: 32, reflect: 0.75, motes: 1.3, mist: 1, triplanar: true, shadowPlants: true },
+  low: { grass: 0.35, grassFar: 34, plants: 0.5, plantFar: 32, treeNear: 15, treeMid: 60, rockNear: 20, reflect: 0, motes: 0.4, mist: 0.5, triplanar: false, shadowPlants: false },
+  medium: { grass: 0.6, grassFar: 60, plants: 0.8, plantFar: 48, treeNear: 15, treeMid: 60, rockNear: 20, reflect: 0, motes: 0.7, mist: 0.8, triplanar: true, shadowPlants: false },
+  high: { grass: 0.96, grassFar: 90, plants: 1, plantFar: 65, treeNear: 15, treeMid: 60, rockNear: 20, reflect: 0.5, motes: 1, mist: 1, triplanar: true, shadowPlants: true },
+  ultra: { grass: 1.5, grassFar: 130, plants: 1, plantFar: 90, treeNear: 15, treeMid: 60, rockNear: 20, reflect: 0.75, motes: 1.3, mist: 1, triplanar: true, shadowPlants: true },
 }
 
 // ---------- things loaded once ----------
@@ -105,17 +107,18 @@ export const placeDir = (n: N) => { const r = vec3(n.x.mul(iB.y).add(n.z.mul(iB.
 export const worldNormal = (n: N) => T.cameraViewMatrix.transformDirection(n)
 export { sway, cloudLight, air }
 
-type Chunk = { c: THREE.Sphere; from: number; n: number; lod: number }
+type Chunk = { c: THREE.Sphere; from: number; n: number; lod: number; /** The first so many are enough from afar. */ few: number; far: boolean }
 /** Copies of a few shapes, sorted in chunks; each chunk picks a level of detail or vanishes. Buffers change only when the seen set does. */
 export class Copies {
   root = new THREE.Group(); private data: Float32Array; private chunks: Chunk[] = []; private meshes: { m: THREE.Mesh; g: THREE.InstancedBufferGeometry; a: THREE.InstancedInterleavedBuffer; n: number }[] = []; private key = ''
-  constructor(lods: { geo: THREE.BufferGeometry; mat: THREE.Material; to: number; cast?: boolean }[], spots: Spot[], size: number, public pad = 6) {
+  constructor(lods: { geo: THREE.BufferGeometry; mat: THREE.Material; to: number; cast?: boolean }[], spots: Spot[], size: number, public pad = 6, /** Beyond this many metres only copies with a chance under one half are drawn; the material must have shrunk the rest away by then. */ private thin = 1e9) {
     const by = new Map<string, Spot[]>(); for (const s of spots) { const k = `${Math.floor(s.x / size)},${Math.floor(s.z / size)}`; let l = by.get(k); if (!l) by.set(k, (l = [])); l.push(s) }
     const R = lods[0].geo.boundingSphere ?? (lods[0].geo.computeBoundingSphere(), lods[0].geo.boundingSphere!), rr = R.radius + R.center.length(); this.data = new Float32Array(spots.length * 10); let i = 0
     for (const l of by.values()) {
+      if (thin < 1e9) l.sort((a, b) => a.r - b.r)
       const b = new THREE.Box3(), v = new THREE.Vector3(), from = i; let big = 0
       for (const s of l) { b.expandByPoint(v.set(s.x, s.y, s.z)); big = Math.max(big, s.s); this.data.set([s.x, s.y, s.z, s.s, Math.sin(s.yaw), Math.cos(s.yaw), s.nx, s.nz, s.r, s.tint], i++ * 10) }
-      const c = b.getBoundingSphere(new THREE.Sphere()); c.radius += rr * big; this.chunks.push({ c, from, n: l.length, lod: -1 })
+      const c = b.getBoundingSphere(new THREE.Sphere()); c.radius += rr * big; this.chunks.push({ c, from, n: l.length, lod: -1, few: thin < 1e9 ? l.filter((s) => s.r < 0.5).length : l.length, far: false })
     }
     this.to = lods.map((l) => l.to)
     for (const l of lods) {
@@ -127,14 +130,14 @@ export class Copies {
   }
   private to: number[]; private sph = new THREE.Sphere()
   update(eye: THREE.Vector3, fr: THREE.Frustum) {
-    let hash = 0; for (let i = 0; i < this.chunks.length; i++) {
+    const L = this.to.length - 1; let hash = 0; for (let i = 0; i < this.chunks.length; i++) {
       const c = this.chunks[i], d = Math.max(0, c.c.center.distanceTo(eye) - c.c.radius); let l = -1
-      if (d < this.to[this.to.length - 1]) { this.sph.center.copy(c.c.center); this.sph.radius = c.c.radius + this.pad; if (fr.intersectsSphere(this.sph)) { l = 0; while (d >= this.to[l] * (c.lod >= 0 && c.lod <= l ? 1.06 : 1)) l++; l = Math.min(l, this.to.length - 1) } }
-      if (l !== c.lod) { c.lod = l; hash = 1 }
+      if (d < this.to[this.to.length - 1]) { this.sph.center.copy(c.c.center); this.sph.radius = c.c.radius + this.pad; if (fr.intersectsSphere(this.sph)) { l = 0; while (l < L && d >= this.to[l] * lean.detail * (c.lod >= 0 && c.lod <= l ? 1.06 : 1)) l++; } }
+      const far = d > this.thin + (c.far ? 0 : 1); if (l !== c.lod || (far !== c.far && l >= 0)) { c.lod = l; c.far = far; hash = 1 }
     }
     if (!hash && this.key) return; this.key = 'x'
     for (const m of this.meshes) m.n = 0
-    for (const c of this.chunks) if (c.lod >= 0) { const m = this.meshes[c.lod]; (m.a.array as Float32Array).set(this.data.subarray(c.from * 10, (c.from + c.n) * 10), m.n * 10); m.n += c.n }
+    for (const c of this.chunks) if (c.lod >= 0) { const m = this.meshes[c.lod], n = c.far ? c.few : c.n, A = m.a.array, D = this.data; for (let i = c.from * 10, e = i + n * 10, o = m.n * 10; i < e; ) A[o++] = D[i++]; m.n += n }
     for (const m of this.meshes) { m.g.instanceCount = m.n; m.m.visible = m.n > 0; m.a.clearUpdateRanges(); if (m.n) { m.a.addUpdateRange(0, m.n * 10); m.a.needsUpdate = true } }
   }
   tris() { return this.meshes.reduce((s, m) => s + (m.n * (m.g.index?.count ?? 0)) / 3, 0) }

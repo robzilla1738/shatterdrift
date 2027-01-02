@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'
 const { chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright')
 const [out, query = '', size = '960x540', steps = '3', js = ''] = process.argv.slice(2), [W, H] = size.split('x').map(Number), root = process.env.DIST || 'dist'
-const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.png': 'image/png', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.json': 'application/json', '.woff2': 'font/woff2' }
+const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.png': 'image/png', '.mp3': 'audio/mpeg', '.webm': 'audio/webm', '.json': 'application/json', '.woff2': 'font/woff2' }
 const srv = http.createServer((q, s) => { const u = decodeURIComponent(q.url.split('?')[0]), f = path.join(root, u === '/' ? 'index.html' : u); fs.readFile(f, (e, d) => { s.writeHead(e ? 404 : 200, { 'content-type': type[path.extname(f)] || 'application/octet-stream' }); s.end(d) }) }).listen(0)
 const gpu = process.env.GL ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--disable-gpu-sandbox']
 const t0 = Date.now(), b = await chromium.launch({ args: [...gpu, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] }); let bad = 0

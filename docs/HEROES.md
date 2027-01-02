@@ -18,7 +18,7 @@ Files: `skel.py` skeleton and fitting, `body.py` base body and face styling, `li
 - **Extra bones** swing by themselves: `sp_<group>_<column>_<row>`, each column ending in `_end`, made by `chains()`. Groups: `cloak`, `mantle` (a half cape that may not fold over the shoulder), `skirt`, `tab`, `hair`, `hood`; new group names work too (see `SPRING` in `src/heroes/actor.ts` for stiffness). Weapons: one bone `wp_<name>` on the hand.
 - **Materials**, by name: `skin cloth leather metal hair crystal stone eye glow`. The cel factory decides how each takes light. One picture (2048 WebP) serves the whole figure.
 - **`_INK`** (vec4, `_ink` in three): xyz is a smooth normal to push the outline along (skin it as you would a normal), w is outline width 0..1 (0 on eyes, lashes, linings and gems). Always displace by `_ink.xyz`, never by `normal`, or hard edges tear.
-- 25-45 thousand triangles at level 0; levels 1 and 2 are made by `pack.mjs` (about 45 % and 15 %) and named `<kind>_<material>_L0|L1|L2`.
+- 25-45 thousand triangles at level 0; levels 1 and 2 are made by `slim.mjs`, which `pack.mjs` runs at its end (about 42 % and 15 %, sharing level 0's points) and named `<kind>_<material>_L0|L1|L2`.
 
 ## How a figure is put together
 1. **Body**: `Human({target: amount})` mixes MakeHuman shapes, `style_face()` draws the face larger-eyed and finer, `stretch_legs()`, `scale_hands()`. `joints()` then `skel.fit()` gives the rig; `body_weights()` gives skin weights from the library mannequin. Only keep skin that shows (`cut()`), and drop faces nobody can see (`outside()`).
@@ -50,6 +50,7 @@ Files: `skel.py` skeleton and fitting, `body.py` base body and face styling, `li
 ## Faces
 `tools/blender/face.py` gives a head seven expressions (`FACES`: brows up, in and down, smile, smirk, grit, open), from the base body's own shape targets, plus teeth and an inside to the mouth. A build script calls `face.express(h, figure)` after making the body, `face.seen` for the skin to keep, `face.finish(h, parts, rig)` before the soles go to zero, and `morphs=face.FACES` in `glb.figure`. They live on level 0 only.
 `src/heroes/face.ts` mixes them: `MOOD` names whole moods, `feel()` picks one from what the body is doing, `NATURE` is how each wears a face at rest, `SCENES` what crosses it during a pose or a win. Eyes turn in the material (`turnEye` in actor.ts) towards the aim, or `face.at` in menus, with small jumps of their own.
+`pack.mjs` takes `SLACK` (how far level 0 may stray) when a figure will not come under 45k: Wren .002 with shares .5 .28 .1, Kael .0026 with .31 .2 .08, Sera .0022 with .5 .3 .11.
 Light runs over a face by smoothed normals (`p.soft`), so draw hollows with the brush.
 
 **Judging motion.** `?scene=reel&kind=wren&foe=kael`: `await reel((k, h) => {...}, {n, every})` plays the real rules in an empty room and lays the frames side by side; `await row({ kinds, clips, mood, head })` stands figures in the light of hero select.

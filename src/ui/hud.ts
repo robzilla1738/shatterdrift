@@ -35,6 +35,7 @@ export type Tale = { lead: number[]; moments: { at: number; icon: string; say: s
 
 const NEXT: Record<NonNullable<Match['next']>['what'], string> = { kindle: 'Bright well', elder: 'Elder Golem', crown: 'Crown', shrine: 'Shrine', weather: 'Weather turns', titan: 'The Titan', cliff: 'Cliff falls', surge: 'Double points', act: 'Next act', relic: 'Relic' }, SKY = { gale: 'Gale', storm: 'Storm', moontide: 'Moontide' }
 
+const MARKS = ['hit', 'mbig', 'ko']
 export class Hud {
   root = el(`<div class="hud">
     <div class="tags"></div><div class="ways"></div><div class="nums"></div>${'<div class="ouch"></div>'.repeat(4)}
@@ -96,7 +97,7 @@ export class Hud {
   /** A small word by the chain count, for a clever moment. */
   private nice(w: string, sub = '', hue = '#ffe49c') { this.deed.innerHTML = `<b>${w}</b>${sub ? ` ${sub}` : ''}`; css(this.deed, '--o', hue); this.deedT = 0; kick(this.deed, 'on') }
   /** What others did, and what matters only a little: a line at the side. */
-  private line(html: string, yours = false) { const r = this.feed.reduce((a, b) => b.t > a.t ? b : a); r.t = 0; r.n.innerHTML = html; flag(r.n, 'yours', yours); flag(r.n, 'on', true); r.n.parentElement!.prepend(r.n); r.n.style.animation = 'none'; void r.n.offsetWidth; r.n.style.animation = '' }
+  private line(html: string, yours = false) { const r = this.feed.reduce((a, b) => b.t > a.t ? b : a); r.t = 0; r.n.innerHTML = html; flag(r.n, 'yours', yours); flag(r.n, 'on', true); r.n.parentElement!.prepend(r.n) } // put in anew, its animation starts anew
   private aside(ic: string, say: string, hue = WHITE) { this.line(`${icon(ic)}<span style="color:color-mix(in srgb, ${hue} 62%, #fff)">${say}</span>`) }
   /** Someone else is teaching. */ mute = false
   /** A warning or a trick at the moment it helps; nobody is told the same thing more than three times. */
@@ -128,7 +129,7 @@ export class Hud {
       if (e.other < 64 && e.other >= 0 && e.who === you) this.near[e.other] = 0
       if (e.who === you && e.other !== you) {
         const c = this.cmb, soft = e.what === 'beam' && e.dmg < 3; c.n = c.t < 2.4 ? c.n + (soft ? 0 : 1) : 1; c.sum = c.t < 2.4 ? c.sum + e.dmg : e.dmg; c.t = 0; T.combo = Math.max(T.combo, c.n); T.hardest = Math.max(T.hardest, e.mag); if (c.n > 1 && !soft) { num(this.comboB, c.n); kick(this.comboB, 'pop'); flag(this.combo, 'hot', c.n >= 8); flag(this.combo, 'wild', c.n >= 15) }
-        const heavy = e.mag > 22; this.mark.classList.remove('hit', 'mbig', 'ko'); void this.mark.getBoundingClientRect(); this.mark.classList.add(heavy ? 'mbig' : 'hit'); this.say('hit', e.mag); this.dmg(m, e.other, e.p, e.dmg, e.mag, e.el); 
+        const heavy = e.mag > 22; kick(this.mark, heavy ? 'mbig' : 'hit', MARKS); this.say('hit', e.mag); this.dmg(m, e.other, e.p, e.dmg, e.mag, e.el); 
       }
       if (e.other === you) { const o = this.ouch.reduce((a, b) => b.t > a.t ? b : a), f = m.f[e.who], p = m.f[you].p; o.t = 0; o.w = clamp(0.4 + e.mag / 35); if (f) { o.d.x = f.p.x - p.x; o.d.z = f.p.z - p.z } else { o.d.x = -e.d.x; o.d.z = -e.d.z } if (e.who >= 0 && e.who < 64) this.near[e.who] = 0; if (e.mag > 4) kick(this.vit, 'hurt') }
     } else if (e.k === 'ko') {
@@ -136,7 +137,7 @@ export class Hud {
       if (isHero(f.kind) || f.kind === 'titan') { this.line(`${e.who === e.other || e.who === NOBODY ? '' : this.who(m, e.who)}${icon(e.how)}${this.who(m, e.other)}`, e.who === you || e.other === you) }
       if (e.other === you) { this.killer = { who: e.who, how: e.how, id: this.killer.id + 1 }; this.cmb.t = 9; this.streak.n = 0 }
       if (e.who === you && e.other !== you) {
-        this.mark.classList.remove('hit', 'mbig', 'ko'); void this.mark.getBoundingClientRect(); this.mark.classList.add('ko'); this.say('ko')
+        kick(this.mark, 'ko', MARKS); this.say('ko')
         if (!isHero(f.kind)) return
         const s = this.streak; s.n = s.t < 9 ? s.n + 1 : 1; s.t = 0; T.multi = Math.max(T.multi, s.n); const n = Math.min(s.n, 5)
         this.cry(s.n > 1 ? MULTI[n] + (n < 4 ? ' knock-out' : '') : HOW[e.how][0], this.nameOf(m, e.other), s.n > 2 ? '#ff9a4a' : '#ffe0a0', s.n > 1 ? 1.8 : 1.4)
@@ -265,7 +266,7 @@ export class Hud {
       const d = Math.hypot(f.p.x - you.p.x, f.p.y - you.p.y, f.p.z - you.p.z), mine = f.team === you.team, big = f.kind === 'titan', hot = i < 64 && this.near[i] < 3; if (d > (mine ? 90 : big ? 120 : 60) && !hot) continue
       if (!mine && !hot && v.sees && !v.sees(i)) continue; if (f.kind === 'golem' && !hot && d > 20) continue
       this.tmp.x = f.p.x; this.tmp.y = f.p.y + BODY[f.kind].h + 0.3; this.tmp.z = f.p.z; const s = this.spot(v, this.tmp); if (!s.ok || s.x < -8 * u || s.x > this.W + 8 * u || s.y < -6 * u || s.y > this.H + 4 * u) continue
-      const t = this.tags[n++], key = f.kind + f.name; if (t.id !== i || t.who !== key) { t.id = i; t.who = key; text(t.nm, f.name || KIND_NAME[f.kind]); flag(t.n, 'us', mine); flag(t.n, 'wild', f.team === WILD); flag(t.n, 'big', big); t.lag.style.transition = 'none'; fill(t.lag, f.hp / f.hpMax); void t.lag.offsetWidth; t.lag.style.transition = '' }
+      const t = this.tags[n++], key = f.kind + f.name; if (t.id !== i || t.who !== key) { t.id = i; t.who = key; text(t.nm, f.name || KIND_NAME[f.kind]); flag(t.n, 'us', mine); flag(t.n, 'wild', f.team === WILD); flag(t.n, 'big', big); t.lag.style.transition = 'none'; fill(t.lag, f.hp / f.hpMax); setTimeout(() => (t.lag.style.transition = ''), 30) }
       const hp = f.hp / f.hpMax, k = clamp(1.1 - d / 110, 0.72, 1); fill(t.now, hp); fill(t.lag, hp); flag(t.n, 'broken', f.broken); flag(t.n, 'far', d > (mine ? 45 : 30) && !hot); const st = f.stance === 'stun' && f.stun > 18 ? 'Stunned' : f.broken ? 'Cracked' : ''; text(t.st, st)
       // On a tall body near the lens the bar stays under the plate at the top, not behind it.
       t.k = k; t.w = (big ? 24 : 12.5) * u * k; t.h = (big ? 4.4 : 3.6) * u * k; t.x = s.x; t.y = Math.max(s.y, Math.abs(s.x - this.W / 2) < 34 * u ? top + t.h : t.h + u); see(t.n, clamp((mine ? 95 : hot ? 200 : big ? 130 : 64) / Math.max(1, d) * 1.6 - 1.2, 0.5, 1)); css(t.n, 'z-index', String(Math.round(200 - d)))
@@ -277,7 +278,10 @@ export class Hud {
   }
   /** Where the fixed parts stand, once a second: signs over the field keep off them. */
   private plan(dt: number) {
-    if ((this.boxT -= dt) > 0) return; this.boxT = 1; const W = this.W, H = this.H, small = H < 520 && this.dev === 'touch'; this.rim = { cx: W / 2, cy: H / 2, rx: Math.min(W * (small ? 0.3 : 0.42), H * 0.78), ry: H * 0.3, down: H * (small ? 0.24 : 0.3) }; this.boxes.length = 0
+    if ((this.boxT -= dt) > 0) return; this.boxT = 1; if (this.boxes.length) setTimeout(() => this.measure()); else this.measure() // between two pictures the places of things are known; in the middle of one the whole screen would be laid out anew
+  }
+  private measure() {
+    const W = this.W, H = this.H, small = H < 520 && this.dev === 'touch'; this.rim = { cx: W / 2, cy: H / 2, rx: Math.min(W * (small ? 0.3 : 0.42), H * 0.78), ry: H * 0.3, down: H * (small ? 0.24 : 0.3) }; this.boxes.length = 0
     for (const s of ['.strip', '.map', '.me', '.squad', '.coach', '.hint', '.feed']) { const b = this.q(s).getBoundingClientRect(); if (b.width > 4 && b.height > 4 && (s !== '.coach' || this.guide.at)) this.boxes.push({ x0: b.left - 4, y0: s === '.strip' ? 0 : b.top - 4, x1: b.right + 4, y1: b.bottom + 4 }) }
     // The thumb's buttons count as one part, or a sign would be handed from one to the next.
     if (this.dev === 'touch') { const b = this.root.parentElement?.querySelector('.touch [data-a=use]')?.getBoundingClientRect(), r = this.root.parentElement?.querySelector('.touch [data-a=r]')?.getBoundingClientRect(); if (b?.width && r) this.boxes.push({ x0: b.left - 4, y0: r.top - 4, x1: W + 99, y1: H + 99 }) }

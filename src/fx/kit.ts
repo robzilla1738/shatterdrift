@@ -6,7 +6,7 @@ import { Chips, Flats } from './chips'
 import { Blades, Floors, Shells, frame, type Lie } from './forms'
 import { Lamps } from './lamps'
 import { Ghosts, Made } from './made'
-import { clock, crowd, now, rnd, type Hue } from './pool'
+import { grain, clock, crowd, now, rnd, type Hue } from './pool'
 import { Ribbons } from './ribbons'
 export const EL: Record<Element, Hue> = { stone: 'stone', ice: 'ice', bolt: 'bolt', aether: 'aether', wind: 'wind', water: 'water', fire: 'fire', steel: 'steel', void: 'void' }
 export const KIND_HUE: Record<Kind, Hue> = { wren: 'aether', vane: 'bolt', bastion: 'steel', sera: 'water', kael: 'fire', golem: 'void', titan: 'void' }
@@ -22,9 +22,9 @@ export class Kit {
   bits: Bits; stones: Chips; ice: Chips; flats: Flats; rib: Ribbons; blades: Blades; shells: Shells; floors: Floors; lamps: Lamps; made = new Made(); ghosts: Ghosts; m: Match | null = null
   private batches
   constructor(readonly scene: THREE.Object3D, quality: string) {
-    this.level = QUALITY[quality] ?? QUALITY.high; const s = () => this.much
+    this.level = QUALITY[quality] ?? QUALITY.high; grain.k = quality === 'low' ? 0.62 : quality === 'medium' ? 0.8 : 1; const s = () => this.much
     this.bits = new Bits(s); this.stones = new Chips(false, s); this.ice = new Chips(true, s); this.flats = new Flats(s); this.rib = new Ribbons(); this.blades = new Blades(); this.shells = new Shells(); this.floors = new Floors(); this.lamps = new Lamps(scene, this.level.lamps, this.eye); this.ghosts = new Ghosts(this.root)
-    this.batches = [this.bits.b, this.stones.b, this.ice.b, this.flats.b, this.rib.b, this.blades.b, this.shells.b, this.floors.b]; for (const b of this.batches) this.root.add(b.mesh); this.root.add(this.made.root); this.root.name = 'effects'; scene.add(this.root)
+    this.batches = [this.bits.b, this.stones.b, this.ice.b, this.flats.b, this.rib.b, this.blades.b, this.shells.b, this.floors.b]; for (const b of this.batches) this.root.add(b.mesh); this.floors.b.mesh.layers.set(7); this.root.add(this.made.root); this.root.name = 'effects'; scene.add(this.root)
   }
   flush(dt: number) { this.heat *= Math.exp(-dt * 3.2); crowd.value = Math.min(1, Math.max(0, (this.heat - 3) / 9)); this.much = this.level.much * (1 - crowd.value * 0.45); const t = now(); this.ghosts.tick(t); this.lamps.tick(); for (const b of this.batches) b.flush(t) }
   clear() { for (const c of this.known) c.r = -1; for (const b of this.batches) b.clear(); this.heat = 0; this.ghosts.clear(); this.lamps.clear() }

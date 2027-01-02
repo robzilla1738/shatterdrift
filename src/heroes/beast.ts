@@ -2,11 +2,13 @@ import * as THREE from 'three/webgpu'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { BODY, TICK, type Ev, type Fighter, type Kind } from '../core/types'
 import { loadGLB, loadTex } from '../render/load'
-import { addInk, makeLook } from '../render/cel'
+import { makeLook } from '../render/cel'
 import { T as N } from '../render/tsl'
 import { moveOf } from '../sim/moves'
-import { hewnDrawn, inkData } from '../world/hewn'
+import { hewnDrawn } from '../world/hewn'
 import { Actor } from './actor'
+import { lean } from '../render/lean'
+import { around, outline, shade } from './thrift'
 import { clamp, ease, mix, qaxis, qmix, qmul, step, wrap } from './math'
 // Golem and titan: slabs that hang together by a light. Same surface as Actor; every slab is a bone with its own place as well as its own turn, so they may drift, stretch and fall apart.
 type B = 'golem' | 'titan'
@@ -42,13 +44,16 @@ export class Beast extends Actor {
     this.rubble = (g.animations.find((a) => a.name === 'crumble')?.duration ?? 2) + 0.35; for (const a of g.animations) { let c = cache.get(a); if (!c) cache.set(a, (c = bake(a, this.names, this.rest))); this.anim.set(a.name, c) }
     const ms: THREE.SkinnedMesh[] = []; fig.traverse((x) => { if ((x as THREE.SkinnedMesh).isSkinnedMesh) ms.push(x as THREE.SkinnedMesh) })
     for (const m of ms) {
-      const k = /_([a-z]+)_L(\d)$/.exec(m.name)!, mat = k[1], l = +k[2], map = (m.material as THREE.MeshStandardMaterial).map!; map.anisotropy = 8; inkData(m.geometry); m.material = hewnDrawn(mat === 'tree' ? 'leaf' : mat, map, nm, { glow: hue, key: 'beast' }); m.frustumCulled = false; m.castShadow = mat !== 'crystal'; m.receiveShadow = mat !== 'crystal'; m.userData.look = this.glowL; m.userData.hue = this.hue
-      m.userData.ink = { width: this.b === 'titan' ? 3.4 : 2.8 }; if (l === 2 || (mat === 'leaf' && this.b === 'golem')) m.userData.noInk = true; this.tiers[l].push(m)
+      const k = /_([a-z]+)_L(\d)$/.exec(m.name)!, mat = k[1], l = +k[2], map = (m.material as THREE.MeshStandardMaterial).map!; map.anisotropy = 8; m.material = hewnDrawn(mat === 'tree' ? 'leaf' : mat, map, nm, { glow: hue, key: 'beast' }); m.castShadow = false; m.receiveShadow = mat !== 'crystal'; m.userData.look = this.glowL; m.userData.hue = this.hue
+      m.userData.ink = { width: this.b === 'titan' ? 3.4 : 2.8 }; if (mat === 'leaf' && this.b === 'golem') m.userData.noInk = true; this.tiers[l].push(m)
     }
-    for (const m of ms) m.renderOrder = 1; if (o.ink !== false) addInk(fig); this.setLevel(0); this.ready = true; return this
+    for (const m of ms) m.renderOrder = 1
+    const stone = (this.tiers[0] as THREE.SkinnedMesh[]).find((m) => /_stone_/.test(m.name))!.material as THREE.Material, far = (this.tiers[2] as THREE.SkinnedMesh[]).filter((m) => !/_crystal_/.test(m.name)), H = BODY[this.kind].h
+    if (o.ink !== false) this.tiers.forEach((t, l) => { const s = outline(`${this.b} L${l}`, t as THREE.SkinnedMesh[], stone, this.glowL); if (s) { if (l === 2) this.line = s; t.push(s) } })
+    this.dark = shade(this.b, far, this.glowL); for (const m of [...this.tiers.flat(), this.dark] as THREE.SkinnedMesh[]) around(m, H * 0.55, H * 1.9 + 1); this.setLevel(0); this.ready = true; return this
   }
   override setLevel(l: number) { this.level = l; this.tiers.forEach((t, i) => t.forEach((m) => (m.visible = i === l))) }
-  override watch(eye: THREE.Vector3, fov = 60) { const s = this.b === 'titan' ? 2.4 : 1.3, d = eye.distanceTo(this.root.position) * fov / 60 / s, l = this.level, n = d > (l === 2 ? 30 : 36) ? 2 : d > (l >= 1 ? 11 : 13.5) ? 1 : 0; if (n !== l) this.setLevel(n) }
+  override watch(eye: THREE.Vector3, fov = 60) { const s = this.b === 'titan' ? 2.4 : 1.3, m = eye.distanceTo(this.root.position), d = m * fov / 60 / s / lean.detail, l = this.level, n = d > (l === 2 ? 20 : 23) ? 2 : d > (l >= 1 ? 6.5 : 8) ? 1 : 0; if (n !== l) this.setLevel(n); this.far(m, d, s) }
   override bone(n: string) { return this.nodes[this.ix[n]] }
   override on(e: Ev, me: number) {
     if (e.k === 'hit' && e.other === me) this.hit(e.d.x, e.d.y, e.d.z, clamp(e.mag / 18, 0.25, 1.6)); else if (!('who' in e) || e.who !== me) return

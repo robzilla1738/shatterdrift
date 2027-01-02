@@ -57,8 +57,8 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
   // ── water over the edge, air ──
   n.root.add(falls()); n.motes('petal', 80, { box: 30, high: 6 }); n.motes('leaf', 36, { box: 30, high: 6 }); n.motes('pollen', 120); n.birds(16, { x: -60, y: 30, z: -110 }, 60); n.birds(12, { x: 80, y: 26, z: 60 }, 46)
   n.mist((x, z) => sstep(6, -4, inland(x, z)) * sstep(-14, -3, inland(x, z)) * 0.7, 0.0035, { x: -84, z: -98, w: 168, d: 196 }, { size: [14, 26], strength: 0.22 })
-  // Pennants to steer by: teal pairs where a slide begins, violet ones behind each camp.
-  const flags: Flag[] = [], violet = new THREE.Color(0.62, 0.16, 0.95); for (const p of runs) { const a = p[0], b = p[1], yaw = Math.atan2(b.x - a.x, b.z - a.z), c = Math.cos(yaw), q = Math.sin(yaw); for (const k of [-1, 1]) flags.push({ x: a.x + c * 2.6 * k, z: a.z - q * 2.6 * k, yaw, h: 3.4, c: TEAL }) } for (const c of CAMPS) for (const k of [-1, 1]) { const q = Math.sin(c.yaw), w = Math.cos(c.yaw); flags.push({ x: c.x - q * 4.4 + w * 2.3 * k, z: c.z - w * 4.4 - q * 2.3 * k, yaw: c.yaw, h: 4.2, c: violet }) }
+  // Pennants to steer by: teal ones where a slide begins (by the gates only on the outer side, out of the title picture), violet ones behind each camp.
+  const flags: Flag[] = [], violet = new THREE.Color(0.62, 0.16, 0.95); runs.forEach((p, i) => { const a = p[0], b = p[1], yaw = Math.atan2(b.x - a.x, b.z - a.z), c = Math.cos(yaw), q = Math.sin(yaw); for (const k of i < 2 ? [-1, 1] : [1]) flags.push({ x: a.x + c * 2.6 * k, z: a.z - q * 2.6 * k, yaw, h: 3.4, c: TEAL }) }); for (const c of CAMPS) for (const k of [-1, 1]) { const q = Math.sin(c.yaw), w = Math.cos(c.yaw); flags.push({ x: c.x - q * 4.4 + w * 2.3 * k, z: c.z - w * 4.4 - q * 2.3 * k, yaw: c.yaw, h: 4.2, c: violet }) }
   const marks = dressing(d, height, { moss: 0.5, props: practice ? undefined : await Props.load(), turn: wellTurn, flags: practice ? [] : flags }); root.add(marks.root)
   // ── three pieces that fall, on both sides at once ──
   const pieces = BREAKS.map((b, k) => {

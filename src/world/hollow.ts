@@ -1,5 +1,6 @@
 // Moonhollow as it is seen: a ravine under a broken moon, two stone hands holding a star over the gulf. hollow_land.ts has its shape and rules.
 import * as THREE from 'three/webgpu'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { MapView, Match, Quality, V3 } from '../core/types'
 import type { Engine } from '../render/engine'
 import { air } from '../render/air'
@@ -64,7 +65,7 @@ export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality
   const star = makeStar(HANDS.star); root.add(star.root)
   const cm = crystalMaterial(), cy = turfY(CRYSTAL.x, CRYSTAL.z); root.add(still('crystal', cm, M.makeRotationY(CRYSTAL.yaw).setPosition(CRYSTAL.x, cy - 0.1, CRYSTAL.z), [30, 70])); n.keepOut(CRYSTAL.x, CRYSTAL.z, 3.9)
   const cl = new THREE.PointLight(0x46ff8a, 13, 14, 1.8); cl.position.set(CRYSTAL.x - 2.5, cy + 2.2, CRYSTAL.z + 5); root.add(cl)
-  const rm = rootMaterial(), roots: THREE.BufferGeometry[] = ROOTS.map((l, i) => rootBundle(l, ROOT_R, 4 + i)); if (ways.length) roots.push(wallRoots(ways)); for (const g of roots) { const m = new THREE.Mesh(g, rm); m.castShadow = m.receiveShadow = true; root.add(m) }
+  const rm = rootMaterial(), roots: THREE.BufferGeometry[] = ROOTS.map((l, i) => rootBundle(l, ROOT_R, 4 + i)); if (ways.length) roots.push(wallRoots(ways)); { const one = mergeGeometries(roots); if (one) { for (const g of roots) g.dispose(); roots.splice(0, roots.length, one) } } for (const g of roots) { const m = new THREE.Mesh(g, rm); m.name = 'roots'; m.castShadow = m.receiveShadow = true; root.add(m) }
   // Thin falls feeding the stream and leaving it.
   let seenP: Float32Array | null = null; const shore = (s: number, z: number) => { let x = 36; while (x < 60 && ravine(s * x, z) > 0.4) x += 0.25; return x }
   const FALLS: Fall[] = [{ top: { x: 0.3, y: rim(0.3, 46) + 0.4, z: 44.9 }, wide: 3.4, drop: rim(0.3, 46) - 1.1, yaw: Math.PI, out: 2.2 }, ...[-1, 1].map((s) => ({ top: { x: s * 11.5, y: -0.2, z: -9.6 }, wide: 4.2, drop: 22, yaw: s < 0 ? Math.PI + 0.75 : Math.PI - 0.75, out: 1.1 })), { top: { x: -58, y: rim(-64, -74) - 2, z: -76 }, wide: 4, drop: 50, yaw: 0.9, out: 2.2 },
