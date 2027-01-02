@@ -165,7 +165,7 @@ export class UI {
     if (dx && (a.dataset.slide || a.dataset.cyc)) { this.nudge(a, dx); return }
     const r = a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; let best: HTMLElement | null = null, bd = 1e9
     for (const b of all) { if (b === a) continue; const q = b.getBoundingClientRect(), ox = q.left + q.width / 2 - x, oy = q.top + q.height / 2 - y, edge = dx > 0 ? q.left - r.right : dx < 0 ? r.left - q.right : dy > 0 ? q.top - r.bottom : r.top - q.bottom; if (edge < -12 || ox * dx + oy * dy < 4) continue; const gap = dx ? Math.max(0, Math.max(q.top - r.bottom, r.top - q.bottom)) : Math.max(0, Math.max(q.left - r.right, r.left - q.right)), side = Math.abs(dx ? oy : ox), d = Math.max(0, edge) + gap * 3 + side * 0.3; if (d < bd) { bd = d; best = b } }
-    if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); this.cue('hover'); if (best.dataset.set === 'hero') this.choice('hero', best.dataset.v!) }
+    if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); this.cue('hover'); this.again = ''; if (best.dataset.set === 'hero' && best.dataset.v !== this.pick.hero) this.choice('hero', best.dataset.v!) /* coming back to a hero only looks; it must never start the fight */ }
   }
   private key(e: KeyboardEvent) {
     this.use('keys')

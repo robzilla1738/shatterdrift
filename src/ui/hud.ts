@@ -278,6 +278,8 @@ export class Hud {
   private plan(dt: number) {
     if ((this.boxT -= dt) > 0) return; this.boxT = 1; const W = this.W, H = this.H, small = H < 520 && this.dev === 'touch'; this.rim = { cx: W / 2, cy: H / 2, rx: Math.min(W * (small ? 0.3 : 0.42), H * 0.78), ry: H * 0.3, down: H * (small ? 0.24 : 0.3) }; this.boxes.length = 0
     for (const s of ['.strip', '.map', '.me', '.squad', '.coach', '.hint', '.feed']) { const b = this.q(s).getBoundingClientRect(); if (b.width > 4 && b.height > 4 && (s !== '.coach' || this.guide.at)) this.boxes.push({ x0: b.left - 4, y0: s === '.strip' ? 0 : b.top - 4, x1: b.right + 4, y1: b.bottom + 4 }) }
+    // The thumb's buttons count as one part, or a sign would be handed from one to the next.
+    if (this.dev === 'touch') { const b = this.root.parentElement?.querySelector('.touch [data-a=use]')?.getBoundingClientRect(), r = this.root.parentElement?.querySelector('.touch [data-a=r]')?.getBoundingClientRect(); if (b?.width && r) this.boxes.push({ x0: b.left - 4, y0: r.top - 4, x1: W + 99, y1: H + 99 }) }
   }
   /** Goals, and friends in trouble, on the screen or at its rim. */
   private points(m: Match, you: Fighter, v: View, dt: number) {

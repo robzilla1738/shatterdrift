@@ -15,4 +15,4 @@ export const DEFAULTS: Prefs = {
 export const loadPrefs = (): Prefs => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('shatterdrift.prefs') ?? '{}') } } catch { return { ...DEFAULTS } } }
 export const savePrefs = (p: Prefs) => { try { localStorage.setItem('shatterdrift.prefs', JSON.stringify(p)) } catch { /* private window */ } }
 /** Your side's colour and theirs. */
-export const TEAMS: Record<Prefs['teams'], [string, string]> = { 'blue-red': ['#4db2ff', '#ff4f42'], 'blue-orange': ['#4aa3ff', '#ff9a2b'], 'teal-pink': ['#3fe0c8', '#ff5fa8'], 'yellow-violet': ['#ffd84a', '#a98bff'] }
+export const TEAMS: Record<Prefs['teams'], [string, string]> = { 'blue-red': ['#4db2ff', '#ff4f42'], 'blue-orange': ['#4aa3ff', '#ff9a2b'], 'teal-pink': ['#8cf5b8', '#e63cc8'], 'yellow-violet': ['#ffd84a', '#a98bff'] }
