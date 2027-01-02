@@ -29,7 +29,7 @@ function arc(m: Sim, f: Body) {
   for (const q of m.proj) { if (q.kind !== 'boulder' || q.dead || q.team !== f.team || q.power >= 2 || q.t < 0.24) continue; sub(E, q.p, A); const l = len(E); if (l < far + 2 && dot(E, D) / l > 0.93) { fire(m, f, A, D, 2, q.p); drive(m, q, f, 'aether', 2); return } }
   if (!o) { const hit = m.g.sight(T, A, D, ARC), l = hit ? T.t : ARC; fire(m, f, A, D, fourth ? 2 : 1, mad(C, A, D, l)); return }
   sub(D, mid(C, o), A); norm(D, D); fire(m, f, A, D, fourth ? 2 : 1, C)
-  const h: Hit = fourth ? BLOW(1.9, 5.5, 1.1, lifted(E, D, 28), 'beam', 'aether', { stun: 0.1 }) : BLOW(0.62, 2, 0.2, level(E, D), 'beam', 'aether', { quiet: true })
+  const h: Hit = fourth ? BLOW(1.7, 5.5, 1.1, lifted(E, D, 28), 'beam', 'aether', { stun: 0.1 }) : BLOW(0.56, 2, 0.2, level(E, D), 'beam', 'aether', { quiet: true })
   strike(m, f, o, h)
   let n: Body | null = null, best = 49; for (const q of m.f) if (q !== o && q.team !== f.team && living(q) && q.safe <= 0) { const d = dist2(mid(E, q), C); if (d < best && m.g.open(C, E)) { best = d; n = q } }
   if (n) { mid(E, n); sub(F, E, C); tell(m, { k: 'fire', who: f.id, what: 'beam', seq: 99, p: own(C), d: own(norm(F, F)), to: own(E), power: 0.6 }); strike(m, f, n, BLOW(h.dmg * 0.6, 2, 0.2, F, 'beam', 'aether', { quiet: true })) }

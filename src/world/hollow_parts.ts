@@ -70,18 +70,18 @@ export function crystalMaterial() {
   const green = mix(vec3(0.004, 0.045, 0.012), vec3(0.03, 0.34, 0.075), heart.mul(0.65).add(c.z.mul(0.45))).toVar(), ao = c.x.mul(0.8).add(0.2)
   const white = mix(vec3(0.30, 0.42, 0.47), vec3(0.80, 0.89, 0.94), smoothstep(0.2, 0.85, st.w.mul(0.55).add(fi.w.mul(0.45)))).mul(mix(vec3(0.62, 0.95, 0.72), vec3(1), smoothstep(0.35, 0.9, c.y))).mul(ao.mul(0.6).add(0.4))
   m.colorNode = mix(green.add(vec3(0.1, 0.45, 0.2).mul(veil).mul(0.35)), white, crust); m.clearcoatNode = crust.oneMinus(); m.roughnessNode = mix(float(0.16), float(0.62), crust); m.aoNode = ao
-  const rim = face.oneMinus().pow(3); m.emissiveNode = mix(green.mul(heart.mul(1.1).add(0.35)).add(vec3(0.015, 0.16, 0.05).mul(rim)).add(vec3(0.05, 0.32, 0.12).mul(veil).mul(0.3)), vec3(0.02, 0.16, 0.07).mul(edge.mul(0.8)), crust).mul(pal.glow).mul(ao)
+  const rim = face.oneMinus().pow(3); m.emissiveNode = mix(green.mul(heart.mul(0.8).add(0.16)).add(vec3(0.015, 0.16, 0.05).mul(rim)).add(vec3(0.05, 0.32, 0.12).mul(veil).mul(0.3)), vec3(0.02, 0.16, 0.07).mul(edge.mul(0.8)), crust).mul(pal.glow).mul(ao)
   m.normalNode = worldNormal(normalize(mix(n.add(st.xyz.sub(n).mul(0.16)), st.xyz.add(fi.xyz.sub(n).mul(0.5)), crust))); m.shadowSide = THREE.DoubleSide; return m
 }
 // ---------- roots ----------
 /** Roots as thick as trees, twisted about one another, moss along their backs. `r` is half the width one may walk. */
 export function rootBundle(line: readonly V3[], r: number, seed: number, strands = 6, flat = 0.55) {
-  const P: number[] = [], Nn: number[] = [], C: number[] = [], U: number[] = [], ix: number[] = [], path = new THREE.CatmullRomCurve3(curve(line, 1.5).map((p) => new THREE.Vector3(p.x, p.y, p.z))), L = path.getLength(), R = rng(seed), seg = Math.round(L / 0.34), sides = 9, c = new THREE.Vector3(), d = new THREE.Vector3(), s = new THREE.Vector3(), u = new THREE.Vector3(), q = new THREE.Vector3(), nn = new THREE.Vector3()
+  const P: number[] = [], Nn: number[] = [], C: number[] = [], U: number[] = [], ix: number[] = [], path = new THREE.CatmullRomCurve3(curve(line, 1.5).map((p) => new THREE.Vector3(p.x, p.y, p.z))), L = path.getLength(), R = rng(seed), seg = Math.round(L / 0.3), sides = 12, c = new THREE.Vector3(), d = new THREE.Vector3(), s = new THREE.Vector3(), u = new THREE.Vector3(), q = new THREE.Vector3(), nn = new THREE.Vector3()
   const strand = (ph: number, tw: number, off: number, rad: number, from: number, to: number, drift: number) => {
     const base = P.length / 3; for (let i = 0; i <= seg; i++) {
-      const t = i / seg, w = Math.min(1, Math.max(0, (t - from) / (to - from))), a = ph + t * tw, thin = Math.sin(Math.PI * Math.min(1, Math.max(0.02, w))) ** 0.35, rr = rad * thin * (1 + 0.16 * Math.sin(i * 0.9 + ph * 3) + 0.1 * Math.sin(i * 2.3 + ph)) * (from > 0 || to < 1 ? 1 : 1.0 + 0.7 * Math.abs(t * 2 - 1) ** 6)
+      const t = i / seg, w = Math.min(1, Math.max(0, (t - from) / (to - from))), a = ph + t * tw, thin = Math.sin(Math.PI * Math.min(1, Math.max(0.02, w))) ** 0.35, rr = rad * thin * (1 + 0.15 * Math.sin(i * 0.27 + ph * 3) + 0.07 * Math.sin(i * 0.61 + ph)) * (from > 0 || to < 1 ? 1 : 1.0 + 0.7 * Math.abs(t * 2 - 1) ** 6)
       path.getPointAt(from + (to - from) * t, c); path.getTangentAt(from + (to - from) * t, d); s.set(-d.z, 0, d.x).normalize(); u.crossVectors(s, d).normalize(); if (u.y < 0) u.negate(); c.addScaledVector(s, Math.cos(a) * off).addScaledVector(u, Math.sin(a) * off * flat - off * flat - rad * 0.72 - drift * Math.sin(Math.PI * t) * 1.4)
-      for (let k = 0; k <= sides; k++) { const b = (k / sides) * 6.2832; nn.copy(s).multiplyScalar(Math.cos(b)).addScaledVector(u, Math.sin(b)); const ridge = 1 + 0.10 * Math.cos(b * 3 + i * 0.25 + ph); q.copy(c).addScaledVector(nn, rr * ridge); P.push(q.x, q.y, q.z); Nn.push(nn.x, nn.y, nn.z); C.push(0.45 + 0.55 * Math.max(0, nn.y * 0.5 + 0.5), Math.max(0, ridge - 1) * 5, 0); U.push(k / sides, (t * L) / 3) }
+      for (let k = 0; k <= sides; k++) { const b = (k / sides) * 6.2832; nn.copy(s).multiplyScalar(Math.cos(b)).addScaledVector(u, Math.sin(b)); const ridge = 1 + 0.07 * Math.cos(b * 2 + i * 0.07 + ph) + 0.05 * Math.cos(b * 3 - i * 0.11); q.copy(c).addScaledVector(nn, rr * ridge); P.push(q.x, q.y, q.z); Nn.push(nn.x, nn.y, nn.z); C.push(0.45 + 0.55 * Math.max(0, nn.y * 0.5 + 0.5), Math.max(0, ridge - 1) * 6, 0); U.push(k / sides, (t * L) / 3) }
       if (i) for (let k = 0; k < sides; k++) { const A = base + (i - 1) * (sides + 1) + k, B = A + sides + 1; ix.push(A, A + 1, B + 1, A, B + 1, B) }
     }
   }
@@ -91,8 +91,8 @@ export function rootBundle(line: readonly V3[], r: number, seed: number, strands
 }
 export function rootMaterial(glow = 0) {
   const m = stoneMaterial({ moss: 0.52, scale: 0.3, map: 'rock' }), b = (texture(maps.bark, (uv() as N).mul(vec2(2, 1.3))) as N).toVar(), n = normalize(normalWorldGeometry).toVar() as N, c = varying(attribute('color', 'vec3')) as N; m.name = 'root'
-  const moss = smoothstep(0.35, 0.8, n.y.add(b.z.sub(0.5).mul(0.5)).add((texture(air.noise, (positionWorld as N).xz.mul(0.16)) as N).g.sub(0.5).mul(0.9))), wood = mix(vec3(0.018, 0.013, 0.012), vec3(0.165, 0.118, 0.088), smoothstep(0.05, 0.95, b.z)).mul(c.x.mul(0.8).add(0.2))
-  m.colorNode = mix(wood, mix(pal.moss.mul(0.7), pal.mossHi, b.z), moss); m.roughnessNode = float(0.85); m.aoNode = c.x; m.normalNode = worldNormal(normalize(n.add(vec3(b.x.sub(0.5), b.y.sub(0.5).mul(0.4), b.x.sub(0.5).negate()).mul(1.1))))
+  const moss = smoothstep(0.3, 1.0, n.y.mul(0.9).add(b.z.sub(0.5).mul(0.35)).add((texture(air.noise, (positionWorld as N).xz.mul(0.16)) as N).g.sub(0.5).mul(0.9))), wood = mix(vec3(0.026, 0.022, 0.022), vec3(0.170, 0.142, 0.118), smoothstep(0.05, 0.95, b.z)).mul(c.x.mul(0.8).add(0.2))
+  m.colorNode = mix(wood, mix(pal.moss.mul(0.7), pal.mossHi, b.z), moss); m.roughnessNode = float(0.85); m.aoNode = c.x; m.normalNode = worldNormal(normalize(n.add(vec3(b.x.sub(0.5), b.y.sub(0.5).mul(0.4), b.x.sub(0.5).negate()).mul(0.7))))
   if (glow) { const run = fract((uv() as N).y.mul(0.5).sub(air.time.mul(0.22))), pul = exp(run.sub(0.5).abs().mul(-16)).add(0.16); m.emissiveNode = vec3(0.10, 0.75, 0.55).mul(pul).mul(smoothstep(0.35, 0.12, b.z)).mul(glow) } else m.emissiveNode = null as any
   m.shadowSide = THREE.DoubleSide; return m
 }

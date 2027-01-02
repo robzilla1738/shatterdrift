@@ -37,7 +37,7 @@ export class Game {
   async begin() {
     const q = this.q, U = this.ui, m = q.get('map') as MapId | null, h = q.get('hero') as Hero | null, P = U.pick; if (h && HEROES.includes(h)) P.hero = h; if (m) { P.map = m; P.mode = m === 'range' ? 'range' : 'war' } if (q.get('mode')) P.mode = q.get('mode') as ModeId; if (q.get('size')) P.size = +q.get('size')! as 1; if (q.get('tier')) P.tier = +q.get('tier')! as Tier
     const load = this.sound.load().catch((e) => console.info('No sound:', e)); void load; this.keys()
-    if (q.has('auto') || q.has('skip') || q.has('play') || m) { bootDone(); await this.start({ ...P }); return }
+    if (q.has('auto') || q.has('skip') || q.has('play') || (m && !q.has('shot'))) { bootDone(); await this.start({ ...P }); return }
     await this.stand(P.map === 'range' ? 'crest' : P.map, (x) => bootAt(0.2 + x * 0.6)); bootAt(0.85, 'Opening the sky'); const shot = q.get('shot') === 'select' ? 'select' : 'title'; await this.live.open(this.world!, shot, P.hero); this.live.frame(0); this.world!.view.update(0, 0.01, this.cam.position, null); await this.warm(); this.draw(0); this.state = 'menu'; U.show(shot); this.sound.music('menu'); bootDone()
   }
   private get still() { return navigator.webdriver && !this.q.has('live') }
@@ -97,7 +97,7 @@ export class Game {
   private size() { const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.engine.resize(w, h); this.redraw = 1 }
   /** One picture further. */
   frame(dt: number, seen = true) {
-    this.blind = !seen; const e = this.engine, w = this.world; if (this.state === 'busy' || !w) { this.sound.frame(dt); return }
+    this.blind = !seen; const e = this.engine, w = this.world; if (!seen) e.calm(dt); if (this.state === 'busy' || !w) { this.sound.frame(dt); return }
     if (this.state === 'fight') { const f = this.fight!; f.frame(dt); this.watch.frame(dt); this.draw(dt); if (f.over > 4.2) void this.results(); else if (f.over > 3.6) e.lens.fade = (f.over - 3.6) / 0.6; return }
     if (this.state === 'pause') { if (this.redraw > 0 || e.lens.blur < 0.98) { e.lens.focus = 0.4; e.lens.blur = Math.min(1, e.lens.blur + dt * 5); this.redraw -= dt; e.render(w.scene, this.cam, 0) } return }
     this.sound.frame(dt); this.live.frame(dt); this.podium?.frame(dt, (i) => this.live.under(i)); this.dim = Math.max(0, this.dim - dt * 2.4); e.lens.fade = this.dim; w.view.update((w.t += dt), dt, this.cam.position, null); this.watch.frame(dt); this.draw(dt)

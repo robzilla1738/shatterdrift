@@ -106,7 +106,7 @@ export class Engine {
       const q = uv().toVar(), t = u.texel, mid = q.sub(u.at).mul(vec2(u.aspect, 1)).toVar(), rad = length(mid).toVar(), edge = smoothstep(0.12, 0.75, rad)
       const c = at(col, q).rgb.toVar()
       { const a = at(col, q.add(vec2(t.x, 0))).rgb, b = at(col, q.sub(vec2(t.x, 0))).rgb, d = at(col, q.add(vec2(0, t.y))).rgb, e = at(col, q.sub(vec2(0, t.y))).rgb, lo = min(c, min(min(a, b), min(d, e))), hi = max(c, max(max(a, b), max(d, e))); c.assign(c.add(c.mul(4).sub(a).sub(b).sub(d).sub(e).mul(u.sharp)).clamp(lo.mul(0.94), hi.mul(1.06))) } // crisp, without bright edges
-      If(u.impact.greaterThan(0.01), () => { const o = q.sub(u.at).mul(u.impact).mul(0.03).mul(edge.add(0.15)); c.r.assign(mix(c.r, at(col, q.sub(o)).r, 0.9)); c.b.assign(mix(c.b, at(col, q.add(o)).b, 0.9)) })
+      If(u.impact.greaterThan(0.01), () => { const o = q.sub(u.at).mul(u.impact).mul(0.019).mul(edge.add(0.15)); c.r.assign(mix(c.r, at(col, q.sub(o)).r, 0.9)); c.b.assign(mix(c.b, at(col, q.add(o)).b, 0.9)) })
       if (L.ao) { const a = at(this.aoB.texture, q).r.toVar(), l = dot(c, vec3(0.3, 0.6, 0.1)), k = mix(1, a, u.ao.mul(smoothstep(1.3, 0.35, l))); c.mulAssign(mix(vec3(k), pow(vec3(k), vec3(0.95, 1.02, 0.86)), 0.7)) }
       If(u.blur.greaterThan(0.01), () => { const b = at(this.dofT.texture, q).toVar(); c.assign(mix(c, b.rgb, smoothstep(0.02, 0.3, max(b.a, coc(zOf(q)))).mul(u.blur))) })
       c.addAssign(at(this.up[0].texture, q).rgb.mul(u.bloom).mul(0.32)); if (L.shafts) { const o = t.mul(4), g = (x: number, y: number) => at(this.shT.texture, q.add(o.mul(vec2(x, y)))).rgb; c.addAssign(g(-1, -0.5).add(g(0.5, -1)).add(g(1, 0.5)).add(g(-0.5, 1)).mul(0.25).mul(u.shC).mul(u.shafts)) }
@@ -128,10 +128,12 @@ export class Engine {
   hit(power: number, where?: THREE.Vector3, camera?: THREE.Camera) { this.lens.impact = Math.max(this.lens.impact, power); if (power > 0.45) this.lens.lines = Math.max(this.lens.lines, power); if (where && camera) { const v = where.clone().project(camera); this.lens.at.set(THREE.MathUtils.clamp(v.x * 0.5 + 0.5, 0.1, 0.9), THREE.MathUtils.clamp(0.5 - v.y * 0.5, 0.1, 0.9)) } }
   setSky(s: Sky | null) { this.sky = s; if (s) this.grade = { ...s.grade } }
   private q(m: THREE.NodeMaterial, t: THREE.RenderTarget | null) { quad.material = m; this.renderer.setRenderTarget(t); quad.render(this.renderer) }
+  /** A blow's marks on the lens die away. `render` does this; call it only for moments that go undrawn. */
+  calm(dt: number) { const l = this.lens; l.impact = l.impact < 0.01 ? 0 : l.impact * Math.exp(-dt * 11); l.lines = l.lines < 0.01 ? 0 : l.lines * Math.exp(-dt * 7) }
   /** One finished picture. `dt` drives wind, lens and the automatic resolution; pass 0 to redraw the same moment. */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number) { this.camera = camera;
     const r = this.renderer, u = this.u, g = this.grade, L = this.level, l = this.lens; r.info.reset(); tickAir(dt); if (dt > 0) this.adapt(dt)
-    l.impact = l.impact < 0.01 ? 0 : l.impact * Math.exp(-dt * 11); l.lines = l.lines < 0.01 ? 0 : l.lines * Math.exp(-dt * 7)
+    this.calm(dt)
     camera.updateMatrixWorld(); this.sky?.update(camera, dt)
     u.near.value = camera.near; u.far.value = camera.far; u.tanH.value = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom; u.aspect.value = camera.aspect; u.exposure.value = g.exposure; u.contrast.value = g.contrast; u.sat.value = g.saturation; u.sh.value.fromArray(g.shadows); u.li.value.fromArray(g.lights); u.vig.value = g.vignette; u.bloom.value = g.bloom; u.bloomAt.value = g.bloomAt; u.ao.value = g.ao
     u.impact.value = l.impact; u.lines.value = l.lines; u.hurt.value = l.hurt; u.drain.value = l.drain; u.blur.value = l.blur; u.focus.value = l.focus; u.fade.value = l.fade; u.at.value.copy(l.at); u.t.value = (u.t.value + dt) % 100
