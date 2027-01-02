@@ -45,7 +45,7 @@ function plain(g: THREE.BufferGeometry, m: THREE.Matrix4) {
 const col = (r: number, g: number, b: number) => uniform(new THREE.Color(r, g, b)).setGroup(renderGroup) as N
 export const pal = {
   root: col(0.030, 0.058, 0.010), leaf: col(0.104, 0.146, 0.018), tip: col(0.285, 0.325, 0.066), dry: col(0.370, 0.315, 0.110), lush: col(0.064, 0.118, 0.020),
-  moss: col(0.070, 0.092, 0.014), mossHi: col(0.165, 0.185, 0.034), rockLo: col(0.052, 0.050, 0.050), rockHi: col(0.440, 0.405, 0.345), rockTint: col(0.275, 0.228, 0.155), dirtLo: col(0.055, 0.040, 0.024), dirtHi: col(0.270, 0.205, 0.125), fir: col(0.98, 0.9, 0.78),
+  moss: col(0.070, 0.092, 0.014), mossHi: col(0.165, 0.185, 0.034), rockLo: col(0.052, 0.050, 0.050), rockHi: col(0.440, 0.405, 0.345), rockTint: col(0.275, 0.228, 0.155), dirtLo: col(0.055, 0.040, 0.024), dirtHi: col(0.270, 0.205, 0.125), fir: col(0.98, 0.9, 0.78), /** Over ferns, ivy and shrubs. */ frond: col(1, 1, 1),
   /** Rain on everything, 0..1. */ wet: uniform(0).setGroup(renderGroup) as N,
   /** How much leaves and blades shine: 1 by day; less under a hard moon, or they look frosted. */ sheen: uniform(1).setGroup(renderGroup) as N,
   /** How strongly night flowers burn. */ glow: uniform(0).setGroup(renderGroup) as N,
@@ -71,7 +71,7 @@ export type Pool = { x: number; y: number; z: number; /** Reach in metres. */ r:
 /** Paints the lights of a place. Returns how to put them out again. */
 export function paintPools(l: Pool[], A: Area, floor: Mask, N = 256) {
   const C = new Float32Array(N * N * 4), sx = A.w / N, sz = A.d / N; for (const q of l) { const i0 = Math.max(1, Math.floor((q.x - q.r - A.x) / sx)), i1 = Math.min(N - 2, Math.ceil((q.x + q.r - A.x) / sx)), j0 = Math.max(1, Math.floor((q.z - q.r - A.z) / sz)), j1 = Math.min(N - 2, Math.ceil((q.z + q.r - A.z) / sz)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(A.x + (i + 0.5) * sx - q.x, A.z + (j + 0.5) * sz - q.z) / q.r; if (d >= 1) continue; const k = (1 - d * d) ** 2 / (1 + d * d * 5), o = (j * N + i) * 4; for (let n = 0; n < 3; n++) C[o + n] += q.c[n] * k; C[o + 3] += q.y * k * (q.c[0] + q.c[1] + q.c[2]) } }
-  const H = new Uint16Array(N * N * 4), f = THREE.DataUtils.toHalfFloat; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 4, w = C[o] + C[o + 1] + C[o + 2]; for (let n = 0; n < 3; n++) H[o + n] = f(C[o + n]); H[o + 3] = f(w > 1e-4 ? C[o + 3] / w : floor(A.x + (i + 0.5) * sx, A.z + (j + 0.5) * sz)) }
+  const H = new Uint16Array(N * N * 4), f = THREE.DataUtils.toHalfFloat; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 4, w = C[o] + C[o + 1] + C[o + 2]; for (let n = 0; n < 3; n++) H[o + n] = f(C[o + n] / (1 + w * 0.16)); H[o + 3] = f(w > 1e-4 ? C[o + 3] / w : floor(A.x + (i + 0.5) * sx, A.z + (j + 0.5) * sz)) }
   const t = new THREE.DataTexture(H, N, N, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; pools.tex.value = t; pools.box.value.set(A.x, A.z, 1 / A.w, 1 / A.d); return () => { pools.tex.value = dark; t.dispose() }
 }
 
