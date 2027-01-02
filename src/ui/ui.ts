@@ -53,6 +53,7 @@ export class UI {
   /** What the thumbs are doing on a touch screen. */
   get thumbs(): Thumbs { return this.t.thumbs }
   /** Where more may be laid over the field, under menus and above numbers. */ get field() { return this.h.root }
+  /** Silences the hints at the foot of the screen. */ set taught(on: boolean) { this.h.mute = on }
   /** True while a menu covers the game and wants the pointer. */
   get menu() { return this.screen !== 'hud' && this.screen !== 'none' }
   /** The land, for the round map. Call once per map. */
