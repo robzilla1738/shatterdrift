@@ -77,7 +77,7 @@ class Block(Part):
     def own(s, P): return (P-s.c)@s.R
     def edge(s, p):
         """Metres along the face to its nearest edge, and which face."""
-        h = s.pl[:, 3]-p@s.pl[:, :3].T; i = h.argmin(1); C = (s.pl[:, :3]@s.pl[:, :3].T)[i]; S = np.sqrt(np.maximum(1-C*C, 1e-4)); e = np.where(C > .9995, 99, (h-C*h[np.arange(len(p)), i][:, None])/S); return e.min(1).astype(np.float32), i
+        h = s.pl[:, 3]-p@s.pl[:, :3].T; i = h.argmin(1); C = (s.pl[:, :3]@s.pl[:, :3].T)[i]; S = np.sqrt(np.maximum(1-C*C, 1e-4)); e = np.where(C > .9995, 99, (h-C*h[np.arange(len(p)), i][:, None])/S+9*step(.90, .965, C)); return e.min(1).astype(np.float32), i
     def turned(s, D, c, bone=None):
         """Lays the finished slab somewhere else: turn D about the origin, then move by c."""
         s.V = s.V@np.asarray(D).T+c; s.R = D@s.R; s.c = D@s.c+c; s.bone = bone or s.bone; return s
@@ -90,10 +90,10 @@ def carve(b, t, base=PALE, tone=None, moss=.5, grit=1., bands=(), signs=(), glow
     P = b.own(t.P).astype(np.float32); N = (t.N@b.R).astype(np.float32); k = size; e, fi = b.edge(P); Q = P/k+b.seed*1.7; S = np.asarray(t.P, np.float32)/k; ao = t.ao; n1 = fb(Q, 1.5, 4, b.seed); n2 = fb(Q, 9, 3, b.seed+4); n3 = nz(Q, 46, b.seed+2); h = (n1-.5)*.02*k
     col = np.broadcast_to(rgb(base), P.shape).astype(np.float32).copy(); col = mix(col, np.broadcast_to(rgb(tone) if tone else np.clip(rgb(base)*V3(.80, .84, .94), 0, 1), P.shape), (step(.42, .62, n1+.15*(n2-.5)))[:, None]*.75)
     # beds in the stone, chisel marks, pits
-    bed = np.abs(((Q[:, 1]+.35*Q[:, 0]*.3+.22*n1)*3.1) % 1-.5); f1, f2, ci = cell(Q+(n2[:, None]-.5)*.06, 5.2, b.seed); g1, g2, cj = cell(Q, 15, b.seed+2); v = 1+(n2-.5)*.34*grit+(ci-.5)*.15*grit-.10*step(.05, .0, bed)*grit-.09*step(.10, .0, f2)*grit+(n3-.5)*.10*grit
+    bed = np.abs(((Q[:, 1]+.35*Q[:, 0]*.3+.22*n1)*3.1) % 1-.5); f1, f2, ci = cell(Q+(n2[:, None]-.5)*.06, 5.2, b.seed); g1, g2, cj = cell(Q, 15, b.seed+2); v = 1+(n2-.5)*.26*grit+(ci-.5)*.15*grit-.10*step(.05, .0, bed)*grit-.06*step(.08, .0, f2)*grit+(n3-.5)*.10*grit
     pit = step(.66, .78, nz(Q, 24, b.seed+8))*step(.45, .65, n1+.1); v -= .20*pit*grit; h += (-.030*f1*f1-.012*step(.10, 0, f2)-.006*pit-.006*step(.05, 0, bed)+.004*(n3-.5)-.005*g1)*grit*k
     # long cracks
-    w = Q+np.stack([nz(Q, 1.9, 31), nz(Q, 1.9, 32), nz(Q, 1.9, 33)], -1)*.5+np.stack([nz(Q, 9, 34), nz(Q, 9, 35), nz(Q, 9, 36)], -1)*.07; c1, c2, _ = cell(w, 1.05, b.seed+6); on = step(.46, .62, fb(Q, 1.1, 2, b.seed+12)); cr = step(.030, .006, c2)*on; lip = step(.075, .03, c2)*on*(1-cr); h -= .03*cr*k
+    w = Q+np.stack([nz(Q, 1.9, 31), nz(Q, 1.9, 32), nz(Q, 1.9, 33)], -1)*.5+np.stack([nz(Q, 9, 34), nz(Q, 9, 35), nz(Q, 9, 36)], -1)*.07; c1, c2, _ = cell(w, .85, b.seed+6); on = step(.52, .68, fb(Q, 1.1, 2, b.seed+12)); cr = step(.030, .006, c2)*on; lip = step(.075, .03, c2)*on*(1-cr); h -= .03*cr*k
     v = v*mix(.50, 1.07, ao)*(1+.10*t.N[:, 1]); col = shade(col, v); ink = rgb('#15171f'); col = over(col, ink, cr*.88); col = over(col, np.clip(col*1.3+.05, 0, 1), lip*.55); a = np.ones(len(P), np.float32)
     # worn edges: bright, ragged
     r = (.022+.05*step(.45, .75, n2))*k*worn; edge = step(r, r*.25, e); col = over(col, np.clip(rgb(base)*1.28+.09, 0, 1), edge*.8*step(.25, .5, n2+.18)); h -= .018*k*step(.03*k, 0, e)*n2
@@ -146,7 +146,7 @@ def turn(x=0, y=0, z=0): return axis_rot([0, 1, 0], math.radians(y))@axis_rot([1
 class Leafy(Part):
     """Foliage: it follows one bone and is painted from one small chart."""
 def _sward(t):
-    a = t.st[:, 1]; u = t.st[:, 0]; c = mix(rgb('#31521f'), rgb('#587f2c'), step(0, .45, a)[:, None]); c = mix(c, np.broadcast_to(rgb('#a9c653'), c.shape), (step(.45, 1, a)*(.55+.45*u))[:, None]); return np.concatenate([c*(.92+.16*step(.45, .55, u))[:, None], np.ones((len(a), 2))*[1, 0]], 1)
+    a = t.st[:, 1]; u = t.st[:, 0]; c = mix(rgb('#263f1c'), rgb('#4b7028'), step(0, .45, a)[:, None]); c = mix(c, np.broadcast_to(rgb('#93ad48'), c.shape), (step(.5, 1, a)*(.55+.45*u))[:, None]); return np.concatenate([c*(.92+.16*step(.45, .55, u))[:, None], np.ones((len(a), 2))*[1, 0]], 1)
 def _needle(t):
     a = t.st[:, 1]; u = t.st[:, 0]; c = mix(rgb('#12281f'), rgb('#2f5a33'), step(0, .6, a)[:, None]); c = mix(c, np.broadcast_to(rgb('#7fa050'), c.shape), (step(.62, 1, a)*.85)[:, None]); return np.concatenate([c*(.85+.3*step(.3, .7, nz(np.stack([u*40, a*9, a*0], 1), 1)))[:, None], np.ones((len(a), 2))*[1, 0]], 1)
 def _bloom(t):
@@ -191,13 +191,15 @@ def fir(p, h, bone, seed=0, tiers=7, lean=(0, 0)):
     for j in range(5): a = j*1.2566; b = a+1.2566; r = h*.028; k = len(V); V += [p+V3(math.cos(a), 0, math.sin(a))*r-V3(0, h*.05, 0), p+V3(math.cos(b), 0, math.sin(b))*r-V3(0, h*.05, 0), p+L*h*.3]; M += [V3(math.cos(a), 0, math.sin(a))]*3; F.append([k+1, k, k+2, -1]); S.append([[0, .05], [.1, .05], [.05, .1], [0, 0]])
     o = Part('fir', 'leaf', np.array(V), F, np.array(S, float), (.2, .2), None, 180., ink=.55); o.share = chart('needle', _needle); o.soft = (np.array(M), np.full(len(V), .8)); o.bone = bone; return o
 def vine(pts, bone, w=.05, seed=0, leaves=14):
-    """A hanging strand with paired leaves."""
-    g = np.random.default_rng(seed); P = lib.spline(pts, leaves); V, F, S, M = [], [], [], []
-    for i in range(leaves):
-        q = i/(leaves-1)
-        for s in (-1, 1):
-            a = g.uniform(0, 6.28); o = V3(math.cos(a), g.uniform(-.9, .1), math.sin(a)); l = w*g.uniform(1.4, 2.6)*(1-.5*q); d = unit(o); x = unit(np.cross(d, V3(.1, 1, .2)))*l*.36; k = len(V); V += [P[i], P[i]+d*l*.5-x, P[i]+d*l, P[i]+d*l*.5+x]; F.append([k, k+1, k+2, k+3]); u = g.uniform(0, .9); S.append([[u, .2], [u, .6], [u+.05, 1], [u+.1, .6]]); M += [unit(d+V3(0, .6, .3))]*4
-    o = Part('vine', 'leaf', np.array(V), F, np.array(S, float), (.2, .2), None, 180., ink=0.); o.share = chart('grass', _sward); o.soft = (np.array(M), np.full(len(V), .7)); o.bone = bone; return o
+    """A hanging strand: a stem with paired leaves, thinning downward."""
+    g = np.random.default_rng(seed); n = int(leaves*1.5); P = lib.spline(pts, n); V, F, S, M = [], [], [], []
+    for i in range(n-1):  # the stem, two crossed strips
+        for x in (V3(1, 0, 0), V3(0, 0, 1)): k = len(V); r = w*.10; V += [P[i]-x*r, P[i]+x*r, P[i+1]+x*r, P[i+1]-x*r]; F.append([k, k+1, k+2, k+3]); S.append([[.1, .1], [.2, .1], [.2, .2], [.1, .2]]); M += [V3(.3, .5, .8)]*4
+    for i in range(n):
+        q = i/(n-1); a0 = i*2.4
+        for s in (0, 1):
+            a = a0+s*math.pi+g.uniform(-.4, .4); d = unit(V3(math.cos(a), g.uniform(-.9, -.1), math.sin(a))); l = w*g.uniform(1.5, 2.3)*(1.05-.55*q); x = unit(np.cross(d, V3(.1, 1, .2)))*l*.40; u = V3(0, 1, 0)*l*.10; k = len(V); V += [P[i], P[i]+d*l*.42-x-u, P[i]+d*l-u*3, P[i]+d*l*.42+x-u]; F.append([k, k+1, k+2, k+3]); c = g.uniform(0, .85); S.append([[c, .25], [c, .5], [c+.05, .95], [c+.1, .7]]); M += [unit(d*.5+V3(0, .8, .3))]*4
+    o = Part('vine', 'leaf', np.array(V), F, np.array(S, float), (.2, .2), None, 180., ink=0.); o.share = chart('grass', _sward); o.soft = (np.array(M), np.full(len(V), .9)); o.bone = bone; return o
 def shard(name, p, d, length, r, bone='root', colors=('#3a1a86', '#9a5cff', '#f4e4ff'), seed=0, sides=6, ink=.6, **k):
     q = lib.crystal(name, 'crystal', p, d, length, r, sides, seed, ink=ink, **k); q.paint = gem(*colors, seed); q.bone = bone; return q
 
@@ -221,6 +223,11 @@ def sheet(parts, size=2048, over_=1, pad=5, tex=None):
     return img[..., :4], img[..., 4:]
 def save(img, path, q=88):
     n = img.shape[2]; raw = (np.clip(img, 0, 1)*255+.5).astype(np.uint8); f = tempfile.mktemp('.raw'); raw.tofile(f); subprocess.run(['python3', '-c', f'import sys;from PIL import Image;Image.frombytes("{"RGBA" if n == 4 else "RGB"}",({raw.shape[1]},{raw.shape[0]}),open(sys.argv[1],"rb").read()).save(sys.argv[2],quality={q},method=6,exact=True)', f, path], check=True); os.remove(f); return path
+def corner(p):
+    """Corner normals. A slab's big faces shade as the true plane they were cut by (the relief picture says the rest); its struck edges stay crisp."""
+    N = glb.corner_normals(p)
+    if not isinstance(p, Block): return N
+    V = (p.V-p.c)@p.R; F = p.F[:, :3]; g = unit(np.cross(V[F[:, 1]]-V[F[:, 0]], V[F[:, 2]]-V[F[:, 0]])); D = g@p.pl[:, :3].T; h = p.pl[:, 3]-V[F].mean(1)@p.pl[:, :3].T; i = np.where(D > .9, h, 99).argmin(1); k = np.take_along_axis(D, i[:, None], 1)[:, 0] > .9; W = p.pl[i, :3]@p.R.T; N[k] = unit(N[k]*.12+W[k][:, None]*.88); return N
 def skeleton(J):
     """{name: (parent, place)} with every bone square to the world at rest."""
     r = Rig(); [r.add(n, p, c) for n, (p, c) in J.items()]; return r
@@ -237,7 +244,7 @@ def write(path, groups, img, rig=None, anims=None):
         for mat in dict.fromkeys(p.mat for p in parts):
             cols = [[] for _ in range(6)]; I = []; base = 0
             for p in [q for q in parts if q.mat == mat]:
-                N = glb.corner_normals(p); fi, ci = np.nonzero(p.F >= 0); v = p.F[fi, ci]; W, inv = weld(p.V); sn = np.zeros((len(W), 3)); tr = p.tris(); cr = np.cross(p.V[tr[:, 1]]-p.V[tr[:, 0]], p.V[tr[:, 2]]-p.V[tr[:, 0]]); [np.add.at(sn, inv[tr[:, k]], cr) for k in range(3)]; sn = unit(sn)[inv]
+                N = corner(p); fi, ci = np.nonzero(p.F >= 0); v = p.F[fi, ci]; W, inv = weld(p.V); sn = np.zeros((len(W), 3)); tr = p.tris(); cr = np.cross(p.V[tr[:, 1]]-p.V[tr[:, 0]], p.V[tr[:, 2]]-p.V[tr[:, 0]]); [np.add.at(sn, inv[tr[:, k]], cr) for k in range(3)]; sn = unit(sn)[inv]
                 key = np.concatenate([v[:, None], np.round(p.uv[fi, ci]*65535).astype(int), np.round(N[fi, ci]*200).astype(int)], 1); u, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); vv = v[first]; idx = np.full(p.F.shape, -1); idx[fi, ci] = back.ravel(); t = np.concatenate([idx[:, :3], idx[idx[:, 3] >= 0][:, [0, 2, 3]]]); b = rig.i(getattr(p, 'bone', rig.names[0])) if rig else 0
                 cols[0].append(p.V[vv]); cols[1].append(N[fi, ci][first]); cols[2].append(p.uv[fi, ci][first]); cols[3].append(np.tile([b, 0, 0, 0], (len(vv), 1))); cols[4].append(np.tile([255, 0, 0, 0], (len(vv), 1))); cols[5].append(np.concatenate([sn[vv], p.ink[vv][:, None]], 1)); I.append(t+base); base += len(vv)
             C = [np.concatenate(c) for c in cols]; I = np.concatenate(I); cnt += len(I)
