@@ -29,7 +29,7 @@ export const wellTurn = (id: string) => (id === 'B' ? 1.45 : 0.65)
 /** The carved things at the places, the same list for eyes and rules. */
 export const STANDS = standing(GOALS.map((g) => ({ ...g, turn: wellTurn(g.id) })), CAMPS)
 /** Long clear runs downhill, worn bare by sliding; the other half has them too, half a turn round. */
-export const SLIDES: [number, number][][] = [[[1.5, 11], [1, 20], [0.5, 27], [-0.5, 35]], [[-3.5, 65], [-7, 60], [-8.5, 54], [-7.5, 47], [-5, 41]]]
+export const SLIDES: [number, number][][] = [[[1.5, 11], [1, 20], [0.5, 27], [-0.5, 35]], [[-5.6, 62], [-7.6, 58.5], [-8.5, 54], [-7.5, 47], [-5, 41]]]
 const FLAT = [...GOALS.filter((g) => g.kind !== 'titan' && g.id !== 'crest' && g.id !== 'B').map((g) => ({ x: g.x, z: g.z, r: g.r })), ...CAMPS.map((c) => ({ x: c.x, z: c.z, r: 4 }))]
 const roll = (x: number, z: number) => (fbm2(x * 0.045 + 5, z * 0.045, 3) + fbm2(5 - x * 0.045, -z * 0.045, 3) - 1) * 1.7, mound = (x: number, z: number, cx: number, cz: number, r: number, h: number) => h * Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (r * r))
 const base = (x: number, z: number) => {

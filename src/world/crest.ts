@@ -37,7 +37,7 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
   const V = (l: readonly { x: number; y: number; z: number }[]) => l.map((p) => new THREE.Vector3(p.x, p.y, p.z))
   for (const r of ribs) n.bone(V(r.pts), { r0: r.r0, r1: r.r1, block: r.block, seed: r.seed, moss: 0.74, glyphs: r.signs.map((s) => ({ at: s, len: r.block * 0.6, face: r.face, wide: r.block * 0.34 })), segs: high ? 90 : 60, sides: high ? 28 : 20 })
   for (const r of lying) n.bone(V(r.pts), { r0: r.r0, r1: r.r1, block: 2.6, seed: r.seed, moss: 0.8, broken: true, glyphs: [{ at: 1, len: 2, face: { x: 0, y: 1, z: 0.5 }, wide: 1.2 }], sides: 22 })
-  { const g = blocks.map((b) => { n.keepOut(b.x, b.z, 0.9); return laid(ruin(b.w * 2, b.h, b.d * 2, b.seed + 3, high ? 0.36 : 0.55, b.sign), at(b.x, b.y, b.z, b.yaw)) }), mat = boneMaterial(0.66); for (const q of joinNear(g)) { const m = new THREE.Mesh(q, mat); m.name = 'blocks'; m.castShadow = m.receiveShadow = true; n.root.add(m) } }
+  { const g = blocks.map((b) => { n.keepOut(b.x, b.z, 0.9); return laid(ruin(b.w * 2, b.h, b.d * 2, b.seed + 3, high ? 0.42 : 0.55, b.sign), at(b.x, b.y, b.z, b.yaw)) }), mat = boneMaterial(0.66); for (const q of joinNear(g, 52)) { const m = new THREE.Mesh(q, mat); m.name = 'blocks'; m.castShadow = m.receiveShadow = true; n.root.add(m) } }
   for (const s of STANDS) n.keepOut(s.x, s.z, s.s * (s.name === 'shrine' ? 1.5 : 0.7)); for (const g of GOALS) if (g.kind !== 'titan') { n.keepOut(g.x, g.z, g.kind === 'anvil' || g.kind === 'shrine' ? g.r : 1.3); } for (const c of CAMPS) n.keepOut(c.x, c.z, 3.4); for (const g of geysers) n.keepOut(g.p.x, g.p.z, 1.8)
   // ── what grows ──
   const safe = (x: number, z: number) => sstep(0.5, 1.5, inland(x, z)) * sstep(0.5, 1.2, scar(x, z)) * (broken(x, z) < 0 ? 1 : 0) * sstep(1.2, 2.2, rillAt(x, z)), patch = (f: number, o: number, a: number, b: number) => (x: number, z: number) => sstep(a, b, fbm2(x * f + o, z * f - o, 2)) * safe(x, z)
@@ -63,11 +63,11 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
   // ── three pieces that fall, on both sides at once ──
   const pieces = BREAKS.map((b, k) => {
     const g = new THREE.Group(), A = { x: Math.floor((b.x - b.r - 1 - area.x) / n.land.step) * n.land.step + area.x, z: Math.floor((b.z - b.r - 1 - area.z) / n.land.step) * n.land.step + area.z, w: Math.ceil((b.r * 2 + 2) / n.land.step) * n.land.step, d: Math.ceil((b.r * 2 + 2) / n.land.step) * n.land.step }
-    const t = new Terrain({ area: A, height, step: n.land.step, hole, paint, steep: 0.66, cell: (x, z) => broken(x, z) === k }); g.add(t.root, n.face([cliffs.falling[k].spots], { dress: 0.5, kinds: 2, seed: 20 + k })); const own = (o: { root: THREE.Object3D }) => g.add(o.root), r = rng(50 + k), l: Spot[] = [], f: Spot[] = []
+    const t = new Terrain({ area: A, height, step: n.land.step, hole, paint, steep: 0.66, cell: (x, z) => broken(x, z) === k }); g.add(t.root, n.face([cliffs.falling[k].spots], { dress: 0.5, kinds: 2, seed: 20 + k })); const small: THREE.Object3D[] = [], own = (o: { root: THREE.Object3D }) => { small.push(o.root); g.add(o.root) }, r = rng(50 + k), l: Spot[] = [], f: Spot[] = []
     for (let i = 0; i < 46; i++) { const a = r() * 6.28, q = b.r * Math.sqrt(r()), x = b.x + Math.cos(a) * q, z = b.z + Math.sin(a) * q; if (inland(x, z) < 1 || q > b.r - 0.8) continue; const s = new Spot(x, height(x, z) - 0.02, z, 0.8 + r() * 0.5, r() * 6, 0, 0, r(), r()); if (i % 8 === 0 && inland(x, z) > 1.8) f.push(new Spot(x, s.y - 0.1, z, 0.55 + r() * 0.3, s.yaw, 0, 0, s.r, s.tint)); else l.push(s) }
-    own(n.plant('lupin', l.filter((_, i) => i % 3 === 0))); own(n.plant('daisy', l.filter((_, i) => i % 3 === 1))); own(n.plant('tuft', l)); if (f.length) own(n.plant('fir', f)); n.root.add(g)
+    own(n.plant('lupin', l.filter((_, i) => i % 3 === 0))); own(n.plant('daisy', l.filter((_, i) => i % 3 === 1))); own(n.plant('tuft', l)); if (f.length) g.add(n.plant('fir', f).root); n.root.add(g)
     const s = n.face([cliffs.scars[k].spots], { dress: 0, kinds: 2, seed: 30 + k }); s.visible = false; const c = crack(cuts[k]); n.root.add(c.mesh)
-    return { b, g, scar: s, crack: c, down: false, mid: new THREE.Vector3(b.x * 0.86, height(b.x * 0.8, b.z * 0.8) - 4, b.z * 0.86), axis: new THREE.Vector3(b.z, 0, -b.x).normalize(), terrain: t }
+    return { b, g, small, scar: s, crack: c, down: false, mid: new THREE.Vector3(b.x * 0.86, height(b.x * 0.8, b.z * 0.8) - 4, b.z * 0.86), axis: new THREE.Vector3(b.z, 0, -b.x).normalize(), terrain: t }
   })
   const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), cam = new THREE.PerspectiveCamera()
   /** 0 whole, rising through the warning to 1 as it lets go; then seconds of falling. */
@@ -80,7 +80,8 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
   /** The sward of a fallen piece goes with it. */
   const bare = (b: { x: number; z: number; r: number }) => { const L = n.land, F = L.field.image.data as unknown as Uint16Array; for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) { const x = L.area.x + i * L.step, z = L.area.z + j * L.step; if (Math.hypot(x - b.x, z - b.z) < b.r + 0.4) F[(j * L.nx + i) * 4 + 3] = 0 } L.field.needsUpdate = true }
   return {
-    root, update(t, dt, eye, m, view) { sky.follow(m, dt); if (m) fell(m); marks.update(t, dt, m, eye); eyes.u.value += ((m?.f.some((f) => f.kind === 'titan' && f.stance !== 'dead' && f.hp > 0 && m.goals.some((g) => g.kind === 'titan' && g.open)) ? 1 : 0) - eyes.u.value) * Math.min(1, dt * 0.8); const c = view ?? e.camera; if (c) n.update(c, t, dt); else { cam.position.set(eye.x, eye.y, eye.z); n.update(cam, t, dt) } },
+    root, update(t, dt, eye, m, view) { sky.follow(m, dt); if (m) fell(m); for (const p of pieces) { const on = Math.hypot(p.b.x - eye.x, p.b.z - eye.z) < p.b.r + 34; for (const o of p.small) o.visible = on } // their flowers are too small to miss from afar
+      marks.update(t, dt, m, eye); eyes.u.value += ((m?.f.some((f) => f.kind === 'titan' && f.stance !== 'dead' && f.hp > 0 && m.goals.some((g) => g.kind === 'titan' && g.open)) ? 1 : 0) - eyes.u.value) * Math.min(1, dt * 0.8); const c = view ?? e.camera; if (c) n.update(c, t, dt); else { cam.position.set(eye.x, eye.y, eye.z); n.update(cam, t, dt) } },
     dispose() { n.dispose(); marks.dispose(); sky.dispose(); for (const p of pieces) { p.terrain.dispose(); p.crack.mesh.geometry.dispose() } root.removeFromParent() },
   }
 }

@@ -13,7 +13,7 @@ export type Level = { grass: number; grassFar: number; plants: number; plantFar:
 export const LEVELS: Record<Quality, Level> = {
   low: { grass: 0.35, grassFar: 34, plants: 0.5, plantFar: 32, treeNear: 9, treeMid: 32, rockNear: 9, reflect: 0, motes: 0.4, mist: 0.5, triplanar: false, shadowPlants: false },
   medium: { grass: 0.6, grassFar: 60, plants: 0.8, plantFar: 48, treeNear: 16, treeMid: 55, rockNear: 14, reflect: 0, motes: 0.7, mist: 0.8, triplanar: true, shadowPlants: false },
-  high: { grass: 1, grassFar: 90, plants: 1, plantFar: 65, treeNear: 24, treeMid: 80, rockNear: 20, reflect: 0.5, motes: 1, mist: 1, triplanar: true, shadowPlants: true },
+  high: { grass: 0.96, grassFar: 90, plants: 1, plantFar: 65, treeNear: 22, treeMid: 80, rockNear: 20, reflect: 0.5, motes: 1, mist: 1, triplanar: true, shadowPlants: true },
   ultra: { grass: 1.5, grassFar: 130, plants: 1, plantFar: 90, treeNear: 36, treeMid: 120, rockNear: 32, reflect: 0.75, motes: 1.3, mist: 1, triplanar: true, shadowPlants: true },
 }
 
