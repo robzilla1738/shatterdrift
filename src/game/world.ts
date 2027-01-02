@@ -20,5 +20,7 @@ export class World {
     return y > -1e8 ? y : or
   }
   stand(x: number, z: number, or = 0): V3 { return { x, y: this.floor(x, z, or), z } }
-  dispose() { this.view?.dispose(); this.scene.clear() }
+  dispose() { const s = this.scene; shed(s, true); this.view?.dispose(); s.clear(); s.background = s.environment = null }
 }
+/** The renderer keeps whatever was drawn until its material or shape says goodbye. What is shared is simply made again when next seen. */
+export function shed(o: THREE.Object3D, shapes = false) { o.traverse((x) => { const m = x as THREE.Mesh; if (!m.isMesh) return; if (shapes) m.geometry.dispose(); if (Array.isArray(m.material)) m.material.forEach((k) => k.dispose()); else m.material.dispose() }) }

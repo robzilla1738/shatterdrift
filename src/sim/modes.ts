@@ -67,7 +67,7 @@ export function rulesAfter(m: Sim) {
 }
 function well(m: Sim, g: Goal) {
   const r: Rules = m.rules
-  let a = 0, b = 0; for (const f of m.f) if (hero(f) && living(f) && fdist2(f.p, g.p) < g.r * g.r && Math.abs(f.p.y - g.p.y) < 5) { if (f.team === 0) a++; else if (f.team === 1) b++; if (f.team === g.team && f.hurtT > 2) { mend(f, 5 * TICK); f.energy = Math.min(f.energy + 6 * TICK, 100) } }
+  let a = 0, b = 0; for (const f of m.f) if (hero(f) && living(f) && fdist2(f.p, g.p) < g.r * g.r && Math.abs(f.p.y - g.p.y) < 5) { if (f.team === 0) a++; else if (f.team === 1) b++; if (f.team === g.team && f.hurtT > 2) { mend(f, f.hpMax * 0.048 * TICK); f.energy = Math.min(f.energy + 6 * TICK, 100) } }
   const k0 = r.acts?.titan ?? -1, t = k0 >= 0 ? m.f[k0] : null; if (t && living(t) && t.team < 2 && fdist2(t.p, g.p) < (g.r + 3) ** 2) t.team ? b++ : a++ // The Titan takes ground for its masters.
   const was = g.t; g.t = a && b ? 1 : 0; if (g.t && !was && m.t - (r.x['c' + g.id] ?? -99) > 10) { r.x['c' + g.id] = m.t; say(m, 'goalContested', -1, 0, g.p) }
   if (!a && !b) { const home = g.team === 0 ? 1 : g.team === 1 ? -1 : 0; g.hold += clamp(home - g.hold, -TICK / 12, TICK / 12); return } if (g.t) return

@@ -16,3 +16,22 @@ scene.add(...P.many('wellstone_a', matrices))        // instanced, one draw a ma
 P.solid('anvil')                                     // low mesh for the map's ground
 ```
 Names: `relic crystal anvil wellstone_a|b|c wellhead crown shrine boon_stone|wind|storm|tide campstone`; heights and radii in `SIZE`. They stand on y = 0 and face +Z; `relic`, `crown` and the boons are centred on their hearts, to hang in the air (a boon goes 1.75 m up, 0.1 m behind the middle of a shrine). Look at them: `?scene=props`, `&name=anvil,crown&turn=30&sky=hollow`.
+
+# The creatures
+
+`public/heroes/golem.glb` (3.1 m) and `titan.glb` (8.4 m, crown above that), each with a relief picture `_n.webp` and its own clips. All of it is made here; nothing is borrowed.
+
+**Use.** `figure(kind, team)` from `src/heroes/beast.ts` gives the right class for any kind: `Actor` for people, `Beast` for these two. `Beast` has the same surface (`load update on watch setLevel look hand chest head pose dispose`) plus:
+
+- `build`: `small | plain | brute | elder` for golems. Left empty, the id picks one and a name beginning with E is the elder. Only slabs are scaled, the rules' body is the same.
+- `rubble`: seconds from death until the heap may dissolve (`cast.ts` waits for it).
+- `shed`, `spill(o, a, b)`: how much dust runs off it now, and a place on a ledge for it. `src/fx/index.ts` draws the falls.
+- The light within is violet while wild and goes over to `look.team` when `f.team < 2` and `look.teamAmt > 0`.
+
+**Clips** (30 a second): `idle walk run slam sweep roar beam hit stagger crumble wake`, and for the Titan `command` (stance of a commanded one) and `kneel` (played when it rises for a squad). Blows are stretched over the rules' ticks by `HIT` in `beast.ts`: change a wind-up in `src/sim/moves.ts` and the fist still lands on the tick, but keep the clip's own strike second in step with `HIT`. A slam's arm parts along its joints to reach the place the rules settled (`f.from`).
+
+**Making.** `tools/blender/golem.py`, `titan.py` (slabs, from `hewn.py`), `blocks_motion.py` (poses by handles, limbs that stretch, gaits, the heap). Every slab is a bone with no turn at rest. Then `node tools/heroes/pack.mjs raw.glb public/heroes/golem.glb .7 .3 .1`. `REST=1` skips the clips, `SIZE=1024` is quicker. Material `tree` is `leaf` that is never thinned from afar.
+
+**Look.** `?scene=beast&kind=titan&men=1`, `&pose=wake&t=1.4`, `&act=slam&actT=54`, `&v=4.4`, a strip over time with `&n=7&span=1&yaw=65&turn=0&fov=16`, `&build=small,plain,brute,elder&n=4`, `&team=0`. With effects: `?scene=fx&what=wake|titan|golem&at=tick`.
+
+Triangles (near / mid / far): golem 29k / 23k / 4.6k, titan 48k / 38k / 8k.

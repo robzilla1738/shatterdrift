@@ -4,6 +4,7 @@ import { BODY, type Ev, type Fighter, type Kind, type Match } from '../core/type
 import { setActor } from '../render/air'
 import type { View } from '../sim'
 import { Actor } from '../heroes/actor'
+import { shed } from './world'
 import { Beast, figure } from '../heroes/beast'
 const SLOTS = 12, lost = new Set<Kind>(), clamp = THREE.MathUtils.clamp
 type Slot = { a: Actor | null; kind: Kind; t: number; gone: boolean; wait: boolean; show: number; team: number }
@@ -50,6 +51,8 @@ export class Cast {
     for (let k = 0; k < SLOTS; k++) { const f = m.f[k], p = view.f[k]?.p; if (!f || !p || f.stance === 'dead') setActor(k, 0, -1e4, 0, 0); else setActor(k, p.x, p.y, p.z, f.grounded ? BODY[f.kind].r * 1.5 : 0) }
   }
   leave() { this.slots.forEach((s) => s?.a && this.give(s.kind, s.a)); this.slots.length = this.men.length = 0; this.scene = null; for (let k = 0; k < SLOTS; k++) setActor(k, 0, -1e4, 0, 0) }
+  /** Before a place goes: nobody in the store may hold on to it. */
+  forget() { for (const l of this.free.values()) for (const a of l) shed(a.root) }
   get kept() { let n = 0; for (const l of this.free.values()) n += l.length; return n + this.men.filter(Boolean).length }
 }
 const fresh = (a: Actor) => { const L = a.look; L.flash = L.dissolve = L.lift = 0; L.fade = L.ink = L.glow = 1; a.root.visible = true; a.pose = ''; a.aiming = true; return a }
