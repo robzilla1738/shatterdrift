@@ -69,14 +69,15 @@ export function dressing(d: MapData, land: (x: number, z: number) => number, o: 
   root.add(banners(d, land))
   const winds = spirals(d.geysers, o.wind ?? glow), rail = d.rails.length ? railing(d.rails.map((r) => r.pts), land, o.moss ?? 0.5) : null; root.add(winds); if (rail) root.add(rail)
   const c = new THREE.Color(), base: Record<string, THREE.Color> = { well: WHITE, crown: GOLD, shrine: ROSE, anvil: EMBER, camp: VIOLET }
+  let last = -9
   return {
     root, update(_t, dt, m) {
-      const k = 1 - Math.exp(-dt * 6)
+      const k = m && Math.abs(m.t - last) > 1 ? 1 : 1 - Math.exp(-dt * 6), soft = k === 1 ? 1 : k * 0.6; if (m) last = m.t // time leapt: no fading
       places.forEach((p, i) => {
         const g = m?.goals.find((q) => q.id === p.id), s = S1[i], q = S2[i]; let open = g ? (g.open ? 1 : p.kind === 'well' ? 0.35 : p.kind === 'anvil' ? 0.7 : 0) : m ? 0 : 1, hold = g?.hold ?? 0
         if (p.kind === 'camp') { open = 0.12; if (!m) open = 1; else for (const f of m.f) if (f.kind === 'golem' && f.stance !== 'dead' && (f.p.x - p.p.x) ** 2 + (f.p.z - p.p.z) ** 2 < 196) open = 1 }
         const side = g && g.team >= 0 && g.team < 2 ? g.team : Math.abs(hold) > 0.03 ? (hold > 0 ? 0 : 1) : -1; c.copy(side >= 0 ? SIDE[side] : base[p.kind]); if (p.kind === 'crown' && side < 0) hold = 1
-        s.x += (c.r - s.x) * k; s.y += (c.g - s.y) * k; s.z += (c.b - s.z) * k; s.w += (open - s.w) * k * 0.6; q.x += (hold - q.x) * k * 1.5; q.y += ((g?.open && g.t === 1 && p.kind !== 'shrine' ? 1 : 0) - q.y) * k
+        s.x += (c.r - s.x) * k; s.y += (c.g - s.y) * k; s.z += (c.b - s.z) * k; s.w += (open - s.w) * soft; q.x += (hold - q.x) * Math.min(1, k * 1.5); q.y += ((g?.open && g.t === 1 && p.kind !== 'shrine' ? 1 : 0) - q.y) * k
       })
     },
     dispose() { root.traverse((x) => { const e = x as THREE.Mesh; if (e.isMesh) { e.geometry.dispose(); (e.material as THREE.Material).dispose() } }) },
