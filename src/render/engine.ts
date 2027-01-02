@@ -32,9 +32,9 @@ export class Engine {
   grade: Grade = { ...PRESETS.crest.grade }; sky: Sky | null = null
   /** Triangles and draws of the last frame. */ stats = { tris: 0, draws: 0, ms: 16 }
   private w = 1; private h = 1; private scene3 = rt('scene', { depthBuffer: true }); private aoT = rt('ao', { type: THREE.UnsignedByteType }); private aoB = rt('ao blur', { type: THREE.UnsignedByteType }); private shT = rt('shafts'); private dofT = rt('blur'); private down: THREE.RenderTarget[] = []; private up: THREE.RenderTarget[] = []
-  private m: Record<string, THREE.NodeMaterial> = {}; private downM: THREE.NodeMaterial[] = []; private upM: THREE.NodeMaterial[] = []
-  private u = { near: uniform(0.1), far: uniform(1000), pi: uniform(new THREE.Matrix4()), p: uniform(new THREE.Matrix4()), tanH: uniform(1), aspect: uniform(1), exposure: uniform(1), contrast: uniform(1), sat: uniform(1), sh: uniform(new THREE.Vector3(1, 1, 1)), li: uniform(new THREE.Vector3(1, 1, 1)), vig: uniform(0.3), bloom: uniform(0.5), bloomAt: uniform(1), shafts: uniform(0.5), ao: uniform(1), sun: uniform(new THREE.Vector3(0.5, 0.5, 0)), shC: uniform(new THREE.Color(1, 1, 1)), impact: uniform(0), lines: uniform(0), hurt: uniform(0), drain: uniform(0), blur: uniform(0), focus: uniform(5), fade: uniform(0), at: uniform(new THREE.Vector2(0.5, 0.5)), t: uniform(0), texel: uniform(new THREE.Vector2(1, 1)), sharp: uniform(0.25) } as Record<string, N>
-  /** Things asked after in full and passed over, all told. */ readonly passed: { asked: number; passed: number }
+  private m: Record<string, THREE.NodeMaterial> = {}; private downM: THREE.NodeMaterial[] = []; private upM: THREE.NodeMaterial[] = []; private turnM: THREE.NodeMaterial[] = []
+  private u = { near: uniform(0.1), far: uniform(1000), pi: uniform(new THREE.Matrix4()), p: uniform(new THREE.Matrix4()), tanH: uniform(1), aspect: uniform(1), exposure: uniform(1), contrast: uniform(1), sat: uniform(1), sh: uniform(new THREE.Vector3(1, 1, 1)), li: uniform(new THREE.Vector3(1, 1, 1)), vig: uniform(0.3), bloom: uniform(0.5), bloomAt: uniform(1), shafts: uniform(0), ao: uniform(1), hasAo: uniform(1), sun: uniform(new THREE.Vector3(0.5, 0.5, 0)), shC: uniform(new THREE.Color(1, 1, 1)), impact: uniform(0), lines: uniform(0), hurt: uniform(0), drain: uniform(0), blur: uniform(0), focus: uniform(5), fade: uniform(0), at: uniform(new THREE.Vector2(0.5, 0.5)), t: uniform(0), texel: uniform(new THREE.Vector2(1, 1)), sharp: uniform(0.25) } as Record<string, N>
+  /** Things asked after in full and passed over, all told. */ readonly passed: ReturnType<typeof quicken>
   /** Finds the size of picture this machine can carry. */ readonly pace = new Pace(); private out: THREE.RenderTarget | null = null
 
   /** WebGPU when the browser has it, else WebGL2; the same picture either way. */
@@ -45,18 +45,21 @@ export class Engine {
   }
   constructor(readonly renderer: THREE.WebGPURenderer, quality: Quality) {
     this.backend = (renderer.backend as any).isWebGPUBackend ? 'webgpu' : 'webgl2'; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false; this.passed = quicken(renderer)
-    const d = new THREE.DepthTexture(1, 1); d.type = THREE.UnsignedIntType; d.name = 'scene depth'; this.scene3.depthTexture = d; this.quality = quality; this.level = LEVELS[quality]; this.setQuality(quality)
+    const d = new THREE.DepthTexture(1, 1); d.type = THREE.UnsignedIntType; d.name = 'scene depth'; this.scene3.depthTexture = d; this.quality = quality; this.level = LEVELS[quality]; this.scene3.samples = this.level.samples; this.build(); this.setQuality(quality)
   }
-  setQuality(q: Quality) { this.quality = q; const L = (this.level = LEVELS[q]); this.pace.limits(L.scale, L.floor); this.scale = L.scale; this.scene3.dispose(); this.scene3.samples = L.samples; this.build(); this.resize(this.w, this.h) }
+  /** Another level in the middle of a fight. Nothing is built for it: the passes are the same for all levels, some are left out (a shader made then would stop the picture for seconds on a slow machine). */
+  setQuality(q: Quality) { this.quality = q; const L = (this.level = LEVELS[q]); this.pace.limits(L.scale, L.floor); this.scale = L.scale; this.ends(); if (this.scene3.samples !== L.samples) { this.scene3.dispose(); this.scene3.samples = L.samples } this.resize(this.w, this.h) }
   /** Call with the canvas's size in CSS pixels; picks the real pixel count itself. */
   resize(w: number, h: number, dpr = globalThis.devicePixelRatio ?? 1) { this.w = Math.max(1, w); this.h = Math.max(1, h); this.renderer.setPixelRatio(Math.min(dpr, this.level.dpr) * this.sharp); this.renderer.setSize(this.w, this.h, false); this.fit() }
   private fit() {
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(8, Math.round(s.x * this.scale)), h = Math.max(8, Math.round(s.y * this.scale)); this.scene3.setSize(w, h); this.u.texel.value.set(1 / w, 1 / h); this.u.sharp.value = this.scale < 0.95 ? 0.45 : 0.22
     const H = (n: number, x: number) => Math.max(1, Math.round(x / n)); this.aoT.setSize(H(2, w), H(2, h)); this.aoB.setSize(H(2, w), H(2, h)); this.shT.setSize(H(4, w), H(4, h)); this.dofT.setSize(H(2, w), H(2, h)); this.down.forEach((t, i) => t.setSize(H(2 << i, w), H(2 << i, h))); this.up.forEach((t, i) => t.setSize(H(2 << i, w), H(2 << i, h)))
   }
+  /** Which passes this level takes part in. */
+  private ends() { const L = this.level; this.u.hasAo.value = L.ao ? 1 : 0; if (!L.shafts) this.u.shafts.value = 0 }
+  /** All passes of all levels, once. */
   private build() {
-    for (const m of [...Object.values(this.m), ...this.downM, ...this.upM]) m.dispose(); for (const t of [...this.down, ...this.up]) t.dispose()
-    const u = this.u, L = this.level, col = this.scene3.texture, dep = this.scene3.depthTexture!, at = (t: THREE.Texture, q: N) => texture(t, q).level(0) as N
+    const u = this.u, mips = Math.max(...Object.values(LEVELS).map((l) => l.mips)), ends = new Set(Object.values(LEVELS).map((l) => l.mips)), col = this.scene3.texture, dep = this.scene3.depthTexture!, at = (t: THREE.Texture, q: N) => texture(t, q).level(0) as N
     const zOf = (q: N) => { const d = (texture(dep, q) as N).r, n = u.near, f = u.far; return (n.mul(f)).div(f.sub(d.mul(f.sub(n)))) } // metres in front of the lens
     const posOf = (q: N, z: N) => vec3(q.x.mul(2).sub(1).mul(u.tanH).mul(u.aspect), q.y.mul(-2).add(1).mul(u.tanH), -1).mul(z)
     const spot = (q: N) => { const g = q.div(u.texel).floor().add(0.5).mul(u.texel).toVar(); return posOf(g, zOf(g)) } // the exact place a stored depth belongs to
@@ -78,18 +81,18 @@ export class Engine {
       return vec4(s.div(w), 0, 0, 1)
     })())
     // --- bloom: shrink, then spread back up
-    this.down = []; this.up = []; this.downM = []; this.upM = []
-    for (let i = 0; i < L.mips; i++) {
+    for (let i = 0; i < mips; i++) {
       const src = i ? this.down[i - 1].texture : col, t = this.down[i] = rt(`bloom ${i}`), px = u.texel.mul(1 << i), q = uv()
       this.downM.push(pass('bloom down', Fn(() => {
         const g = (x: number, y: number) => { const c = at(src, q.add(px.mul(vec2(x, y)))).rgb.min(60); if (i) return c; const b = max(c.r, max(c.g, c.b)), k = max(b.sub(u.bloomAt), 0); return c.mul(k.div(max(b, 1e-4))).div(k.mul(0.12).add(1)) }
         const c = g(0, 0).mul(0.125).add(g(-1, -1).add(g(1, -1)).add(g(-1, 1)).add(g(1, 1)).mul(0.125)).add(g(-2, 0).add(g(2, 0)).add(g(0, -2)).add(g(0, 2)).mul(0.0625)).add(g(-2, -2).add(g(2, -2)).add(g(-2, 2)).add(g(2, 2)).mul(0.03125)); return vec4(c, 1)
       })())); void t
     }
-    for (let i = 0; i < L.mips - 1; i++) this.up[i] = rt(`bloom up ${i}`)
-    for (let i = 0; i < L.mips - 1; i++) {
-      const lo = i === L.mips - 2 ? this.down[i + 1].texture : this.up[i + 1].texture, px = u.texel.mul(2 << (i + 1)).mul(0.75), q = uv(), g = (x: number, y: number) => at(lo, q.add(px.mul(vec2(x, y)))).rgb
-      this.upM[i] = pass('bloom up', Fn(() => vec4(at(this.down[i].texture, q).rgb.mul(i === 0 ? 0.9 : 1).add(g(0, 0).mul(4).add(g(-1, 0).add(g(1, 0)).add(g(0, -1)).add(g(0, 1)).mul(2)).add(g(-1, -1).add(g(1, -1)).add(g(-1, 1)).add(g(1, 1))).div(16).mul(1.05)), 1))())
+    for (let i = 0; i < mips - 1; i++) this.up[i] = rt(`bloom up ${i}`)
+    for (let i = 0; i < mips - 1; i++) {
+      const from = (lo: THREE.Texture) => { const px = u.texel.mul(2 << (i + 1)).mul(0.75), q = uv(), g = (x: number, y: number) => at(lo, q.add(px.mul(vec2(x, y)))).rgb
+        return pass('bloom up', Fn(() => vec4(at(this.down[i].texture, q).rgb.mul(i === 0 ? 0.9 : 1).add(g(0, 0).mul(4).add(g(-1, 0).add(g(1, 0)).add(g(0, -1)).add(g(0, 1)).mul(2)).add(g(-1, -1).add(g(1, -1)).add(g(-1, 1)).add(g(1, 1))).div(16).mul(1.05)), 1))()) }
+      if (i < mips - 2) this.upM[i] = from(this.up[i + 1].texture); if (ends.has(i + 2)) this.turnM[i] = from(this.down[i + 1].texture) // where a level turns back up
     }
     // --- light falling through gaps: bright sky smeared away from its source
     this.m.shafts = pass('shafts', Fn(() => {
@@ -118,12 +121,12 @@ export class Engine {
         })
       }
       If(u.impact.greaterThan(0.01), () => { const o = q.sub(u.at).mul(u.impact).mul(0.0055).mul(edge.add(0.1)); c.r.assign(mix(c.r, at(col, q.sub(o)).r, 0.6)); c.b.assign(mix(c.b, at(col, q.add(o)).b, 0.6)) })
-      if (L.ao) { const a = at(this.aoB.texture, q).r.toVar(), l = dot(c, vec3(0.3, 0.6, 0.1)), k = mix(1, a, u.ao.mul(smoothstep(1.3, 0.35, l))); c.mulAssign(mix(vec3(k), pow(vec3(k), vec3(0.95, 1.02, 0.86)), 0.7)) }
+      If(u.hasAo.greaterThan(0.5), () => { const a = at(this.aoB.texture, q).r.toVar(), l = dot(c, vec3(0.3, 0.6, 0.1)), k = mix(1, a, u.ao.mul(smoothstep(1.3, 0.35, l))); c.mulAssign(mix(vec3(k), pow(vec3(k), vec3(0.95, 1.02, 0.86)), 0.7)) })
       If(u.blur.greaterThan(0.01), () => { const b = at(this.dofT.texture, q).toVar(); c.assign(mix(c, b.rgb, smoothstep(0.02, 0.3, max(b.a, coc(zOf(q)))).mul(u.blur))) })
       { // Glow bends as it adds up, and where the light is broad the bright parts step back to their own colour: a small heart burns white, a wall of light never does.
         const b = at(this.up[0].texture, q).rgb.mul(u.bloom).mul(0.32).toVar(), m = max(b.r, max(b.g, b.b)).toVar(), top = max(c.r, max(c.g, c.b)).toVar(), wide = smoothstep(0.12, 0.8, m).mul(step((texture(dep, q) as N).r, 0.99999)), lim = mix(float(6), float(0.6), wide); If(m.greaterThan(0.1), () => { const low = min(c.r, min(c.g, c.b)), k = lim.add(top.sub(lim).div(top.sub(lim).max(0).mul(0.9).add(1))).div(top.max(1e-4)).min(1), e = c.mul(k); c.assign(mix(e, max(e.sub(low.mul(k).mul(0.6)), 0).mul(top.div(top.sub(low.mul(0.6)).max(1e-3)).min(1.5)), smoothstep(0.7, 1.6, top).mul(wide))) })
         c.addAssign(b.div(m.mul(1.5).add(1)))
-      } if (L.shafts) { const o = t.mul(4), g = (x: number, y: number) => at(this.shT.texture, q.add(o.mul(vec2(x, y)))).rgb; c.addAssign(g(-1, -0.5).add(g(0.5, -1)).add(g(1, 0.5)).add(g(-0.5, 1)).mul(0.25).mul(u.shC).mul(u.shafts)) }
+      } If(u.shafts.greaterThan(0), () => { const o = t.mul(4), g = (x: number, y: number) => at(this.shT.texture, q.add(o.mul(vec2(x, y)))).rgb; c.addAssign(g(-1, -0.5).add(g(0.5, -1)).add(g(1, 0.5)).add(g(-0.5, 1)).mul(0.25).mul(u.shC).mul(u.shafts)) })
       c.mulAssign(u.exposure.mul(u.impact.mul(0.16).add(1)))
       // film: shoulder and toe, half by channel (soft, real highlights), half by brightness (keeps the drawn colours pure)
       const film = (x: N) => x.mul(x.mul(2.51).add(0.03)).div(x.mul(x.mul(2.43).add(0.59)).add(0.14)), y = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-5).toVar(), c2 = mix(film(c.mul(0.72)), c.mul(film(y.mul(0.72)).div(y)).min(1.2), 0.4).clamp(0, 1).toVar()
@@ -153,11 +156,12 @@ export class Engine {
     u.impact.value = l.impact; u.lines.value = l.lines; u.hurt.value = l.hurt; u.drain.value = l.drain; u.blur.value = l.blur; u.focus.value = l.focus; u.fade.value = l.fade; u.at.value.copy(l.at); u.t.value = (u.t.value + dt) % 100
     const cs = r.outputColorSpace, tm = r.toneMapping; r.outputColorSpace = THREE.ColorManagement.workingColorSpace; r.toneMapping = THREE.NoToneMapping
     r.setRenderTarget(this.scene3); r.setClearColor(BLACK, 1); scene.updateMatrixWorld(); const own = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false /* once is enough: three would place everything anew for each shadow map and the mirror */; r.render(scene, camera); scene.matrixWorldAutoUpdate = own; this.stats.tris = r.info.render.triangles; this.stats.draws = r.info.render.drawCalls
+    this.passed.parcel(true); try {
     if (L.ao && g.ao > 0) { this.q(this.m.ao, this.aoT); this.q(this.m.aoB, this.aoB) }
-    for (let i = 0; i < this.down.length; i++) this.q(this.downM[i], this.down[i]); for (let i = this.upM.length - 1; i >= 0; i--) this.q(this.upM[i], this.up[i])
+    for (let i = 0; i < L.mips; i++) this.q(this.downM[i], this.down[i]); for (let i = L.mips - 2; i >= 0; i--) this.q(i === L.mips - 2 ? this.turnM[i] : this.upM[i], this.up[i])
     if (L.shafts) { const star = air.starColor.value.r > 0.01, s = S.copy(star ? air.starPos.value : air.sunDir.value); if (!star) s.multiplyScalar(500).add(camera.position); const f = camera.getWorldDirection(D).dot(E.copy(s).sub(camera.position).normalize()); s.project(camera); const on = THREE.MathUtils.smoothstep(f, 0.15, 0.6) * (1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(s.x), Math.abs(s.y)), 1.1, 2.2)); u.sun.value.set(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5, on); u.shC.value.copy(air.fogSun.value).lerp(WHITE, 0.3); u.shafts.value = on > 0.001 ? g.shafts : 0; if (on > 0.001) this.q(this.m.shafts, this.shT) }
     if (l.blur > 0.01) this.q(this.m.dof, this.dofT)
-    this.q(this.m.final, this.out); r.outputColorSpace = cs; r.toneMapping = tm
+    this.q(this.m.final, this.out) } finally { this.passed.parcel(false) } r.outputColorSpace = cs; r.toneMapping = tm
   }
   private adapt(dt: number) { this.stats.ms = this.pace.ms; if (!this.auto) { this.pace.ms += (dt * 1000 - this.pace.ms) * 0.06; return } if (this.pace.frame(dt)) { this.scale = this.pace.scale; this.fit() } }
   /** Builds every shader a scene needs before it is shown; `off`: things not on stage yet that will come. */
@@ -173,12 +177,12 @@ export class Engine {
     })
     try {
       camera.layers.enableAll(); camera.layers.disable(8); camera.layers.disable(9); r.setRenderTarget(this.scene3); await r.compileAsync(scene, camera)
-      const b = this.lens.blur, cs = r.outputColorSpace; this.sky?.sun.every(); this.lens.blur = 1; r.outputColorSpace = THREE.ColorManagement.workingColorSpace; r.setRenderTarget(this.scene3); r.render(scene, camera); r.outputColorSpace = cs; this.q(this.m.dof, this.dofT); if (this.level.shafts) this.q(this.m.shafts, this.shT); this.lens.blur = b // the shadow maps' own shaders, and the lens's
+      const b = this.lens.blur, cs = r.outputColorSpace; this.sky?.sun.every(); this.lens.blur = 1; r.outputColorSpace = THREE.ColorManagement.workingColorSpace; r.setRenderTarget(this.scene3); r.render(scene, camera); r.outputColorSpace = cs; this.q(this.m.dof, this.dofT); if (this.level.shafts) this.q(this.m.shafts, this.shT); this.turnM.forEach((m, i) => { if (i + 2 <= this.level.mips) this.q(m, this.up[i]) }) /* lower levels may be stepped down to */; this.lens.blur = b // the shadow maps' own shaders, and the lens's
     } finally { for (const f of back) f(); for (const o of off) o.removeFromParent(); camera.layers.mask = mask; this.sky?.sun.redraw(); r.setRenderTarget(null) }
   }
   /** The finished picture as RGBA bytes, top row first. */
   grab(scene: THREE.Scene, camera: THREE.PerspectiveCamera, w: number, h: number) { return grabFrom(this.renderer, () => { this.out = null; this.render(scene, camera, 0) }, w, h) }
-  dispose() { for (const t of [this.scene3, this.aoT, this.aoB, this.shT, this.dofT, ...this.down, ...this.up]) t.dispose(); for (const m of [...Object.values(this.m), ...this.downM, ...this.upM]) m.dispose(); this.renderer.dispose() }
+  dispose() { for (const t of [this.scene3, this.aoT, this.aoB, this.shT, this.dofT, ...this.down, ...this.up]) t.dispose(); for (const m of [...Object.values(this.m), ...this.downM, ...this.upM, ...this.turnM]) m?.dispose(); this.renderer.dispose() }
 }
 const S = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3(), WHITE = new THREE.Color(1, 1, 1)
 void getNormalFromDepth
