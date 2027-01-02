@@ -73,7 +73,7 @@ export class Game {
     U.on('screen', (s) => { if (this.state === 'results' && s === 'select') { void this.home('select'); return } if (this.state !== 'menu') return; const want = s === 'select' ? 'select' : 'title'; if (this.live.shot !== want && (s === 'select' || s === 'title' || s === 'play')) { this.dim = 0.9; this.hero = U.pick.hero; void this.live.open(this.world!, want, U.pick.hero).then(() => this.cast.stock(HEROES)); S.music(want === 'select' ? 'select' : 'menu') } })
     U.on('pause', () => { if (this.state !== 'fight') return; this.state = 'pause'; this.redraw = 1; this.input.on_ = false; this.input.unlock(); S.ctx instanceof AudioContext && void S.ctx.suspend() })
     U.on('resume', () => { if (this.state !== 'pause') return; this.wakeUp(); this.state = 'fight'; this.input.clear(); this.input.on_ = true; if (this.input.device !== 'touch') this.input.lock() })
-    U.on('quit', () => { if (this.state === 'busy') return; this.wakeUp(); void this.home() }); U.on('setting', ({ key }) => this.settle(key)); U.on('device', () => this.keys())
+    U.on('quit', () => { if (this.state === 'busy') return; this.wakeUp(); void this.home() }); U.on('setting', ({ key }) => this.settle(key)); U.on('device', () => this.keys()); U.on('bind', (b) => { if (b) this.input.bind(b.a as Parameters<Input['label']>[0], b.code); else this.input.reset(); this.keys() })
     addEventListener('blur', () => { if (this.state === 'fight' && !this.still && !this.q.has('live')) U.ask() }); document.addEventListener('visibilitychange', () => { const c = S.ctx as AudioContext; if (this.state === 'pause') return; if (document.hidden) { if (U.prefs.mute || this.state !== 'fight') void c.suspend?.() } else void c.resume?.() })
     let x = 0; canvas.addEventListener('pointerdown', (e) => { if (this.live.shot === 'select') { this.live.held = true; x = e.clientX } }); addEventListener('pointermove', (e) => { if (this.live.held) { this.live.twist((e.clientX - x) * 0.011); x = e.clientX } }); addEventListener('pointerup', () => (this.live.held = false))
   }
@@ -91,8 +91,8 @@ export class Game {
   private setLevel(q: Quality) { if (q === this.level) return; this.level = q; this.engine.setQuality(q); this.glow(); this.stale = !!this.world && this.world.quality !== q; this.redraw = 1; this.watch.rest() }
   private glow() { this.engine.grade.bloom = this.ui?.prefs.glow === false ? this.bloom * 0.3 : this.bloom }
   private keys() {
-    const I = this.input, A: [string, Parameters<Input['label']>[0]][] = [['basic', 'attack'], ['alt', 'alt'], ['q', 'q'], ['e', 'e'], ['r', 'r'], ['shift', 'shift'], ['jump', 'jump'], ['crouch', 'crouch'], ['dodge', 'dodge'], ['use', 'use'], ['relic', 'relic']], was = I.device
-    for (const d of ['keys', 'pad'] as const) { I.device = d; this.ui.keyNames(d, Object.fromEntries(A.map(([k, a]) => [k, I.label(a)]))) } I.device = was
+    const I = this.input, A: [string, Parameters<Input['label']>[0]][] = [['basic', 'attack'], ['alt', 'alt'], ['q', 'q'], ['e', 'e'], ['r', 'r'], ['shift', 'shift'], ['jump', 'jump'], ['crouch', 'crouch'], ['dodge', 'dodge'], ['use', 'use'], ['relic', 'relic'], ['forward', 'forward'], ['back_', 'back'], ['left', 'left'], ['right', 'right']], was = I.device
+    for (const d of ['keys', 'pad'] as const) { I.device = d; this.ui.keyNames(d, Object.fromEntries(A.map(([k, a]) => [k, I.label(a)]))) } I.device = 'keys'; this.ui.keyNames('keys', { move: (['forward', 'left', 'back', 'right'] as const).map((a) => I.label(a)).join(' ') }); I.device = was
   }
   private size() { const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.engine.resize(w, h); this.redraw = 1 }
   /** One picture further. */
