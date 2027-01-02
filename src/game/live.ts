@@ -11,7 +11,7 @@ type Frame = { at: [number, number]; yaw: number; cam: [number, number, number];
 const PLAIN: Record<Shot, Frame> = {
   title: { at: [-20, 20], yaw: 2.2, cam: [1.5, 2.1, -3.9], to: [-1.5, 1.5, 3], fov: 46, blur: 0 },
   select: { at: [-20, 20], yaw: -0.9, cam: [0.75, 1.25, 4.9], to: [0, 1.0, 0], fov: 27, blur: 0.85 },
-  results: { at: [-20, 20], yaw: -0.9, cam: [0.4, 0.95, 6.2], to: [0, 1.25, 0], fov: 34, blur: 0.6 },
+  results: { at: [-20, 20], yaw: -0.9, cam: [0.3, 0.8, 6.4], to: [0, 1.2, 0], fov: 36, blur: 0.5 },
 }
 export const SHOTS: Partial<Record<MapId, Partial<Record<Shot, Frame>>>> = {}
 const V = new THREE.Vector3(), L = new THREE.Vector3(), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt)
@@ -23,7 +23,7 @@ export class Live {
   async open(w: World, shot: Shot, who: Hero, m?: Match) {
     const run = ++this.run; if (this.shot !== shot) this.t = 0; this.close(false); this.shot = shot; const F = (this.frame_ = SHOTS[w.id]?.[shot] ?? PLAIN[shot]); this.floor = w.floor(F.at[0], F.at[1]); this.turn = this.spin = 0; w.scene.add(this.key, this.rim); this.want = who
     const squad = shot === 'results' && m ? m.f.filter((f) => f.team === (m.winner === 1 ? 1 : 0) && f.kind !== 'golem' && f.kind !== 'titan').sort((a, b) => b.score - a.score) : [], list: { kind: Kind; side: number; back: number }[] = squad.length ? squad.map((f, i) => ({ kind: f.kind, side: [0, 1.5, -1.5][i], back: i ? 0.75 : 0 })) : [{ kind: who, side: 0, back: 0 }]
-    for (const q of list) { const a = await this.cast.lend(q.kind); if (run !== this.run) { this.cast.give(q.kind, a); continue } this.stand(w.scene, a, q.kind, q.side, q.back, w) }
+    const back: Fighter[] = squad; for (const q of list) { const a = await this.cast.lend(q.kind); if (run !== this.run) { this.cast.give(q.kind, a); continue } this.stand(w.scene, a, q.kind, q.side, q.back, w) } return back
   }
   private stand(scene: THREE.Object3D, a: Actor, kind: Kind, side: number, back: number, w?: World) {
     const f = standIn(kind), F = this.frame_, s = Math.sin(F.yaw), c = Math.cos(F.yaw); f.p.x = F.at[0] - c * side - s * back; f.p.z = F.at[1] + s * side - c * back; f.p.y = w && (side || back) ? w.floor(f.p.x, f.p.z, this.floor) : this.floor; f.yaw = F.yaw; f.aim = { x: s, y: 0, z: c }
@@ -51,6 +51,8 @@ export class Live {
     for (const m of this.men) { m.t += dt; if (this.shot === 'select') { m.f.yaw = F.yaw + this.turn; m.a.look.dissolve = Math.max(0, 1 - m.t / 0.55) } m.a.watch(c.position, c.fov); m.a.update(m.f, dt) }
     for (let i = this.going.length - 1; i >= 0; i--) { const g = this.going[i]; g.t += dt; g.a.look.dissolve = Math.min(1, g.t / 0.22); if (g.t > 0.23) { this.cast.give(g.kind, g.a); this.going.splice(i, 1) } }
   }
+  /** Just below the soles of the i-th figure, in CSS pixels. */
+  under(i: number) { const m = this.men[i]; if (!m) return null; V.set(m.f.p.x, m.f.p.y - 0.06, m.f.p.z).project(this.cam); return { x: (V.x * 0.5 + 0.5) * innerWidth, y: Math.min((0.5 - V.y * 0.5) * innerHeight, innerHeight * 0.86) } }
   held = false
   /** Where the first figure stands. */ get spot(): V3 | null { return this.men[0]?.f.p ?? null }
 }
