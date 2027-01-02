@@ -29,13 +29,16 @@ export class Lessons {
     const c: Ctx = { f, m, n: this.n, far: this.far, tick: (hit) => { if (hit) this.n++, c.n++ }, saw: (k, q) => this.evs.some((e) => e.k === k && (!q || q(e))) }, x = Math.min(1, s.done(c)); this.card.querySelector<HTMLElement>('.br u')!.style.transform = `scaleX(${x})`
     if (x >= 1) { this.card.classList.add('ok'); this.wait = 0.75; this.cue('ready') }
   }
-  frame(dt: number, m: Match) { this.t += dt; if (this.i >= this.list.length || (this.wait -= dt) > 0) return; if (this.i < 0 || this.card.classList.contains('ok')) this.next(m) }
+  frame(dt: number, m: Match) { this.t += dt; this.keys(); if (this.i >= this.list.length || (this.wait -= dt) > 0) return; if (this.i < 0 || this.card.classList.contains('ok')) this.next(m) }
   /** Done with lessons for good, or passes one over. */
   next(m: Match) {
     this.i++; this.n = this.far = 0; const s = this.list[this.i], c = this.card; c.classList.remove('ok'); c.style.display = ''; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; if (this.i > this.list.length) { c.style.display = 'none'; return }
     if (!s) { c.innerHTML = `<div class="c"><span>Proving Ground</span></div><h3>That is all of it</h3><p>The rest is nerve. Stay and play as long as you like, or go and take the Crest.</p>`; this.cue('relic'); this.wait = 9; setTimeout(() => { c.classList.add('ok'); setTimeout(() => (c.style.display = 'none'), 620) }, 8000); return }
-    const K = KEYS[this.dev()]; s.begin?.(m.f[m.you]); c.innerHTML = `<div class="c"><span>Proving Ground</span><span>${this.i + 1} of ${this.list.length}</span></div><h3></h3><p></p><div class="ks">${s.keys.map((k) => (K[k] ? K[k].split(' ').map((w) => `<span class="kc">${w}</span>`).join('') : '')).join('')}</div><div class="br"><u></u></div>`; c.querySelector('h3')!.textContent = s.say; c.querySelector('p')!.textContent = s.sub
+    s.begin?.(m.f[m.you]); c.innerHTML = `<div class="c"><span>Proving Ground</span><span>${this.i + 1} of ${this.list.length}</span></div><h3></h3><p></p><div class="ks"></div><div class="br"><u></u></div>`; c.querySelector('h3')!.textContent = s.say; c.querySelector('p')!.textContent = s.sub; this.held = ''; this.keys()
   }
+  private held = ''
+  /** The keys of the device in hand. */
+  private keys() { const d = this.dev(), s = this.list[this.i], n = this.card.querySelector('.ks'); if (!s || !n || d === this.held) return; this.held = d; const K = KEYS[d]; n.replaceChildren(...s.keys.flatMap((k) => (K[k] ?? '').split(' ').filter(Boolean)).map((w) => { const e = document.createElement('span'); e.className = 'kc'; e.textContent = w; return e })) }
   show(on: boolean) { this.card.style.visibility = on ? '' : 'hidden' }
   dispose() { this.card.remove() }
 }

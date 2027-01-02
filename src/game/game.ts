@@ -63,7 +63,7 @@ export class Game {
   private async home(shot: 'title' | 'select' = 'title') { this.state = 'busy'; this.endFight(); await this.live.open(this.world!, shot, this.ui.pick.hero); this.dim = 1; this.state = 'menu'; this.sound.music('menu') }
   private podium: Podium | null = null
   private async results() {
-    const f = this.fight!, m = f.m, U = this.ui; this.state = 'busy'; this.input.on_ = false; this.input.unlock(); this.cast.leave(); const squad = await this.live.open(this.world!, 'results', f.hero, m); this.feel.reset(); this.dim = 1; U.show('none'); this.state = 'results'; if (m.winner === 0) this.sound.voice(f.hero, 'win')
+    const f = this.fight!, m = f.m, U = this.ui; this.state = 'busy'; this.input.on_ = false; this.input.unlock(); this.cast.leave(); this.fx!.kit.root.visible = false; const squad = await this.live.open(this.world!, 'results', f.hero, m); this.feel.reset(); this.dim = 1; U.show('none'); this.state = 'results'; if (m.winner === 0) this.sound.voice(f.hero, 'win')
     this.podium = new Podium(this.host, m, squad, TEAMS[U.prefs.teams], () => { this.podium = null; U.show('results', { match: m }) })
   }
   private wire(canvas: HTMLCanvasElement) {
