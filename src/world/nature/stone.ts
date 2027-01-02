@@ -7,7 +7,7 @@ export const fine = { triplanar: true }
 export function wrap(map: Surf, p: N, n: N, scale: number, bump = 1, sharp = 5): N {
   const q = p.mul(scale).toVar(), m = maps[map]
   const side = (uv: N) => texture(m, uv) as N
-  if (!fine.triplanar) { const a = abs(n), top = a.y.greaterThan(max(a.x, a.z)), x = a.x.greaterThan(a.z), uv = top.select(q.xz, x.select(vec2(q.z, q.y.negate()), vec2(q.x, q.y.negate()))), s = side(uv).toVar(); return vec4(n, s.z) }
+  if (!fine.triplanar) { const a = abs(n), top = a.y.greaterThan(max(a.x, a.z)), x = a.x.greaterThan(a.z), uv = top.select(q.xz, x.select(vec2(q.z, q.y.negate()), vec2(q.x, q.y.negate()))), s = side(uv).toVar(); if (map !== 'hewn') return vec4(n, s.z); const d = s.xy.mul(2).sub(1).mul(bump), o = top.select(vec3(d.x, 0, d.y.negate()), x.select(vec3(0, d.y, d.x), vec3(d.x, d.y, 0))) as N; return vec4(normalize(n.add(o)), s.z) }
   const w0 = pow(abs(n), vec3(sharp)), w = w0.div(w0.x.add(w0.y).add(w0.z)).toVar()
   const X = side(vec2(q.z.add(0.31), q.y.negate())).toVar(), Y = side(q.xz).toVar(), Z = side(vec2(q.x.add(0.67), q.y.negate())).toVar(), d = (s: N) => s.xy.mul(2).sub(1).mul(bump)
   const dx = d(X), dy = d(Y), dz = d(Z), off = vec3(0, dx.y, dx.x).mul(w.x).add(vec3(dy.x, 0, dy.y.negate()).mul(w.y)).add(vec3(dz.x, dz.y, 0).mul(w.z))
@@ -22,10 +22,11 @@ export function stoneMaterial(o: StoneOpts = {}) {
   let n: N, p: N = positionWorld
   if (o.copies) { m.positionNode = place(positionGeometry); p = varying(place(positionGeometry)); n = varying(placeDir(normalGeometry)) } else n = normalWorldGeometry
   n = normalize(n).toVar(); const vc = (o.masks === false ? vec3(1, 0, 0) : varying(attribute('color', 'vec3'))) as N
-  const s = wrap(o.map ?? 'rock', p, n, sc, 0.95).toVar(), big = (texture(air.noise, p.xz.mul(0.045).add(p.y.mul(0.031))) as N).toVar(), big2 = (texture(air.noise, vec2(p.x.add(p.z), p.y).mul(0.11)) as N).toVar(), cv = o.carve?.(p, n)
-  const side = vec2(p.x.add(p.z).mul(0.78), p.y.negate()), duo = (k: Surf, f: number): N => mix(texture(maps[k], side.mul(f)), texture(maps[k], p.xz.mul(f)), smoothstep(0.45, 0.75, n.y)), det = duo('face', 1.35).toVar()
+  const hewn = o.map === 'hewn' // broken planes: cracks are dark and deep, edges worn bright
+  const s = wrap(o.map ?? 'rock', p, n, sc, hewn ? 1.15 : 0.95 + (o.wet ?? 0) * 0.9).toVar(), big = (texture(air.noise, p.xz.mul(0.045).add(p.y.mul(0.031))) as N).toVar(), big2 = (texture(air.noise, vec2(p.x.add(p.z), p.y).mul(0.11)) as N).toVar(), cv = o.carve?.(p, n)
+  const side = vec2(p.x.add(p.z).mul(0.78), p.y.negate()), duo = (k: Surf, f: number): N => mix(texture(maps[k], side.mul(f)), texture(maps[k], p.xz.mul(f)), smoothstep(0.45, 0.75, n.y)), det = duo('face', hewn ? 0.62 : 1.35).toVar()
   const broad = (texture(maps.rock, vec2(p.x.add(p.z).mul(0.8), p.y.negate()).mul(0.13)) as N).z
-  let tone = s.w.sub(0.5).mul(0.72 * raw).add(det.z.sub(0.5).mul(0.34 * raw)).add(broad.sub(0.5).mul(0.5)).add(0.42).add(big2.g.sub(0.5).mul(0.25)).add(vc.y.mul(0.22)).sub(vc.z.mul(0.3)).add((o.lift ?? 0) + 0.02)
+  let tone = s.w.sub(0.5).mul((hewn ? 1.0 : 0.72 + (o.wet ?? 0) * 0.35) * raw).add(det.z.sub(0.5).mul((hewn ? 0.52 : 0.34) * raw)).add(broad.sub(0.5).mul(0.5)).add(0.42).add(big2.g.sub(0.5).mul(0.25)).add(vc.y.mul(0.22)).sub(vc.z.mul(0.3)).add((o.lift ?? 0) + 0.02)
   if (cv) tone = tone.sub(cv.dark.mul(0.4))
   tone = tone.clamp(0, 1).toVar()
   const wet = float(o.wet ?? 0).max(pal.wet).toVar()
@@ -38,10 +39,14 @@ export function stoneMaterial(o: StoneOpts = {}) {
   const ao = vc.x.mul(0.75).add(0.25)
   let c = mix(rock.mul(mix(float(1), float(0.4), wet)), mossCol, ms).mul(ao.mul(0.55).add(0.45)) as N
   if (cv) c = c.mul(cv.dark.mul(-0.5).add(1))
+  const crack = hewn ? smoothstep(0.34, 0.08, s.w).mul(ms.mul(-0.7).add(1)).toVar() : null; if (crack) c = c.mul(crack.mul(-0.6 * raw).add(1))
   m.colorNode = c; m.aoNode = ao.mul(smoothstep(0, 0.35, tone).mul(0.5).add(0.5))
-  m.roughnessNode = mix(mix(float(0.92), tone.mul(-0.16).add(0.34), wet), float(0.96), ms.mul(0.85))
+  m.roughnessNode = mix(mix(float(0.92), hewn ? det.z.oneMinus().mul(0.26).add(big2.b.mul(0.22)).add(0.17).add(crack!.mul(0.5)) : tone.mul(-0.16).add(0.34), wet), float(0.96), ms.mul(0.85))
   let nn = normalize(mix(mix(n, s.xyz, raw).add(vec3(det.x.sub(0.5), det.y.sub(0.5), det.x.sub(0.5)).mul(0.5 * raw)), n.add(vec3(tt.x.sub(0.5), 0, tt.y.sub(0.5).negate()).mul(0.9)), ms.mul(0.75))) as N
   if (cv?.normal) nn = normalize(nn.add(cv.normal.mul(ms.mul(-0.6).add(1)))); m.normalNode = worldNormal(nn)
-  const near = c.mul(poolLight(p)) as N; m.emissiveNode = cv?.glow ? near.add(cv.glow) : near
+  let near = c.mul(poolLight(p)).mul(hewn ? 0.5 : 1) as N
+  // Wet faces leaning between eye and moon shine pale, in flakes.
+  if (hewn) { const half = normalize(normalize(T.cameraPosition.sub(p)).add(air.sunDir)), sh = nn.dot(half).max(0).pow(18).mul(smoothstep(0.38, 0.72, det.z.mul(0.6).add(s.w.mul(0.5)))).mul(crack!.oneMinus()).mul(ms.mul(-0.85).add(1)).mul(ao) as N; near = near.add(air.sunColor.mul(sh).mul(wet).mul(0.055)) }
+   m.emissiveNode = cv?.glow ? near.add(cv.glow) : near
   return m
 }

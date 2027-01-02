@@ -20,7 +20,7 @@ export const LEVELS: Record<Quality, Level> = {
 }
 
 // ---------- things loaded once ----------
-export type Surf = 'rock' | 'face' | 'dirt' | 'turf' | 'pebble' | 'bark'
+export type Surf = 'rock' | 'face' | 'dirt' | 'turf' | 'pebble' | 'bark' | 'hewn'
 export const maps = {} as Record<Surf | 'leaf' | 'firA' | 'firN' | 'glyph', THREE.Texture>
 export type Lod = { geo: THREE.BufferGeometry; tris: number }
 /** Stones by name, three levels of detail each. */
@@ -28,7 +28,7 @@ export const stones: Record<string, Lod[]> = {}
 let loading: Promise<void> | null = null
 /** Fetches the surface maps and the stone kit (about 2 MB). Safe to call often. */
 export const loadKit = (base = './nature/', bare = false) => (loading ??= (async () => {
-  const tl = new THREE.TextureLoader(), names: (keyof typeof maps)[] = ['rock', 'face', 'dirt', 'turf', 'pebble', 'bark', 'leaf', 'glyph', ...(bare ? [] : ['firA', 'firN'] as const)]
+  const tl = new THREE.TextureLoader(), names: (keyof typeof maps)[] = ['rock', 'face', 'dirt', 'turf', 'pebble', 'bark', 'hewn', 'leaf', 'glyph', ...(bare ? [] : ['firA', 'firN'] as const)]
   const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const [g] = await Promise.all([gl.loadAsync(base + 'rocks.glb'), ...names.map(async (n) => { const t = await tl.loadAsync(`${base}${n}.webp`); t.wrapS = t.wrapT = n === 'leaf' || n.startsWith('fir') ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = n === 'leaf' || n === 'firA' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; maps[n] = t })])
   g.scene.updateMatrixWorld(true)
@@ -50,6 +50,7 @@ export const pal = {
   moss: col(0.070, 0.092, 0.014), mossHi: col(0.165, 0.185, 0.034), rockLo: col(0.052, 0.050, 0.050), rockHi: col(0.440, 0.405, 0.345), rockTint: col(0.275, 0.228, 0.155), dirtLo: col(0.055, 0.040, 0.024), dirtHi: col(0.270, 0.205, 0.125), fir: col(1.38, 1.3, 0.98), /** Over ferns, ivy and shrubs. */ frond: col(1, 1, 1),
   /** Rain on everything, 0..1. */ wet: air.wet,
   /** How much leaves and blades shine: 1 by day; less under a hard moon, or they look frosted. */ sheen: uniform(1).setGroup(renderGroup) as N,
+  /** Over carved stone (wells, standing stones, shrines): darker at night, when it has stood in the wet for ages. */ carved: col(1, 1, 1),
   /** How strongly night flowers burn. */ glow: uniform(0).setGroup(renderGroup) as N,
 }
 /** Broad colour change over the meadow: x = dry, y = lush, z = light patches. Grass and ground both read it, so they agree. */

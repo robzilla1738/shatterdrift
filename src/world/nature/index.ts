@@ -71,9 +71,9 @@ export class Nature {
     const lip = o.top ?? ((x: number, z: number) => this.land.height(x, z)), c = cliffSpots(path, o, lip); return { root: this.face([c], { ...o, solid: (o.solid ?? true) && ((s: Spot) => s.y + 4.7 * s.s > lip(s.x, s.z) - 9) }), ...c }
   }
   /** Many cliffs (from `cliffSpots`) in one set of draws. `kinds` fewer than 5 saves draws for small pieces. */
-  face(cs: ReturnType<typeof cliffSpots>[], o: { moss?: number; wet?: number; size?: number; dress?: number; seed?: number; kinds?: number; solid?: boolean | ((s: Spot) => boolean) } = {}) {
+  face(cs: ReturnType<typeof cliffSpots>[], o: { moss?: number; wet?: number; map?: StoneOpts['map']; scale?: number; size?: number; dress?: number; seed?: number; kinds?: number; solid?: boolean | ((s: Spot) => boolean) } = {}) {
     const root = new THREE.Group(), K = o.kinds ?? 5, sets: Spot[][] = Array.from({ length: K }, () => []), r = rng(o.seed ?? 8), dress = o.dress ?? 0.7, pick = (l: Spot[], k: number) => l.filter(() => r() < k), ledge = cs.flatMap((c) => c.ledge), add = (x: { root: THREE.Object3D }) => root.add(x.root)
-    for (const c of cs) c.blocks.forEach((b, i) => sets[i % K].push(...b)); sets.forEach((b, i) => b.length && add(this.rocks(`col${i}`, b, { moss: o.moss ?? 0.62, wet: o.wet ?? 0, solid: o.solid ?? false }))); this.root.add(root)
+    for (const c of cs) c.blocks.forEach((b, i) => sets[i % K].push(...b)); sets.forEach((b, i) => b.length && add(this.rocks(`col${i}`, b, { moss: o.moss ?? 0.62, wet: o.wet ?? 0, ...(o.map ? { map: o.map, scale: o.scale } : {}), solid: o.solid ?? false }))); this.root.add(root)
     if (dress) { const e = pick(ledge, dress); add(this.plant('tuft', ledge.flatMap((s) => Array.from({ length: 7 }, () => { const a = r() * 6.28, d = r() * (o.size ?? 1.25); return new Spot(s.x + Math.cos(a) * d, s.y, s.z + Math.sin(a) * d, 0.8 + r() * 0.8, a * 3, 0, 0, r(), r()) })))); add(this.plant('seed', e.filter((_, i) => i % 2 === 0))); add(this.plant('herb', e.map((s) => new Spot(s.x, s.y, s.z, s.s * 1.5, s.yaw, 0, 0, s.r, s.tint)))); add(this.plant('heather', e.filter((_, i) => i % 5 === 1))); add(this.plant('ivy', pick(cs.flatMap((c) => c.hang), dress * 0.6))) } return root
   }
   /** A carved titan rib or horn along a curve. */

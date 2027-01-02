@@ -14,7 +14,7 @@ const foot = (c: Ctx, ...a: [string, string][]) => `<div class="foot">${a.map(([
 const mi = (act: string, name: string, sub = '', cls = '') => `<button class="mi ${cls}" data-act="${act}" data-nav>${name}${sub ? `<small>${sub}</small>` : ''}</button>`
 const close = '<button class="x0" data-act="back" aria-label="Back">✕</button>'
 
-export const title = (c: Ctx) => `<div class="scrim"></div><div class="col">${logo()}<p class="tag0">Small squads. Living mountains. A very long way down.</p><div class="list">${mi('play', 'Play', 'Thirty minutes for the Crest')}${mi('range', 'Proving Ground', 'Learn your hands')}${mi('settings', 'Settings')}${mi('controls', 'Controls')}</div></div>${foot(c, ['nav', 'Choose'], ['ok', 'Select'])}`
+export const title = (c: Ctx) => `<div class="scrim"></div><div class="col">${logo()}<p class="tag0">Small squads. Living mountains. A very long way down.</p><div class="list">${mi('play', 'Play', c.pick.map === 'hollow' ? 'Thirty minutes under a broken moon' : 'Thirty minutes for the Crest')}${mi('range', 'Proving Ground', 'Learn your hands')}${mi('settings', 'Settings')}${mi('controls', 'Controls')}</div></div>${foot(c, ['nav', 'Choose'], ['ok', 'Select'])}`
 
 const seg = (name: string, list: [string | number, string][], now: string | number) => `<div class="seg">${list.map(([v, w]) => `<button class="pl${v === now ? ' on' : ''}" data-set="${name}" data-v="${v}" data-nav>${w}</button>`).join('')}</div>`
 export const play = (c: Ctx) => `<div class="scrim"></div>${close}<div class="hd"><h1>Choose your fight</h1><p>${MODE.war.line}</p></div>

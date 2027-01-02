@@ -19,7 +19,7 @@ Units are metres. Masks are `(x, z) => 0..1`. `Area` is `{ x, z, w, d }` (corner
 | `grass({ height = 0.52, density = 1, far? })` | The sward over the land: up to six draws (rings, each only as dense and finely cut as its nearest blade needs), no popping, bends under bodies |
 | `scatter(kind, mask, density, area?, { size:[lo,hi], gap, seed, bare })` | `daisy buttercup lupin heather glowflower mushroom bell herb seed tuft fern shrub ivy fir`. Only on grassy ground unless `bare` |
 | `plant(kind, spots)` | The same at chosen `new Spot(x, y, z, size, yaw)`. Ivy hangs down from its spot; yaw points away from the wall |
-| `rock(name, x, z, size, yaw, sink, look)` / `rocks(name, spots, look)` | Names: `outcrop0-2` (4 m stepped slabs), `boulder0-3`, `scan0-3`, `tooth0-2` (2 m), `shard0-1` (3 m tall), `slab0-2` (flat stepping stones), `stone0-2` (pebbles; scale 0.1-0.3), `crag0-1` (6 m), `col0-4` (cliff blocks). `look`: `{ moss: 0..1, wet: 0..1, solid }` |
+| `rock(name, x, z, size, yaw, sink, look)` / `rocks(name, spots, look)` | Names: `outcrop0-2` (4 m stepped slabs), `boulder0-3`, `scan0-3`, `tooth0-2` (2 m), `shard0-1` (3 m tall), `slab0-2` (flat stepping stones), `stone0-2` (pebbles; scale 0.1-0.3), `crag0-1` (6 m), `col0-4` (cliff blocks). `look`: `{ moss: 0..1, wet: 0..1, solid, map?: 'hewn', scale? }`; `hewn` is rock broken in flat planes with cracks, and shines pale where it is wet |
 | `keepOut(x, z, r)` | No plants here. Stones and bones do it by themselves, so **place stones before you scatter plants**. Mossy stones grow their own tufts |
 | `cliff(path, { depth, size, top, shelves, moss, wet, loop, dress })` | A rock face along a lip. **The drop is on your right hand as you walk the path.** Stepped ledges, turf on top, ivy. Returns `{ root, blocks, ledge, hang }` |
 | `bone(points, { r0, r1, block, glyphs: [{ at, len, wide, face }], moss, broken })` | A colossal carved titan rib, horn or finger along a curve |
@@ -41,7 +41,7 @@ Units are metres. Masks are `(x, z) => 0..1`. `Area` is `{ x, z, w, d }` (corner
 - Copied things keep their near, middle and far shapes on layers 5, 4 and 6, so each of the sun's shadow maps draws only what it can show. `update` turns these on for your camera too. `rocks(..., { full: true })` always shows the finest shape.
 - One new rock: `rocks.py ... out.glb name`, then `join.py`, `npx gltf-transform meshopt`, `hulls.py`.
 
-**Making the art**: `tools/nature/textures.py` (surface maps from CC0 photographs, repainted), `leaves.mjs` (leaf sheet), `glyphs.mjs`, `rocks.py` (stone kit, then `npx gltf-transform meshopt`), `bake.sh` (far firs; rerun after changing `firs.ts`).
+**Making the art**: `tools/nature/hewn.py` (broken rock, drawn from numbers), `tools/nature/textures.py` (surface maps from CC0 photographs, repainted), `leaves.mjs` (leaf sheet), `glyphs.mjs`, `rocks.py` (stone kit, then `npx gltf-transform meshopt`), `bake.sh` (far firs; rerun after changing `firs.ts`).
 
 ## Moonhollow
 - `src/world/hollow_land.ts` is the place in numbers, free of the renderer: the gulf (`firm`, `ground`), the walls (`room`), turf height (`turfY`), stream, stones, roots, rails, goals, and `hollowData()` with about 21,000 triangles to stand on. The view reads the same functions, so what is seen and what is met agree. Everything that matters in play mirrors in x; only the crystal and its counterweight differ.
