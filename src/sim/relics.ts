@@ -26,7 +26,7 @@ export const xpNeed = (level: number) => 110 + 58 * level
 
 /** Works out what level, relics and boons make of a body. Call after changing any of them. */
 export function refit(f: Body) {
-  const l = Math.min(f.level - 1, MAX_LEVEL - 1), q = (f.mods = { ...plain(), dmg: 1 + 0.018 * l, launch: 1 + 0.007 * l, haste: 1 - 0.022 * l, mass: 0.006 * l + (f.kind === 'bastion' ? 0.14 : 0) })
+  const l = Math.min(f.level - 1, MAX_LEVEL - 1), q = (f.mods = { ...plain(), dmg: 1 + 0.018 * l, launch: 1 + 0.007 * l, haste: 1 - 0.022 * l, mass: 0.006 * l + (f.kind === 'bastion' ? 0.07 : 0) })
   for (const id of f.relics) switch (id) {
     case 'greaves': q.slide *= 1.22; q.jump *= 1.15; q.trip = true; break
     case 'leadcore': q.mass += 0.22; q.air *= 0.92; q.quake = true; break

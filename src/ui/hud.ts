@@ -180,7 +180,7 @@ export class Hud {
       case 'overtime': this.banner('ALL LEVEL', 'Overtime', 'The next point wins it.', '#ff8f6a'); this.moment(m, 'clock', 'Overtime', NOBODY); break
       case 'end': this.banner('TIME', mine ? 'Victory' : e.team === NOBODY ? 'A draw' : 'Defeat', `The ${m.map === 'hollow' ? 'Hollow' : 'Crest'} ${mine ? 'is yours' : 'will wait'}.`, hue); this.say(mine ? 'victory' : 'defeat'); break
       case 'firstKo': this.aside('broken', mine ? 'First knock-out is yours' : 'First knock-out is theirs', hue); this.moment(m, 'broken', mine ? 'Your squad struck first' : 'They struck first', e.team); break
-      case 'shutdown': this.aside('broken', mine ? 'Their streak is over, +7' : 'They ended a streak', hue); break
+      case 'shutdown': this.aside('broken', mine ? 'Their streak is over, +6' : 'They ended a streak', hue); break
       case 'multiKo': if (!mine && e.x >= 2) this.aside('broken', `${MULTI[Math.min(5, e.x)]} for them`, hue); break
     }
   }

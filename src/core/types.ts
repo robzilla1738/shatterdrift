@@ -10,7 +10,7 @@ export type Hero = 'wren' | 'vane' | 'bastion' | 'sera' | 'kael'
 export const HEROES: Hero[] = ['wren', 'vane', 'bastion', 'sera', 'kael']
 /** Radius, height and mass of each body. */
 export const BODY: Record<Kind, { r: number; h: number; mass: number }> = {
-  wren: { r: 0.42, h: 1.78, mass: 1.0 }, vane: { r: 0.42, h: 1.82, mass: 0.9 }, bastion: { r: 0.72, h: 2.45, mass: 1.35 }, sera: { r: 0.4, h: 1.76, mass: 0.95 },
+  wren: { r: 0.42, h: 1.78, mass: 1.05 }, vane: { r: 0.42, h: 1.82, mass: 0.9 }, bastion: { r: 0.72, h: 2.45, mass: 1.35 }, sera: { r: 0.4, h: 1.76, mass: 0.95 },
   kael: { r: 0.46, h: 1.9, mass: 1.08 }, golem: { r: 1.05, h: 3.1, mass: 3 }, titan: { r: 2.6, h: 8.4, mass: 30 },
 }
 export type MapId = 'crest' | 'hollow' | 'range'

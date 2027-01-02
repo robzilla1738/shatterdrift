@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { WAR, createMatch, tickMatch, type Sim } from '../src/sim'
+import { POINTS, WAR, createMatch, tickMatch, type Sim } from '../src/sim'
 import { PULL, RISE, TANDEM, fall, grit, strike } from '../src/sim/blows'
 import { tactics } from '../src/sim/bots_fight'
 import type { Mind } from '../src/sim/bots'
@@ -28,6 +28,12 @@ describe('together', () => {
   })
   test('gentle minds pull their punches against a person, fierce ones do not, and never against one another', () => { const took = (tier: 0 | 1 | 2, bot: boolean) => { const m = lab(); m.f[0].bot = true; m.f[0].tier = tier; m.f[1].bot = bot; strike(m, m.f[0], m.f[1], blow); return 100 - m.f[1].hp }; expect(took(0, false) / took(0, true)).toBeCloseTo(PULL[0]); expect(took(1, false)).toBeLessThan(took(2, false)); expect(took(2, false)).toBeCloseTo(took(2, true)) })
   test('the ice is not cut short by a strike that was held all along', () => { const m = lab('wren'); place(m, 1, 30, 0, 30); m.pads[0].held = B.ATTACK; run(m, 20, () => { m.pads[0].held = B.ATTACK }); m.pads[0].hit = B.SHIFT; run(m, 25, () => { m.pads[0].held = B.ATTACK | B.SHIFT }); expect(m.f[0].act).toBe('shift'); expect(m.f[0].actT).toBeGreaterThan(18) })
+})
+describe('a match stays open', () => {
+  test('a knock-out pays the side that is behind more, and never the side that leads', () => {
+    const pays = (ours: number, theirs: number) => { const m = createMatch({ mode: 'war', map: MAP, size: 1, hero: 'kael', tier: 0, seed: 1 }) as Sim; while (m.phase === 'count') tickMatch(m); m.score[0] = ours; m.score[1] = theirs; const o = m.f[1]; o.by = 0; o.byT = 0; o.safe = 0; o.p.x = 300; tickMatch(m); expect(o.stance).toBe('dead'); return m.score[0] - ours }
+    expect(pays(200, 200)).toBe(POINTS.ko); expect(pays(400, 200)).toBe(POINTS.ko); expect(pays(150, 300)).toBe(POINTS.ko + POINTS.bounty)
+  })
 })
 describe('relics ask for a new habit', () => {
   test('greaves: a slide trips whoever it meets', () => { const m = lab(); wear(m, 0, 'greaves'); place(m, 0, 0, 0, -8); place(m, 1, 0, 0, 0, Math.PI); go(m, 0, 0, 1); m.f[0].v.z = 14; const e = run(m, 50, () => { m.pads[0].held = B.CROUCH; go(m, 0, 0, 1) }); expect(e.filter((x) => x.k === 'hit' && x.who === 0).length).toBe(1) })
