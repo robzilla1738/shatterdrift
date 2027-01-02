@@ -10,7 +10,7 @@ function thin(ix, pos, k) {
   const s = [...area.values()].sort((a, b) => a - b), mid = s[s.length >> 1] || 1, keepIt = new Map(); let h = 1; for (const [r, a] of area) { h = (h * 16807) % 2147483647; keepIt.set(r, h / 2147483647 < k * Math.max(1, a / mid) ) } const o = []; for (let i = 0; i < ix.length; i += 3) if (keepIt.get(top(ix[i]))) o.push(ix[i], ix[i + 1], ix[i + 2]); return new Uint32Array(o.length ? o : ix.slice(0, 3))
 }
 // Faces and glowing things keep their shape longest; cloth and straps give way first.
-const keep = { eye: 9, skin: 1.6, glow: 1, glowl: 1, crystal: 9, hair: 1, metal: 1, stone: 0.66, cloth: 1.12, leather: 0.95 }, slack = [0.0016, 0.006, 0.03]
+const keep = { eye: 9, skin: 1.6, glow: 1, glowl: 1, crystal: 9, hair: 1, metal: 1, stone: 0.66, cloth: 1.12, leather: 0.95 }, slack = [+(process.env.SLACK || 0.0016), 0.006, 0.03] // SLACK: how far level 0 may stray, as a share of the figure
 for (const node of [...root.listNodes()]) {
   const mesh = node.getMesh(); if (!mesh) continue; const name = node.getName(), mat = name.split('_').pop(), skin = node.getSkin(), p = mesh.listPrimitives()[0], pos = p.getAttribute('POSITION').getArray(), nor = p.getAttribute('NORMAL').getArray(), uv = p.getAttribute('TEXCOORD_0').getArray(), n = pos.length / 3, all = new Uint32Array(p.getIndices().getArray())
   // The last three numbers stand for the skin weights: an edge may go only where the bones' pull runs on evenly, so flat cloth keeps the rows it bends by.

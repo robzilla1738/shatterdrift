@@ -101,7 +101,7 @@ export const clearWay = () => wayTo().sub(grain()) as N
 function sheet() {
   if (sheetMat) return sheetMat; const m = (sheetMat = new LeafMaterial({ side: THREE.DoubleSide, roughness: 0.62 })), s = (texture(maps.leaf, uv()) as N).toVar(), e = varying(ex) as N, t = varying(copy.rand) as N; m.name = 'sheet'
   m.positionNode = livePlace(far, 0.6); m.normalNode = worldNormal(normalize(varying(placeDir(normalGeometry)))); m.maskNode = sheetCut(s.a).greaterThan(0).and(clearView(1.2, 2.8).greaterThan(0)); m.maskShadowNode = (texture(maps.leaf, uv()) as N).a.greaterThan(0.35)
-  const c = s.rgb.mul(mix(vec3(0.92, 0.84, 0.6), vec3(1.25, 0.98, 0.55), t.y)).mul(e.y).mul(t.x.mul(0.3).add(0.9)).mul(1.15).toVar(); m.colorNode = c; m.emissiveNode = c.mul(poolLight(positionWorld)); m.through = c.mul(vec3(1.5, 1.5, 0.6)); m.wrap = 0.6; return m
+  const c = s.rgb.mul(mix(vec3(0.92, 0.84, 0.6), vec3(1.25, 0.98, 0.55), t.y)).mul(e.y).mul(t.x.mul(0.3).add(0.9)).mul(1.15).mul(pal.frond).toVar(); m.colorNode = c; m.emissiveNode = c.mul(poolLight(positionWorld)); m.through = c.mul(vec3(1.5, 1.5, 0.6)); m.wrap = 0.6; return m
 }
 const SHEETED: PlantKind[] = ['fern', 'shrub', 'ivy'], CAST: PlantKind[] = ['shrub', 'fern', 'lupin', 'heather']
 /** Strews one kind of plant at given spots. */
