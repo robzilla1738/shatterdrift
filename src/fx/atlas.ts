@@ -16,7 +16,9 @@ function at(k: number, x: number, y: number): [number, number] { // x, y in -1..
   switch (k) {
     case 0: return [1 - r, 1 - r]
     case 1: { const l = Math.max(rays(a, 9, 2, 0.26, 1, 1.9), rays(a + 0.3, 15, 7, 0.2, 0.62, 2)); return [1 - r / l, 1 - r] }
-    case 2: { const [d, g] = union(x, y, PUFF); return [clamp(d * 0.95 + 0.06 + (wave(a * 2.2 + 9, 4) - 0.5) * 0.1), clamp(g + y * 0.25)] }
+    case 2: { // smoke: lobes that melt into one another, thin toward the rim, lit from above and the left
+      let d = 0, g = 0, w = 0; for (const [p, q, s] of PUFF) { const k = Math.max(0, 1 - ((x - p) ** 2 + (y - q) ** 2) / (s * s * 1.7)), c = k * k; d += c; g += c * ((y - q) * 0.75 - (x - p) * 0.35) / s; w += c }
+      return [clamp((1 - Math.exp(-d * 1.15)) * ss(1, 0.6, r)), clamp(0.5 + (w > 0.01 ? g / w * 0.42 : 0) + y * 0.24)] }
     case 3: { const t = (y + 1) / 2, c = Math.sin(t * 4.6 + 0.4) * 0.17 * t, w = 0.52 * Math.pow(Math.sin(Math.pow(clamp(t), 0.55) * 3.1416), 0.9) * (1 - t * 0.35) + 0.001, d = 1 - Math.abs(x - c) / w, lick = 1 - seg(x, y, 0.16, -0.25, 0.42, 0.42) / (0.16 * clamp(1 - (y + 0.3) * 0.7)); return [Math.max(d * ss(0, 0.16, t) * (1 - t * 0.28), lick * 0.7), clamp(1 - t)] }
     case 4: { const t = (x + 1) / 2, w = 0.34 * Math.pow(t, 0.9) * Math.sqrt(clamp(1 - Math.pow(t, 7))) * 1.2 + 0.001; return [1 - Math.abs(y) / w, clamp(0.5 + y * 1.6 + (t > 0.62 && t < 0.8 && y > 0.05 && y < 0.16 ? 0.6 : 0))] }
     case 5: { const t = (x + 1) / 2, w = 0.2 * Math.pow(t, 1.3) * ss(1, 0.86, t) + 0.0005; return [(1 - Math.abs(y) / w) * (0.35 + t * 0.65), t] }

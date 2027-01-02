@@ -47,6 +47,7 @@ export const air = {
   lampAt: uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4(0, -1e4, 0, 0))).setGroup(renderGroup) as N, lampHue: uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4())).setGroup(renderGroup) as N,
   noise: makeNoise(),
   /** The body the eye follows: the heart of it, and how wide a way is kept clear to it (0 = none). */ hero: uniform(new THREE.Vector4(0, -1e4, 0, 0)).setGroup(renderGroup) as N,
+  /** The same for the one it fights; effects alone mind it. */ foe: uniform(new THREE.Vector4(0, -1e4, 0, 0)).setGroup(renderGroup) as N,
   /** Bodies that press the grass down: xyz, radius (0 = none). Use setActor. */
   actors: uniformArray(Array.from({ length: 12 }, () => new THREE.Vector4(0, -1e4, 0, 0))).setGroup(renderGroup) as N,
 }

@@ -32,7 +32,8 @@ export class Fx {
   private of(i: number) { return (this.self[i] ??= { body: new Trail(this.kit.rib), left: new Trail(this.kit.rib), right: new Trail(this.kit.rib), foot: new Trail(this.kit.rib), spray: 0, link: -1, linkT: 0, arc: { on: false, foe: -1, to: v(), len: 0, t: 9, gone: 9, big: false, next: -1, hop: v(), hopT: 9 } }) }
   /** Draws what is going on now. `dt` in real seconds. */
   frame(m: Match, view: View, dt: number, camera: THREE.Camera, actors: readonly (Figure | undefined)[] = NONE) {
-    const k = this.kit, d = dt * m.pace; k.m = m; camera.getWorldPosition(k.eye); k.tick(d); k.made.begin(); this.acc += d; const beat = this.acc > 1 / 60 - 1e-4; if (beat) this.acc = Math.min(this.acc - 1 / 60, 0.02)
+    const k = this.kit, d = dt * m.pace; k.m = m; camera.getWorldPosition(k.eye); k.tick(dt * Math.max(m.pace, 0.6)); // light goes on dying while the fight holds its breath
+    k.made.begin(); this.acc += d; const beat = this.acc > 1 / 60 - 1e-4; if (beat) this.acc = Math.min(this.acc - 1 / 60, 0.02)
     for (let i = 0; i < m.f.length; i++) this.body(m, view, i, d, actors[i], beat)
     this.things(m, view, d, actors, beat); this.fields(m, d, beat); this.land(m, d)
     k.made.end(); this.weather.tick(m, this.sky, d, k); k.flush(d)

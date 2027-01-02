@@ -7,7 +7,7 @@ import { Actor } from '../heroes/actor'
 import { shed } from './world'
 import { Beast, figure } from '../heroes/beast'
 const SLOTS = 12, lost = new Set<Kind>(), clamp = THREE.MathUtils.clamp
-type Slot = { mark: number; a: Actor | null; kind: Kind; t: number; gone: boolean; wait: boolean; show: number; team: number }
+type Slot = { mark: number; a: Actor | null; kind: Kind; t: number; gone: boolean; wait: boolean; show: number; team: number; /** How far a body without life has gone on, and how fast. */ off: THREE.Vector3; way: THREE.Vector3 }
 export class Cast {
   /** By place in `m.f`; holes while one loads or is away. */ readonly men: (Actor | undefined)[] = []
   team: [string, string] = ['#4db2ff', '#ff4f42']; /** Settings: bright flashes on bodies. */ flash = true
@@ -27,7 +27,7 @@ export class Cast {
     this.leave(); this.scene = scene; let n = 0; const all = m.f.length + spare.length; await Promise.all(m.f.map(async (_, i) => { await this.take(m.f[i], i); say(++n / all) })); const made = await Promise.all(spare.map((k) => this.lend(k))); made.forEach((a, i) => this.give(spare[i], a)); say(1)
   }
   private async take(f: Fighter, i: number) {
-    const s: Slot = (this.slots[i] = { mark: 0, a: null, kind: f.kind, t: 0, gone: false, wait: true, show: 1, team: f.team }), scene = this.scene, a = await this.lend(f.kind); s.wait = false; if (this.scene !== scene || this.slots[i] !== s) { this.give(f.kind, a); return }
+    const s: Slot = (this.slots[i] = { mark: 0, a: null, kind: f.kind, t: 0, gone: false, wait: true, show: 1, team: f.team, off: new THREE.Vector3(), way: new THREE.Vector3() }), scene = this.scene, a = await this.lend(f.kind); s.wait = false; if (this.scene !== scene || this.slots[i] !== s) { this.give(f.kind, a); return }
     s.a = a; s.team = f.team; this.paint(a, f.team); this.men[i] = a; scene!.add(a.root)
   }
   private paint(a: Actor, team: number) { a.look.team.set(this.team[team] ?? '#c8a878'); a.look.teamAmt = team < 2 ? 0.55 : 0 }
@@ -39,11 +39,12 @@ export class Cast {
       const f = m.f[i]; let s = this.slots[i]; const dead = f.stance === 'dead'
       if (!s || (!s.a && !s.wait && !dead)) { void this.take(f, i); continue } const a = s.a; if (!a) continue; if (s.team !== f.team) { s.team = f.team; this.paint(a, f.team) }
       if (dead) {
-        // Falls fade at once; whoever lies on the ground lies there a breath first.
-        s.t += dt; const beast = a instanceof Beast, hold = beast ? a.rubble : f.grounded ? 0.75 : 0.02, k = clamp((s.t - hold) / 0.5, 0, 1); a.look.dissolve = k; if (k >= 1) { a.root.visible = false; if (f.kind === 'golem' || f.kind === 'titan') { if (s.t > hold + 1) { this.give(s.kind, a); s.a = null; this.men[i] = undefined } } continue }
+        // Whoever lies on the ground lies there a breath; whoever was in the air is seen to go on falling.
+        if (s.t === 0) { s.off.set(0, 0, 0); s.way.set(f.v.x, f.v.y, f.v.z).clampLength(0, 26) } s.t += dt; const beast = a instanceof Beast, hold = beast ? a.rubble : f.grounded ? 0.75 : 1,
+          k0 = Math.min(d, 0.05); if (!beast && !f.grounded) { s.way.y -= 20 * k0; s.way.multiplyScalar(Math.exp(-0.5 * k0)); const o = s.off, y = o.y; o.addScaledVector(s.way, k0); const g = (m as unknown as { g?: { below(t: unknown, x: number, y: number, z: number, up: number, down: number): boolean } }).g, t = HIT; if (g?.below(t, f.p.x + o.x, f.p.y + y, f.p.z + o.z, 0.6, Math.max(0.05, y - o.y)) && o.y < y) { o.y = t.p.y - f.p.y; s.way.set(s.way.x * 0.5, 0, s.way.z * 0.5) } } const k = clamp((s.t - hold) / 0.5, 0, 1); a.look.dissolve = k; if (k >= 1) { a.root.visible = false; if (f.kind === 'golem' || f.kind === 'titan') { if (s.t > hold + 1) { this.give(s.kind, a); s.a = null; this.men[i] = undefined } } continue }
       } else if (s.t > 0) { s.t = 0; s.show = 0; a.root.visible = true }
       else if (s.show < 1) { s.show = Math.min(1, s.show + dt / 0.45); a.look.dissolve = 1 - s.show } else if (a.look.dissolve > 0) a.look.dissolve = 0
-      a.watch(cam.position, cam.fov); a.update(f, d, view.k, view.f[i]); a.look.flash = Math.min(a.look.flash, !this.flash ? 0.25 : i === m.you ? 0.42 : 0.85)
+      a.watch(cam.position, cam.fov); a.update(f, d, view.k, view.f[i]); if (dead && !f.grounded && s.t > 0) a.root.position.add(s.off); a.look.flash = Math.min(a.look.flash, !this.flash ? 0.16 : i === m.you ? 0.3 : 0.4)
       // broken bodies smoulder; the newly risen shine until they may be hurt
       const L = a.look; L.lift = f.broken ? 0.16 + 0.12 * Math.sin(m.t * 11) : f.safe > 0 && m.phase === 'play' ? 0.22 + 0.12 * Math.sin(m.t * 14) : 0; if (L.lift) L.liftColor.set(f.broken ? 0xff5a3c : 0xbfeaff)
       // Near you a figure needs no help; the farther off, the firmer its squad's edge. Friends show through cover, foes only where the eye could reach them: through leaves and flowers, never through a hill.
@@ -62,4 +63,5 @@ export class Cast {
   get waiting() { const l: THREE.Object3D[] = []; for (const a of this.free.values()) if (a[0] && !a[0].root.parent) l.push(a[0].root); return l }
   get kept() { let n = 0; for (const l of this.free.values()) n += l.length; return n + this.men.filter(Boolean).length }
 }
+const HIT = { hit: false, t: 0, n: { x: 0, y: 1, z: 0 }, p: { x: 0, y: 0, z: 0 }, surf: 0, raised: 0 }
 const fresh = (a: Actor) => { const L = a.look; L.flash = L.dissolve = L.lift = L.mark = 0; a.find(0, false); L.fade = L.ink = L.glow = 1; a.root.visible = true; a.pose = ''; a.aiming = true; return a }

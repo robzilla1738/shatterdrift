@@ -33,6 +33,8 @@ const TWIRL: Record<string, [number, number, number, number][]> = { win_vane: [[
 const tmpQ = new THREE.Quaternion(), AXIS = new THREE.Vector3(1, 0, 0)
 const tmpV = new THREE.Vector3(), mats = new Map<string, THREE.Material>()
 
+/** The colour a body takes for the blink of a blow, by what struck it. */
+const STRUCK: Record<string, number> = { stone: 0xffe2b0, ice: 0x9fdcff, bolt: 0x86b8ff, aether: 0x86f5a8, wind: 0xa4f5e4, water: 0x8cc8ff, fire: 0xff9a4a, steel: 0xffdca0, void: 0xc48cff }
 /** Draws a hero and keeps it alive: pass it the fighter every frame. */
 export class Actor {
   /** Stands at the fighter's soles. */ readonly root = new THREE.Group()
@@ -93,12 +95,12 @@ export class Actor {
   bone(n: string) { return this.model.getObjectByName(n) }
   /** Tell it what happened (it only minds its own): hits rock it, flips turn it over. */
   on(e: Ev, me: number) {
-    if (e.k === 'hit' && e.other === me) this.face?.hurt(clamp(e.mag / 18, 0, 1.6)), this.hit(e.d.x, e.d.y, e.d.z, clamp(e.mag / 18, 0.25, 1.6))
+    if (e.k === 'hit' && e.other === me) this.face?.hurt(clamp(e.mag / 18, 0, 1.6)), this.hit(e.d.x, e.d.y, e.d.z, clamp(e.mag / 18, 0.25, 1.6)), this.look.flashColor.set(STRUCK[e.el] ?? 0xfff0dc)
     else if (e.k === 'airjump' && e.who === me) this.flip()
     else if (e.k === 'tech' && e.who === me) this.flip()
     else if (e.k === 'fire' && e.who === me) { if (e.what === 'alt' || e.what === 'shift' || (e.what === 'basic' && e.seq === 0)) this.heat.left = 1.6; else this.heat.right = e.what === 'r' ? 3 : 1.6 }
   }
-  hit(x: number, y: number, z: number, power = 1) { this.kickV.x += x * power * 16; this.kickV.y += y * power * 8; this.kickV.z += z * power * 16; if (power > 0.5) { this.wild = Math.max(this.wild, Math.min(0.75, power * 0.5)); this.wildT += 1.3 } this.look.flash = Math.max(this.look.flash, clamp(0.45 + power * 0.5, 0, 1)) }
+  hit(x: number, y: number, z: number, power = 1) { const jolt = 7 + power * 11; this.kickV.x += x * jolt; this.kickV.y += y * power * 8; this.kickV.z += z * jolt; if (power > 0.5) { this.wild = Math.max(this.wild, Math.min(0.75, power * 0.5)); this.wildT += 1.3 } this.look.flash = Math.max(this.look.flash, clamp(0.26 + power * 0.12, 0, 0.4)) }
   /** A somersault the way it is going. */
   flip() { const c = Math.cos(this.yaw), s = Math.sin(this.yaw), f = this.lastV.x * s + this.lastV.z * c, r = this.lastV.x * c - this.lastV.z * s; const l = Math.hypot(f, r); l > 1.5 ? this.spinAx.set(f / l, 0, -r / l) : this.spinAx.set(1, 0, 0); this.spin = Math.max(0, this.spin - 1); this.spinTo = this.spin = 1; }
   private clip(n: string) { return this.clips.get(n) ?? this.clips.get('idle')! }
@@ -138,9 +140,9 @@ export class Actor {
       const w = act === 'basic' ? (f.seq === 2 ? 10 : 9) : act === 'alt' ? 11 : act === 'q' ? 10 : 0, t = f.actT, low = f.stance === 'dead' ? -0.9 : f.stance === 'stun' ? -0.45 - 0.25 * Math.sin(this.loopT * 31) * Math.sin(this.loopT * 7) : 0
       const l = w ? (t < w ? t / w * 0.9 : Math.max(0, 2.4 - (t - w) * 0.16)) : act === 'e' ? 0.5 : act === 'r' ? (t < 16 ? t * 0.1 : 2.6) : 0, r = act === 'shift' ? 1.8 : act === 'r' ? (t < 16 ? 0.4 + t * 0.08 : 2.2) : act === 'e' ? (t < 14 ? 0.5 : 1.4) : w ? 0.35 : 0
       L.left = ease(this.warm.l, l + low, l > this.warm.l ? 40 : 7, dt); L.right = ease(this.warm.r, r + low, r > this.warm.r ? 26 : 5, dt); this.warm.l = L.left; this.warm.r = L.right }
-    this.look.flash = Math.max(0, this.look.flash - dt * 7); for (let k = 0; k < 3; k++) { const l = k === 2 ? this.lookH : k ? this.lookR : this.lookL, gl = k === 2 ? this.glow.hair : k ? this.glow.right : this.glow.left, h = k === 2 ? L.hair : k ? L.right : L.left, o = this.look; l.flash = o.flash; l.flashColor = o.flashColor; l.team = o.team; l.teamAmt = o.teamAmt * (k === 2 ? 1 : 0.3); l.mark = o.mark * (k === 2 ? 1 : 0.35); l.dissolve = o.dissolve; l.dissolveColor = o.dissolveColor; l.fade = o.fade; l.ink = o.ink; l.lift = o.lift; l.liftColor = o.liftColor; l.glow = o.glow * (gl + h + Math.sin(this.loopT * (k ? 2.6 : 1.9)) * 0.08) }
+    this.look.flash = Math.max(0, this.look.flash - dt * 11); for (let k = 0; k < 3; k++) { const l = k === 2 ? this.lookH : k ? this.lookR : this.lookL, gl = k === 2 ? this.glow.hair : k ? this.glow.right : this.glow.left, h = k === 2 ? L.hair : k ? L.right : L.left, o = this.look; l.flash = o.flash; l.flashColor = o.flashColor; l.team = o.team; l.teamAmt = o.teamAmt * (k === 2 ? 1 : 0.3); l.mark = o.mark * (k === 2 ? 1 : 0.35); l.dissolve = o.dissolve; l.dissolveColor = o.dissolveColor; l.fade = o.fade; l.ink = o.ink; l.lift = o.lift; l.liftColor = o.liftColor; l.glow = o.glow * (gl + h + Math.sin(this.loopT * (k ? 2.6 : 1.9)) * 0.08) }
     this.nextBlink -= dt; if (this.nextBlink < -0.16) this.nextBlink = 1.4 + Math.abs(Math.sin(this.loopT * 7.3)) * 3.4; const off = wrap(Math.atan2(f.aim.x, f.aim.z) - this.yaw), turned = Math.max(this.upper, 0.55); if (this.face) { this.face.scene = this.pose; this.face.sceneT = this.showT } this.face?.update(f, dt, this.aiming && !this.pose && Math.abs(off) < 2 ? off - this.aimX * turned : 0, this.aiming && !this.pose ? Math.asin(clamp(f.aim.y, -1, 1)) - this.aimY * turned : 0)
-    const shut = f.stance === 'dead' ? 1 : (this.face?.lids ?? 0) > 0.1 ? Math.max(this.face!.lids, this.nextBlink < 0 ? 1 : 0) : this.look.flash > 0.3 ? 0.8 : this.nextBlink < 0 ? Math.sin(clamp(-this.nextBlink / 0.16, 0, 1) * Math.PI) : REST[this.kind] ?? 0; this.lids.v = ease(this.lids.v, shut, 60, dt)
+    const shut = f.stance === 'dead' ? 1 : (this.face?.lids ?? 0) > 0.1 ? Math.max(this.face!.lids, this.nextBlink < 0 ? 1 : 0) : this.look.flash > 0.15 ? 0.8 : this.nextBlink < 0 ? Math.sin(clamp(-this.nextBlink / 0.16, 0, 1) * Math.PI) : REST[this.kind] ?? 0; this.lids.v = ease(this.lids.v, shut, 60, dt)
   }
   /** Has come to rest in death. */ private down = false
   private kindAt = 0

@@ -25,4 +25,14 @@ fx.sky = 'rain' | 'gust' | 'ash' | 'moon' | '' | null       // null: follows m.w
 
 Rules: blue is ours and red is theirs, for every ring on the ground. Glare steps back as the air fills (`crowd`), and fewer pieces are thrown. One frame of ink, only on the heaviest blows.
 
+An effect shows the fight, it never buries it. What keeps that so:
+- `veil` in `pool.ts`: whatever hangs between the lens and the hero it follows (`air.hero`), or whom he fights (`air.foe`, chosen by `Fight.rival`), thins out, and so does whatever comes near the lens.
+- Lamps have a ceiling, for one and for all together.
+- The glow bends as it adds up, and where it is broad the bright parts step back to their own colour (`render/engine.ts`): only a small heart burns white.
+- Ends are soft: trails start and stop as a point, turned shells fade toward their outline, smoke is a wash without a drawn edge.
+- A struck body flashes for two ticks, at most 0.4, in the colour of what struck it (`STRUCK` in `heroes/actor.ts`), and flinches.
+- Whoever dies in the air is seen to fall on; his column of light is faint for himself.
+
+Measured by `npm run build && GL=1 node tools/glare.mjs "map=hollow&q=high" 480x270 out/h_ "heap|sera-r"`: it plays every ult, skill, slam and storm, and heaps of them, and prints the share of near-white picture (at most 15%) and how much of hero and foe can still be made out, with a sheet of pictures for each.
+
 Look: `?scene=fx&what=rail&live`; all names are in `SHOWS` in `fx.scene.ts`. `what=brawl` is six at arm's length. Many at once: `GL=1 node tools/fx/sheet.mjs out.png rail:13,22 brawl:60`.

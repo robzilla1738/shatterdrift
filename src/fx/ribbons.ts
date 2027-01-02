@@ -74,14 +74,17 @@ const A = { x: 0, y: 0, z: 0 }, B = { x: 0, y: 0, z: 0 }, C = { x: 0, y: 0, z: 0
 export class Trail {
   on = false; private p = { x: 0, y: 0, z: 0 }; private w = 0; private tx = 0; private ty = 0; private tz = 0; private u = 0; private t = 0; private seed = 0; private n = 0
   constructor(private r: Ribbons) {}
-  stop() { this.on = false }
+  /** Lets go: the last piece runs out to a point. */
+  stop() { if (!this.on) return; this.on = false; if (this.n < 1 || this.w < 0.02) return; const l = Math.hypot(this.tx, this.ty, this.tz) || 1, k = Math.max(l, this.w * 1.1) / l, t = now(), x = this.tx * k, y = this.ty * k, z = this.tz * k; TIP.x = this.p.x + x; TIP.y = this.p.y + y; TIP.z = this.p.z + z; if (t - this.t < 0.2) this.r.piece(false, this.p, TIP, this.w, 0, x, y, z, x, y, z, this.u, this.u + l * k, this.t, t, this.life * 0.8, this.hue, this.look, this.seed, this.grow, this.flat, this.rise) }
+  private life = 0; private hue: Hue = 'dust'; private look: Look = 'dust'; private grow = 1; private flat = 0; private rise = 0; private run = 0
   to(p: V3, width: number, hue: Hue, look: Look, life: number, grow = 1, flat = 0, rise = 0) {
-    const t = now(); if (!this.on || t - this.t > 0.2) { this.on = true; this.p.x = p.x; this.p.y = p.y; this.p.z = p.z; this.w = 0; this.u = rnd() * 40; this.t = t; this.seed = rnd(); this.n = 0; return }
-    const x = p.x - this.p.x, y = p.y - this.p.y, z = p.z - this.p.z, l = Math.hypot(x, y, z); if (l < 0.04 && t - this.t < 0.08) return; if (l > 12) { this.on = false; return }
+    const t = now(); if (!this.on || t - this.t > 0.2) { this.on = true; this.p.x = p.x; this.p.y = p.y; this.p.z = p.z; this.w = 0; this.u = rnd() * 40; this.t = t; this.seed = rnd(); this.n = 0; this.run = 0; this.life = life; this.hue = hue; this.look = look; this.grow = grow; this.flat = flat; this.rise = rise; return }
+    const x = p.x - this.p.x, y = p.y - this.p.y, z = p.z - this.p.z, l = Math.hypot(x, y, z); if (l < 0.04 && t - this.t < 0.08) return; if (l > 12) { this.on = false; return } this.run += l; if (!flat) { const s = Math.min(1, this.run / (width * 2.2 + 0.01)); width *= s * (2 - s) } // it starts as a point
     // The way at the join is shared by both pieces, scaled to each one's length.
     const pl = Math.hypot(this.tx, this.ty, this.tz) || 1, k = this.n ? l / pl : 0, ax = this.n ? this.tx * k : x, ay = this.n ? this.ty * k : y, az = this.n ? this.tz * k : z
     this.r.piece(false, this.p, p, this.w, width, ax, ay, az, x, y, z, this.u, this.u + l, this.t, t, life, hue, look, this.seed, grow, flat, rise)
     this.p.x = p.x; this.p.y = p.y; this.p.z = p.z; this.w = width; this.tx = x; this.ty = y; this.tz = z; this.u += l; this.t = t; this.n++
   }
 }
+const TIP = { x: 0, y: 0, z: 0 }
 void step

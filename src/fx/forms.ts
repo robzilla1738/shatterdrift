@@ -13,7 +13,7 @@ export const frame = (d: V3, roll = 0, up?: V3) => { Z.set(d.x, d.y, d.z).normal
 const hues = (hue: N) => [0, 1, 2, 3].map((k) => varying(ink(hue, k)) as N)
 /** Sickles of stuff swept about a point: cuts, kicks, maul arcs, crescents that fly. */
 export class Blades {
-  b = new Batch(sheet(24, 3), 5, 180, 40, 11)
+  b = new Batch(sheet(48, 2), 5, 180, 40, 11)
   constructor() {
     const b = this.b, A = b.row(0), B = b.row(1), C = b.row(2), D = b.row(3), E = b.row(4), hue = D.x.mod(64), look = D.x.div(64).floor(), [h0, h1, h2, h3] = hues(hue), vq = varying(vec4(0)) as N, vs = varying(vec3(0)) as N
     // A centre born | B turn | C radius sweep thickness life | D hue+look seed cup grow | E drift xyz, wipe
@@ -40,7 +40,7 @@ export const SHELL = { spiral: 0, crown: 1, flame: 2, skirt: 3, dome: 4, orb: 5,
 export type ShellKind = keyof typeof SHELL
 /** Turned surfaces: whirlwinds, splashes, flames, domes, orbs, rising columns. */
 export class Shells {
-  b = new Batch(sheet(32, 9), 6, 130, 44, 7)
+  b = new Batch(sheet(48, 7), 6, 130, 44, 7)
   constructor() {
     const b = this.b, A = b.row(0), B = b.row(1), C = b.row(2), D = b.row(3), E = b.row(4), hue = D.x.mod(64), kind = D.x.div(64).floor(), [h0, h1, h2, h3] = hues(hue), vq = varying(vec4(0)) as N, vs = varying(vec4(0)) as N, vf = varying(float(0)) as N, vp = varying(vec3(0)) as N, is = (k: ShellKind, o: N = kind): N => o.sub(SHELL[k]).abs().lessThan(0.5)
     // A base born | B axis life | C low radius, high radius, height, turns a second | D hue+kind seed grow power | E drift xyz, rush (height gained as it runs)
@@ -58,8 +58,8 @@ export class Shells {
       If(is('spiral', id), () => {
         const climb = y.mul(H).mul(0.115), lane = (n: number, lean: number, sp: number, sd: N): N => noise(vec2(x.mul(n).add(y.mul(lean)).sub(t.mul(sp)).div(4), climb.mul(0.45).sub(t.mul(0.12)).add(sd))), a = lane(4, 2.1, 1.1, s), b = lane(4, 2.9, 1.6, s.add(0.37)), w = fract(x.mul(3).add(y.mul(2.3)).sub(t.mul(1.25)).add(a.g.sub(0.5).mul(0.35))).sub(0.5).abs().mul(2)
         const wide = smoothstep(0, 0.16, y).mul(smoothstep(1, 0.45, y)).mul(0.55).add(0.06), e = float(1).sub(w.div(wide)).add(b.b.sub(0.5).mul(0.8)), fine = aa(float(1).sub(abs(fract(x.mul(7).add(y.mul(5.1)).sub(t.mul(1.9)).add(b.g.mul(0.5))).sub(0.5)).mul(2)).add(a.b.mul(0.3)), 1.04, 2)
-        const m1 = aa(e, 0.05, 1.5), core = aa(e, 0.62, 2), rim = pow(f.oneMinus(), 2), top = smoothstep(1, 0.55, y).mul(smoothstep(0, 0.05, y)), veil = top.mul(a.a.mul(0.1).add(0.02)).add(rim.mul(0.07).mul(top))
-        o.assign(lay(mix(mix(mix(h2, h1, 0.55), h1, e.clamp(0, 1)), h0.mul(0.85), max(core.mul(0.9), fine.mul(0.5))), max(m1.mul(0.66), fine.mul(0.4)).mul(top).add(veil).clamp(0, 1).mul(ends).mul(pw), 0.85))
+        const edge = smoothstep(0.02, 0.5, f), m1 = smoothstep(0.02, 0.5, e).mul(smoothstep(0.24, 0.62, a.a.add(e.mul(0.35)))), core = smoothstep(0.5, 1.15, e), top = smoothstep(1, 0.5, y).mul(smoothstep(0, 0.14, y)), veil = top.mul(a.a.mul(0.08).add(0.02)), front = mix(1, 0.6, smoothstep(-0.1, 0.25, vf)) // brush strokes that swell and run dry; the turned edge melts away, and the near side is thinner than the far one
+        o.assign(lay(mix(mix(mix(h2, h1, 0.55), h1, e.clamp(0, 1)), h0.mul(0.8), max(core.mul(0.75), fine.mul(0.4))), max(m1.mul(0.72), fine.mul(0.34)).mul(top).add(veil).clamp(0, 1).mul(edge).mul(front).mul(ends).mul(pw), 0.8))
       }).ElseIf(is('crown', id), () => { // a sheet of water flung up: torn, foaming lip
         const n = noise(vec2(around.mul(1), y.mul(0.14).sub(t.mul(0.35)).add(s))), lip = n.b.mul(0.55).add(noise(vec2(around.mul(3), s.add(y.mul(0.05)))).g.mul(0.5)).toVar(), e = lip.add(0.28).sub(k.mul(0.9)).sub(y.mul(0.78)).toVar(); o.assign(water(y.mul(H).mul(1.4), float(1).sub(e.mul(2.6)).clamp(0, 1.2), k.mul(0.5), s.add(around.mul(0.9)), t, h0, h1, h2)); o.mulAssign(smoothstep(0, 0.1, y))
       }).ElseIf(is('flame', id), () => { const tall = float(1).sub(y), n = noise(vec2(around, y.mul(0.2).sub(t.mul(0.9)).add(s))), n2 = noise(vec2(around.mul(2), y.mul(0.4).sub(t.mul(1.6)).add(s.mul(3)))), e = tall.mul(1.15).sub(0.3).add(n.b.sub(0.5).mul(1.1)).add(n2.a.sub(0.5).mul(0.5)).sub(k.mul(1.25)).toVar(); o.assign(lay(bands(e, h2, h1, h0, float(0.17), float(0.72)), aa(e, 0.05).mul(smoothstep(0, 0.05, y)), 0.85).mul(pw))
@@ -72,7 +72,7 @@ export class Shells {
         o.assign(lay(c, mix(float(0.55), float(0.96), max(aa(rim, 0.6), sw.mul(0.7))).mul(pw), 0.9))
       }).ElseIf(is('comet', id), () => { const n = noise(vec2(around.mul(1), y.mul(0.3).sub(t.mul(1.6)).add(s))), n2 = noise(vec2(around.mul(2), y.mul(0.6).sub(t.mul(2.7)).add(s))), e = float(1).sub(y).mul(0.95).add(n.b.sub(0.5).mul(0.9)).add(n2.g.sub(0.5).mul(0.5)).sub(k.mul(0.2)).toVar(); o.assign(lay(bands(e, h2, h1, h0, float(0.2), float(0.8)), aa(e, 0.1).mul(mix(1, 0.75, f)), 0.8).mul(pw))
       }).ElseIf(is('pillar', id), () => { // light standing up, eaten from below
-        const n = noise(vec2(x.mul(2), y.mul(H).mul(0.02).sub(t.mul(0.55)).add(s))), n2 = noise(vec2(x.mul(5), y.mul(H).mul(0.05).sub(t.mul(1.3)).add(s))), e = f.mul(1.15).add(n.b.sub(0.5).mul(0.8)).add(n2.g.sub(0.5).mul(0.4)).sub(k.mul(k).mul(1.5)).sub(y.mul(0.5)).toVar(); o.assign(lay(mix(mix(h1.mul(0.7), h1, aa(e, 0.35)), h0, aa(e, 0.72)), aa(e, 0.14).mul(0.8).add(f.mul(0.14).mul(k.oneMinus())).mul(smoothstep(1, 0.7, y)), 0.45).mul(pw).mul(smoothstep(2.5, 13, length(cameraPosition.xz.sub(vp.xz))).mul(0.9).add(0.1))) // never a wall of light before the lens
+        const n = noise(vec2(x.mul(2), y.mul(H).mul(0.02).sub(t.mul(0.55)).add(s))), n2 = noise(vec2(x.mul(5), y.mul(H).mul(0.05).sub(t.mul(1.3)).add(s))), e = f.mul(1.15).add(n.b.sub(0.5).mul(0.8)).add(n2.g.sub(0.5).mul(0.4)).sub(k.mul(k).mul(1.5)).sub(y.mul(0.5)).toVar(); o.assign(lay(mix(mix(h1.mul(0.6), h1, smoothstep(0.2, 0.6, e)), h0.mul(0.8), smoothstep(0.78, 1.3, e).mul(0.7)), smoothstep(0.05, 0.75, e).mul(0.62).mul(smoothstep(0, 0.5, f)).mul(smoothstep(1, 0.55, y)).mul(smoothstep(0, 0.07, y)), 0.5).mul(pw).mul(smoothstep(2.5, 13, length(cameraPosition.xz.sub(vp.xz))).mul(0.9).add(0.1))) // never a wall of light before the lens
       }).Else(() => { // ring: a low wall of moving air
         const e = float(1).sub(y.mul(2).sub(1).abs()); void e; o.assign(wind(x.mul(R.mul(6.28)), y.mul(2).sub(1), k, s, t, h0, h1, h2).mul(smoothstep(0, 0.02, x).mul(smoothstep(1, 0.98, x)).max(0.7)).mul(pw))
       })
@@ -104,7 +104,7 @@ export class Floors {
     const frag = Fn(() => {
       const q = vq.xy, k = vq.z, s = vq.w, R = vs.y, pw = vs.z, t = clock, r = length(q).toVar(), a = atan(q.y, q.x).div(6.28318).add(0.5).toVar(), o = vec4(0).toVar(), n = noise(q.mul(R).mul(0.045).add(vec2(s, s.mul(3.1)))).toVar(), out = k.oneMinus().pow(2.6).oneMinus().toVar(), m = R.mul(r.oneMinus()).toVar() // metres in from the rim
       const sharp = smoothstep(1, 0.96, r)
-      If(is('shock'), () => { const e = float(1).sub(abs(r.sub(out.mul(0.94))).div(k.oneMinus().mul(0.16).add(0.012))).add(n.b.sub(0.5).mul(0.7)).toVar(); o.assign(lay(mix(mix(h1.mul(0.9), h1, aa(e, 0.3)), h0, aa(e, 0.6)), aa(e, 0.06).mul(k.oneMinus().pow(0.7)), 0.7))
+      If(is('shock'), () => { const e = float(1).sub(abs(r.sub(out.mul(0.8).add(0.13))).div(k.oneMinus().mul(min(float(0.11), float(0.7).div(R))).add(0.012))).add(n.b.sub(0.5).mul(0.7)).toVar(); o.assign(lay(mix(mix(h1.mul(0.8), h1, aa(e, 0.3)), h0.mul(0.85), aa(e, 0.78)), aa(e, 0.06).mul(k.oneMinus().pow(0.7)).mul(smoothstep(0, 0.1, k)), 0.7)) // a ring from the first moment, never a burning disc
       }).ElseIf(is('cracks'), () => { // a broken star: main rifts fork as they run
         const px = length(vec2(length(dFdx(q)), length(dFdy(q)))).mul(R).mul(0.6).add(0.003).toVar(), ae = (x: N, at: N | number): N => smoothstep(float(at).sub(px), float(at).add(px), x), ang = a.mul(9).add(n.g.sub(0.5).mul(1.5)).toVar(), i = floor(ang), h = fract(sin(i.mul(12.99).add(s.mul(78.2))).mul(43758.5)), w = abs(fract(ang).sub(0.5).sub(h.sub(0.5).mul(0.5))).mul(r).mul(R).mul(0.7), run = h.mul(0.5).add(0.5), open = smoothstep(0, 0.12, k), wide = run.mul(open).sub(r).max(0).mul(R).mul(0.085), b2 = abs(n.a.sub(0.5)).mul(R).mul(0.45), fork = run.mul(0.62).sub(r).max(0).mul(0.06).mul(R), e = max(wide.sub(w), fork.sub(b2).mul(0.7)).toVar(), on = ae(e, 0), glow = smoothstep(0.55, 0.05, k).mul(pw), hot = ae(e, wide.mul(0.45).add(0.012)), fade = smoothstep(1, 0.75, k)
         o.assign(lay(mix(vec3(0.018, 0.014, 0.012).add(h2.mul(glow)), mix(h1, h0, ae(e, wide.mul(0.7).add(0.03))), hot.mul(glow).clamp(0, 1)), on.mul(fade).mul(0.92), 1)); o.rgb.addAssign(h3.mul(smoothstep(-0.35, 0, e)).mul(on.oneMinus()).mul(glow).mul(0.3).mul(r.oneMinus().max(0).pow(2)))

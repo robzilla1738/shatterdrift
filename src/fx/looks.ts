@@ -35,7 +35,7 @@ export const streak = Fn(([u, v, k, s, t, h, m, d, g]: N) => {
 /** Dust and smoke drawn in the day's light, or a dull glow. */
 export const dust = Fn(([u, v, k, s, t, h, m, d]: N) => {
   const n1 = noise(vec2(u.mul(0.1).sub(t.mul(0.12)), v.mul(0.16).add(s))).toVar(), n2 = noise(vec2(u.mul(0.27).sub(t.mul(0.2)), v.mul(0.3).add(s.mul(2.9)))).toVar(), e = float(1).sub(v.mul(v)).mul(0.9).add(n1.b.sub(0.5).mul(0.9)).add(n2.g.sub(0.5).mul(0.45)).sub(k.mul(1.2)).sub(0.1).toVar(), up = v.mul(0.34).add(n2.b.mul(0.8)).add(0.12)
-  return lay(mix(mix(d, m, aa(up, 0.34, 2)), h, aa(up, 0.66, 2)).mul(daylight(up)).mul(2), aa(e, 0.05, 2).mul(smoothstep(0, 0.35, e).mul(0.5).add(0.32)), 1)
+  return lay(mix(mix(d, m, smoothstep(0.12, 0.5, up)), h, smoothstep(0.44, 0.92, up)).mul(daylight(up)).mul(2), smoothstep(0, 0.62, e).mul(0.66), 1)
 }) as N
 /** Steel and bare force: a clean bright sickle with brush hairs at the back. */
 export const edge = Fn(([u, v, k, s, t, h, m, d]: N) => {

@@ -50,11 +50,14 @@ export const lay = (rgb: N, a: N, solid: N | number = 1): N => { const m = max(r
 export const daylight = (up: N): N => air.skyColor.mul(0.27).add(air.groundColor.mul(0.08)).add(air.sunColor.mul(0.13).mul(smoothstep(0.42, 0.5, up)))
 export const noise = (uv: N): N => texture(air.noise, uv).level(0)
 export const aa = (v: N, at: N | number, soft: N | number = 1): N => { const w = fwidth(v).mul(soft).max(0.002); return smoothstep(float(at).sub(w), float(at).add(w), v) }
-/** What hangs in the air between the lens and the hero it follows thins to a veil, so no storm of your own ever hides you or what you are fighting. */
-const veil = () => { const h = air.hero as N, s = h.xyz.sub(cameraPosition), q = (positionWorld as N).sub(cameraPosition), l = length(s).max(0.1).toVar(), t = q.dot(s).div(l.mul(l)).toVar(), off = length(q.sub(s.mul(t))), r = h.w.mul(2.1) as N; return mix(float(1), max(smoothstep(r.mul(0.5), r, off).mul(0.75), smoothstep(0.84, 1, t)).mul(0.84).add(0.16), smoothstep(0, 0.2, h.w)).mul(mix(1, smoothstep(0.4, 2.6, length(q)).mul(0.8).add(0.2), smoothstep(0, 0.2, h.w))) as N }
+/** What hangs in the air between the lens and the hero it follows, or whom he fights, thins to a veil; and so does whatever comes near the lens itself. No storm ever hides the two of you. */
+const veil = (least: number) => {
+  const q = (positionWorld as N).sub(cameraPosition).toVar(), way = (h: N, wide: number): N => { const s = h.xyz.sub(cameraPosition), l2 = max(dot(s, s), 0.01), t = q.dot(s).div(l2).toVar(), off = length(q.sub(s.mul(t))), r = h.w.mul(wide); return mix(float(1), max(smoothstep(r.mul(0.35), r, off), smoothstep(0.86, 1.0, t)).mul(1 - least).add(least), smoothstep(0, 0.2, h.w)) }
+  return way(air.hero as N, 2.2).mul(way(air.foe as N, 1.9)).mul(mix(1, smoothstep(0.5, 5, length(q)).mul(0.82).add(0.18), smoothstep(0, 0.2, (air.hero as N).w))) as N
+}
 /** The one see-through material: rgb already multiplied by cover. */
 export function glass(name: string, pos: N, frag: N, side: THREE.Side = THREE.DoubleSide) {
-  const m = new THREE.MeshBasicNodeMaterial({ side, transparent: true, depthWrite: false, fog: false }); m.name = 'fx ' + name; m.positionNode = pos; m.fragmentNode = name === 'shells' || name === 'blades' ? frag.mul(veil()) : frag
+  const m = new THREE.MeshBasicNodeMaterial({ side, transparent: true, depthWrite: false, fog: false }); m.name = 'fx ' + name; m.positionNode = pos; m.fragmentNode = name === 'floors' ? frag : frag.mul(veil(name === 'shells' ? 0.14 : name === 'bits' ? 0.16 : 0.3))
   m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation; m.blendSrc = m.blendSrcAlpha = THREE.OneFactor; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; return m
 }
 

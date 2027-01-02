@@ -31,11 +31,13 @@ export class Bits {
       return select(D.z.greaterThan(1e-4), p.add(drawn), p.add(lying))
     })() as N
     const frag = Fn(() => {
-      const c = vm.x.add(0.5).floor(), cell = vec2(c.mod(4), c.div(4).floor()), flick = noise(vec2(vu.y.mul(0.2).sub(clock.mul(0.9)), vk.y.mul(5.1))).b.sub(0.5).mul(vu.y).mul(vm.x.sub(3).abs().lessThan(0.5).select(0.75, 0)), f = texture(atlas(), vec2(vu.x.add(flick), vu.y).clamp(0, 1).mul(0.985).add(0.0075).add(cell).div(4)).toVar(), flag0 = vm.y.add(0.5).floor(), lit = flag0.mod(2), solid = flag0.div(2).floor().div(8)
+      const c = vm.x.add(0.5).floor(), cell = vec2(c.mod(4), c.div(4).floor()), flick = noise(vec2(vu.y.mul(0.2).sub(clock.mul(0.9)), vk.y.mul(5.1))).b.sub(0.5).mul(vu.y).mul(vm.x.sub(3).abs().lessThan(0.5).select(0.75, 0)), f = texture(atlas(), vec2(vu.x.add(flick), vu.y).clamp(0, 1).mul(0.985).add(0.0075).add(cell).div(4)).toVar(), flag0 = vm.y.add(0.5).floor(), lit = flag0.mod(2), solid = flag0.div(2).floor().div(8), soft = lit.mul(vm.x.sub(2).abs().lessThan(0.5).select(1, 0))
       const thread = vm.x.sub(4.5).abs().lessThan(0.9).select(1, 0), small = max(smoothstep(0.035, 0.11, fwidth(vu.y)), thread), kk = vk.x, n = noise(vu.mul(0.16).add(vec2(vk.y, vk.y.mul(7.3)))).toVar(), gone = smoothstep(vk.z, 1, kk).toVar(), tear = gone.mul(1.06), v = f.r.sub(tear.mul(mix(n.a.mul(0.85).add(0.28), float(0.9), small))).sub(lit.max(vm.x.sub(3).abs().lessThan(0.5).select(0.7, 0)).mul(n.b.mul(0.85).sub(0.18).max(0))).toVar(), a = aa(v, 0.035).toVar()
       const glow = bands(v.div(mix(float(1), float(0.45), gone)), mix(h2, h1, small), h1, h0, float(0.16), float(0.52)), up = f.g.add(n.b.sub(0.5).mul(0.25)), day = mix(mix(h2, h1, aa(up, 0.36, 2)), h0, aa(up, 0.64, 2)).mul(daylight(up)).mul(2.1)
-      const rgb = mix(glow, day, lit), halo = h3.mul(f.r.sub(0.02).max(0).pow(1.5)).mul(gone.oneMinus()).mul(0.28).mul(lit.oneMinus()).mul(solid.oneMinus()), body = lay(rgb, a.mul(vk.w).mul(vm.z).mul(mix(float(1), solid.mul(smoothstep(0, 0.45, v).mul(0.5).add(0.5)), lit)), mix(solid, float(1), lit))
-      return vec4(body.rgb.add(halo.mul(vk.w).mul(a.oneMinus())), body.a)
+      const rgb = mix(glow, day, lit), halo = h3.mul(f.r.sub(0.02).max(0).pow(1.5)).mul(gone.oneMinus()).mul(0.28).mul(lit.oneMinus()).mul(solid.oneMinus()), body = lay(rgb, a.mul(vk.w).mul(vm.z).mul(mix(float(1), solid.mul(smoothstep(0, 0.45, v).mul(0.5).add(0.5)), lit)), mix(solid, float(1), lit)).toVar()
+      // Smoke is a wash, not a shape: one tone runs into the next, the rim is lost, and it curls and thins from within.
+      const curl = noise(vu.sub(0.5).mul(0.3).add(n.rg.sub(0.5).mul(0.07)).add(vec2(vk.y.mul(3.1), vk.y.add(kk.mul(0.05))))), haze = f.r.mul(1.16).sub(mix(curl.b, curl.g, 0.4).mul(mix(0.5, 1.12, kk))).sub(kk.mul(kk).mul(0.35)), veil = smoothstep(0.02, 0.72, haze).mul(solid).mul(smoothstep(1, 0.55, kk)), light = f.g.add(curl.a.sub(0.5).mul(0.55)), wash = mix(mix(h2, h1, smoothstep(0.18, 0.56, light)), h0, smoothstep(0.5, 0.95, light)).mul(daylight(light)).mul(2.1), smoke = lay(wash, veil.mul(vk.w).mul(vm.z), 1)
+      body.assign(mix(body, smoke, soft)); return vec4(body.rgb.add(halo.mul(vk.w).mul(a.oneMinus())), body.a)
     })() as N
     b.mesh.material = glass('bits', pos, frag); b.mesh.renderOrder = 14
   }

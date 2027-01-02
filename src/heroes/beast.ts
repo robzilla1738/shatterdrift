@@ -62,7 +62,7 @@ export class Beast extends Actor {
     else if (e.k === 'step') { const half = Math.round(this.ph * 2) / 2; this.ph += wrap((half - this.ph) * 6.2832) / 6.2832 * 0.35; this.bobV -= this.b === 'titan' ? 0.9 : 0.5 }
     else if (e.k === 'land') this.bobV -= 1.6
   }
-  override hit(x: number, y: number, z: number, power = 1) { const k = this.b === 'titan' ? 0.35 : 1; this.rockV.x += x * power * 9 * k; this.rockV.y += y * power * 4 * k; this.rockV.z += z * power * 9 * k; this.look.flash = Math.max(this.look.flash, clamp(0.3 + power * 0.35, 0, 0.8)); this.burn = Math.max(this.burn, power) }
+  override hit(x: number, y: number, z: number, power = 1) { const k = this.b === 'titan' ? 0.35 : 1; this.rockV.x += x * power * 9 * k; this.rockV.y += y * power * 4 * k; this.rockV.z += z * power * 9 * k; this.look.flash = Math.max(this.look.flash, clamp(0.2 + power * 0.12, 0, 0.36)); this.burn = Math.max(this.burn, power) }
   override flip() {}
   private go(m: string, t: number) { if (this.mode === m) return; this.mode = m; this.at = 0; this.old.set(this.now); this.mixT = 0; this.mixLen = t }
   private play(o: Float32Array, name: string, t: number, loop: boolean) { const c = this.anim.get(name) ?? this.anim.get('idle'); if (!c) { o.set(this.rest); return 0 } take(o, c, t, loop); return c.dur }
@@ -103,7 +103,7 @@ export class Beast extends Actor {
       // waking: only the joints glimmer while it heaves itself out; then the eyes open, all at once. Dying: it gutters like a lamp in the wind
       want = (dead ? gutter : this.mode === 'wake' ? step(0, 0.6, at) * 0.3 + step(lit, lit + 0.14, at) * (0.9 + 1.5 * step(lit + 1.3, lit + 0.3, at)) : 1) + pre * 1.6 + (big ? (1 - clamp(f.hp / Math.max(f.hpMax, 1), 0, 1)) * 0.5 : 0); this.burn = ease(this.burn, 0, 4, dt); this.shown = ease(this.shown, want, 9, dt)
     G.flash = L.flash; G.flashColor = L.flashColor; G.team = L.team; G.teamAmt = L.teamAmt * 0.6; G.mark = L.mark * 0.7; G.dissolve = L.dissolve; G.dissolveColor = L.dissolveColor; G.fade = L.fade; G.ink = L.ink; G.lift = L.lift * 0.4; G.liftColor = L.liftColor; G.glow = L.glow * this.glow.right * (this.shown + this.burn) * (1 + 0.14 * Math.sin(this.tt * (big ? 1.6 : 2.6)) + 0.05 * Math.sin(this.tt * 11))
-    L.flash = Math.max(0, L.flash - dt * 7)
+    L.flash = Math.max(0, L.flash - dt * 11)
     const grab = (o: THREE.Vector3, n: string) => { o.setFromMatrixPosition(this.nodes[this.ix[n]].matrixWorld) }; grab(this.hand.left, 'hand_l'); grab(this.hand.right, 'hand_r'); grab(this.chest, 'heart'); grab(this.head, 'head')
   }
   /** Turns one slab about the body's own up, side and front (every slab is square to the body at rest). */

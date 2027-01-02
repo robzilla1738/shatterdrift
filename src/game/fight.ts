@@ -55,11 +55,19 @@ export class Fight {
     this.view.step(dt * feel.pace, this.before, this.after); feel.frame(m, dt)
     this.look(dt); const d = dt * feel.pace, w = this.eyes.who, q = this.view.f[w]?.p; this.mark.frame(dt, this.eyes, w === m.you && f.stance !== 'dead')
     if (q && m.f[w].stance !== 'dead' && !this.still) { const b = BODY[m.f[w].kind]; air.hero.value.set(q.x, q.y + b.h * 0.55, q.z, b.h * 0.62) } else air.hero.value.w = 0
+    this.rival(q && air.hero.value.w ? q : null, dt)
     T.cast.frame(m, this.view, d, cam, this.seen); this.world.view.update(m.t, d * m.pace, cam.position, m, cam); T.fx.frame(m, this.view, d, cam, T.cast.men)
     const E = this.ear; E.p.x = cam.position.x; E.p.y = cam.position.y; E.p.z = cam.position.z; E.d.x = arm.dir.x; E.d.y = arm.dir.y; E.d.z = arm.dir.z; T.sound.hear(m, E, dt); T.sound.mix.pace = m.pace * feel.pace
     // one body a frame is asked for: is it in plain sight?
     const n = m.f.length, i = (this.turn = (this.turn + 1) % n), o = m.f[i]; W.set(o.p.x, o.p.y + BODY[o.kind].h * 0.8, o.p.z); this.seen[i] = o.stance !== 'dead' && m.g.open(cam.position, W) ? 1 : 0
     this.spread = Math.max(0, this.spread - dt * 3); this.fps += (1 / Math.max(dt, 1e-3) - this.fps) * 0.05; const H = this.hudV; H.yaw = input.yaw; H.fov = cam.fov; H.fps = this.fps; H.spread = clamp(Math.hypot(f.v.x, f.v.z) / 30 + this.spread * 0.5 + (f.grounded ? 0 : 0.15), 0, 1); T.ui.hud(m, H, dt); this.school?.frame(dt, m)
+  }
+  private foeAt = -1
+  /** Whoever you fight: the foe nearest the middle of the view. Effects thin before him as they do before you. */
+  private rival(q: V3 | null, dt: number) {
+    const m = this.m, d = this.T.arm.dir, c = this.T.cam.position, H = air.foe.value as THREE.Vector4, me = m.f[this.eyes.who]; let best = -1, top = 0.8
+    if (q) for (let i = 0; i < m.f.length; i++) { const o = m.f[i], p = this.view.f[i]?.p; if (!p || o.team === me.team || o.stance === 'dead' || (o.team > 1 && o.act === '')) continue; const x = p.x - c.x, y = p.y + 1 - c.y, z = p.z - c.z, l = Math.hypot(x, y, z) || 1, v = (x * d.x + y * d.y + z * d.z) / l - Math.hypot(p.x - q.x, p.z - q.z) * 0.008 + (i === this.foeAt ? 0.03 : 0); if (v > top) { top = v; best = i } }
+    this.foeAt = best; const p = this.view.f[best]?.p; if (!p) { H.w = Math.max(0, H.w - dt * 4); return } const b = BODY[m.f[best].kind], w = b.h * 0.62; H.set(p.x, p.y + b.h * 0.55, p.z, Math.min(w, H.w + dt * 6))
   }
   private aid(dt: number, bot: boolean) {
     const I = this.T.input, m = this.m, f = m.f[m.you]
@@ -70,7 +78,7 @@ export class Fight {
   private look(dt: number) {
     const { arm, cam } = this.T; if (this.still) { const s = this.still; cam.position.set(s[0], s[1], s[2]); cam.lookAt(s[3], s[4], s[5]); cam.updateMatrixWorld(); cam.getWorldDirection(arm.dir); return } this.eyes.frame(dt, this.view, this.over)
   }
-  dispose() { this.school?.dispose(); this.mark.dispose(); air.hero.value.w = 0 }
+  dispose() { this.school?.dispose(); this.mark.dispose(); air.hero.value.w = air.foe.value.w = 0 }
   get hero() { return this.m.f[this.m.you].kind as Hero }
 }
 export type { Match }
