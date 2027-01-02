@@ -1,6 +1,6 @@
 // Wren, the Titanwright. Everything she makes can be used again: a pillar is a lift, a launcher and a wall; a boulder is struck onward by anything she owns; ice carries her and holds them.
 import { B, TICK, type Pad } from '../core/types'
-import { type Body, type Sim, hero, living, mid, pose, refresh, tell } from './core'
+import { type Body, type Sim, hero, living, mid, pose, hoist, refresh, tell } from './core'
 import { cleave, strike, target, type Hit } from './blows'
 import { boulderNear, BLOW, drive, lay, lean, toss } from './things'
 import { touch } from './ground'
@@ -65,7 +65,7 @@ function raise(m: Sim, f: Body, p: Pad) {
   let who = f; if (low) { set(A, f.p.x + f.dir.x * 3.2, f.p.y, f.p.z + f.dir.z * 3.2) } else if (o && m.g.below(T, o.p.x, o.p.y, o.p.z, 1, 4)) { who = o; set(A, o.p.x + clamp(o.v.x, -14, 14) * 0.1, o.p.y, o.p.z + clamp(o.v.z, -14, 14) * 0.1) } else put(A, f.p)
   if (who !== f || low || f.grounded || m.g.below(T, A.x, A.y, A.z, 1, 2.4)) { if (m.g.below(T, A.x, A.y, A.z, 1.4, 5)) { level(E, f.dir); fire(m, f, T.p, E, 2); lay(m, f, 'pillar', T.p, 0.95, E, 6, 1); return } if (low) return }
   // Nothing underfoot: a slab bursts under her boots and is gone, but it is enough.
-  f.v.x = f.v.x * 0.9 + p.go.x * 5; f.v.z = f.v.z * 0.9 + p.go.z * 5; f.v.y = 15.5; f.flying = false; f.cut = true; f.jumpT = 0; refresh(f); pose(f, 'air'); fire(m, f, f.p, set(E, 0, 1, 0), 1); tell(m, { k: 'geyser', who: f.id, p: own(f.p), mag: 15.5, other: f.id }); strikeBelow(m, f)
+  const k = f.flying ? 1 : hoist(f); f.v.x = f.v.x * 0.9 + p.go.x * 5; f.v.z = f.v.z * 0.9 + p.go.z * 5; f.v.y = 15.5 * k; f.flying = false; f.cut = true; f.jumpT = 0; if (k > 0.5) refresh(f); pose(f, 'air'); fire(m, f, f.p, set(E, 0, 1, 0), 1); tell(m, { k: 'geyser', who: f.id, p: own(f.p), mag: 15.5, other: f.id }); strikeBelow(m, f)
 }
 function strikeBelow(m: Sim, f: Body) { set(A, f.p.x, f.p.y - 0.6, f.p.z); cleave(m, f, A, f.dir, 1.8, -1.1, BLOW(7, 11, 2.5, set(D, f.dir.x * 0.2, -1, f.dir.z * 0.2), 'e', 'stone', { spike: true })) }
 /** Rides ice where she looks, sweeping legs; jump flies off it with all its speed. */
