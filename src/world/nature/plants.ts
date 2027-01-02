@@ -84,12 +84,17 @@ const far = uniform(60) as N
 function flowers() {
   if (flowerMat) return flowerMat; const m = (flowerMat = new LeafMaterial({ side: THREE.DoubleSide, roughness: 0.7 })); m.name = 'flowers'; const c = varying(attribute('color', 'vec3')) as N, e = varying(ex) as N, t = varying(copy.rand) as N
   m.positionNode = livePlace(far, 0.9); m.normalNode = worldNormal(normalize(varying(placeDir(normalGeometry)))); const k = mix(c, c.mul(vec3(1.18, 0.9, 1.05)), fract(t.x.mul(7.7)).mul(0.6)).mul(t.x.mul(0.3).add(0.85)).mul(smoothstep(-0.25, 0.35, e.x).mul(0.5).add(0.5)).toVar()
-  m.colorNode = k; m.through = k.mul(e.z).mul(1.1); m.wrap = 0.8; m.emissiveNode = c.mul(e.w).mul(pal.glow).mul(sin(air.time.mul(1.3).add(t.x.mul(40))).mul(0.18).add(0.9)); return m
+  m.colorNode = k; m.through = k.mul(e.z).mul(1.1); m.wrap = 0.8; m.emissiveNode = c.mul(e.w).mul(pal.glow).mul(sin(air.time.mul(1.3).add(t.x.mul(40))).mul(0.18).add(0.9)); m.maskNode = clearWay().greaterThan(0); m.maskShadowNode = T.bool(true) as N; return m
 }
 /** Cards cut from the leaf sheet. Cut-out keeps its thickness far off by lowering the bar. */
 export const sheetCut = (a: N) => a.sub(smoothstep(6, 90, length(cameraPosition.sub(positionWorld))).mul(-0.22).add(0.42))
-/** Leaves between you and the fight melt into fine grain, so a wood never hides your own hero; at the sides of the picture they stay, as a frame. Above 0 is kept. */
-export const clearView = (from: number, to: number) => { const d = length(cameraPosition.sub(positionWorld)) as N, grain = T.interleavedGradientNoise((T.screenCoordinate as N).xy) as N, o = (T.screenUV as N).sub(0.5).abs(), side = smoothstep(0.2, 0.42, o.x.max(o.y.sub(0.1))); return smoothstep(from, to, d).max(side.mul(smoothstep(from * 0.35, from * 0.8, d))).sub(grain.mul(0.98).add(0.01)) as N }
+const grain = () => (T.interleavedGradientNoise((T.screenCoordinate as N).xy) as N).mul(0.98).add(0.01) as N
+/** A clear way from the lens to the body it follows: whatever grows across it melts into fine grain. 1 is kept whole. */
+const wayTo = () => { const h = air.hero as N, s = h.xyz.sub(cameraPosition), q = positionWorld.sub(cameraPosition) as N, t = q.dot(s).div(s.dot(s).max(0.01)) as N, off = length(q.sub(s.mul(t))) as N, r = h.w.mul(t.mul(0.5).add(0.5)) as N; return smoothstep(r.mul(0.62), r.add(0.001), off).max(smoothstep(0.86, 0.98, t)) as N }
+/** Leaves between you and the fight melt, so a wood never hides your own hero; at the sides of the picture they stay, as a frame. Above 0 is kept. */
+export const clearView = (from: number, to: number) => { const d = length(cameraPosition.sub(positionWorld)) as N, o = (T.screenUV as N).sub(0.5).abs(), side = smoothstep(0.2, 0.42, o.x.max(o.y.sub(0.1))); return smoothstep(from, to, d).max(side.mul(smoothstep(from * 0.35, from * 0.8, d))).min(wayTo()).sub(grain()) as N }
+/** The same for bark and blossom, which melt only across that way. */
+export const clearWay = () => wayTo().sub(grain()) as N
 function sheet() {
   if (sheetMat) return sheetMat; const m = (sheetMat = new LeafMaterial({ side: THREE.DoubleSide, roughness: 0.62 })), s = (texture(maps.leaf, uv()) as N).toVar(), e = varying(ex) as N, t = varying(copy.rand) as N; m.name = 'sheet'
   m.positionNode = livePlace(far, 0.6); m.normalNode = worldNormal(normalize(varying(placeDir(normalGeometry)))); m.maskNode = sheetCut(s.a).greaterThan(0).and(clearView(1.2, 2.8).greaterThan(0)); m.maskShadowNode = (texture(maps.leaf, uv()) as N).a.greaterThan(0.35)

@@ -40,6 +40,7 @@ export const air = {
   /** A second bright thing in the world (the star in the hands): place, and colour times power. */
   starPos: v3(0, 1e5, 0), starColor: c(0x000000),
   noise: makeNoise(),
+  /** The body the eye follows: the heart of it, and how wide a way is kept clear to it (0 = none). */ hero: uniform(new THREE.Vector4(0, -1e4, 0, 0)).setGroup(renderGroup) as N,
   /** Bodies that press the grass down: xyz, radius (0 = none). Use setActor. */
   actors: uniformArray(Array.from({ length: 12 }, () => new THREE.Vector4(0, -1e4, 0, 0))).setGroup(renderGroup) as N,
 }

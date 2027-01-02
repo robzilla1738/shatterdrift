@@ -106,26 +106,26 @@ export class Engine {
       const q = uv().toVar(), t = u.texel, mid = q.sub(u.at).mul(vec2(u.aspect, 1)).toVar(), rad = length(mid).toVar(), edge = smoothstep(0.12, 0.75, rad)
       const c = at(col, q).rgb.toVar()
       { const a = at(col, q.add(vec2(t.x, 0))).rgb, b = at(col, q.sub(vec2(t.x, 0))).rgb, d = at(col, q.add(vec2(0, t.y))).rgb, e = at(col, q.sub(vec2(0, t.y))).rgb, lo = min(c, min(min(a, b), min(d, e))), hi = max(c, max(max(a, b), max(d, e))); c.assign(c.add(c.mul(4).sub(a).sub(b).sub(d).sub(e).mul(u.sharp)).clamp(lo.mul(0.94), hi.mul(1.06))) } // crisp, without bright edges
-      If(u.impact.greaterThan(0.01), () => { const o = q.sub(u.at).mul(u.impact).mul(0.019).mul(edge.add(0.15)); c.r.assign(mix(c.r, at(col, q.sub(o)).r, 0.9)); c.b.assign(mix(c.b, at(col, q.add(o)).b, 0.9)) })
+      If(u.impact.greaterThan(0.01), () => { const o = q.sub(u.at).mul(u.impact).mul(0.0055).mul(edge.add(0.1)); c.r.assign(mix(c.r, at(col, q.sub(o)).r, 0.6)); c.b.assign(mix(c.b, at(col, q.add(o)).b, 0.6)) })
       if (L.ao) { const a = at(this.aoB.texture, q).r.toVar(), l = dot(c, vec3(0.3, 0.6, 0.1)), k = mix(1, a, u.ao.mul(smoothstep(1.3, 0.35, l))); c.mulAssign(mix(vec3(k), pow(vec3(k), vec3(0.95, 1.02, 0.86)), 0.7)) }
       If(u.blur.greaterThan(0.01), () => { const b = at(this.dofT.texture, q).toVar(); c.assign(mix(c, b.rgb, smoothstep(0.02, 0.3, max(b.a, coc(zOf(q)))).mul(u.blur))) })
       c.addAssign(at(this.up[0].texture, q).rgb.mul(u.bloom).mul(0.32)); if (L.shafts) { const o = t.mul(4), g = (x: number, y: number) => at(this.shT.texture, q.add(o.mul(vec2(x, y)))).rgb; c.addAssign(g(-1, -0.5).add(g(0.5, -1)).add(g(1, 0.5)).add(g(-0.5, 1)).mul(0.25).mul(u.shC).mul(u.shafts)) }
-      c.mulAssign(u.exposure.mul(u.impact.mul(0.35).add(1)))
+      c.mulAssign(u.exposure.mul(u.impact.mul(0.16).add(1)))
       // film: shoulder and toe, half by channel (soft, real highlights), half by brightness (keeps the drawn colours pure)
       const film = (x: N) => x.mul(x.mul(2.51).add(0.03)).div(x.mul(x.mul(2.43).add(0.59)).add(0.14)), y = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-5).toVar(), c2 = mix(film(c.mul(0.72)), c.mul(film(y.mul(0.72)).div(y)).min(1.2), 0.4).clamp(0, 1).toVar()
       const g = pow(c2, vec3(1 / 2.2)).toVar(), y2 = dot(g, vec3(0.3, 0.59, 0.11)).toVar() // from here in display values
       g.assign(mix(vec3(0.42), g, u.contrast)); g.mulAssign(mix(u.sh, u.li, smoothstep(0.1, 0.8, y2))); g.assign(mix(vec3(dot(g, vec3(0.3, 0.59, 0.11))), g, u.sat.mul(u.drain.mul(0.75).oneMinus())))
-      const v = q.sub(0.5).mul(vec2(u.aspect.mul(0.62).add(0.38), 1.08)), vg = dot(v, v); g.mulAssign(smoothstep(0.12, 0.95, vg).mul(u.vig).mul(1.7).oneMinus()); g.assign(mix(g, vec3(0.5, 0.02, 0.03), smoothstep(0.08, 0.8, vg).mul(u.hurt).mul(0.62)))
+      const v = q.sub(0.5).mul(vec2(u.aspect.mul(0.62).add(0.38), 1.08)), vg = dot(v, v); g.mulAssign(smoothstep(0.12, 0.95, vg).mul(u.vig).mul(1.7).oneMinus()); { const k = smoothstep(0.2, 0.95, vg).mul(u.hurt); g.mulAssign(mix(vec3(1), vec3(0.92, 0.42, 0.36), k)); g.addAssign(vec3(0.13, 0.008, 0.0).mul(k)) } // red by taking the rest away: laid over blue it would turn violet
       If(u.lines.greaterThan(0.01), () => {
         const a = atan(mid.y, mid.x).div(6.28318).add(0.5), draw = (n: number, s: number) => { const k = a.mul(n), i = floor(k), r = hash(i.add(floor(u.t.mul(18)).mul(37)).add(s)), w = abs(fract(k).sub(0.5)), from = mix(0.95, 0.36, r.mul(u.lines)); return smoothstep(from, from.add(0.28), rad).mul(smoothstep(mix(0.05, 0.36, smoothstep(from, 1.1, rad)), 0.0, w)).mul(step(0.55, r)) }
-        g.assign(mix(g, vec3(1, 1, 1), draw(90, 3).mul(0.6).add(draw(170, 11).mul(0.35)).min(0.8).mul(u.lines)))
+        g.assign(mix(g, vec3(1, 1, 1), draw(90, 3).mul(0.6).add(draw(170, 11).mul(0.35)).min(0.55).mul(u.lines)))
       })
       g.mulAssign(u.fade.oneMinus()); const n = fract(sin(dot(screenCoordinate.xy.add(fract(u.t).mul(61)), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5); g.addAssign(n.mul(float(1.6 / 255).add(smoothstep(0.6, 0.1, y2).mul(0.006))))
       return vec4(g.clamp(0, 1), 1)
     })())
   }
   /** A blow lands: split colour, bright pop and lines from a world place (or the middle), 0..1. */
-  hit(power: number, where?: THREE.Vector3, camera?: THREE.Camera) { this.lens.impact = Math.max(this.lens.impact, power); if (power > 0.45) this.lens.lines = Math.max(this.lens.lines, power); if (where && camera) { const v = where.clone().project(camera); this.lens.at.set(THREE.MathUtils.clamp(v.x * 0.5 + 0.5, 0.1, 0.9), THREE.MathUtils.clamp(0.5 - v.y * 0.5, 0.1, 0.9)) } }
+  hit(power: number, where?: THREE.Vector3, camera?: THREE.Camera) { this.lens.impact = Math.max(this.lens.impact, power); if (power > 0.8) this.lens.lines = Math.max(this.lens.lines, (power - 0.8) * 2.5); if (where && camera) { const v = where.clone().project(camera); this.lens.at.set(THREE.MathUtils.clamp(v.x * 0.5 + 0.5, 0.1, 0.9), THREE.MathUtils.clamp(0.5 - v.y * 0.5, 0.1, 0.9)) } }
   setSky(s: Sky | null) { this.sky = s; if (s) this.grade = { ...s.grade } }
   private q(m: THREE.NodeMaterial, t: THREE.RenderTarget | null) { quad.material = m; this.renderer.setRenderTarget(t); quad.render(this.renderer) }
   /** A blow's marks on the lens die away. `render` does this; call it only for moments that go undrawn. */
