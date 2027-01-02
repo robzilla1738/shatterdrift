@@ -6,7 +6,7 @@ import { makeLook } from '../render/cel'
 import { T as N } from '../render/tsl'
 import { moveOf } from '../sim/moves'
 import { hewnDrawn } from '../world/hewn'
-import { Actor } from './actor'
+import { Actor, STRUCK } from './actor'
 import { lean, mirrored } from '../render/lean'
 import { around, outline, shade } from './thrift'
 import { clamp, ease, mix, qaxis, qmix, qmul, step, wrap } from './math'
@@ -56,7 +56,7 @@ export class Beast extends Actor {
   override watch(eye: THREE.Vector3, fov = 60) { const s = this.b === 'titan' ? 2.4 : 1.3, m = eye.distanceTo(this.root.position), d = m * fov / 60 / s / lean.detail, l = this.level, n = d > (l === 2 ? 20 : 23) ? 2 : d > (l >= 1 ? 6.5 : 8) ? 1 : 0; if (n !== l) this.setLevel(n); this.far(m, d, s) }
   override bone(n: string) { return this.nodes[this.ix[n]] }
   override on(e: Ev, me: number) {
-    if (e.k === 'hit' && e.other === me) this.hit(e.d.x, e.d.y, e.d.z, clamp(e.mag / 18, 0.25, 1.6)); else if (!('who' in e) || e.who !== me) return
+    if (e.k === 'hit' && e.other === me) { this.hit(e.d.x, e.d.y, e.d.z, clamp(e.mag / 18, 0.25, 1.6)); this.look.flashColor.set(STRUCK[e.el] ?? 0xfff0dc) } else if (!('who' in e) || e.who !== me) return
     else if (e.k === 'spawn') this.born = true
     else if (e.k === 'fire') this.burn = e.what === 'beam' ? 1.2 : 2.2
     else if (e.k === 'step') { const half = Math.round(this.ph * 2) / 2; this.ph += wrap((half - this.ph) * 6.2832) / 6.2832 * 0.35; this.bobV -= this.b === 'titan' ? 0.9 : 0.5 }
