@@ -13,12 +13,12 @@ export function bastion(m: Sim, f: Body, p: Pad) {
     case 'basic': {
       const w = f.seq === 2 ? 10 : 9; if (t < w) { stepIn(f); f.x.heavy = Math.max(f.x.heavy, 0.05) } if (t === w + 1 && f.power > 0.5) mul(f.v, f.v, 0.35); if (t !== w) return
       const s = f.seq === 0 ? 0.35 : f.seq === 1 ? -0.35 : 0; set(E, f.dir.x - f.dir.z * s, 0, f.dir.z + f.dir.x * s)
-      const h: Hit = f.seq === 2 ? { dmg: 18, base: 11, scale: 9.8, dir: lifted(D, f.dir, 34), freeze: 2, what: 'basic', el: 'stone' } : { dmg: 10 + f.seq * 2, base: 5.5, scale: 0.85, stun: 0.24, dir: lifted(D, E, 22), what: 'basic', el: 'steel' }
+      const h: Hit = f.seq === 2 ? { dmg: 18, base: 11, scale: 9.8, dir: lifted(D, f.dir, 34), freeze: 2, what: 'basic', el: 'stone' } : { dmg: 10.5 + f.seq * 2, base: 5.5, scale: 0.85, stun: 0.24, dir: lifted(D, E, 22), what: 'basic', el: 'steel' }
       set(A, f.p.x, f.p.y + 1.15, f.p.z); fire(m, f, mad(C, A, f.dir, 1.6), f.dir, f.seq === 2 ? 2 : 1); cleave(m, f, A, f.dir, f.seq === 2 ? 3.6 : 3.2, 0.2, h); return
     }
     case 'alt': {
       if (t === 1) f.done = f.grounded ? 0 : 1
-      if (f.done === 0) { if (t < 11) stepIn(f); if (t !== 11) return; set(A, f.p.x, f.p.y + 1, f.p.z); fire(m, f, mad(C, A, f.dir, 1.5), f.dir, 2); cleave(m, f, A, f.dir, 3.4, 0.1, { dmg: 13, base: 12, scale: 3.6, stun: 0.15, dir: lifted(D, f.dir, 68), what: 'alt', el: 'stone', freeze: 3 }); return }
+      if (f.done === 0) { if (t < 11) stepIn(f); if (t !== 11) return; set(A, f.p.x, f.p.y + 1, f.p.z); fire(m, f, mad(C, A, f.dir, 1.5), f.dir, 2); cleave(m, f, A, f.dir, 3.4, 0.1, { dmg: 13, base: 12, scale: 5, stun: 0.15, dir: lifted(D, f.dir, 68), what: 'alt', el: 'stone', freeze: 3 }); return }
       // From the air: straight down, and the ground answers.
       if (f.done === 1) { if (t < 11) { f.v.y = Math.max(f.v.y, 1); mul(f.v, f.v, 0.9); f.drive = true; return } if (f.actT > 11) f.actT = 11; set(f.v, f.dir.x * 9, -38, f.dir.z * 9); f.drive = true; f.x.heavy = 0.2
         set(A, f.p.x, f.p.y + 0.9, f.p.z); cleave(m, f, A, f.dir, 1.5, -1.1, BLOW(13, 14, 5, set(D, f.dir.x * 0.2, -1, f.dir.z * 0.2), 'alt', 'stone', { spike: true }))
@@ -35,12 +35,12 @@ export function bastion(m: Sim, f: Body, p: Pad) {
     }
     case 'shift':
       if (t === 2) { way(D, f, p); const y = clamp(f.grounded ? Math.max(D.y, 0.16) : Math.max(D.y + 0.35, -0.3), -0.3, 0.85); level(E, D); const k = Math.sqrt(1 - y * y); set(f.dir, E.x * k, y, E.z * k); f.x.heavy = 0.5; f.grounded = false; f.flying = false; set(A, f.p.x, f.p.y + 1.2, f.p.z); fire(m, f, A, f.dir, 2) }
-      if (t >= 2 && t < 20) { mul(f.v, f.dir, 13 / (18 * TICK)); f.drive = true; f.grounded = false; level(E, f.dir); set(A, f.p.x + E.x * 0.7, f.p.y + 1.2, f.p.z + E.z * 0.7); cleave(m, f, A, E, 1.6, -0.1, { dmg: 11, base: 10, scale: 3.2, dir: lifted(D, E, 32), what: 'shift', el: 'steel' }) }
+      if (t >= 2 && t < 20) { mul(f.v, f.dir, 13 / (18 * TICK)); f.drive = true; f.grounded = false; level(E, f.dir); set(A, f.p.x + E.x * 0.7, f.p.y + 1.2, f.p.z + E.z * 0.7); cleave(m, f, A, E, 1.6, -0.1, { dmg: 11, base: 10, scale: 4.4, dir: lifted(D, E, 32), what: 'shift', el: 'steel' }) }
       else if (t === 20) { mul(f.v, f.v, 0.45); f.jumpT = 20 } return
     case 'r': {
       if (t !== 16) return; fire(m, f, f.p, f.dir, 3); set(A, f.p.x, f.p.y + 0.5, f.p.z); lay(m, f, 'dome', A, 14, f.dir, 5, 1)
       // Fliers are dashed down; walkers feel their knees give.
-      for (const o of m.f) { if (o.team === f.team || !living(o) || dist2(o.p, f.p) > 196) continue; strike(m, f, o, o.grounded ? BLOW(10, 9, 0.5, set(D, 0, 1, 0), 'r', 'void', { stun: 0.35 }) : BLOW(16, 14, 5, set(D, 0, -1, 0), 'r', 'void', { spike: true })) }
+      for (const o of m.f) { if (o.team === f.team || !living(o) || dist2(o.p, f.p) > 196) continue; strike(m, f, o, o.grounded ? BLOW(10, 9, 0.5, set(D, 0, 1, 0), 'r', 'void', { stun: 0.35 }) : BLOW(17, 14, 6, set(D, 0, -1, 0), 'r', 'void', { spike: true })) }
     }
   }
 }

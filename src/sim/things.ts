@@ -214,7 +214,7 @@ function hand(m: Sim, z: Field, f: Body | null) {
     const now = go && z.t > 0.35 && (m.pads[f.idx].hit & (1 | 8)) !== 0
     if (z.t >= HAND.hold || now || (!go && z.t > 0.3)) {
       z.step = 1; z.life = z.t + 0.7; z.power = 1; if (f && go) { f.wantT = 99; put(f.dir, level(D, z.dir)) }
-      for (const o of m.f) if (z.mask & ids(o) && o.stance === 'held') { pose(o, 'air'); o.stun = 0; o.hook = null; put(D, z.dir); D.y += 0.3; strike(m, f, o, BLOW(6, 15, 4.8, D, 'r', 'stone', { freeze: 4 })) }
+      for (const o of m.f) if (z.mask & ids(o) && o.stance === 'held') { pose(o, 'air'); o.stun = 0; o.hook = null; put(D, z.dir); D.y += 0.3; strike(m, f, o, BLOW(6, 14, 4.5, D, 'r', 'stone', { freeze: 4 })) }
       tell(m, { k: 'fire', who: z.who, what: 'r', seq: 1, p: set(v3(), z.p.x, y, z.p.z), d: own(z.dir), power: 3 })
     }
   }
