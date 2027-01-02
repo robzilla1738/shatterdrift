@@ -29,6 +29,18 @@ export class Eye {
     for (let k = 0; k < 40; k++) { y = Math.max(y - pull * dt, f.stance === 'glide' ? -3 : -40); if (wild) { const q = Math.exp(-flightDrag(Math.hypot(x, y, z)) * dt); x *= q; y *= q; z *= q } const l = Math.hypot(x, y, z), s = l * dt; if (s < 1e-3) continue; D.x = x / l; D.y = y / l; D.z = z / l; if (g.sight(t, P, D, s)) { if (t.n.y < 0.5) { x = z = 0; continue } S.on = true; S.p.x = t.p.x; S.p.y = t.p.y; S.p.z = t.p.z; S.n.x = t.n.x; S.n.y = t.n.y; S.n.z = t.n.z; S.high = f.p.y - t.p.y; return } P.x += x * dt; P.y += y * dt; P.z += z * dt }
     S.high = 40
   }
+  /** The opening's way down: the widest sweep that keeps land beneath it and trees out of the line to the hero. Back, up, aside. */ private way: [number, number, number] | null = null
+  private swoop(p: V3, w: THREE.Vector3, h: number): [number, number, number] {
+    const t = this.t, g = this.m.g; let best: [number, number, number] = [6, 5, 0], low = 99
+    for (const b of [15, 11, 7, 3]) for (const u of [9, 6]) for (const a of [6, -6, 10, -10, 1]) {
+      let n = (15 - b) * 0.12 + (9 - u) * 0.1 + (a === 6 ? 0 : 0.2)
+      for (const e of [1, 0.75, 0.5, 0.25]) for (const o of [-1.6, 0, 1.6]) {
+        const x = p.x - w.x * (b * e + 4) + w.z * (a * e + o), y = p.y + h + u * e, z = p.z - w.z * (b * e + 4) - w.x * (a * e + o); P.x = p.x; P.y = p.y + h * 0.7; P.z = p.z; D.x = x - P.x; D.y = y - P.y; D.z = z - P.z; const l = Math.hypot(D.x, D.y, D.z); D.x /= l; D.y /= l; D.z /= l
+        if (g.sight(t, P, D, l)) n += o ? 0.6 : 1; if (!o) { P.x = x; P.y = y; P.z = z; D.x = D.z = 0; D.y = -1; if (!g.sight(t, P, D, 40)) n += 0.4; D.y = 0; for (let q = 0; q < 8; q++) { D.x = Math.cos(q * 0.785); D.z = Math.sin(q * 0.785); if (g.sight(t, P, D, 3)) n += 0.3 } }
+      }
+      if (n < low) { low = n; best = [b, u, a] }
+    } return best
+  }
   frame(dt: number, view: View, over: number) {
     const m = this.m, { arm, cam, input } = this, you = m.f[m.you]
     let f = m.f[this.who], p: V3 = view.f[this.who]?.p ?? you.p, v: V3 = f.v
@@ -54,7 +66,7 @@ export class Eye {
     if (over >= 0) { this.ended += dt; const k = smooth(this.ended, 0, 1.2); this.drift += dt * 0.32 * k; yaw += this.drift; pitch += (-0.1 - pitch) * k; arm.loft *= 1 - k }
     arm.update(dt, { p: V, v, h }, yaw, pitch, this.ray)
     // The opening: down from above the land into place behind your shoulder while the count runs.
-    if (this.intro < 4.2) { this.intro += dt; const k = 1 - smooth(this.intro, 0.3, 4.0), e = k * k * (3 - 2 * k); W.copy(arm.dir).setY(0).normalize(); cam.position.addScaledVector(W, -e * 15); cam.position.y += e * 9; cam.position.x += W.z * e * 6; cam.position.z -= W.x * e * 6; V.copy(cam.position).add(W.copy(arm.dir).setY(arm.dir.y - e * 0.42)); cam.lookAt(V); cam.updateMatrixWorld() }
+    if (this.intro < 4.2) { this.intro += dt; const k = 1 - smooth(this.intro, 0.3, 4.0), e = k * k * (3 - 2 * k); W.copy(arm.dir).setY(0).normalize(); const w = (this.way ??= this.swoop(p, W, h)); cam.position.addScaledVector(W, -e * w[0]); cam.position.y += e * w[1]; cam.position.x += W.z * e * w[2]; cam.position.z -= W.x * e * w[2]; const s = Math.min(1, e * 4) * 0.62; W.set(p.x - cam.position.x, p.y + h * 0.5 - cam.position.y, p.z - cam.position.z).normalize().multiplyScalar(s).addScaledVector(arm.dir, 1 - s); V.copy(cam.position).add(W); cam.lookAt(V); cam.updateMatrixWorld() }
   }
 }
 /** The way to look on arriving: as the map says, unless the open goals lie elsewhere. */
