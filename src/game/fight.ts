@@ -51,7 +51,7 @@ export class Fight {
     input.frame(dt); this.aid(dt, f.bot)
     this.view.step(dt * feel.pace, this.before, this.after); feel.frame(m, dt)
     this.look(dt); const d = dt * feel.pace
-    T.cast.frame(m, this.view, d, cam); this.world.view.update(m.t, d * m.pace, cam.position, m); T.fx.frame(m, this.view, d, cam, T.cast.men)
+    T.cast.frame(m, this.view, d, cam); this.world.view.update(m.t, d * m.pace, cam.position, m, cam); T.fx.frame(m, this.view, d, cam, T.cast.men)
     const E = this.ear; E.p.x = cam.position.x; E.p.y = cam.position.y; E.p.z = cam.position.z; E.d.x = arm.dir.x; E.d.y = arm.dir.y; E.d.z = arm.dir.z; T.sound.hear(m, E, dt); T.sound.mix.pace = m.pace * feel.pace
     // one body a frame is asked for: is it in plain sight?
     const n = m.f.length, i = (this.turn = (this.turn + 1) % n), o = m.f[i]; W.set(o.p.x, o.p.y + BODY[o.kind].h * 0.8, o.p.z); this.seen[i] = o.stance !== 'dead' && m.g.open(cam.position, W) ? 1 : 0

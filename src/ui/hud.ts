@@ -31,6 +31,7 @@ const NEXT: Record<NonNullable<Match['next']>['what'], string> = { kindle: 'Brig
 /** Wells go by letter, everything else by its sign. */
 export const goalMark = (m: Match, g: Goal) => { if (g.kind !== 'well') return ''; let n = 0; for (const q of m.goals) { if (q === g) break; if (q.kind === 'well') n++ } return 'ABCDEF'[n] }
 
+const MARKS = ['hit', 'mbig', 'ko']
 export class Hud {
   root = el(`<div class="hud">
     <div class="vig"></div><div class="tags"></div><div class="ways"></div><div class="nums"></div>${'<div class="ouch"></div>'.repeat(4)}
@@ -111,7 +112,7 @@ export class Hud {
       if (e.other < 64 && e.other >= 0 && e.who === you) this.near[e.other] = 0
       if (e.who === you && e.other !== you) {
         const c = this.cmb, soft = e.what === 'beam' && e.dmg < 3; c.n = c.t < 2.4 ? c.n + (soft ? 0 : 1) : 1; c.sum = c.t < 2.4 ? c.sum + e.dmg : e.dmg; c.t = 0; T.combo = Math.max(T.combo, c.n); T.hardest = Math.max(T.hardest, e.mag); if (c.n > 1 && !soft) { num(this.comboB, c.n); kick(this.comboB, 'pop'); flag(this.combo, 'hot', c.n >= 8); flag(this.combo, 'wild', c.n >= 15) }
-        const heavy = e.mag > 22; this.mark.classList.remove('hit', 'mbig', 'ko'); void this.mark.getBoundingClientRect(); this.mark.classList.add(heavy ? 'mbig' : 'hit'); this.say('hit', e.mag); this.dmg(m, e.other, e.p, e.dmg, e.mag, e.el); if (c.n >= 3) this.done('strike')
+        const heavy = e.mag > 22; kick(this.mark, heavy ? 'mbig' : 'hit', MARKS); this.say('hit', e.mag); this.dmg(m, e.other, e.p, e.dmg, e.mag, e.el); if (c.n >= 3) this.done('strike')
       }
       if (e.other === you) { const o = this.ouch.reduce((a, b) => b.t > a.t ? b : a), f = m.f[e.who], p = m.f[you].p; o.t = 0; o.w = clamp(0.4 + e.mag / 35); if (f) { o.d.x = f.p.x - p.x; o.d.z = f.p.z - p.z } else { o.d.x = -e.d.x; o.d.z = -e.d.z } if (e.who >= 0 && e.who < 64) this.near[e.who] = 0; if (e.mag > 4) kick(this.vit, 'hurt') }
     } else if (e.k === 'ko') {
@@ -119,7 +120,7 @@ export class Hud {
       if (isHero(f.kind) || f.kind === 'titan') { const r = this.feed.reduce((a, b) => b.t > a.t ? b : a); r.t = 0; r.n.innerHTML = `${e.who === e.other || e.who === NOBODY ? '' : this.who(m, e.who)}${icon(e.how)}${this.who(m, e.other)}`; flag(r.n, 'yours', e.who === you || e.other === you); flag(r.n, 'on', true); r.n.parentElement!.prepend(r.n) }
       if (e.other === you) { this.killer = { who: e.who, how: e.how, id: this.killer.id + 1 }; this.cmb.t = 9; this.streak.n = 0 }
       if (e.who === you && e.other !== you) {
-        this.mark.classList.remove('hit', 'mbig', 'ko'); void this.mark.getBoundingClientRect(); this.mark.classList.add('ko'); this.say('ko')
+        kick(this.mark, 'ko', MARKS); this.say('ko')
         if (!isHero(f.kind)) return
         const s = this.streak; s.n = s.t < 9 ? s.n + 1 : 1; s.t = 0; T.multi = Math.max(T.multi, s.n); const n = Math.min(s.n, 5)
         this.cry(s.n > 1 ? MULTI[n] + (n < 4 ? ' knock-out' : '') : HOW[e.how][0], this.nameOf(m, e.other), s.n > 2 ? '#ff9a4a' : '#ffe0a0', s.n > 1 ? 2 : 1.5, 2 + s.n * 0.1)

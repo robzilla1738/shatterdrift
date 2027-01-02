@@ -171,6 +171,8 @@ const hullOf = (g: THREE.BufferGeometry) => {
   h.setAttribute('normal', smoothNormals(g)); g.deleteAttribute('inkN'); h.setIndex(g.index); for (const gr of g.groups) h.addGroup(gr.start, gr.count, gr.materialIndex); h.boundingSphere = g.boundingSphere; h.boundingBox = g.boundingBox; hulls.set(g, h); return h
 }
 const inkOf = (m: THREE.Material, o: InkOptions, tapered: boolean) => { let s = inks.get(m); if (!s) inks.set(m, (s = new Map())); const k = JSON.stringify(o) + tapered; let i = s.get(k); if (!i) { i = new InkMaterial(m, o); i.tapered = tapered; s.set(k, i) } return i }
+/** The line's material for a shape that brings its own line normals as `normal`; `tapered`: the vertex colour's alpha thins it. */
+export const inkMaterial = (src: THREE.Material, o: InkOptions, tapered = false): THREE.Material => inkOf(src, o, tapered)
 /** Puts an ink line round every mesh under `root` (skinned too; they share the skeleton). A vertex colour's alpha thins the line; `mesh.userData.noInk` leaves one out, `mesh.userData.ink` overrides options. Returns the hulls. */
 export function addInk(root: THREE.Object3D, o: InkOptions = {}) {
   const ms: THREE.Mesh[] = [], out: THREE.Mesh[] = []; root.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh && !m.userData.noInk && !m.userData.isInk) ms.push(m) })

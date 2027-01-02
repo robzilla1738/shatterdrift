@@ -3,6 +3,7 @@ import { T, type N } from './tsl'
 import { air, tickAir } from './air'
 import { grab as grabFrom } from './grab'
 import { PRESETS, type Grade, type Sky } from './sky'
+import { Pace } from './pace'
 import type { Quality } from '../core/types'
 const { Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, getNormalFromDepth, hash, int, interleavedGradientNoise, length, max, min, mix, pow, screenCoordinate, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3, vec4 } = T
 export { loadGLB, loadTex } from './load'
@@ -12,7 +13,7 @@ export { loadGLB, loadTex } from './load'
 // Light above 1.05 glows. Solid world materials should set shadowSide = THREE.DoubleSide, or thin light shows where they meet the ground.
 type Level = { /** Most device pixels per CSS pixel. */ dpr: number; scale: number; floor: number; samples: number; ao: boolean; shafts: boolean; mips: number }
 export const LEVELS: Record<Quality, Level> = {
-  low: { dpr: 1, scale: 0.75, floor: 0.5, samples: 4, ao: false, shafts: false, mips: 4 }, medium: { dpr: 1, scale: 0.9, floor: 0.6, samples: 4, ao: true, shafts: true, mips: 5 },
+  low: { dpr: 1, scale: 0.8, floor: 0.45, samples: 4, ao: false, shafts: false, mips: 4 }, medium: { dpr: 1, scale: 0.9, floor: 0.5, samples: 4, ao: true, shafts: true, mips: 5 },
   high: { dpr: 1.25, scale: 1, floor: 0.65, samples: 4, ao: true, shafts: true, mips: 6 }, ultra: { dpr: 2, scale: 1, floor: 0.75, samples: 4, ao: true, shafts: true, mips: 6 },
 }
 /** What the last pass adds for the moment; write freely, `hit` and `render` let them die away. */
@@ -32,7 +33,7 @@ export class Engine {
   private w = 1; private h = 1; private scene3 = rt('scene', { depthBuffer: true }); private aoT = rt('ao', { type: THREE.UnsignedByteType }); private aoB = rt('ao blur', { type: THREE.UnsignedByteType }); private shT = rt('shafts'); private dofT = rt('blur'); private down: THREE.RenderTarget[] = []; private up: THREE.RenderTarget[] = []
   private m: Record<string, THREE.NodeMaterial> = {}; private downM: THREE.NodeMaterial[] = []; private upM: THREE.NodeMaterial[] = []
   private u = { near: uniform(0.1), far: uniform(1000), pi: uniform(new THREE.Matrix4()), p: uniform(new THREE.Matrix4()), tanH: uniform(1), aspect: uniform(1), exposure: uniform(1), contrast: uniform(1), sat: uniform(1), sh: uniform(new THREE.Vector3(1, 1, 1)), li: uniform(new THREE.Vector3(1, 1, 1)), vig: uniform(0.3), bloom: uniform(0.5), bloomAt: uniform(1), shafts: uniform(0.5), ao: uniform(1), sun: uniform(new THREE.Vector3(0.5, 0.5, 0)), shC: uniform(new THREE.Color(1, 1, 1)), impact: uniform(0), lines: uniform(0), hurt: uniform(0), drain: uniform(0), blur: uniform(0), focus: uniform(5), fade: uniform(0), at: uniform(new THREE.Vector2(0.5, 0.5)), t: uniform(0), texel: uniform(new THREE.Vector2(1, 1)), sharp: uniform(0.25) } as Record<string, N>
-  private ema = 16; private bad = 0; private good = 0; private cap = 1; private locked = 0; private out: THREE.RenderTarget | null = null
+  /** Finds the size of picture this machine can carry. */ readonly pace = new Pace(); private out: THREE.RenderTarget | null = null
 
   /** WebGPU when the browser has it, else WebGL2; the same picture either way. */
   static async create(canvas: HTMLCanvasElement, quality: Quality = 'high', o: { forceWebGL?: boolean } = {}) {
@@ -44,7 +45,7 @@ export class Engine {
     this.backend = (renderer.backend as any).isWebGPUBackend ? 'webgpu' : 'webgl2'; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false
     const d = new THREE.DepthTexture(1, 1); d.type = THREE.UnsignedIntType; d.name = 'scene depth'; this.scene3.depthTexture = d; this.quality = quality; this.level = LEVELS[quality]; this.setQuality(quality)
   }
-  setQuality(q: Quality) { this.quality = q; const L = (this.level = LEVELS[q]); this.scale = L.scale; this.cap = 1; this.scene3.dispose(); this.scene3.samples = L.samples; this.build(); this.resize(this.w, this.h) }
+  setQuality(q: Quality) { this.quality = q; const L = (this.level = LEVELS[q]); this.pace.limits(L.scale, L.floor); this.scale = L.scale; this.scene3.dispose(); this.scene3.samples = L.samples; this.build(); this.resize(this.w, this.h) }
   /** Call with the canvas's size in CSS pixels; picks the real pixel count itself. */
   resize(w: number, h: number, dpr = globalThis.devicePixelRatio ?? 1) { this.w = Math.max(1, w); this.h = Math.max(1, h); this.renderer.setPixelRatio(Math.min(dpr, this.level.dpr) * this.sharp); this.renderer.setSize(this.w, this.h, false); this.fit() }
   private fit() {
@@ -131,7 +132,7 @@ export class Engine {
   /** A blow's marks on the lens die away. `render` does this; call it only for moments that go undrawn. */
   calm(dt: number) { const l = this.lens; l.impact = l.impact < 0.01 ? 0 : l.impact * Math.exp(-dt * 11); l.lines = l.lines < 0.01 ? 0 : l.lines * Math.exp(-dt * 7) }
   /** One finished picture. `dt` drives wind, lens and the automatic resolution; pass 0 to redraw the same moment. */
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number) { this.camera = camera;
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number) { this.camera = camera; camera.layers.enable(7)
     const r = this.renderer, u = this.u, g = this.grade, L = this.level, l = this.lens; r.info.reset(); tickAir(dt); if (dt > 0) this.adapt(dt)
     this.calm(dt)
     camera.updateMatrixWorld(); this.sky?.update(camera, dt)
@@ -145,13 +146,22 @@ export class Engine {
     if (l.blur > 0.01) this.q(this.m.dof, this.dofT)
     this.q(this.m.final, this.out); r.outputColorSpace = cs; r.toneMapping = tm
   }
-  private adapt(dt: number) {
-    const ms = dt * 1000; if (ms > 250) return; this.ema += (ms - this.ema) * 0.06; this.stats.ms = this.ema; if (!this.auto) return; this.locked -= dt; const L = this.level
-    if (this.ema > 19.5) { this.bad += dt; this.good = 0 } else { this.bad = 0; if (this.ema < 17.4) this.good += dt }
-    if (this.bad > 0.8 && this.scale > L.floor) { if (this.locked > 0) this.cap = this.scale - 0.05; this.scale = Math.max(L.floor, this.scale - (this.ema > 26 ? 0.15 : 0.08)); this.bad = 0; this.fit() } else if (this.good > 8 && this.scale < Math.min(L.scale, this.cap)) { this.scale = Math.min(L.scale, this.cap, this.scale + 0.05); this.good = 0; this.locked = 4; this.fit() }
+  private adapt(dt: number) { this.stats.ms = this.pace.ms; if (!this.auto) { this.pace.ms += (dt * 1000 - this.pace.ms) * 0.06; return } if (this.pace.frame(dt)) { this.scale = this.pace.scale; this.fit() } }
+  /** Builds every shader a scene needs before it is shown; `off`: things not on stage yet that will come. */
+  async warm(scene: THREE.Scene, camera: THREE.PerspectiveCamera, off: THREE.Object3D[] = []) {
+    for (const o of off) scene.add(o)
+    camera.updateMatrixWorld(); this.sky?.update(camera, 0); const r = this.renderer, back: (() => void)[] = [], seen = new Set<THREE.BufferGeometry>(), dark = new Set<THREE.Object3D>(), mask = camera.layers.mask
+    // everything that may ever be drawn counts, hidden or far away or not yet lit, but only one triangle of each
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh, v = o.visible, f = o.frustumCulled, no = !v || dark.has(o.parent!); if (no) dark.add(o); if ((o as any).isLight) { if (no) { o.visible = false; back.push(() => (o.visible = v)) } return } // another number of lights would be other shaders
+      if (!v || f) { o.visible = true; o.frustumCulled = false; back.push(() => { o.visible = v; o.frustumCulled = f }) } const g = m.geometry as THREE.InstancedBufferGeometry | undefined; if (!g?.attributes || seen.has(g)) return; seen.add(g)
+      const { start, count } = g.drawRange, n = g.instanceCount; g.setDrawRange(0, 3); if (g.isInstancedBufferGeometry) { let room = 1; for (const k in g.attributes) room = Math.min(room, g.attributes[k].count); g.instanceCount = room } back.push(() => { g.setDrawRange(start, count); if (g.isInstancedBufferGeometry) g.instanceCount = n })
+    })
+    try {
+      camera.layers.enableAll(); camera.layers.disable(8); camera.layers.disable(9); r.setRenderTarget(this.scene3); await r.compileAsync(scene, camera)
+      const b = this.lens.blur, cs = r.outputColorSpace; this.sky?.sun.redraw(); this.lens.blur = 1; r.outputColorSpace = THREE.ColorManagement.workingColorSpace; r.setRenderTarget(this.scene3); r.render(scene, camera); r.outputColorSpace = cs; this.q(this.m.dof, this.dofT); if (this.level.shafts) this.q(this.m.shafts, this.shT); this.lens.blur = b // the shadow maps' own shaders, and the lens's
+    } finally { for (const f of back) f(); for (const o of off) o.removeFromParent(); camera.layers.mask = mask; this.sky?.sun.redraw(); r.setRenderTarget(null) }
   }
-  /** Builds every shader a scene needs before it is shown. */
-  async warm(scene: THREE.Scene, camera: THREE.PerspectiveCamera) { camera.updateMatrixWorld(); this.sky?.update(camera, 0); const r = this.renderer; r.setRenderTarget(this.scene3); await r.compileAsync(scene, camera); r.setRenderTarget(null) }
   /** The finished picture as RGBA bytes, top row first. */
   grab(scene: THREE.Scene, camera: THREE.PerspectiveCamera, w: number, h: number) { return grabFrom(this.renderer, () => { this.out = null; this.render(scene, camera, 0) }, w, h) }
   dispose() { for (const t of [this.scene3, this.aoT, this.aoB, this.shT, this.dofT, ...this.down, ...this.up]) t.dispose(); for (const m of [...Object.values(this.m), ...this.downM, ...this.upM]) m.dispose(); this.renderer.dispose() }

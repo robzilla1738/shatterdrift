@@ -13,7 +13,7 @@ export const frame = (d: V3, roll = 0, up?: V3) => { Z.set(d.x, d.y, d.z).normal
 const hues = (hue: N) => [0, 1, 2, 3].map((k) => varying(ink(hue, k)) as N)
 /** Sickles of stuff swept about a point: cuts, kicks, maul arcs, crescents that fly. */
 export class Blades {
-  b = new Batch(sheet(28, 4), 5, 180, 40, 11)
+  b = new Batch(sheet(24, 3), 5, 180, 40, 11)
   constructor() {
     const b = this.b, A = b.row(0), B = b.row(1), C = b.row(2), D = b.row(3), E = b.row(4), hue = D.x.mod(64), look = D.x.div(64).floor(), [h0, h1, h2, h3] = hues(hue), vq = varying(vec4(0)) as N, vs = varying(vec3(0)) as N
     // A centre born | B turn | C radius sweep thickness life | D hue+look seed cup grow | E drift xyz, wipe
@@ -40,7 +40,7 @@ export const SHELL = { spiral: 0, crown: 1, flame: 2, skirt: 3, dome: 4, orb: 5,
 export type ShellKind = keyof typeof SHELL
 /** Turned surfaces: whirlwinds, splashes, flames, domes, orbs, rising columns. */
 export class Shells {
-  b = new Batch(sheet(40, 12), 6, 130, 44, 7)
+  b = new Batch(sheet(32, 9), 6, 130, 44, 7)
   constructor() {
     const b = this.b, A = b.row(0), B = b.row(1), C = b.row(2), D = b.row(3), E = b.row(4), hue = D.x.mod(64), kind = D.x.div(64).floor(), [h0, h1, h2, h3] = hues(hue), vq = varying(vec4(0)) as N, vs = varying(vec4(0)) as N, vf = varying(float(0)) as N, vp = varying(vec3(0)) as N, is = (k: ShellKind, o: N = kind): N => o.sub(SHELL[k]).abs().lessThan(0.5)
     // A base born | B axis life | C low radius, high radius, height, turns a second | D hue+kind seed grow power | E drift xyz, rush (height gained as it runs)
@@ -92,7 +92,7 @@ export const MARKS = { shock: 0, cracks: 1, scorch: 2, tell: 3, rune: 4, pool: 5
 export type FloorKind = keyof typeof MARKS
 /** Marks on the ground that follow its slopes: cracks, scorches, warnings, rings. */
 export class Floors {
-  b = new Batch(sheet(14, 14), 5, 220, 60, 11)
+  b = new Batch(sheet(12, 12), 5, 220, 60, 11)
   constructor() {
     const b = this.b, A = b.row(0), B = b.row(1), C = b.row(2), D = b.row(3), E = b.row(4), hue = D.x.mod(64), kind = D.x.div(64).floor(), [h0, h1, h2, h3] = hues(hue), vq = varying(vec4(0)) as N, vs = varying(vec4(0)) as N, is = (k: FloorKind): N => vs.x.sub(MARKS[k]).abs().lessThan(0.5)
     // A place born | B rise x z, curve xx zz | C radius, sin yaw, cos yaw, life | D hue+kind seed power lift | E stretch along, way it faces (0 = up)

@@ -36,7 +36,7 @@ export class Nature {
     if (!name.startsWith('col')) for (const s of spots) this.keepOut(s.x, s.z, s.s * wide)
     if (solid) for (const s of spots) { if (typeof solid === 'function' && !solid(s)) continue; const m = new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s.yaw, 0)), new THREE.Vector3(s.s, s.s, s.s)); this.solids.push({ g: k[2].geo, m, surf: 1 }) }
     if ((o.moss ?? 0.6) > 0.25 && !/^(col|stone|slab)/.test(name)) this.turf(k[1].geo, spots, o.moss ?? 0.6)
-    const f = name.startsWith('col') ? 0.5 : name.startsWith('stone') ? 0.35 : 0.85; return this.own(new Copies(full ? [{ geo: k[0].geo, mat, to: 1e4, cast: false }] : [{ geo: k[0].geo, mat, to: R * f, cast: true }, { geo: k[1].geo, mat, to: R * f * (name.startsWith('col') ? 2.6 : 1.9), cast: true }, { geo: k[2].geo, mat, to: name.startsWith('stone') ? R * 4 : 1e4, cast: !name.startsWith('stone') }], spots, 5, 12), name)
+    const f = name.startsWith('col') ? 0.5 : name.startsWith('stone') ? 0.5 : 0.85; return this.own(new Copies(full ? [{ geo: k[0].geo, mat, to: 1e4, cast: false }] : [{ geo: k[0].geo, mat, to: R * f, cast: true }, { geo: k[1].geo, mat, to: R * f * (name.startsWith('col') ? 2.6 : 1.9), cast: true }, { geo: k[2].geo, mat, to: name.startsWith('stone') ? R * 4 : 1e4, cast: !name.startsWith('stone') }], spots, 5, 12), name)
   }
   /** Strews a kind over an area: `density` per square metre where the mask is 1. Plants keep to ground that bears grass unless `bare`. */
   scatter(kind: PlantKind | 'fir', mask: Mask, density: number, area: Area = this.land.area, o: { size?: [number, number]; seed?: number; bare?: boolean; gap?: number; clump?: number } = {}) { const s = this.spots(mask, density * (kind === 'fir' ? 1 : this.q.plants), area, { ...o, lean: kind === 'fir' ? 0 : 0.6, sink: kind === 'fir' ? 0.1 : 0.01, bare: o.bare ?? kind === 'fir' }); return this.plant(kind, s) }
@@ -58,8 +58,9 @@ export class Nature {
     for (const s of spots) { const k = Math.cos(s.yaw), h = Math.sin(s.yaw); for (let i = 0; i < I.count; i += 3) {
       a.fromBufferAttribute(P, I.getX(i)); b.fromBufferAttribute(P, I.getX(i + 1)).sub(a); c.fromBufferAttribute(P, I.getX(i + 2)).sub(a); n.crossVectors(b, c); const ar = (n.length() / 2) * s.s * s.s; if (n.y / (ar * 2 / (s.s * s.s)) < 0.88) continue
       for (let m = ar * 15 * moss + r(); m >= 1; m--) { let u = r(), v = r(); if (u + v > 1) { u = 1 - u; v = 1 - v } q.copy(a).addScaledVector(b, u).addScaledVector(c, v).multiplyScalar(s.s); const x = q.x * k + q.z * h, z = q.z * k - q.x * h, y = q.y - s.nx * x - s.nz * z, px = s.x + x + s.nx * q.y, pz = s.z + z + s.nz * q.y; if (s.y + y > this.land.height(px, pz) + 0.12 && noise2(px * 1.3, pz * 1.3) > 0.34) out.push(new Spot(px, s.y + y, pz, 0.55 + r() * 0.75, r() * 6.28, 0, 0, r(), r())) } } }
-    if (out.length) this.plant('tuft', out)
+    this.tufts.push(...out)
   }
+  private tufts: Spot[] = []
   /** Keeps plants out of a round place (stones do this by themselves, so set stones before plants). */
   keepOut(x: number, z: number, r: number) { for (let i = Math.floor((x - r) / 4); i <= Math.floor((x + r) / 4); i++) for (let j = Math.floor((z - r) / 4); j <= Math.floor((z + r) / 4); j++) { const k = `${i},${j}`, l = this.full.get(k); if (l) l.push([x, z, r]); else this.full.set(k, [[x, z, r]]) } }
   private full = new Map<string, [number, number, number][]>()
@@ -90,7 +91,7 @@ export class Nature {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(ix, 1)); return { ground: g, surf }
   }
   addSolid(g: THREE.BufferGeometry, m = new THREE.Matrix4(), surf = 1) { this.solids.push({ g, m, surf }) }
-  update(camera: THREE.Camera, t: number, dt: number) { for (const l of [NEAR, MID, FAR, SMALL]) camera.layers.enable(l); camera.updateMatrixWorld(); frustumOf(camera, this.fr, this.m); this.eye.setFromMatrixPosition(camera.matrixWorld); tickBend(dt, this.eye); for (const l of this.live) l.update?.(this.eye, this.fr, t, dt) }
+  update(camera: THREE.Camera, t: number, dt: number) { for (const l of [NEAR, MID, FAR, SMALL]) camera.layers.enable(l); camera.updateMatrixWorld(); frustumOf(camera, this.fr, this.m); if (this.tufts.length) { this.plant('tuft', this.tufts); this.tufts = [] } this.eye.setFromMatrixPosition(camera.matrixWorld); tickBend(dt, this.eye); for (const l of this.live) l.update?.(this.eye, this.fr, t, dt) }
   tris() { return this.live.reduce((s, l) => s + (l.tris?.() ?? 0), 0) }
   dispose() { for (const l of this.live) l.dispose?.() }
 }

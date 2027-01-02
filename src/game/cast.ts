@@ -53,6 +53,8 @@ export class Cast {
   leave() { this.slots.forEach((s) => s?.a && this.give(s.kind, s.a)); this.slots.length = this.men.length = 0; this.scene = null; for (let k = 0; k < SLOTS; k++) setActor(k, 0, -1e4, 0, 0) }
   /** Before a place goes: nobody in the store may hold on to it. */
   forget() { for (const l of this.free.values()) for (const a of l) shed(a.root) }
+  /** Figures waiting in the store. */
+  get waiting() { const l: THREE.Object3D[] = []; for (const a of this.free.values()) if (a[0] && !a[0].root.parent) l.push(a[0].root); return l }
   get kept() { let n = 0; for (const l of this.free.values()) n += l.length; return n + this.men.filter(Boolean).length }
 }
 const fresh = (a: Actor) => { const L = a.look; L.flash = L.dissolve = L.lift = 0; L.fade = L.ink = L.glow = 1; a.root.visible = true; a.pose = ''; a.aiming = true; return a }
