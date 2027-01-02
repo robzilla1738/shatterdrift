@@ -24,7 +24,7 @@ export class Fight {
     const m = (this.m = createMatch({ ...set, map: world.data }) as Sim); this.view = viewOf(m); this.who = m.you; this.intro = m.phase === 'count' ? 0 : 9; this.ray = (o, d, far) => (m.g.sight(this.eye, o, d, far) ? this.eye.t : far)
     const q = { x: 0, y: 0, front: true }, c = T.cam, you = () => m.f[m.you]
     this.hudV = { project: (p) => { V.set(p.x, p.y, p.z).applyMatrix4(c.matrixWorldInverse); q.front = V.z < -0.1; V.applyMatrix4(c.projectionMatrix); q.x = (V.x * 0.5 + 0.5) * innerWidth; q.y = (0.5 - V.y * 0.5) * innerHeight; return q }, yaw: 0, fov: 58, sees: (i) => this.seen[i] === 1, cost: (s) => moveOf(you().kind, s as 'q').cost, spread: 0, fps: 60 }
-    T.input.yaw = this.yaw = you().yaw; T.input.pitch = this.pitch = -0.1; T.arm.cut(); T.feel.reset(); if (m.mode === 'range' && !set.auto) this.school = new Lessons(T.ui.field, set.hero, () => T.ui.device, (c) => T.sound.ui(c))
+    T.input.yaw = this.yaw = you().yaw; T.input.pitch = this.pitch = -0.1; T.arm.cut(); T.feel.reset(); T.ui.taught = m.mode === 'range'; if (m.mode === 'range' && !set.auto) this.school = new Lessons(T.ui.field, set.hero, () => T.ui.device, (c) => T.sound.ui(c))
   }
   /** Runs on without pictures, for debugging. */
   skip(s: number) { for (let k = 0; k < s * 60; k++) { tickMatch(this.m); if (k % 7 === 0) this.T.ui.hear(this.m) } this.intro = 9; this.yaw = this.m.f[0].yaw }

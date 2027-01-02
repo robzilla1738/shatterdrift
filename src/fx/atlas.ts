@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 // Sixteen drawn marks, 128 pixels each, kept as heights: a mark is wherever its height is above a level, so it can swell, thin and tear with a clean edge. Red is the height, green the light inside.
 export const MARK = { dot: 0, star: 1, puff: 2, flame: 3, drop: 4, spark: 5, glint: 6, wisp: 7, fork: 8, splash: 9, bubble: 10, flake: 11, spikes: 12, chunk: 13, plus: 14, arrow: 15 } as const
 export type Mark = keyof typeof MARK
-const S = 128, G = 4
+const S = 192, G = 4
 const hash = (i: number, s: number) => { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x) }, clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 const wave = (x: number, s: number) => { const i = Math.floor(x), t = x - i, k = t * t * (3 - 2 * t); return hash(i, s) * (1 - k) + hash(i + 1, s) * k }
 /** Rays round a centre, each with its own length. */
@@ -26,7 +26,7 @@ function at(k: number, x: number, y: number): [number, number] { // x, y in -1..
     case 9: { const [d, g] = union(x, y, WET), t = 1 - r / rays(a, 11, 5, 0.3, 0.95, 1.4); return [Math.max(d, t), clamp(g)] }
     case 10: { const d = 1 - Math.abs(r - 0.78) / 0.15, hi = 1 - Math.hypot(x + 0.3, y - 0.36) / 0.17; return [clamp(Math.max(d, hi)), 0.7] }
     case 11: { const s = Math.abs((((a / 1.0472) % 1) + 1) % 1 - 0.5) * 1.0472, X = Math.cos(0.5236 - s) * r, Y = Math.sin(0.5236 - s) * r, d = Math.max(1 - Y / 0.07, 1 - seg(X, Y, 0.45, 0, 0.66, 0.2) / 0.06, 1 - seg(X, Y, 0.7, 0, 0.84, 0.14) / 0.05) * ss(0.98, 0.9, r); return [clamp(d), 1 - r] }
-    case 12: { const l = Math.max(rays(a, 23, 11, 0.16, 1, 3.2), rays(a + 0.1, 37, 17, 0.14, 0.66, 2.6)); return [1 - r / l, 1 - r] }
+    case 12: { const l = Math.max(rays(a, 15, 11, 0.2, 1, 1.8), rays(a + 0.1, 22, 17, 0.18, 0.6, 1.7)); return [1 - r / l, 1 - r] }
     case 13: { const n = 6, i = Math.round(a / 6.28318 * n), c = i / n * 6.28318 + (hash(i + 9, 3) - 0.5) * 0.35; return [1 - Math.cos(a - c) * r / (0.62 + 0.2 * hash(i + 9, 8)), clamp(0.5 + y * 0.5)] }
     case 14: { const A = Math.abs(x), B = Math.abs(y); return [1 - Math.min(Math.max(A / 0.2, B / 0.66), Math.max(A / 0.66, B / 0.2)) ** 1.0 * 0.96, clamp(0.5 + y * 0.6)] }
     default: { const t = y - 0.5 + Math.abs(x) * 0.95; return [Math.min(1 - Math.abs(t) / 0.24, (1 - Math.abs(x) / 0.84) * 3), 0.7] }

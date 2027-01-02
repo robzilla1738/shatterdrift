@@ -76,7 +76,7 @@ export function shape(kind: PlantKind, lod: number, seed = 1): THREE.BufferGeome
 const ex = attribute('ex', 'vec4') as N
 /** World place of a swaying copy; it shrinks away near the end of its range. */
 export const livePlace = (far: N, tall: number, soft = 1) => Fn(() => {
-  const d = length(cameraPosition.sub(copy.at.xyz)), k = smoothstep(far, far.mul(0.78), d.add(copy.rand.x.mul(far).mul(0.12))), w = place(positionGeometry.mul(k)).toVar(), b = bendAt(copy.at.xz).toVar(), s = ex.x.mul(copy.at.w).mul(tall)
+  const d = length(cameraPosition.sub(copy.at.xyz)), k = smoothstep(far, far.mul(0.78), d.add(copy.rand.x.mul(far).mul(0.12))).mul(smoothstep(0.6, 2.7, d)), w = place(positionGeometry.mul(k)).toVar(), b = bendAt(copy.at.xz).toVar(), s = ex.x.mul(copy.at.w).mul(tall)
   return w.add(sway(copy.at.xyz.add(positionGeometry.mul(0.6)), s).mul(soft)).add(vec3(b.x, b.z.mul(-0.7), b.y).mul(s).mul(0.8))
 })() as N
 let flowerMat: LeafMaterial | null = null, sheetMat: LeafMaterial | null = null

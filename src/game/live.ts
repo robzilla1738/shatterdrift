@@ -19,7 +19,13 @@ const CREST: Partial<Record<Shot, Frame>> = {
   select: { at: [-9.4, 35.6], yaw: 0.35, cam: [0.75, 1.2, 5.3], to: [0, 0.84, 0], fov: 27, blur: 0.8 },
   results: { at: [-9.4, 35.6], yaw: 0.35, cam: [0.5, 0.55, 6.4], to: [0, 1.22, 0], fov: 36, blur: 0.4, row: true },
 }
-export const SHOTS: Partial<Record<MapId, Partial<Record<Shot, Frame>>>> = { crest: CREST, range: CREST }
+// the drowned hands and their star behind everyone
+const HOLLOW: Partial<Record<Shot, Frame>> = {
+  title: { at: [-9.5, 12.5], yaw: Math.PI - 0.16, cam: [-0.35, 1.7, -3.7], to: [-1.75, 2.5, 3], fov: 52, blur: 0 },
+  select: { at: [-9, 13], yaw: -0.12, cam: [0.75, 1.1, 5.3], to: [0, 0.84, 0], fov: 27, blur: 0.7 },
+  results: { at: [-9, 13], yaw: -0.14, cam: [0.5, 0.5, 6.4], to: [0, 1.3, 0], fov: 38, blur: 0.35, row: true },
+}
+export const SHOTS: Partial<Record<MapId, Partial<Record<Shot, Frame>>>> = { crest: CREST, range: CREST, hollow: HOLLOW }
 const V = new THREE.Vector3(), L = new THREE.Vector3(), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt)
 export class Live {
   shot: Shot | '' = ''; private men: { a: Actor; f: Fighter; kind: Kind; t: number }[] = []; private going: { a: Actor; kind: Kind; t: number }[] = []; private t = 0; private turn = 0; private spin = 0; private frame_: Frame = PLAIN.title; private floor = 0; private want: Hero | '' = ''; private run = 0

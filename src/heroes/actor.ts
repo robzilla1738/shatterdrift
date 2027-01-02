@@ -12,6 +12,7 @@ import { clamp, ease, mix, qaxis, qdiv, qmix, qmul, qrot, qswing, step, wrap } f
 const files: Partial<Record<Kind, string>> = { wren: 'heroes/wren.glb', vane: 'heroes/vane.glb', bastion: 'heroes/bastion.glb', sera: 'heroes/sera.glb', kael: 'heroes/kael.glb', golem: 'heroes/golem.glb', titan: 'heroes/titan.glb' }
 /** Heroes with clips of their own beside the shared file (tools/blender/clips_<kind>.py). */
 const ownClips: Partial<Record<Kind, string>> = {
+  sera: 'heroes/clips_sera.glb',
   kael: 'heroes/clips_kael.glb',
   vane: 'heroes/clips_vane.glb',
 }
@@ -110,7 +111,7 @@ export class Actor {
       const c = (f.x.charge ?? 0) * 0.9, t = f.actT; let l = c, r = c; if (act === 'basic' && t >= 2 && t < 11) { const n = t < 5 ? 0 : t < 8 ? 1 : 2, hotR = (n + f.seq) % 2 === 0; if (t - 2 - n * 3 < 2) hotR ? r += 2.4 : l += 2.4 } else if (act === 'alt') l = r = t < 12 ? c + t * 0.14 : t < 15 ? 3 : 0.3; else if (act === 'r') l = r = 1.9; else if (act === 'q') l = r = 1.3; else if (act === 'e') l = 1.6; else if (act === 'shift') l = r = 1.4
       L.left = ease(this.warm.l, l, l > this.warm.l ? 40 : 9, dt); L.right = ease(this.warm.r, r, r > this.warm.r ? 40 : 9, dt); this.warm.l = L.left; this.warm.r = L.right }
     this.look.flash = Math.max(0, this.look.flash - dt * 7); for (let k = 0; k < 3; k++) { const l = k === 2 ? this.lookH : k ? this.lookR : this.lookL, gl = k === 2 ? this.glow.hair : k ? this.glow.right : this.glow.left, h = k === 2 ? L.hair : k ? L.right : L.left, o = this.look; l.flash = o.flash; l.flashColor = o.flashColor; l.team = o.team; l.teamAmt = o.teamAmt * (k === 2 ? 1 : 0.3); l.dissolve = o.dissolve; l.dissolveColor = o.dissolveColor; l.fade = o.fade; l.ink = o.ink; l.lift = o.lift; l.liftColor = o.liftColor; l.glow = o.glow * (gl + h + Math.sin(this.loopT * (k ? 2.6 : 1.9)) * 0.08) }
-    this.nextBlink -= dt; if (this.nextBlink < -0.16) this.nextBlink = 1.4 + Math.abs(Math.sin(this.loopT * 7.3)) * 3.4; const shut = f.stance === 'dead' ? 1 : f.stance === 'stun' ? 0.55 : this.look.flash > 0.3 ? 0.8 : this.nextBlink < 0 ? Math.sin(clamp(-this.nextBlink / 0.16, 0, 1) * Math.PI) : 0; this.lids.v = ease(this.lids.v, shut, 60, dt)
+    this.nextBlink -= dt; if (this.nextBlink < -0.16) this.nextBlink = 1.4 + Math.abs(Math.sin(this.loopT * 7.3)) * 3.4; const shut = f.stance === 'dead' ? 1 : f.stance === 'stun' ? 0.55 : this.look.flash > 0.3 ? 0.8 : this.nextBlink < 0 ? Math.sin(clamp(-this.nextBlink / 0.16, 0, 1) * Math.PI) : REST[this.kind] ?? 0; this.lids.v = ease(this.lids.v, shut, 60, dt)
   }
   private enter(s: string, t: number) { if (this.state !== s) { this.state = s; this.clock = 0; this.smoothFrom(t) } }
   /** The body's own pose, before any act. Returns how upright it is (for leg work). */
@@ -150,7 +151,7 @@ export class Actor {
     this.upper = p ? p.aim : ease(this.upper, 0, 10, d); if (!p) { this.legsIn = 0; return }
     const x = f.actT + (f.stop > 0 ? 0 : alpha), t = p.loop ? this.loopT : x < p.w ? x / Math.max(p.w, 1e-3) * p.hit : p.hit + (x - p.w) / Math.max(1, p.n - p.w) * (p.end - p.hit), A = this.actP
     if (f.act === 'dodge' || (f.act === 'shift' && p.clip === 'dash_f')) { const a = Math.atan2(f.dir.x * Math.cos(this.yaw) - f.dir.z * Math.sin(this.yaw), f.dir.x * Math.sin(this.yaw) + f.dir.z * Math.cos(this.yaw)), fb = Math.cos(a), lr = Math.sin(a); sample(A, this.clip(fb >= 0 ? 'dash_f' : 'dash_b'), t, false); sample(this.B, this.clip(lr >= 0 ? 'dash_l' : 'dash_r'), t, false); blend(A, this.B, lr * lr); void vf; void vr } else sample(A, this.clip(p.clip), t, !!p.loop); this.showing = p.clip; this.showT = t
-    const fade = p.loop ? 1 : 1 - step(p.n * 0.86, p.n * 1.02, x), legs = f.grounded || p.aim === 0 ? (p.legs ? (p.aim === 0 && f.act !== 'e' && f.act !== 'r' ? 1 : step(4.5, 1.2, flat)) : 0) : 0.25; this.legsIn = legs * fade
+    const fade = p.loop ? 1 : 1 - step(p.n * 0.86, p.n * 1.02, x), legs = f.grounded || p.aim === 0 ? (p.legs ? (p.aim === 0 && f.act !== 'e' && (f.act !== 'r' || f.kind === 'kael') ? 1 : step(4.5, 1.2, flat)) : 0) : 0.25; this.legsIn = legs * fade
     // the chest keeps the direction the act gives it, whatever the hips are doing: blend the first spine joint in the body's own space
     const q = this.q; qmul(q, 0, A, PEL * 4, A, S1 * 4); qmul(q, 4, O, PEL * 4, O, S1 * 4); qmix(q, 8, q, 4, q, 0, fade); for (let i = 0; i < NB; i++) { const w = mix(UPPER[i], 1, legs) * fade; if (w > 0) qmix(O, i * 4, O, i * 4, A, i * 4, w) } for (let i = PP; i < PP + 3; i++) O[i] = mix(O[i], A[i], legs * fade)
     qdiv(q, 12, O, PEL * 4, q, 8); for (let i = 0; i < 4; i++) O[S1 * 4 + i] = q[12 + i]
@@ -218,8 +219,10 @@ function inkData(g: THREE.BufferGeometry) {
 }
 /** Hair whose bright tips burn. */
 const EMBER: Partial<Record<Kind, boolean>> = { kael: true }
+/** How far the lids rest shut. */
+const REST: Partial<Record<Kind, number>> = { sera: 0.27 }
 /** The eyelids' colour, linear. */
-const LID: Partial<Record<Kind, [number, number, number]>> = { wren: [0.4, 0.17, 0.095] }
+const LID: Partial<Record<Kind, [number, number, number]>> = { sera: [0.5, 0.255, 0.18], wren: [0.4, 0.17, 0.095], kael: [0.17, 0.075, 0.042] }
 /** One material per name and figure, shared by every copy. */
 function dress(kind: Kind, name: string, map: THREE.Texture | null) {
   const k = kind + ' ' + name; let m = mats.get(k); if (m) return m; if (map) { map.anisotropy = 8 }
