@@ -16,35 +16,43 @@ export function firShape(v: number, lod: number) {
   let p = -1; for (let s = 0; s <= segs; s++) { const t = (s / segs) ** 1.25, [bx, bz] = bend(t); let i = -1; for (let k = 0; k <= sides; k++) { const a = (k / sides) * 6.283, c = Math.cos(a), z = Math.sin(a), q = h.v(bx + c * rad(t), t * H - 0.15, bz + z * rad(t), c, 0.1, z, [1, 1, 1], t * t * 0.25, 0, 1, (k / sides) * 1.5, t * 9, lerp(1, 0.3, Math.min(1, Math.max(0, t - bare * 0.7) * 6))); if (i < 0) i = q } if (p >= 0) for (let k = 0; k < sides; k++) h.q(p + k, i + k, i + k + 1, p + k + 1); p = i }
   // Dead snags on the bare foot.
   if (near) for (let k = 0; k < 5; k++) { const y = H * R(0.05, bare + 0.06), a = R(0, 6.28), L = R(0.3, 0.9), c = Math.cos(a), z = Math.sin(a), A = h.v(c * 0.15, y, z * 0.15, 0, 1, 0, [1, 1, 1], 0.02, 0, 1, 0, 0, 0.6), B = h.v(c * 0.15, y + 0.05, z * 0.15, 0, 1, 0, [1, 1, 1], 0.02, 0, 1, 0.1, 0, 0.6), C = h.v(c * L, y - L * 0.25, z * L, 0, 1, 0, [1, 1, 1], 0.05, 0, 1, 0, 0.3, 0.6); h.t(A, B, C) }
+  // Boughs in tiers: each leaves the trunk level or a little up, hangs under its own weight and lifts its tip; curtains of twigs hang from it.
   let y = bare, w = 0; while (y < 0.985) {
-    const k = (y - bare) / (1 - bare), [bx, bz] = bend(y), full = H * wide * ((1 - k) ** 0.82 * 0.97 + 0.03) * (0.72 + 0.28 * Math.min(1, k * 6)), n = Math.round(lerp(near ? 8 : dim ? 5 : 6, near ? 5 : dim ? 3 : 4, k)), off = w * 1.9 + R(0, 0.5), gap = r() < 0.16
+    const k = (y - bare) / (1 - bare), [bx, bz] = bend(y), full = H * wide * ((1 - k) ** 0.78 * 0.97 + 0.03) * (0.74 + 0.26 * Math.min(1, k * 6)) * (w % 2 ? 0.9 : 1.06), n = Math.round(lerp(near ? 7 : dim ? 5 : 6, near ? 5 : dim ? 3 : 4, k)), off = w * 1.9 + R(0, 0.5), gap = r() < 0.16
     for (let i = 0; i < n; i++) {
-      const a = off + (i / n) * 6.283 + R(-0.25, 0.25), L = full * R(gap ? 0.42 : 0.66, 1.16) + 0.12, pit = lerp(-0.18, 0.55, k ** 1.4) + R(-0.13, 0.13), dr = lerp(0.75, 0.3, k), ww = L * R(0.42, 0.6) * (near ? 1 : dim ? 1.6 : 1.3) + 0.1
-      card(h, r() < 0.5 ? 'firA' : 'firB', bx, y * H + R(-0.1, 0.1), bz, a, pit, L, ww, near ? 4 : dim ? 1 : 2, dr, 0.34, y * y * 0.25, 0.14 + y * y * 0.3, lerp(0.22, 0.45, k), lerp(1.0, 1.25, k), 0.8, R(-0.3, 0.3), r() < 0.5)
-      // A hanging curtain under the big sprays keeps the tree full from the side.
-      if (k < 0.72 && near) card(h, 'firB', bx + Math.cos(a) * L * 0.1, y * H - 0.05, bz + Math.sin(a) * L * 0.1, a + R(-0.12, 0.12), pit - 0.22, L * 0.84, ww * 0.62, 2, dr, 0.0, y * y * 0.25, 0.1 + y * y * 0.3, 0.14, 0.62, 0.5, 1.2 * (i % 2 ? 1 : -1))
+      const a = off + (i / n) * 6.283 + R(-0.25, 0.25), L = full * R(gap ? 0.5 : 0.74, 1.14) + 0.12, pit = lerp(0.04, 0.62, k ** 1.5) + R(-0.14, 0.12), dr = lerp(1.25, 0.5, k) * R(0.8, 1.15), ww = L * R(0.5, 0.68) * (near ? 1 : dim ? 1.5 : 1.25) + 0.1
+      card(h, r() < 0.6 ? 'firA' : 'firB', bx, y * H + R(-0.1, 0.1), bz, a, pit, L, ww, near ? 4 : dim ? 1 : 2, near ? dr : dr * 0.8, 0.5, y * y * 0.25, 0.14 + y * y * 0.3, lerp(0.16, 0.4, k), lerp(0.96, 1.14, k), 0.9, R(-0.3, 0.3), r() < 0.5)
+      if (k < 0.8 && near) { const q = L * 0.16; card(h, 'firB', bx + Math.cos(a) * q, y * H + Math.sin(pit) * q - 0.03, bz + Math.sin(a) * q, a + R(-0.16, 0.16), pit - 0.12, L * 0.78, ww * 0.74, 2, dr * 1.1, 0.0, y * y * 0.25, 0.1 + y * y * 0.3, 0.1, 0.66, 0.6, 1.25 * (i % 2 ? 1 : -1)) }
     }
-    y += lerp(0.040, 0.026, k) * (near ? 1 : dim ? 1.8 : 1.4) * R(0.85, 1.15); w++
+    y += lerp(0.044, 0.027, k) * (near ? 1 : dim ? 1.8 : 1.35) * R(0.82, 1.18); w++
   }
-  // A ragged dark heart of skirts behind the sprays: the tree is full from every side and no sky shows between its tiers. ex.w 0.7 marks it.
-  { const T0 = near ? 5 : 4, m = near ? 8 : 6; for (let k = 0; k < T0; k++) { const a = bare + 0.015 + ((0.93 - bare) * k) / T0, b = bare + 0.015 + ((0.93 - bare) * (k + 1.25)) / T0, f = (a - bare) / (1 - bare), rr = H * wide * ((1 - f) ** 0.82) * lerp(0.6, 0.42, f) * (0.72 + 0.28 * Math.min(1, f * 6)), [bx, bz] = bend(a), [cx, cz] = bend(Math.min(1, b)); let p0 = -1; for (let i = 0; i <= m; i++) { const q = (i / m) * 6.283 + k * 0.7, j = i % m, s = rr * (j % 2 ? 0.72 : 1.05) * (0.9 + 0.2 * Math.abs(Math.sin(j * 3.1 + k))), c = Math.cos(q), z = Math.sin(q), lo = h.v(bx + c * s, a * H - (j % 2 ? 0 : 0.14), bz + z * s, c, 0.45, z, [1, 1, 1], a * a * 0.25, 0, 0.7, 0, 0, lerp(0.3, 0.42, f)), hi = h.v(cx + c * rr * 0.1, Math.min(0.97, b) * H, cz + z * rr * 0.1, c, 0.6, z, [1, 1, 1], b * b * 0.25, 0, 0.7, 0, 0, 0.16); if (p0 >= 0) h.q(p0, p0 + 1, hi, lo); p0 = lo } } }
+  // A ragged dark heart of skirts behind the sprays, itself painted with twigs: the tree is full from every side and no sky shows between its tiers. ex.w 0.7 marks it.
+  { const T0 = near ? 5 : 4, m = near ? 8 : 6; for (let k = 0; k < T0; k++) { const a = bare + 0.015 + ((0.9 - bare) * k) / T0, b = bare + 0.015 + ((0.9 - bare) * (k + 1.25)) / T0, f = (a - bare) / (1 - bare), rr = H * wide * ((1 - f) ** 0.82) * lerp(0.52, 0.34, f) * (0.72 + 0.28 * Math.min(1, f * 6)), [bx, bz] = bend(a), [cx, cz] = bend(Math.min(1, b)); let p0 = -1; for (let i = 0; i <= m; i++) { const q = (i / m) * 6.283 + k * 0.7, j = i % m, s = rr * (j % 2 ? 0.72 : 1.05) * (0.9 + 0.2 * Math.abs(Math.sin(j * 3.1 + k))), c = Math.cos(q), z = Math.sin(q), u = 0.32 + (i / m) * 0.5, lo = h.v(bx + c * s, a * H - (j % 2 ? 0 : 0.14), bz + z * s, c, 0.3, z, [1, 1, 1], a * a * 0.25, 0, 0.7, u, 0.23, lerp(0.34, 0.46, f)), hi = h.v(cx + c * rr * 0.1, Math.min(0.95, b) * H, cz + z * rr * 0.1, c, 0.5, z, [1, 1, 1], b * b * 0.25, 0, 0.7, u, 0.15, 0.1); if (p0 >= 0) h.q(p0, p0 + 1, hi, lo); p0 = lo } } }
   for (let i = 0; i < (near ? 3 : 2); i++) { const [bx, bz] = bend(1); card(h, 'firB', bx, H * 0.945, bz, i * 2.1, 1.35, H * 0.075, 0.24, 1, 0, 0.1, 0.3, 0.34, 0.8, 1.15, 0.4) } return h.geo()
 }
 const ex = attribute('ex', 'vec4') as N
-const firTone = (s: N, bk: N, e: N) => ({ leaf: mix(vec3(0.020, 0.043, 0.022), vec3(0.175, 0.245, 0.085), smoothstep(0.08, 1.0, s.g.mul(4.6))).mul(e.y) as N, bark: mix(vec3(0.035, 0.022, 0.015), vec3(0.24, 0.15, 0.095), bk.z).mul(e.y) as N })
+/** Four greens, each with a clean but soft border: blue-green in the heart, two body greens, young yellow-green at the tips. `e.y` is how far out on its bough a place lies. */
+const firTone = (s: N, bk: N, e: N) => {
+  const v = smoothstep(0.03, 0.26, s.g).mul(0.62).add(e.y.mul(0.5)).sub(0.14).toVar(), a = smoothstep(0.16, 0.34, v), b = smoothstep(0.46, 0.60, v), c = smoothstep(0.76, 0.92, v)
+  return { leaf: mix(mix(mix(vec3(0.0100, 0.0240, 0.0125), vec3(0.032, 0.057, 0.018), a), vec3(0.074, 0.105, 0.025), b), vec3(0.145, 0.172, 0.040), c) as N, bark: mix(vec3(0.035, 0.022, 0.015), vec3(0.24, 0.15, 0.095), bk.z).mul(e.y) as N }
+}
 /** For the baker alone: trees side by side, painted flat. pass 0 colour, 1 normal, 2 cover. */
 export function firBake(pass: number) {
-  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }), s = (texture(maps.leaf, uv()) as N).toVar(), e = varying(ex) as N, bk = texture(maps.bark, uv()) as N, isBark = e.w.greaterThan(0.5), { leaf, bark: bk2 } = firTone(s, bk, e), bark = e.w.lessThan(0.9).select(vec3(0.075, 0.115, 0.05).mul(e.y), bk2)
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }), s = (texture(maps.leaf, uv()) as N).toVar(), e = varying(ex) as N, bk = texture(maps.bark, uv()) as N, isBark = e.w.greaterThan(0.5), { leaf, bark: bk2 } = firTone(s, bk, e), bark = e.w.lessThan(0.9).select(leaf, bk2)
   m.maskNode = isBark.or(s.a.greaterThan(0.4)); m.colorNode = pass === 0 ? isBark.select(bark, leaf).clamp(0, 1).pow(1 / 2.2) : pass === 1 ? normalize(varying(normalGeometry)).mul(0.5).add(0.5) : vec3(1)
   const root = new THREE.Group(); for (let v = 0; v < FIRS; v++) { const o = new THREE.Mesh(firShape(v, 0), m); o.position.x = (v + 0.5) * FIR_TILE.w; root.add(o) } return root
 }
+/** Sun let through the needles, warmer than what they throw back. */
+const THROUGH = vec3(1.35, 1.7, 0.42)
+/** Light of the open sky that finds its way between the boughs, so the shaded side stays green and never goes black. */
+const fill = (c: N, k: N) => c.mul(air.skyColor).mul(k).mul(pal.firFill)
 let near: LeafMaterial | null = null
 export function firMaterial() {
   if (near) return near; const m = (near = new LeafMaterial({ side: THREE.DoubleSide, roughness: 0.75 })); m.name = 'fir'; const e = varying(ex) as N, t = varying(copy.rand) as N, s = (texture(maps.leaf, uv()) as N).toVar(), bk = (texture(maps.bark, uv()) as N).toVar(), isBark = e.w.greaterThan(0.5)
   m.positionNode = Fn(() => { const w = place(positionGeometry).toVar(), g = gust(copy.at.xyz).toVar(), k = copy.at.w, lean = ex.x.mul(k).mul(g.mul(1.3).add(0.25)).mul(air.wind), f = sin(air.time.mul(2.1).add(copy.rand.x.mul(40)).add(positionGeometry.y.mul(0.9)).add(positionGeometry.x.mul(1.1))).mul(ex.x).mul(0.22).mul(g.add(0.4)).mul(air.wind); return w.add(vec3(air.windDir.x.mul(lean), f, air.windDir.y.mul(lean))) })() as N
   m.normalNode = worldNormal(normalize(varying(placeDir(normalGeometry)).add(vec3(s.g.sub(0.12).mul(0.9), 0, s.g.sub(0.12).mul(-0.5))))); m.maskNode = isBark.select(e.w.greaterThan(0.9).select(clearWay(), clearWay().min(clearView(2.8, 5.8))), sheetCut(s.a).min(clearView(2.8, 5.8))).greaterThan(0); m.maskShadowNode = (varying(ex) as N).w.greaterThan(0.5).or((texture(maps.leaf, uv()) as N).a.greaterThan(0.3))
-  const { leaf, bark: bk2 } = firTone(s, bk, e), bark = e.w.lessThan(0.9).select(vec3(0.075, 0.115, 0.05).mul(e.y), bk2), lf = leaf.mul(mix(vec3(0.84, 1.0, 1.06), vec3(1.16, 1.05, 0.80), t.y)).mul(pal.fir)
-  const c = isBark.select(bark, lf).toVar(); m.colorNode = c; m.through = isBark.select(vec3(0), c.mul(vec3(1.1, 1.25, 0.5))); m.wrap = 0.55; m.aoNode = e.y.mul(0.45).add(0.55).clamp(0, 1); return m
+  const { leaf, bark: bk2 } = firTone(s, bk, e), bark = e.w.lessThan(0.9).select(leaf, bk2), lf = leaf.mul(mix(vec3(0.84, 1.0, 1.06), vec3(1.16, 1.05, 0.80), t.y)).mul(pal.fir)
+  const c = isBark.select(bark, lf).toVar(); m.colorNode = c; m.through = e.w.greaterThan(0.9).select(vec3(0), c.mul(THROUGH).mul(e.y.mul(0.8).add(0.2))); m.wrap = 0.6; m.shine = 0.22; m.aoNode = e.y.mul(0.5).add(0.5).clamp(0, 1); m.emissiveNode = fill(c, e.y.clamp(0.25, 1)); return m
 }
 // ---------- far trees: one picture that turns to the eye ----------
 let farMat: LeafMaterial | null = null
@@ -55,7 +63,7 @@ function farFir() {
   const to = cameraPosition.xz.sub(copy.at.xz), d = to.div(length(to).max(0.01)), side = vec2(d.y, d.x.negate())
   m.positionNode = Fn(() => { const q = positionGeometry.mul(copy.at.w), g = gust(copy.at.xyz).mul(positionGeometry.y.div(FIR_H).pow(2)).mul(0.3).mul(air.wind); return vec3(side.x.mul(q.x), q.y, side.y.mul(q.x)).add(copy.at.xyz).add(vec3(air.windDir.x.mul(g), 0, air.windDir.y.mul(g))) })() as N
   const S = varying(vec3(side.x, 0, side.y)) as N, D = varying(vec3(d.x, 0, d.y)) as N; m.normalNode = worldNormal(normalize(S.mul(nm.x).add(vec3(0, 1, 0).mul(nm.y)).add(D.mul(nm.z))))
-  m.maskNode = a.a.greaterThan(0.38); const c = a.rgb.mul(mix(vec3(0.84, 1.0, 1.06), vec3(1.16, 1.05, 0.80), t.y)).mul(pal.fir).toVar(); m.colorNode = c; m.through = c.mul(vec3(1.1, 1.2, 0.5)); m.wrap = 0.55; return m
+  m.maskNode = a.a.greaterThan(0.38); const c = a.rgb.mul(mix(vec3(0.84, 1.0, 1.06), vec3(1.16, 1.05, 0.80), t.y)).mul(pal.fir).toVar(); m.colorNode = c; m.through = c.mul(THROUGH).mul(0.8); m.wrap = 0.6; m.shine = 0.22; m.emissiveNode = fill(c, float(0.75)); return m
 }
 function farShape(v: number) { const g = new THREE.BufferGeometry(), w = FIR_TILE.w / 2, h = FIR_TILE.h; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-w, 0, 0, w, 0, 0, w, h, 0, -w, h, 0]), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3)); const a = v / FIRS, b = (v + 1) / FIRS; g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([a, 1, b, 1, b, 0, a, 0]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeBoundingSphere(); return g }
 /** A wood. Spot.s = 1 is a 12 m tree. Spots are shared out among the three trees. */

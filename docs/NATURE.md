@@ -37,7 +37,9 @@ Units are metres. Masks are `(x, z) => 0..1`. `Area` is `{ x, z, w, d }` (corner
 - **Mood**: `pal` holds the land's colours as uniforms (`pal.leaf`, `pal.tip`, `pal.rockHi` …), `pal.wet` rains on everything, `pal.glow` lights night flowers and the crystal (1 in the hollow).
 - Small things sit on layer 7, so mirrors leave them out; `update` turns it on for your camera. Any other camera that should see grass needs `camera.layers.enable(7)`.
 - Cliff that breaks away in act 3: build it as its own `cliff()` and hide or move its `root`. Its ground: a second `Terrain` whose `cell(x, z)` says yes where the first one's says no; the two meet without a gap.
-- Many cliffs at once: lay them out with `cliffSpots(path, opts, top)` (pure numbers, also for the rules) and draw them all with `n.face([...])`.
+- Many cliffs at once: lay them out with `cliffSpots(path, opts, top)` (pure numbers, also for the rules) and draw them all with `n.face([...])`. Where the island is seen from outside, `brink()` (`src/world/brink.ts`) draws one broken skin of rock under the lip and `lip` leaves only the top blocks standing, so no row of boxes hangs in the air. Nobody touches the skin.
+- Firs: four greens (`firTone`), light through the needles (`THROUGH`), sky light in the shade (`pal.firFill`). After changing bough shape or tone, build, then run `tools/nature/bake.sh`, or the far pictures will no longer match the near trees.
+- Crest sky: painted by `tools/sky/clouds.c` through `tools/sky/make.mjs`. The evening is laid over the softer `dusk` version of it in `src/render/sky.ts`, so changes to the day do not touch it.
 - Copied things keep their near, middle and far shapes on layers 5, 4 and 6, so each of the sun's shadow maps draws only what it can show. `update` turns these on for your camera too. `rocks(..., { full: true })` always shows the finest shape.
 - One new rock: `rocks.py ... out.glb name`, then `join.py`, `npx gltf-transform meshopt`, `hulls.py`.
 

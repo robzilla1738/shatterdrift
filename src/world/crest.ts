@@ -1,11 +1,12 @@
 // Titan's Crest made visible: the land of crest_plan.ts dressed with the nature kit. The same view serves the Proving Ground.
 import * as THREE from 'three/webgpu'
-import type { MapView, Match, Quality } from '../core/types'
+import type { MapView, Match, Quality, V3 } from '../core/types'
 import type { Engine } from '../render/engine'
 import { makeSky } from '../render/sky'
 import { T, type N } from '../render/tsl'
 import { air } from '../render/air'
 import { BREAKS, CAMPS, GOALS, SLIDES, STANDS, wellTurn, blocks, broken, cliffs, crestData, cuts, firs, geysers, height, inland, lying, rangeData, ribs, rillAt, rills, stones } from './crest_plan'
+import { brink, deep } from './brink'
 import { curve } from './land'
 import { at, joinNear, laid, ruin } from './masonry'
 import { TEAL, dressing, type Flag } from './dressing'
@@ -13,6 +14,8 @@ import { Props } from './props'
 import { Spot, Terrain, boneMaterial, fbm2, lerp, makeNature, noise2, pathDist, rng, sstep } from './nature'
 const { Fn, attribute, cameraPosition, float, mix, normalize, positionWorld, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } = T
 export const SUN_AZ = 0.95
+/** How cliffs are broken: planes with deep cracks. */
+const HEWN = { map: 'hewn', scale: 0.34 } as const
 const PATHS: [number, number][][] = [[[0, 76], [1.5, 62], [-1, 50], [1.5, 40], [-0.5, 28], [0.5, 12], [-0.5, -12], [0.5, -28], [-1.5, -40], [1, -50], [-1.5, -62], [0, -76]], [[0, 41], [-14, 36], [-27, 24], [-38, 19], [-45, 6], [-45, -8], [-45, -22], [-37, -30]], [[0, -41], [14, -36], [27, -24], [38, -19], [45, -6], [45, 8], [45, 22], [37, 30]], [[1, 38], [14, 31], [25, 28], [36, 31]], [[-1, -38], [-14, -31], [-25, -28], [-36, -31]], [[20, -8], [29, -2], [45, 0], [57, -2]], [[-20, 8], [-29, 2], [-45, 0], [-57, 2]]]
 const ways = PATHS.map((p) => p.map(([x, z]) => ({ x, z }))), way = (x: number, z: number) => { let d = 99; for (const p of ways) d = Math.min(d, pathDist(x, z, p).d); return d }
 const runs = SLIDES.flatMap((p) => [1, -1].map((k) => p.map(([x, z]) => ({ x: x * k, z: z * k })))), run = (x: number, z: number) => { let d = 99; for (const p of runs) d = Math.min(d, pathDist(x, z, p).d); return d }
@@ -32,10 +35,12 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
   n.terrain({ area, height, step: quality === 'low' ? 0.8 : 0.6, hole, paint, steep: 0.66, cell: (x, z) => broken(x, z) < 0 }, false); n.grass({ height: 0.5 })
   // ── stone ──
   for (const [k, l] of stones) n.rocks(k, l, { solid: false, moss: k.startsWith('scan') ? 0.5 : 0.6 })
-  n.face([...cliffs.coast, ...cliffs.pits, ...cliffs.bridges, ...cliffs.steps].map((c) => c.spots), { dress: 0.8, seed: 5 })
-  n.root.add(belly(n.stone({ masks: false, moss: 0.1 })))
+  { const bare = new Set([...cliffs.coast, ...cliffs.pits].map((c) => c.spots)); n.face([...bare, ...cliffs.bridges.map((c) => c.spots), ...cliffs.steps.map((c) => c.spots)], { ...HEWN, dress: 0.8, seed: 5, lip: (c) => bare.has(c) }) }
+  const skin = n.stone({ moss: 0.8, map: 'hewn', scale: 0.11 }), hang: Spot[] = [], stand: Spot[] = [], rock = (path: { x: number; z: number }[], seed: number) => { const b: (V3 & { yaw: number })[] = [], f: V3[] = [], g = new THREE.Group(); for (const q of brink(path, height, inland, { seed, step: high ? 1.1 : 1.6, hang: b, ledge: f })) { const m = new THREE.Mesh(q, skin); m.receiveShadow = true; m.name = 'brink'; g.add(m) } const r = rng(seed + 5); for (const p of b) if (r() < 0.16) hang.push(new Spot(p.x, p.y, p.z, 1.2 + r() * 1.6, p.yaw, 0, 0, r(), r())); for (const p of f) if (r() < 0.5) stand.push(new Spot(p.x, p.y - 0.1, p.z, 1 + r() * 1.1, r() * 6.28, 0, 0, r(), r())); return g }
+  cliffs.coast.forEach((c, i) => n.root.add(rock(c.path, 3 + i))); cliffs.pits.forEach((c, i) => n.root.add(rock([...c.path, c.path[0]], 23 + i))); n.plant('ivy', hang); n.plant('shrub', stand.filter((_, i) => i % 4 === 0)); n.plant('tuft', stand)
+  n.root.add(belly(n.stone({ masks: false, moss: 0.1, map: 'hewn', scale: 0.11 })))
   const V = (l: readonly { x: number; y: number; z: number }[]) => l.map((p) => new THREE.Vector3(p.x, p.y, p.z))
-  for (const r of ribs) n.bone(V(r.pts), { r0: r.r0, r1: r.r1, block: r.block, seed: r.seed, moss: 0.74, glyphs: r.signs.map((s) => ({ at: s, len: r.block * 0.6, face: r.face, wide: r.block * 0.34 })), segs: high ? 90 : 60, sides: high ? 28 : 20 })
+  for (const r of ribs) n.bone(V(r.pts), { r0: r.r0, r1: r.r1, block: r.block, seed: r.seed, moss: 0.74, glyphs: r.signs.map((s) => ({ at: s, len: r.block * 0.66, face: r.face, wide: r.block * 0.5 })), segs: high ? 90 : 60, sides: high ? 28 : 20 })
   for (const r of lying) n.bone(V(r.pts), { r0: r.r0, r1: r.r1, block: 2.6, seed: r.seed, moss: 0.8, broken: true, glyphs: [{ at: 1, len: 2, face: { x: 0, y: 1, z: 0.5 }, wide: 1.2 }], sides: 22 })
   { const g = blocks.map((b) => { n.keepOut(b.x, b.z, 0.9); return laid(ruin(b.w * 2, b.h, b.d * 2, b.seed + 3, high ? 0.42 : 0.55, b.sign), at(b.x, b.y, b.z, b.yaw)) }), mat = boneMaterial(0.66); for (const q of joinNear(g, 52)) { const m = new THREE.Mesh(q, mat); m.name = 'blocks'; m.castShadow = m.receiveShadow = true; n.root.add(m) } }
   for (const s of STANDS) n.keepOut(s.x, s.z, s.s * (s.name === 'shrine' ? 1.5 : 0.7)); for (const g of GOALS) if (g.kind !== 'titan') { n.keepOut(g.x, g.z, g.kind === 'anvil' || g.kind === 'shrine' ? g.r : 1.3); } for (const c of CAMPS) n.keepOut(c.x, c.z, 3.4); for (const g of geysers) n.keepOut(g.p.x, g.p.z, 1.8)
@@ -63,10 +68,10 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
   // ── three pieces that fall, on both sides at once ──
   const pieces = BREAKS.map((b, k) => {
     const g = new THREE.Group(), A = { x: Math.floor((b.x - b.r - 1 - area.x) / n.land.step) * n.land.step + area.x, z: Math.floor((b.z - b.r - 1 - area.z) / n.land.step) * n.land.step + area.z, w: Math.ceil((b.r * 2 + 2) / n.land.step) * n.land.step, d: Math.ceil((b.r * 2 + 2) / n.land.step) * n.land.step }
-    const t = new Terrain({ area: A, height, step: n.land.step, hole, paint, steep: 0.66, cell: (x, z) => broken(x, z) === k }); g.add(t.root, n.face([cliffs.falling[k].spots], { dress: 0.5, kinds: 2, seed: 20 + k })); const small: THREE.Object3D[] = [], own = (o: { root: THREE.Object3D }) => { small.push(o.root); g.add(o.root) }, r = rng(50 + k), l: Spot[] = [], f: Spot[] = []
+    const t = new Terrain({ area: A, height, step: n.land.step, hole, paint, steep: 0.66, cell: (x, z) => broken(x, z) === k }); g.add(t.root, n.face([cliffs.falling[k].spots], { ...HEWN, dress: 0.5, kinds: 2, seed: 20 + k, lip: true }), rock(cliffs.falling[k].path, 40 + k)); const small: THREE.Object3D[] = [], own = (o: { root: THREE.Object3D }) => { small.push(o.root); g.add(o.root) }, r = rng(50 + k), l: Spot[] = [], f: Spot[] = []
     for (let i = 0; i < 46; i++) { const a = r() * 6.28, q = b.r * Math.sqrt(r()), x = b.x + Math.cos(a) * q, z = b.z + Math.sin(a) * q; if (inland(x, z) < 1 || q > b.r - 0.8) continue; const s = new Spot(x, height(x, z) - 0.02, z, 0.8 + r() * 0.5, r() * 6, 0, 0, r(), r()); if (i % 8 === 0 && inland(x, z) > 1.8) f.push(new Spot(x, s.y - 0.1, z, 0.55 + r() * 0.3, s.yaw, 0, 0, s.r, s.tint)); else l.push(s) }
     own(n.plant('lupin', l.filter((_, i) => i % 3 === 0))); own(n.plant('daisy', l.filter((_, i) => i % 3 === 1))); own(n.plant('tuft', l)); if (f.length) g.add(n.plant('fir', f).root); n.root.add(g)
-    const s = n.face([cliffs.scars[k].spots], { dress: 0, kinds: 2, seed: 30 + k }); s.visible = false; const c = crack(cuts[k]); n.root.add(c.mesh)
+    const s = n.face([cliffs.scars[k].spots], { ...HEWN, dress: 0, kinds: 2, seed: 30 + k }); s.visible = false; const c = crack(cuts[k]); n.root.add(c.mesh)
     return { b, g, small, scar: s, crack: c, down: false, mid: new THREE.Vector3(b.x * 0.86, height(b.x * 0.8, b.z * 0.8) - 4, b.z * 0.86), axis: new THREE.Vector3(b.z, 0, -b.x).normalize(), terrain: t }
   })
   const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), cam = new THREE.PerspectiveCamera()
@@ -87,7 +92,7 @@ export async function crestView(e: Engine, scene: THREE.Scene, quality: Quality,
 }
 /** The underside of the headland, for those who have been thrown off it and look back. */
 function belly(mat: THREE.Material) {
-  const w = 3.5, nx = 43, nz = 52, P: number[] = [], ix: number[] = [], ok: boolean[] = []; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = -75 + i * w, z = -91 + j * w, k = inland(x, z), cut = Math.min(...BREAKS.map((b) => Math.hypot(x - b.x, z - b.z) - b.r)); ok.push(k > -0.5 && cut > 0.5); P.push(x + (noise2(x, z) - 0.5) * 1.6, -7 - Math.min(24, Math.max(0, Math.min(k, cut + 2)) * 1.15) - Math.abs(fbm2(x * 0.09, z * 0.09, 3) - 0.5) * 26, z + (noise2(z, x) - 0.5) * 1.6) }
+  const w = 3.5, nx = 43, nz = 52, P: number[] = [], ix: number[] = [], ok: boolean[] = []; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = -75 + i * w, z = -91 + j * w, k = inland(x, z), cut = Math.min(...BREAKS.map((b) => Math.hypot(x - b.x, z - b.z) - b.r)); ok.push(k > 3.2 && cut > 3.2); P.push(x + (noise2(x, z) - 0.5) * 1.6, -3 - deep(x, z) * (0.9 - 0.5 * sstep(13, 26, k)) * sstep(3, 14, Math.min(k, cut)) - Math.abs(fbm2(x * 0.09, z * 0.09, 3) - 0.5) * 8 * sstep(9, 18, k), z + (noise2(z, x) - 0.5) * 1.6) }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, e = c + 1; if (ok[a] && ok[b] && ok[c] && ok[e]) ix.push(a, b, e, a, e, c) }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setIndex(ix); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'belly'; return m
 }
