@@ -59,6 +59,8 @@ const FB_BLOOM: u32 = 5
 const FB_LDR: u32 = 11
 const FB_SH0: u32 = 12
 const FB_SH1: u32 = 13
+/// A close view of the hero alone, a few millimetres to a texel.
+const FB_SH2: u32 = 25
 const FB_CUBE: u32 = 14
 const FB_HIST: u32 = 20
 const FB_DOF: u32 = 22
@@ -84,7 +86,7 @@ const ENV: u32 = 128
 /// The horizon is painted in this many parts, a few a frame.
 const SKY_PARTS: u32 = 12
 /// Scene, two shadow views and a face of the cube each have a view block; the two cascades and the cube follow the scene's.
-const VW_CUBE: u32 = 4
+const VW_CUBE: u32 = 5
 
 @derive(Copy)
 pub struct Cam { pub p: V3, pub f: V3, pub up: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, pub fov: f32 = 1.2 }
@@ -100,7 +102,7 @@ pub struct Ring { pub p: V3, pub r: f32, pub wide: f32, pub power: f32 }
 @derive(Copy)
 pub struct Sky { pub sun: V3, pub key: V3, pub zen: V3, pub hor: V3, pub amb: f32 = 1.0, pub exp: f32 = 1.0, pub fog: f32 = 0.0008, pub sea: f32 = -34.0 }
 pub fn golden_hour() -> Sky {
-    Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.845, 0.615).scale(3.7), zen: v3(0.060, 0.185, 0.500), hor: v3(0.470, 0.385, 0.330), amb: 1.22, exp: 0.94 }
+    Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.82, 0.56).scale(3.65), zen: v3(0.070, 0.190, 0.440), hor: v3(0.470, 0.385, 0.330), amb: 1.22, exp: 0.94 }
 }
 
 /// What the lens does this frame.
@@ -282,9 +284,10 @@ pub fn Render.fixed_targets(mut r: Render) {
     r.g.tex_u32(TX_NOISE, 256, 256, 0, px)
     r.volume()
     let s = r.shadow_size()
-    r.g.texture(TX_SHADOW, T_ARRAY, F_SHADOW, s, s, 2, 1, S_LINEAR)
+    r.g.texture(TX_SHADOW, T_ARRAY, F_SHADOW, s, s, 3, 1, S_LINEAR)
     r.g.target(FB_SH0, 0, 0, TX_SHADOW, 0, 1, s, s)
     r.g.target(FB_SH1, 0, 0, TX_SHADOW, 1, 1, s, s)
+    r.g.target(FB_SH2, 0, 0, TX_SHADOW, 2, 1, s, s)
     r.g.texture(TX_ENV, T_CUBE, F_HDR, ENV, ENV, 1, 0, S_LINEAR | S_MIPS)
     r.g.texture(TX_CZ, T_2D, F_Z24, ENV, ENV, 1, 1, 0)
     for k in 0u32..6 { r.g.target(FB_CUBE + k, TX_ENV, k, TX_CZ, 0, 1, ENV, ENV) }
@@ -399,8 +402,9 @@ fn light_vp(at: V3, key: V3, ext: f32, size: f32) -> M4 {
 }
 const SH_NEAR: f32 = 24.0
 const SH_FAR: f32 = 130.0
+const SH_BODY: f32 = 2.5
 
-fn Render.frame_block(mut r: Render, s: Sky, t: f32, hero: V3, sh0: M4, sh1: M4, dt: f32, jx: f32, jy: f32, shutter: f32) {
+fn Render.frame_block(mut r: Render, s: Sky, t: f32, hero: V3, sh0: M4, sh1: M4, sh2: M4, dt: f32, jx: f32, jy: f32, shutter: f32) {
     let v: Vec<f32> = Vec.with_capacity<f32>(1024)
     for x in [t, (r.frame % 64).to_f32(), dt, s.sea] { v.push(x) }
     pushv(mut v, s.sun, 0.0)
@@ -429,6 +433,7 @@ fn Render.frame_block(mut r: Render, s: Sky, t: f32, hero: V3, sh0: M4, sh1: M4,
     }
     pushm(mut v, r.was_vp)
     for x in [jx, jy, shutter, 0.0] { v.push(x) }
+    for e in 0..3 { for x in [sh2.m[e], sh2.m[4 + e], sh2.m[8 + e], sh2.m[12 + e]] { v.push(x) } }
     while v.len() < 256 { v.push(0.0) }
     // How each tagged body moved: this frame's point to last frame's.
     for k in 0..r.people.len() {
@@ -489,6 +494,7 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
         r.far_vp = light_vp(hero.mad(cam.f.flat(), 70.0), s.sun, SH_FAR, size.to_f32())
     }
     let sh1 = r.far_vp
+    let sh2 = light_vp(hero.up(1.15), s.sun, SH_BODY, size.to_f32())
     if r.was_p.sub(cam.p).len2() > 150.0 || r.was_f.dot(cam.f) < 0.5 { r.cut = true }
     let seq = r.frame % (if r.scale < 0.95 { 16u32 } else { 8u32 }) + 1
     let jx = halton(seq, 2) - 0.5
@@ -497,7 +503,7 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
     let proj = M4.perspective(cam.fov, aspect, 0.1, 6000.0)
     let still = proj.mul(view)
     if r.cut { r.was_vp = still }
-    r.frame_block(s, t, hero, sh0, sh1, look.dt, jx, jy, if r.cut || r.mobile { 0.0 } else { look.blur * clampf(0.0050 / fmax(look.dt, 0.004), 0.1, 0.5) })
+    r.frame_block(s, t, hero, sh0, sh1, sh2, look.dt, jx, jy, if r.cut || r.mobile { 0.0 } else { look.blur * clampf(0.0050 / fmax(look.dt, 0.004), 0.1, 0.5) })
     // Nudge the whole picture by a fraction of a pixel; clip w is -z.
     proj.m[8] -= jx * 2.0 / r.sw.to_f32()
     proj.m[9] -= jy * 2.0 / r.sh.to_f32()
@@ -515,13 +521,18 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
 
     // 2. Shadows.
     r.g.bind_tex(3, 0)
-    for c in 0u32..2 {
+    for c in 0u32..3 {
         if c == 1 && r.far_age > 0 { continue }
-        r.view(2 + c, if c == 0 { sh0 } else { sh1 }, cam.p, 0.0, size, size)
-        r.g.bind_target(FB_SH0 + c, size, size)
+        r.view(2 + c, if c == 0 { sh0 } else if c == 1 { sh1 } else { sh2 }, cam.p, 0.0, size, size)
+        r.g.bind_target(if c == 2 { FB_SH2 } else { FB_SH0 + c }, size, size)
         r.g.clear(2)
         r.g.state(ST_DEPTH | ST_WRITE | ST_OFFSET | ST_NOCOLOR)
         r.g.bind_ubo(1, UB_VIEW + 2 + c)
+        if c == 2 {
+            r.g.use_program(PR_ZBODY)
+            for k in 0..r.people.len() { if r.people[k].where_at().sub(hero).length() < 4.5 { r.someone(k, who[k], cam.p, 0) } }
+            continue
+        }
         r.g.use_program(PR_ZWORLD)
         let reach = if c == 0 { SH_NEAR * 2.0 } else { SH_FAR * 2.2 }
         for k in 0..r.draws.len() {

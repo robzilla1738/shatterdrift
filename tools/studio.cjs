@@ -14,7 +14,7 @@ const srv = http.createServer((q, s) => { const u = q.url.split('?')[0], f = pat
   for (const v of views) {
     const a = v.split(',').map(Number); while (a.length < 7) a.push(a.length === 6 ? 3 : 0);
     await p.evaluate((a) => { const q = vm.e.blood_alloc(64, 16) >>> 0, f = new Float32Array(vm.e.memory.buffer, q, 16); f.fill(0); f.set(a); vm.e.vm_debug(vm.h, q, 16); vm.e.blood_free(q, 64);
-      const d = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']; for (const k of d) vm.gl[k] = () => {}; for (let i = 0; i < 30; i++) vm.frame(1 / 60); for (const k of d) delete vm.gl[k]; }, [18, ...a]);
+      const d = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']; const P = WebGL2RenderingContext.prototype, G = vm.gl; let vw = 0, vh = 0; G.viewport = (x, y, w, h) => { vw = w; vh = h; P.viewport.call(G, x, y, w, h); }; let i = 0; for (const k of d) G[k] = (...a) => { if (vw === vh * 4 && vh > 300 || i > 17 && vw === 128 && vh === 128) P[k].apply(G, a); }; for (; i < 30; i++) vm.frame(1 / 60); for (const k of [...d, 'viewport']) delete G[k]; }, [18, ...a]);
     for (let i = 0; i < 10; i++) await p.evaluate(() => vm.frame(1 / 240));
     pics.push((await p.screenshot({ type: 'png' })).toString('base64'));
   }
