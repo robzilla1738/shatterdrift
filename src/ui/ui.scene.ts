@@ -9,7 +9,7 @@ export default async function (canvas: HTMLCanvasElement, host: HTMLElement) {
   im.src = q.get('bg') ?? 'data:image/svg+xml,' + encodeURIComponent(mapArt(map).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1024" ')); await im.decode(); paint()
   const m = fakeMatch(map), eye = new FakeEye(), ui = new UI(host); addEventListener('resize', () => { paint(); eye.size() })
   const h = q.get('hero'); if (h) { m.f[0].kind = h as 'wren'; ui.pick.hero = h as 'wren' } if (q.get('dev')) ui.use(q.get('dev') as 'pad'); if (q.get('place')) ui.setPref('hudPlace', q.get('place')); ui.pick.map = map
-  ui.map(fakeMap()); ui.begin(); ui.on('cue', (c) => { (w.cues ??= []).push(c.cue) }); ui.on('start', () => { ui.begin(); ui.show('hud') }); ui.on('relic', (id) => m.f[0].relics.push(id)); ui.on('quit', () => {})
+  ui.map(fakeMap()); ui.begin(); ui.on('cue', (c) => { (w.cues ??= []).push(c.cue) }); ui.on('start', () => { ui.begin(); ui.show('hud') }); ui.on('relic', (r) => m.f[0].relics.push(r.id)); ui.on('quit', () => {})
   const p = (x: number, y: number, z: number) => ({ x, y, z }), hit = (who: number, other: number, dmg: number, mag: number, el: 'aether' | 'ice' | 'fire' | 'stone'): Ev => ({ k: 'hit', who, other, p: p(m.f[other].p.x, 1.3, m.f[other].p.z), d: p(0, 0, 1), mag, dmg, what: 'basic', el })
   const say = q.get('say') ?? '', plan: [number, () => Ev[]][] = [
     [0.02, () => say === 'act' ? [{ k: 'match', what: 'act', team: -1, x: 2 }] : say === 'titan' ? [{ k: 'match', what: 'titanWakes', team: -1, x: 0 }] : say === 'count' ? [{ k: 'match', what: 'count', team: -1, x: 3 }] : [{ k: 'ko', who: 3, other: 2, p: p(0, 0, 0), how: 'abyss' }]],
@@ -21,7 +21,7 @@ export default async function (canvas: HTMLCanvasElement, host: HTMLElement) {
   if (q.get('off')) { f.p = p(-70, 3, 0); f.grounded = false; f.stance = 'air' }
   if (want === 'results') { m.winner = q.get('lost') ? 1 : 0; m.phase = 'over'; m.score = [1240, 1105]; m.clock = 0; ui.show('hud'); ui.hud(m, eye, 0.016); let v = 0; for (const c of [1500, 1200, 1100, 900, 620, 450, 330, 180]) { m.clock = c; m.tick++; m.events = [{ k: 'match', what: (['lead', 'goalTaken', 'lead', 'goalTaken', 'titanWakes', 'titanFalls', 'lead', 'surge'] as const)[v], team: v % 3 ? 1 : 0, x: 3, p: m.goals[3].p }]; v++; ui.hear(m) } for (let i = 0; i < 120; i++) { m.clock = 1800 - i * 15; m.phase = 'play'; m.score = [1000 + 70 * Math.sin(i / 11) + 40 * Math.sin(i / 4) + i * 1.1, 1000]; ui.hud(m, eye, 0.001) } m.score = [1240, 1105]; m.clock = 0; m.phase = 'over' }
   ui.show((['relic', 'dead', 'board'].includes(want) ? 'hud' : want) as Screen, { match: m, map, tab: +(q.get('tab') ?? 0) })
-  if (want === 'relic') ui.offer(['gale', 'twinstar', 'recoil'], 20); if (want === 'loading') ui.progress(0.62)
+  if (want === 'relic') ui.offer(['cloak', 'anklets', 'mantle'], 20); if (want === 'loading') ui.progress(0.62)
   w.step = async (dt: number) => {
     const quiet = q.get('quiet'); dt = q.get('dt') ? +q.get('dt')! : dt; t += dt; m.t += dt; m.clock -= dt; m.tick++; m.events = []; while (!quiet && plan[at] && plan[at][0] <= t) { m.events.push(...plan[at][1]()); at++ }
     f.cd.q = Math.max(0, 3.1 - t); f.cd.shift = Math.max(0, 0.8 - t); if (want === 'dead') f.backT = Math.max(0, 4.6 - t); f.v.x = 4; m.f[3].p.x = -3.4 + Math.sin(t) * 0.8

@@ -7,7 +7,7 @@ import * as M from './menus'
 import { setPortrait } from './portraits'
 import { DEFAULTS, TEAMS, loadPrefs, savePrefs, type Prefs } from './prefs'
 import { Touch, type Thumbs } from './touch'
-import type { Dev } from './words'
+import { KEYS, type Dev } from './words'
 export type { Cue, View } from './hud'
 export type { Pick } from './menus'
 export type { Prefs } from './prefs'
@@ -17,7 +17,7 @@ export type Events = {
   /** Begin a match with these choices. */ start: M.Pick
   /** A choice changed while browsing; good for swapping the live scene. */ pick: M.Pick
   screen: Screen; resume: undefined; pause: undefined; restart: undefined; quit: undefined
-  /** Relic taken, by id. */ relic: string
+  /** Relic taken: its id and its place in the offer. */ relic: { id: string; i: number }
   /** One setting changed; `all` is the whole set. */ setting: { key: keyof Prefs; value: unknown; all: Prefs }
   /** A sound the interface would like. */ cue: { cue: Cue; x: number }
   device: Dev
@@ -30,7 +30,7 @@ export class UI {
   constructor(host: HTMLElement) {
     this.root = el('<div class="ui"></div>'); host.append(this.root)
     try { this.pick = { ...this.pick, ...JSON.parse(localStorage.getItem('shatterdrift.pick') ?? '{}') } } catch { /* first visit */ }
-    this.h = new Hud((c, x) => this.cue(c, x), () => this.prefs, (id) => this.emit('relic', id)); this.t = new Touch((a) => a === 'pause' ? this.ask() : this.board(!this.brdOn))
+    this.h = new Hud((c, x) => this.cue(c, x), () => this.prefs, (id, i) => this.emit('relic', { id, i })); this.t = new Touch((a) => a === 'pause' ? this.ask() : this.board(!this.brdOn))
     try { for (const k of JSON.parse(localStorage.getItem('shatterdrift.known') ?? '[]')) this.h.known.add(k) } catch { /* fine */ }
     this.h.root.style.display = 'none'; this.root.append(this.h.root, this.t.root, this.brd)
     for (const s of MENUS) { const n = el(`<section class="scr ${s}${s === 'play' || s === 'settings' || s === 'controls' ? ' dim' : ''}"></section>`); this.scr.set(s, n); this.root.append(n) }
@@ -39,6 +39,8 @@ export class UI {
     this.root.addEventListener('pointerdown', (e) => this.drag(e)); this.root.addEventListener('focusin', (e) => this.focus(e.target as HTMLElement))
     addEventListener('keydown', (e) => this.key(e)); addEventListener('keyup', (e) => { if (e.code === 'Tab') this.board(false) }); addEventListener('blur', () => { this.board(false); this.t.clear() })
     addEventListener('pointerdown', (e) => this.use(e.pointerType === 'touch' ? 'touch' : 'keys'), true); addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2 && this.device === 'pad') this.use('keys') }); addEventListener('resize', () => this.fit())
+    // Escape frees a locked pointer without reaching the page as a key, so losing the lock means the same thing.
+    let held = false; document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; if (held && !on && this.screen === 'hud') this.ask(); held = on }); document.addEventListener('visibilitychange', () => { if (document.hidden) this.ask() })
     if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) this.use('touch')
     this.apply(); this.fit(); document.fonts?.ready.then(() => this.fit())
     const loop = () => { this.raf = requestAnimationFrame(loop); this.gamepad() }; loop()
@@ -55,6 +57,8 @@ export class UI {
   map(d: MapData) { this.h.map(d) }
   /** Uses a picture of the real model in place of the drawn face. */
   face(h: Hero, url: string) { setPortrait(h, url) }
+  /** Names printed on key caps, if the player's keys differ: `keyNames('keys', { use: 'G' })`. */
+  keyNames(d: Dev, names: Record<string, string>) { Object.assign(KEYS[d], names); this.h.device(this.device) }
   /** Forget last match's story; call when a match starts. */
   begin() { this.h.begin() }
   /** Reads one tick's events. Call after every sim tick when several run in one frame; `hud` does it for the last one anyway. */
@@ -140,7 +144,7 @@ export class UI {
     const a = document.activeElement as HTMLElement | null, all = this.navs(); if (!a || !all.includes(a)) { this.first(); return }
     if (dx && (a.dataset.slide || a.dataset.cyc)) { this.nudge(a, dx); return }
     const r = a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; let best: HTMLElement | null = null, bd = 1e9
-    for (const b of all) { if (b === a) continue; const q = b.getBoundingClientRect(), ox = q.left + q.width / 2 - x, oy = q.top + q.height / 2 - y, along = ox * dx + oy * dy; if (along < 4) continue; const gap = dx ? Math.max(0, Math.max(q.top - r.bottom, r.top - q.bottom)) : Math.max(0, Math.max(q.left - r.right, r.left - q.right)), side = Math.abs(dx ? oy : ox), edge = Math.max(0, dx > 0 ? q.left - r.right : dx < 0 ? r.left - q.right : dy > 0 ? q.top - r.bottom : r.top - q.bottom), d = edge + gap * 3 + side * 0.3; if (d < bd) { bd = d; best = b } }
+    for (const b of all) { if (b === a) continue; const q = b.getBoundingClientRect(), ox = q.left + q.width / 2 - x, oy = q.top + q.height / 2 - y, edge = dx > 0 ? q.left - r.right : dx < 0 ? r.left - q.right : dy > 0 ? q.top - r.bottom : r.top - q.bottom; if (edge < -12 || ox * dx + oy * dy < 4) continue; const gap = dx ? Math.max(0, Math.max(q.top - r.bottom, r.top - q.bottom)) : Math.max(0, Math.max(q.left - r.right, r.left - q.right)), side = Math.abs(dx ? oy : ox), d = Math.max(0, edge) + gap * 3 + side * 0.3; if (d < bd) { bd = d; best = b } }
     if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); this.cue('hover'); if (best.dataset.set === 'hero') this.choice('hero', best.dataset.v!) }
   }
   private key(e: KeyboardEvent) {
