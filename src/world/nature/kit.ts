@@ -39,8 +39,8 @@ export type Lod = { geo: THREE.BufferGeometry; tris: number }
 export const stones: Record<string, Lod[]> = {}
 let loading: Promise<void> | null = null
 /** Fetches the surface maps and the stone kit (about 2 MB). Safe to call often. */
-export const loadKit = (base = './nature/') => (loading ??= (async () => {
-  const tl = new THREE.TextureLoader(), names: (keyof typeof maps)[] = ['rock', 'face', 'dirt', 'turf', 'pebble', 'bark', 'leaf']
+export const loadKit = (base = './nature/', bare = false) => (loading ??= (async () => {
+  const tl = new THREE.TextureLoader(), names: (keyof typeof maps)[] = ['rock', 'face', 'dirt', 'turf', 'pebble', 'bark', 'leaf', 'glyph', ...(bare ? [] : ['firA', 'firN'] as const)]
   const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const [g] = await Promise.all([gl.loadAsync(base + 'rocks.glb'), ...names.map(async (n) => { const t = await tl.loadAsync(`${base}${n}.webp`); t.wrapS = t.wrapT = n === 'leaf' || n.startsWith('fir') ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = n === 'leaf' || n === 'firA' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; maps[n] = t })])
   g.scene.updateMatrixWorld(true)
@@ -57,7 +57,7 @@ function plain(g: THREE.BufferGeometry, m: THREE.Matrix4) {
 const col = (r: number, g: number, b: number) => uniform(new THREE.Color(r, g, b)).setGroup(renderGroup) as N
 export const pal = {
   root: col(0.030, 0.058, 0.010), leaf: col(0.108, 0.168, 0.020), tip: col(0.330, 0.385, 0.088), dry: col(0.400, 0.320, 0.125), lush: col(0.052, 0.140, 0.026),
-  moss: col(0.105, 0.150, 0.022), mossHi: col(0.250, 0.290, 0.050), rockLo: col(0.050, 0.052, 0.056), rockHi: col(0.400, 0.375, 0.325), rockTint: col(0.240, 0.205, 0.150), dirtLo: col(0.055, 0.040, 0.024), dirtHi: col(0.270, 0.205, 0.125), fir: col(1, 1, 1),
+  moss: col(0.105, 0.150, 0.022), mossHi: col(0.250, 0.290, 0.050), rockLo: col(0.075, 0.074, 0.074), rockHi: col(0.560, 0.520, 0.450), rockTint: col(0.340, 0.290, 0.205), dirtLo: col(0.055, 0.040, 0.024), dirtHi: col(0.270, 0.205, 0.125), fir: col(1, 1, 1),
   /** Rain on everything, 0..1. */ wet: uniform(0).setGroup(renderGroup) as N,
   /** How strongly night flowers burn. */ glow: uniform(0).setGroup(renderGroup) as N,
 }
@@ -149,4 +149,7 @@ export class Heap {
     g.setIndex(this.i); g.computeBoundingSphere(); return g
   }
 }
+/** Grass, flowers and mist live on this layer, so mirrors can leave them out. `Nature.update` turns it on for your camera. */
+export const SMALL = 7
+export const onlySmall = (o: THREE.Object3D) => o.traverse((c) => c.layers.set(SMALL))
 export const frustumOf = (c: THREE.Camera, f: THREE.Frustum, m: THREE.Matrix4) => f.setFromProjectionMatrix(m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), (c as any).coordinateSystem ?? THREE.WebGLCoordinateSystem)

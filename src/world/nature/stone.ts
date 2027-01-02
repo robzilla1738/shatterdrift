@@ -22,7 +22,7 @@ export function stoneMaterial(o: StoneOpts = {}) {
   if (o.copies) { m.positionNode = place(positionGeometry); n = varying(placeDir(normalGeometry)) } else n = normalWorldGeometry
   n = normalize(n).toVar(); const vc = (o.masks === false ? vec3(1, 0, 0) : varying(attribute('color', 'vec3'))) as N
   const s = wrap(o.map ?? 'rock', p, n, sc, 0.95).toVar(), big = (texture(air.noise, p.xz.mul(0.045).add(p.y.mul(0.031))) as N).toVar(), big2 = (texture(air.noise, vec2(p.x.add(p.z), p.y).mul(0.11)) as N).toVar(), cv = o.carve?.(p, n)
-  let tone = s.w.mul(0.7).add(big2.g.mul(0.3)).add(vc.y.mul(0.3)).sub(vc.z.mul(0.42)).add((o.lift ?? 0) - 0.02)
+  let tone = s.w.mul(0.7).add(big2.g.mul(0.3)).add(vc.y.mul(0.3)).sub(vc.z.mul(0.3)).add((o.lift ?? 0) + 0.02)
   if (cv) tone = tone.sub(cv.dark.mul(0.4))
   tone = tone.clamp(0, 1).toVar()
   const wet = float(o.wet ?? 0).max(pal.wet).toVar()
@@ -32,7 +32,7 @@ export function stoneMaterial(o: StoneOpts = {}) {
   // Moss lies on what faces up, creeps down cracks, and is soft.
   const ms = smoothstep(0.56, 0.74, n.y.mul(0.62).add(big.b.mul(0.42)).add(s.w.oneMinus().mul(0.2)).add(vc.z.mul(0.22)).sub(vc.y.mul(0.22)).add((moss - 0.6) * 0.75)).mul(moss > 0 ? 1 : 0).toVar(), tt = (texture(maps.turf, p.xz.mul(0.8).add(p.y.mul(0.5))) as N).toVar()
   const mossCol = mix(pal.moss.mul(0.45), mix(pal.mossHi, turf(p.xz, 0.55, meadow(p.xz)), 0.35), smoothstep(0.1, 0.95, tt.z.mul(0.75).add(big2.r.mul(0.3))))
-  const ao = vc.x.mul(0.85).add(0.15)
+  const ao = vc.x.mul(0.75).add(0.25)
   let c = mix(rock.mul(mix(float(1), float(0.4), wet)), mossCol, ms).mul(ao.mul(0.55).add(0.45)) as N
   if (cv) c = c.mul(cv.dark.mul(-0.5).add(1))
   m.colorNode = c; m.aoNode = ao.mul(smoothstep(0, 0.35, tone).mul(0.5).add(0.5))
