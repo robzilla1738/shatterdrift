@@ -109,11 +109,11 @@ function meets(m: Sim, q: Shot, f: Body | null, a: V3, b: V3): boolean {
       case 'harpoon': { if (!f) return true // Hauled in by the same nine metres whatever they weigh.
         sub(A, mid(A, f), mid(E, o)); const d = Math.min(flen(A) - 2, 9), y = A.y; lifted(A, A, 24); A.y += clamp(y * 0.08, -0.2, 0.6); strike(m, f, o, BLOW(14, clamp(d * 1.72, 4, 15.5) * BODY[o.kind].mass, 0, A, 'q', 'steel', { stun: 0.25 })); tell(m, { k: 'catch', who: f.id, other: o.id, p: own(E), mag: 1 }); return true }
       case 'blade': strike(m, f, o, q.power > 1.5 ? BLOW(7.5, 8, 7.4, lifted(A, D, 32), 'basic', 'water') : BLOW(6.5, 3.6, 0.8, lifted(A, D, 24), 'basic', 'water')); break
-      case 'shard': strike(m, f, o, BLOW(2.5, 3, 0.5, level(A, D), 'alt', 'ice', { quiet: true, chill: 1 })); return true
+      case 'shard': strike(m, f, o, BLOW(2.1, 3, 0.5, level(A, D), 'alt', 'ice', { quiet: true, chill: 1 })); return true
       case 'orb': strike(m, f, o, BLOW(11, 7, 1.6, lifted(A, D, 45), 'q', 'water')); break
       case 'rock': strike(m, f, o, BLOW(10, 9, 3, lifted(A, D, 35), 'slam', 'stone')); return true
       case 'boulder': {
-        const k = clamp(q.power, 1, 3); strike(m, f, o, BLOW(7 + 4 * k, 6 + 3 * k, [0, 2.2, 5.6, 8.4][k], lifted(A, D, k > 1 ? clamp(Math.asin(clamp(D.y, -1, 1)) * 57.3 + 24, 10, 60) : 48), 'q', q.el, { freeze: k - 1, stun: k === 1 ? 0.3 : 0 }))
+        const k = clamp(q.power, 1, 3); strike(m, f, o, BLOW(6 + 4 * k, 6 + 3 * k, [0, 1.6, 4.6, 8][k], lifted(A, D, k > 1 ? clamp(Math.asin(clamp(D.y, -1, 1)) * 57.3 + 24, 10, 60) : 48), 'q', q.el, { freeze: k - 1, stun: k === 1 ? 0.3 : 0 }))
         if (k >= 3) return true
         // It hops off them, hanging there to be struck again.
         set(q.v, q.v.x * 0.12, 9.5, q.v.z * 0.12); q.t = Math.max(q.t, 0.25); if (++q.hits >= 3) return true; break
@@ -209,7 +209,7 @@ function hand(m: Sim, z: Field, f: Body | null) {
   const go = f && living(f), rise = sat(z.t / 0.22), y = z.p.y + 1.2 + HAND.lift * rise * (2 - rise)
   if (go) { sub(D, f.at, set(A, z.p.x, y, z.p.z)); if (len2(D) < 30) put(D, f.aim); norm(D, D); D.y = clamp(D.y, -0.25, 0.75); norm(z.dir, D) }
   if (z.step === 0) {
-    if (z.t < 0.12) for (const o of m.f) { if (!living(o) || o.team === z.team || z.mask & ids(o) || o.safe > 0) continue; const h = o.p.y - z.p.y; if (Math.sqrt(fdist2(o.p, z.p)) > z.r + BODY[o.kind].r || h < -2 || h > 8) continue; z.mask |= ids(o); const got = strike(m, f, o, BLOW(14, 6, 0.3, set(D, 0, 1, 0), 'r', 'stone', { freeze: 1 })); if (got > 0 && living(o) && o.kind !== 'titan' && o.doom === 0 && o.x.armor <= 0) hold(m, o, z.who, set(E, z.p.x, y, z.p.z), 110) }
+    if (z.t < 0.12) for (const o of m.f) { if (!living(o) || o.team === z.team || z.mask & ids(o) || o.safe > 0) continue; const h = o.p.y - z.p.y; if (Math.sqrt(fdist2(o.p, z.p)) > z.r + BODY[o.kind].r || h < -2 || h > 14) continue; z.mask |= ids(o); const got = strike(m, f, o, BLOW(14, 6, 0.3, set(D, 0, 1, 0), 'r', 'stone', { freeze: 1 })); if (got > 0 && living(o) && o.kind !== 'titan' && o.doom === 0 && o.x.armor <= 0) hold(m, o, z.who, set(E, z.p.x, y, z.p.z), 110) }
     for (const o of m.f) if (z.mask & ids(o) && o.stance === 'held') { heading(D, o.idx * 2.1); set(o.hook!, z.p.x + D.x * 0.5, y + 0.6, z.p.z + D.z * 0.5) }
     const now = go && z.t > 0.35 && (m.pads[f.idx].hit & (1 | 8)) !== 0
     if (z.t >= HAND.hold || now || (!go && z.t > 0.3)) {

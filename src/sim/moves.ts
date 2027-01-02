@@ -13,7 +13,7 @@ export const MOVES: Record<Kind, Kit> = {
     basic: S([4, 6, 12, 17, 0.6, 'ice'], [4, 6, 12, 17, 0.6, 'stone'], [6, 9, 25, 29, 0.45, 'stone']),
     beam: M(3, 3, 11, 0.85, 'aether', 0, 0, 'Aether Arc', 'Hold for lightning that leaps to whoever you look at, and on to their neighbour. Up close it becomes fists.'),
     alt: M(6, 10, 22, 0.75, 'ice', 3.5, 12, 'Ice Shards', 'A fan of ice. Five splinters freeze a body where it stands; frozen things fly further.'),
-    q: M(9, 13, 24, 0.6, 'stone', 6, 20, 'Boulder', 'Hurls a boulder. Strike it again, with fist, lightning, slide or Q, and it flies harder each time.'),
+    q: M(9, 13, 24, 0.6, 'stone', 6.5, 22, 'Boulder', 'Hurls a boulder. Strike it again, with fist, lightning, slide or Q, and it flies harder each time.'),
     e: M(4, 9, 18, 0.5, 'stone', 6.5, 22, 'Pillar', 'Stone bursts up under the foe you look at, or under your own feet, and stands as a wall to break bodies on.'),
     shift: M(2, 8, 56, 0, 'ice', 5, 15, 'Ice Slide', 'Ride a ribbon of ice and sweep legs on the way. Hold to go on, jump to fly off it.'),
     r: M(18, 24, 40, 0.3, 'stone', 1, 0, "Titan's Hand", 'A giant hand of stone takes hold of everyone there. Aim, then strike to hurl them.'),

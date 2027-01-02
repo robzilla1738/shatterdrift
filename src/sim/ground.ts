@@ -9,7 +9,7 @@ export const touch = (): Touch => ({ hit: false, t: 0, n: v3(0, 1, 0), p: v3(), 
 
 /** Half width, half depth and height of things that kits raise. */
 export const SOLID: Record<string, [number, number, number] | undefined> = { wall: [3.5, 0.55, 4.2], pillar: [0.95, 0.95, 3.2] }
-/** How tall a raised thing stands now: it comes up fast and sinks at the end. */
+/** How many metres tall a raised thing stands now: it comes up fast and sinks at the end. */
 export const risen = (z: Zone) => { const s = SOLID[z.kind]; return s ? s[2] * clamp(z.t / 0.1, 0.05, 1) * clamp((z.life - z.t) / 0.25, 0, 1) : 0 }
 
 const Q = v3()
