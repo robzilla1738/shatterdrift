@@ -15,7 +15,7 @@ const FIRE: Record<string, string> = {
 /** What begins with the act itself: the weight being drawn back. */
 const CAST: Record<string, string> = { wren_q: 'wren_rip', vane_r: 'vane_charge', bast_basic: 'bast_servo', bast_e: 'bast_servo', kael_alt: 'kael_guard', kael_e: 'kael_grapple', kael_r: 'kael_leap', titan_beam: 'titan_charge', golem_beam: 'vane_charge' }
 const ZONE: Record<string, string> = { wall: 'bast_wall', pillar: 'wren_pillar', updraft: 'sera_updraft', pylon: 'vane_pylon', tell: 'tell', skybolt: 'skybolt' }, ZONE_END: Record<string, string> = { wall: 'bast_wallbreak', pillar: 'wren_crumble', dome: 'bast_domeend', eye: 'sera_stormend', orb: 'sera_burst', hand: 'wren_crumble' }
-const ZONE_LOOP: Record<string, string> = { dome: 'bast_domeloop', eye: 'sera_stormloop', orb: 'sera_orbloop', updraft: 'sera_windloop', pylon: 'vane_hum', fissure: 'kael_burn' }, SHOT_LOOP: Record<string, string> = { boulder: 'wren_boulder', orb: 'sera_orbloop' }, SHOT_END: Record<string, string> = { boulder: 'stone_l', orb: '', shard: 'ice_s', blade: 'water_s', bolas: 'bolt_s', rock: 'stone_s' }
+const ZONE_LOOP: Record<string, string> = { dome: 'bast_domeloop', eye: 'sera_stormloop', orb: 'sera_orbloop', updraft: 'sera_windloop', pylon: 'vane_hum', fissure: 'kael_burn' }, SHOT_LOOP: Record<string, string> = { boulder: 'wren_boulder', orb: 'sera_orbloop' }, SHOT_END: Record<string, string> = { boulder: 'stone_l', orb: '', shard: 'ice_s', blade: 'water_s', bolas: 'vane_snare', rock: 'stone_s' }
 /** The interface's own words for things. */
 const UI: Record<string, string> = { press: 'click', tab: 'click', slide: 'hover', start: 'lock', ult: 'ultready', note: 'open', act: 'bell', go: 'begin', tick: 'hover', relic: 'offer', denied: 'error', hit: 'hitmark', ko: 'gain', victory: 'taken', defeat: 'lost' }
 /** Interface words that a running match already answers by itself. */
@@ -87,6 +87,7 @@ export class Sound {
       case 'bounce': this.at(m, m.f[e.who] && e.mag > 6 ? 'bounce' : 'stone_s', e.p, e.who, -2); return
       case 'tech': this.at(m, 'tech', e.p, e.who); return
       case 'clash': this.at(m, 'parry', e.p, e.who); this.press(m, e.p, 4, 0.35); return
+      case 'tandem': if (e.who === m.you || e.other === m.you) this.mix.play('gain', { delay: 0.15, gain: 0.6 }); return
       case 'slip': if (e.who === m.you) this.at(m, 'deflect', e.p, e.who); return
       case 'parry': this.at(m, 'parry', e.p, e.who, 1); this.press(m, e.p, 6, 0.45); this.bark(m, m.f[e.who], 'effort', 0.5); return
       case 'deflect': this.at(m, e.other === NOBODY && m.f[e.who]?.kind === 'wren' ? 'wren_throw' : 'deflect', e.p, e.who, Math.min(e.mag, 3) - 1, 1 + Math.min(e.mag, 4) * 0.04); return
@@ -106,7 +107,7 @@ export class Sound {
       case 'spawn': { const k = m.f[e.who]?.kind; if (k === 'titan') return; if (k === 'golem') { this.at(m, 'golem_wake', e.p, e.who, -2); return } this.at(m, 'spawn', e.p, e.who); if (m.t > 3) this.bark(m, m.f[e.who], 'spawn', 0.5, 20); return }
       case 'heal': if (e.mag > 3) this.at(m, 'heal', e.p, e.who); return
       case 'mend': if (e.mag > 3) this.at(m, 'heal', e.p, e.who); return
-      case 'geyser': this.at(m, 'geyser', e.p, e.who, 0, 0.9 + e.mag / 160); return
+      case 'geyser': if (m.zones.some((z) => z.kind === 'pylon' && Math.hypot(z.p.x - e.p.x, z.p.z - e.p.z) < 2)) { this.at(m, 'vane_boost', e.p, e.who); return } this.at(m, 'geyser', e.p, e.who, 0, 0.9 + e.mag / 160); return
       case 'rail': this.at(m, 'rail_on', e.p, e.who); return
       case 'hook': if (e.mag === 1) this.at(m, 'hook', e.p, e.who); else if (e.mag === 2) this.at(m, 'kael_reel', e.p, e.who); return
       case 'gem': if (e.who === m.you) this.mix.play('shard', { rate: 1 }); else this.at(m, 'shard', e.p, e.who, -4); return
