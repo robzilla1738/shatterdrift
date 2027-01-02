@@ -2,7 +2,7 @@
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from lib import *
-import paint as pt, glb, look
+import paint as pt, glb, look, face
 from paint import line, over, shade
 GOLD, PALE, UMBER, CRIM, WINE, HIDE, BLACK, TROU, BONE, SKIN = '#a46c26', '#dcae62', '#42240f', '#7e1420', '#3d0e19', '#4b3128', '#2f251f', '#4b3a34', '#cbb594', '#875c48'
 INK = rgb('#15110f')
@@ -113,7 +113,7 @@ def p_hair(t):
 def p_beard(t):
     n = noise(np.stack([t.P[:, 0]*260+t.P[:, 2]*120, t.P[:, 1]*60, t.P[:, 2]*90], 1), 1, 5); m = t.x['full']; c = mix(rgb('#2c1410'), rgb('#7a2a16'), step(.35, .9, n*.8+.25*t.N[:, 1]+.05)[:, None]); return c*mix(.7, 1.02, t.ao)[:, None]
 def p_eye(t):
-    x, y = t.x['ex'], t.x['ey']; r = np.hypot(x, y*.94); c = full(t, '#efe8df'); c = shade(c, .58+.46*step(.72, -.15, y)); c = over(c, rgb('#c98a72'), step(.62, 1., np.abs(x))*.35); a = np.arctan2(y, x); I = .46; f = noise(np.stack([a*7, r*3, a*0], 1), 1.7, 3); k = mix(rgb('#8a3a0c'), rgb('#ffb52e'), (step(.45, -.42, y)*.85+.18*f)[:, None]); k = over(k, rgb('#fff0a0'), line(r-.21, .055)*.6*(.5+f)); k = over(k, INK, step(I-.10, I, r)); k = over(k, INK*.6, 1-step(.155, .19, r)); k = shade(k, 1-.45*step(.10, .42, y)); c = over(c, k, 1-step(I-.01, I+.015, r)); c = over(c, V3(1, 1, 1), 1-step(.085, .105, np.hypot(x+.15, y-.17))); return over(c, V3(1, .93, .80), (1-step(.045, .065, np.hypot(x-.17, y+.18)))*.85)
+    x, y = t.x['ex'], t.x['ey']; r = np.hypot(x, y*.94); c = full(t, '#d9cfc4'); c = shade(c, .58+.46*step(.72, -.15, y)); c = over(c, rgb('#c98a72'), step(.62, 1., np.abs(x))*.35); a = np.arctan2(y, x); I = .54; f = noise(np.stack([a*7, r*3, a*0], 1), 1.7, 3); k = mix(rgb('#8a3a0c'), rgb('#ffb52e'), (step(.45, -.42, y)*.85+.18*f)[:, None]); k = over(k, rgb('#fff0a0'), line(r-.21, .055)*.6*(.5+f)); k = over(k, INK, step(I-.10, I, r)); k = over(k, INK*.6, 1-step(.155, .19, r)); k = shade(k, 1-.45*step(.10, .42, y)); c = over(c, k, 1-step(I-.01, I+.015, r)); c = over(c, V3(1, 1, 1), 1-step(.085, .105, np.hypot(x+.15, y-.17))); return over(c, V3(1, .93, .80), (1-step(.045, .065, np.hypot(x-.17, y+.18)))*.85)
 def p_lash(t): return full(t, '#1a1012')
 
 def p_flesh(h):
@@ -147,10 +147,7 @@ def p_skin(h, look_):
             if s > 0: b = b*(1-step(.0024, .0014, np.abs(ax-.0405*K-(dy-.03*K)*.28)))
             c = over(c, mix(rgb('#2a120e'), rgb('#6b2513'), step(.0, .5, hr+.2*(dy-q)/.006)[:, None]), b*.97)
         sc = x-.0405*K-(dy-.03*K)*.28; rn = (dy < .046*K)&(dy > -.030*K)&((dy > .0125*K)|(dy < -.0135*K)); wd = .0017*K*step(.046*K, .030*K, dy)*step(-.030*K, -.018*K, dy)+1e-5; c = over(c, rgb('#5d2a20'), line(sc, wd*1.9, .4)*rn*.6*on); c = over(c, rgb('#d99a80'), line(sc+.0003, wd, .4)*rn*.95*on)
-        # the grin
-        W_ = cl[0]-cr[0]; u = (x-cr[0])/W_*2-1; yc = A[0]*x*x+A[1]*x+A[2]; z_ok = (z > E[2]-.02)&(dy < -.045*K); e = np.sqrt(np.clip(1-u*u, 0, 1)); op = .0084*K*np.clip((u+.80)/1.3, 0, 1)**.8*np.clip((.99-u)/.34, 0, 1)**.55; top = yc+op*.45; bot = yc-op*.70; lu = top+.0044*K*e**.8*(1-.3*np.exp(-(u/.12)**2)); ld = bot-.0066*K*e**.8; mm = z_ok*(np.abs(u) < 1.02); lips_ = step(.0008, -.0006, y-lu)*step(-.0008, .0006, y-ld)*mm; c = over(c, rgb('#7c3a30')*(.92+.14*step(.2, .7, n+.5)+.16*(y < yc))[:, None], lips_*.72); c = over(c, rgb('#c97f68'), lips_*np.exp(-((u-.1)/.30)**2-((y-bot+.0030*K)/(.0013*K))**2)*.6)
-        c = over(c, rgb('#2a0f0f'), step(.0011, .0002, np.maximum(y-top, bot-y))*mm*step(1.06, .98, np.abs(u))); te = step(.0002, -.0005, np.maximum(y-top+.0004, bot+.0012-y))*mm*step(.0016, .0028, op)*step(.84, .76, u); c = over(c, rgb('#efe4d4')*(1-.05*line(((x*175) % 1)-.5, .06))[:, None], te)
-        for cn, a_, k_ in ((cl, .9, 1), (cr, .6, -1)): dx_ = (x-cn[0])*k_; c = over(c, rgb('#3f1914'), line(dx_-.0022-.9*(y-cn[1]-.001)**2/.01, .0011, .6)*(np.abs(y-cn[1]-.002) < .0065*K)*z_ok*a_*.8)
+        c = face.dark(face.draw_lips(c, h, x, y, on*(z > E[2]-.02), '#86463a', '#270d0d', '#c98a72', .62, 1.2, .0011), t)
         nl = (ax-(.0205*K+.55*np.clip(-(dy+.040*K), 0, 1)+.0*ax)); c = over(c, rgb('#5a2a1f'), line(nl, .0013, .8)*step(-.041*K, -.047*K, dy)*step(-.072*K, -.060*K, dy)*np.where(x > 0, .62, .30)*on)
         st_ = beard_mask(x, dy, z-E[2], K, .006); return over(c, rgb('#3a1c15')*(.8+.5*noise(t.P, 520, 3))[:, None], np.clip(st_, 0, 1)*.80)
     return f
@@ -160,7 +157,7 @@ def beard_mask(x, dy, dz, K, soft=.010):
 
 # ---- the build ---------------------------------------------------------------------------------------------------
 def build():
-    h = figure(); J = h.joints()
+    h = figure(); face.express(h, figure); J = h.joints()
     for s in ('_l', '_r'): J['ball'+s][1] = h.floor+.024
     rig = skel.fit(J); W, _ = body.body_weights(h, rig); tree = bvh(h.v, h.tris); P = []; add = P.append; dom = W.argmax(1); limb = lambda *k: np.array([rig.names[d].startswith(k) for d in dom]); arm = limb('upperarm', 'lowerarm', 'hand', 'index', 'middle', 'ring', 'pinky', 'thumb'); isb = np.zeros(len(h.v), bool); isb[h.body] = True; Nb = normals(h.v, h.tris); EB = neighbours(h.tris, len(h.v)); ind = rig.i; info = {}
     E = h.j('eye.L____head'); K = E[0]/.0315; cy = E[1]; NK = rig.pos('neck_01'); SH = rig.pos('upperarm_l'); HP = rig.pos('thigh_l'); print('neck', NK.round(3), 'shoulder', SH.round(3), 'hip', HP.round(3), 'knee', rig.pos('calf_l').round(3), 'eye', E.round(3), 'K', round(K, 3), 'top', h.v[h.body, 1].max().round(3), 'floor', round(h.floor, 3))
@@ -168,7 +165,7 @@ def build():
     def on(p, *bones): p.W = blend(rig, len(p.V), *([(bones[0], 1.)] if isinstance(bones[0], str) else bones)); return p
     X = h.v; x_, y_, z_ = X.T; ax_ = np.abs(x_)
     # --- skin
-    flesh = p_flesh(h); cut_ = NK[1]+.028; hf = h.tris[(isb & (y_ > cut_-.02) & ~arm & (ax_ < .15))[h.tris].all(1)]; hf = hf[body.outside(X, hf)]; V, F, fv, w, lips, nb = clip(X, hf, y_-cut_, W, (h.lips > 0).astype(float), Nb)
+    flesh = p_flesh(h); cut_ = NK[1]+.028; hf = h.tris[(isb & (y_ > cut_-.02) & ~arm & (ax_ < .15))[h.tris].all(1)]; hf = hf[face.seen(h, hf)]; V, F, fv, w, lips, nb = clip(X, hf, y_-cut_, W, (h.lips > 0).astype(float), Nb)
     sk = Part('face', 'skin', V, F, paint=p_skin(h, info), dens=3.0, ink=.75, lip=lips); cylinder_uv(sk, (0, V[:, 1].min(), .02), (0, 1.9, .02), (0, 0, 1)); sk.X['top'] = np.hypot(V[:, 0], V[:, 2]-.02); head = step(cy-.150*K, cy-.105*K, V[:, 1])[:, None]; hb = blend(rig, len(V), ('Head', 1.)); sk.W = w*(1-head)+hb*head
     ball = unit((V-V3(0, E[1]-.014*K, E[2]-.085*K))*[1, .60, 1.]); nose_ = np.exp(-(V[:, 0]/(.015*K))**2)*step(E[1]-.07*K, E[1]-.045*K, V[:, 1])*step(E[1]+.02*K, E[1]-.01*K, V[:, 1]); k_ = (.66-.5*nose_+.28*np.exp(-((np.abs(V[:, 0])-E[0])/(.030*K))**2-((V[:, 1]-E[1]+.006)/(.024*K))**2))*head[:, 0]*step(-.02, .03, V[:, 2]-E[2]+.06*K); sk.soft = (unit(ball*k_[:, None]+nb*(1-k_)[:, None]), np.maximum(k_, step(cut_+.03, cut_, V[:, 1]))); add(sk)
     V, T = body.eye_parts(h)
@@ -327,7 +324,7 @@ def mane(h, E, K, tree, info):
 
 if __name__ == '__main__':
     import time; T0 = time.time(); look.clear(); P, rig, h = build(); print('built', round(time.time()-T0, 1), 's', len(P), 'parts', sum(len(p.tris()) for p in P), 'triangles', len(rig.names), 'bones'); pt.occlusion(P, 12 if Q else 40, .16); print('light', round(time.time()-T0, 1)); S = 1024 if Q else 2048
-    img = pt.sheet(P, S, 1 if Q else 2); out = os.environ.get('OUT', '.'); tex = pt.save(img, f'{out}/kael_base.webp', 90); png = pt.save(img, f'{out}/kael_base.png'); print('painted', round(time.time()-T0, 1)); glb.figure(f'{out}/kael_raw.glb', 'kael', P, rig, tex)
+    img = pt.sheet(P, S, 1 if Q else 2); out = os.environ.get('OUT', '.'); tex = pt.save(img, f'{out}/kael_base.webp', 90); png = pt.save(img, f'{out}/kael_base.png'); print('painted', round(time.time()-T0, 1)); glb.figure(f'{out}/kael_raw.glb', 'kael', P, rig, tex, morphs=face.FACES)
     for a in sys.argv[2:]:
         for i, p in enumerate(P): look.to_obj(f'{p.name}{i}', p.V, p.F, p.uv*[1, -1]+[0, 1], png)
         V = {'body': [(0, .08, 4.9, (0, .98, 0), 24), (35, .1, 4.9, (0, .98, 0), 24), (90, .08, 4.9, (0, .98, 0), 24), (180, .15, 4.9, (0, .98, 0), 24), (215, .2, 4.9, (0, .98, 0), 24)], 'face': [(0, 0, 1.4, (0, 1.75, .0), 22), (32, 0, 1.4, (0, 1.75, .0), 22), (150, .2, 1.6, (0, 1.75, 0), 24)]}[a]; look.shoot(f'{out}/kael_{a}.png', V, (420, 760) if a == 'body' else (520, 560), 12)

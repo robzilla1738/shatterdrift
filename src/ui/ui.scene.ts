@@ -22,6 +22,7 @@ export default async function (canvas: HTMLCanvasElement, host: HTMLElement) {
   if (q.get('hp')) { f.hp = +q.get('hp')!; f.broken = f.hp < 1 } if (q.get('ult')) f.ult = +q.get('ult')!
   if (q.get('mode')) m.mode = 'range'
   if (q.get('off')) { f.p = p(-70, 3, 0); f.grounded = false; f.stance = 'air' }
+  (m as unknown as { rules: object }).rules = { src: { wells: [520, 455], 'knock-outs': [310, 295], crown: [214, 181], camps: [60, 40], shrines: [48, 30], elders: [16, 32], titan: [40, 60] } }
   if (want === 'results') { m.winner = q.get('lost') ? 1 : 0; m.phase = 'over'; m.score = [1240, 1105]; m.clock = 0; ui.show('hud'); ui.hud(m, eye, 0.016); let v = 0; for (const c of [1500, 1200, 1100, 900, 620, 450, 330, 180]) { m.clock = c; m.tick++; m.events = [{ k: 'match', what: (['lead', 'goalTaken', 'lead', 'goalTaken', 'titanWakes', 'titanFalls', 'lead', 'surge'] as const)[v], team: v % 3 ? 1 : 0, x: 3, p: m.goals[3].p }]; v++; ui.hear(m) } for (let i = 0; i < 120; i++) { m.clock = 1800 - i * 15; m.phase = 'play'; m.score = [1000 + 70 * Math.sin(i / 11) + 40 * Math.sin(i / 4) + i * 1.1, 1000]; ui.hud(m, eye, 0.001) } m.score = [1240, 1105]; m.clock = 0; m.phase = 'over' }
   ui.show((['relic', 'dead', 'board'].includes(want) ? 'hud' : want) as Screen, { match: m, map, tab: +(q.get('tab') ?? 0) })
   if (want === 'relic') ui.offer(['cloak', 'anklets', 'mantle'], 20); if (want === 'loading') ui.progress(0.62)

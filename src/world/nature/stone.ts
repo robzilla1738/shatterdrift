@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { T, type N } from '../../render/tsl'
-import { air, cloudLight, copy, maps, meadow, pal, place, placeDir, turf, worldNormal, type Surf } from './kit'
+import { air, cloudLight, copy, maps, meadow, pal, poolLight, place, placeDir, turf, worldNormal, type Surf } from './kit'
 const { Fn, abs, attribute, float, mix, max, normalGeometry, normalLocal, normalWorldGeometry, positionGeometry, positionLocal, positionWorld, modelWorldMatrix, smoothstep, sign, texture, vec2, vec3, vec4, varying, normalize, pow } = T
 export const fine = { triplanar: true }
 /** Normal (xyz, world) and tone (w) of a surface map wrapped from three sides. `n` is the smooth world normal. */
@@ -42,6 +42,6 @@ export function stoneMaterial(o: StoneOpts = {}) {
   m.roughnessNode = mix(mix(float(0.92), tone.mul(-0.16).add(0.34), wet), float(0.96), ms.mul(0.85))
   let nn = normalize(mix(mix(n, s.xyz, raw).add(vec3(det.x.sub(0.5), det.y.sub(0.5), det.x.sub(0.5)).mul(0.5 * raw)), n.add(vec3(tt.x.sub(0.5), 0, tt.y.sub(0.5).negate()).mul(0.9)), ms.mul(0.75))) as N
   if (cv?.normal) nn = normalize(nn.add(cv.normal.mul(ms.mul(-0.6).add(1)))); m.normalNode = worldNormal(nn)
-  if (cv?.glow) m.emissiveNode = cv.glow
+  const near = c.mul(poolLight(p)) as N; m.emissiveNode = cv?.glow ? near.add(cv.glow) : near
   return m
 }

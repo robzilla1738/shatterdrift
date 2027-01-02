@@ -70,6 +70,7 @@ export function revive(m: Sim, f: Body, p: V3, yaw: number) {
   f.safe = hero(f) ? 120 : 0; f.want = 0; f.wantT = 99; f.press = 99; f.coyote = 0; f.jumpT = 99; f.cut = false; f.flying = false; f.spiked = false; f.cling = 0; f.wallT = 99; f.tech = 99; f.landT = 99; f.chainT = 99; f.airT = 0; f.drive = false; f.by = -1; f.byT = 99; f.aid = -1; f.aidT = 99
   f.comboT = 9; f.stale.fill(0); f.railCd = f.dashCd = f.ventCd = f.slideCd = 0; f.hurtT = 99; f.doom = 0; f.age = 0; f.n.x = 0; f.n.y = 1; f.n.z = 0
   const x = f.x; x.charge = x.stacks = x.chill = x.slow = x.haste = x.armor = x.heavy = x.over = x.arcs = x.hot = x.rush = x.gust = x.trip = 0; x.frozen = -5
+  const pad = m.pads[f.idx]; if (pad) { put(pad.aim, f.aim); put(pad.at, f.at) } // until someone thinks for it, it looks where the map says: at the fight
   refresh(f); tell(m, { k: 'spawn', who: f.id, p: { ...f.p }, mag: 0 })
 }
 export const idle = (): Pad => ({ go: v3(), aim: v3(0, 0, 1), at: v3(0, 0, 20), held: 0, hit: 0 })

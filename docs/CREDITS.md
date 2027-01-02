@@ -9,6 +9,7 @@
 | Stones crag0-1, scan0-3, tooth0-2 in rocks.glb (reduced, re-shaded) | Poly Haven: namaqualand_cliff_01/02, namaqualand_boulder_02/03/04, rock_07, rock_moss_set_01 | CC0 |
 | The stone hands of Moonhollow (`public/world/hand.glb`), posed, thickened and weathered in tools/world/hands.py | MakeHuman community, base body hm08 | CC0 |
 | The green crystal of Moonhollow (`public/world/crystal.glb`) | made here (tools/world/crystal.py) | ours |
+| The carvings of Moonhollow (`public/world/reliefs.webp`) | made here (tools/world/reliefs.py) | ours |
 | All other stones, grass, flowers, ferns, shrubs, firs, leaf sheet | made here (tools/nature, src/world/nature) | ours |
 - `public/dev/mannequin.glb` (debug scene only): Universal Animation Library 2, Quaternius, CC0.
 - `public/sky/*.webp`: made here by `tools/sky`.

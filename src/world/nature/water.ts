@@ -24,7 +24,8 @@ export function makeWater(o: WaterOpts, q: Level) {
     const sky = mix(air.fogColor, air.skyColor.mul(0.55), smoothstep(0, 0.6, R.y)) as N; let rc = sky
     if (mirror) { mirror.uvNode = mirror.uvNode.add(n.xz.mul(vec2(0.17, 0.09))); rc = mirror.rgb }
     const spark = (L: N, c: N, k: number, a: number) => c.mul(R.dot(L).max(0).pow(k).mul(a)), star = normalize(air.starPos.sub(p)), sd = length(air.starPos.sub(p))
-    const light = spark(air.sunDir, air.sunColor, 420, 2.5).add(spark(air.sunDir, air.sunColor, 60, 0.12)).add(spark(star, air.starColor, 90, 0.5).add(spark(star, air.starColor, 700, 2.4)).mul(smoothstep(160, 20, sd)))
+    const light = spark(air.sunDir, air.sunColor, 420, 2.5).add(spark(air.sunDir, air.sunColor, 60, 0.12)).add(spark(star, air.starColor, 90, 0.5).add(spark(star, air.starColor, 700, 2.4)).mul(smoothstep(160, 20, sd))).toVar()
+    Loop({ start: 0, end: 4 }, ({ i }: N) => { const a = air.lampAt.element(i), to = a.xyz.sub(p).toVar(), q = length(to).toVar(), k = R.dot(to.div(q)).max(0).toVar(); light.addAssign(air.lampHue.element(i).rgb.mul(a.w).mul(k.pow(420).mul(1.1).add(k.pow(46).mul(0.10))).div(q.mul(q).mul(0.035).add(1)).mul(a.w.greaterThan(0).select(1, 0))) })
     const d = wd.x.max(0).toVar(), net = float(1).sub(h.sub(0.5).abs().mul(9)).max(0).pow(3).add(float(1).sub(hgt(u.mul(1.7).add(3)).sub(0.5).abs().mul(10)).max(0).pow(3)).mul(smoothstep(0.02, 0.2, d)).mul(0.075), deep = float(1).sub(exp(d.mul(-3.6)))
     const body = mix(vec3(0.05, 0.085, 0.075), vec3(0.012, 0.035, 0.042), deep).mul(air.skyColor.add(air.sunColor.mul(0.2))).mul(0.9), shore = smoothstep(-0.015, 0.05, wd.x.add(h.sub(0.5).mul(0.05))).toVar()
     const rim = smoothstep(0.075, 0.03, wd.x.add(h.sub(0.5).mul(0.07))).mul(shore).mul(0.16)
