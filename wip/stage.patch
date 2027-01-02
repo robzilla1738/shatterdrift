@@ -1,0 +1,1120 @@
+diff --git a/src/anim_stage.blood b/src/anim_stage.blood
+index 916a906..5800f69 100644
+--- a/src/anim_stage.blood
++++ b/src/anim_stage.blood
+@@ -4,66 +4,149 @@ namespace shatterdrift
+ fn an_display(c: Cx, how: u32) -> Pz {
+     if how == AS_CHEERING { st_cheer(c) } else if how == AS_SLUMPED { st_slump(c) } else { st_show(c) }
+ }
++/// How a hero comes onto the stand, `t` seconds in: how far to their own left, up and ahead of it they still are, and how far turned away.
++pub fn st_enter(kind: u32, t: f32) -> (V3, f32) {
++    if kind == H_VANE {
++        // Slides in from his right and turns out of it.
++        let u = 1.0 - sat(t / 0.62)
++        return (v3(-4.2 * u * u, 0.0, -0.5 * u * u), 1.35 * (1.0 - smooth(0.34, 0.78, t)))
++    }
++    if kind == H_KAEL {
++        let u = sat(t / 0.34)
++        return (v3(0.0, 7.0 * (1.0 - u * u), 0.0), 0.0)
++    }
++    if kind == H_SERA {
++        // Comes down a turning stair of wind.
++        let u = 1.0 - smooth(0.0, 1.0, sat(t / 1.5)).sqrt()
++        return (v3(0.0, 1.7 * u, 0.0), -4.4 * u)
++    }
++    let u = sat(t / 0.40)
++    (v3(0.0, 6.0 * (1.0 - u * u), 0.0), 0.0)
++}
++/// Which way the head is turned over the seconds: mostly at the lens, now and then at something off to a side.
++fn st_glance(t: f32, every: f32, far: f32) -> f32 {
++    let n = floorf(t / every)
++    let w = t - n * every
++    let s: f32 = if (n.to_u32() & 1) == 0 { 1.0 } else { -0.7 }
++    let f = an_in(w, every - 2.4, every - 2.0) * (1.0 - an_in(w, every - 0.5, every - 0.05))
++    mix(0.26, far * s, f)
++}
+ fn st_show(c: Cx) -> Pz {
+     let p = an_stand(c)
+     let t = c.t
+-    let b = sinf(t * 1.7)
+-    let on = 1.0 - an_in(t, 0.0, 0.7)
++    let b = sinf(t * 1.6)
++    // Weight rolls slowly from one hip to the other.
++    let w = sinf(t * 0.55)
+     if c.kind == H_VANE {
+-        // One pistol held out to his side, clear of his face, the other resting against his thigh.
+-        p.hip = v3(-0.07, -0.045, 0.0)
+-        p.pel = v3(-0.02, 0.34, 0.11)
+-        p.tor = v3(-0.05 + 0.01 * b, 0.52 + 0.02 * sinf(t * 0.6), -0.05)
+-        p.hed = v3(-0.02, 0.02, 0.12)
+-        p.foot = [v3(0.16, 0.0, -0.12), v3(0.06, 0.0, 0.16)]
+-        p.toe = [v3(0.0, 0.50, 0.20), v3(0.0, 0.02, 0.10)]
+-        p.arm = [v3(0.30, -0.80, 0.20), v3(0.66, 0.10 + 0.012 * b, 0.55)]
+-        p.elb = [v3(0.9, 0.1, -0.5), v3(0.7, -0.7, 0.0)]
+-        p.wep = [v3(-0.18, -0.90, 0.36), v3(0.55, 0.14 + 0.01 * b, 0.80)]
+-        p.col[1] = v3(0.3, 0.5, 0.0)
+-        // Slides in and catches himself.
+-        p.hip.y -= 0.34 * on
+-        p.tor.x += 0.35 * on
++        // One pistol levelled off past the lens, the other loose against his thigh, hip thrown out.
++        p.hip = v3(-0.075 + 0.018 * w, -0.050 - 0.004 * b, 0.0)
++        p.pel = v3(-0.03, 0.10, 0.13 - 0.02 * w)
++        p.tor = v3(-0.08 + 0.014 * b, -0.10 + 0.04 * sinf(t * 0.4), -0.10 + 0.02 * w)
++        p.hed = v3(0.02 + 0.01 * b, st_glance(t + 4.0, 7.5, 0.75), 0.11)
++        p.foot = [v3(0.20, 0.0, 0.10), v3(0.05, 0.0, -0.06)]
++        p.toe = [v3(0.0, 0.46, 0.20), v3(0.0, 0.16, 0.08)]
++        p.arm = [v3(0.30, -0.82 + 0.008 * b, 0.20), v3(0.74, 0.02 + 0.014 * b, 0.56)]
++        p.elb = [v3(0.9, 0.1, -0.5), v3(0.75, -0.65, -0.1)]
++        p.wep = [v3(-0.10, -0.92, 0.34), v3(0.66, 0.06 + 0.014 * b, 0.74)]
++        p.col[1] = v3(0.25, 0.35, 0.0)
++        // Spins the free pistol, lifts both for a breath, and settles.
++        let f = an_in(t % 15.0, 9.4, 9.9) * (1.0 - an_in(t % 15.0, 11.6, 12.3))
++        let q = p
++        q.tor = v3(-0.14, 0.18, 0.05)
++        q.arm = [v3(0.40, -0.30, 0.62), v3(0.34, -0.34, 0.58)]
++        q.elb = [v3(0.9, -0.5, -0.1), v3(0.9, -0.5, -0.1)]
++        q.wep = [v3(0.16, 0.95, 0.25), v3(0.16, 0.95, 0.25)]
++        q.hed = v3(0.06, 0.30, -0.06)
++        p = p.lerp(q, f)
++        // In on his knees, sparks and all.
++        let low = 1.0 - an_in(t, 0.40, 0.98)
++        if low > 0.0 {
++            let s = an_slide(c)
++            s.hed = v3(0.0, -0.4, 0.0)
++            p = p.lerp(s, low)
++        }
+     } else if c.kind == H_KAEL {
+-        // Cracks his knuckles, then stands open with both fists low.
+-        p.hip = v3(0.0, -0.06 + 0.006 * b, 0.0)
+-        p.pel = v3(0.0, -0.20, 0.0)
+-        p.tor = v3(-0.04 + 0.015 * b, -0.12, 0.0)
+-        p.hed = v3(0.10, 0.06, -0.04)
+-        p.foot = [v3(0.20, 0.0, 0.14), v3(0.20, 0.0, -0.10)]
+-        p.toe = [v3(0.0, 0.25, 0.15), v3(0.0, 0.42, 0.18)]
+-        p.arm = [v3(0.44, -0.66 + 0.01 * b, 0.24), v3(0.40, -0.68 + 0.01 * b, 0.22)]
+-        p.elb = [v3(0.95, 0.0, -0.5), v3(0.95, 0.0, -0.5)]
+-        p.hnd = [v3(0.35, 1.6, 0.0), v3(0.35, 1.6, 0.0)]
+-        p.col = [v3(0.25, -0.2, 0.0), v3(0.25, -0.2, 0.0)]
+-        let f = (1.0 - an_in(t % 10.0, 1.6, 2.1)) * an_in(t % 10.0, 0.1, 0.6)
++        // Stands open and square, both fists low and burning.
++        p.hip = v3(0.016 * w, -0.06 + 0.008 * b, 0.0)
++        p.pel = v3(0.0, -0.16, 0.05 * w)
++        p.tor = v3(-0.07 + 0.022 * b, -0.10 + 0.03 * w, -0.03 * w)
++        p.hed = v3(0.10 - 0.01 * b, st_glance(t + 2.0, 8.0, 0.70), -0.04)
++        p.foot = [v3(0.24, 0.0, 0.16), v3(0.22, 0.0, -0.10)]
++        p.toe = [v3(0.0, 0.30, 0.16), v3(0.0, 0.46, 0.18)]
++        p.arm = [v3(0.50, -0.62 + 0.018 * b, 0.24), v3(0.46, -0.64 + 0.018 * b, 0.26)]
++        p.elb = [v3(0.95, 0.05, -0.45), v3(0.95, 0.05, -0.45)]
++        p.hnd = [v3(0.30, 1.6, 0.0), v3(0.30, 1.6, 0.0)]
++        p.col = [v3(0.30 + 0.06 * b, -0.2, 0.0), v3(0.30 + 0.06 * b, -0.2, 0.0)]
++        // Knocks his gauntlets together.
++        let u = t % 13.0
++        let f = an_in(u, 1.55, 1.95) * (1.0 - an_in(u, 2.55, 3.1))
++        let hit = an_bump(u, 2.0, 2.16) + an_bump(u, 2.22, 2.40)
+         let q = p
+-        q.arm = [v3(-0.28, -0.22, 0.48), v3(-0.34, -0.20, 0.46)]
+-        q.elb = [v3(1.0, -0.3, 0.0), v3(1.0, -0.3, 0.0)]
+-        q.hnd = [v3(0.9, 0.9, 0.0), v3(-0.2, 1.3, 0.0)]
+-        q.tor.x = 0.14
+-        q.hed = v3(0.20, 0.0, 0.16 * sinf(t * 5.0))
++        q.arm = [v3(-0.20 - 0.10 * hit, -0.20, 0.52), v3(-0.20 - 0.10 * hit, -0.18, 0.52)]
++        q.elb = [v3(1.0, -0.1, 0.0), v3(1.0, -0.1, 0.0)]
++        q.hnd = [v3(0.1, 1.5, 0.0), v3(0.1, 1.5, 0.0)]
++        q.tor = v3(0.10 + 0.05 * hit, 0.0, 0.0)
++        q.hed = v3(0.16, 0.24, 0.05)
+         p = p.lerp(q, f)
++        // Down on one knee and a fist, then up out of it.
++        let low = 1.0 - an_in(t, 0.72, 1.35)
++        if low > 0.0 {
++            let k = st_slump(Cx { kind: c.kind, t: 9.0, leg: c.leg })
++            k.hed = v3(mix(0.55, -0.25, an_in(t, 0.5, 0.85)), 0.24, 0.0)
++            k.arm[0] = v3(0.55, 0.05, -0.55)
++            k.elb[0] = v3(0.4, 0.6, -0.4)
++            p = p.lerp(k, low)
++        }
+     } else if c.kind == H_SERA {
+-        let w = sinf(t * 1.1)
+-        p.tilt = v3(-0.03, 0.17 + 0.03 * w + 0.5 * on * on, 0.0)
+-        p.pel = v3(-0.02, -0.30, 0.06)
+-        p.tor = v3(-0.09, -0.06, -0.07)
+-        p.hed = v3(0.03, 0.05, 0.08)
+-        p.foot = [v3(-0.03, 0.22, -0.10), v3(-0.02, -0.02, -0.04)]
+-        p.toe = [v3(1.05, 0.0, 0.14), v3(1.05, 0.0, 0.02)]
+-        p.arm = [v3(0.74, -0.22 - 0.04 * w, 0.28), v3(0.60, 0.16 - 0.04 * sinf(t * 1.1 - 0.7), 0.34)]
+-        p.hnd = [v3(-0.25, -1.0, 0.1), v3(-0.45, -0.9, 0.2)]
++        // Floats with her arms open to the ring of beads, one hand high and one low, and the two trade places as she breathes.
++        let u = sinf(t * 1.0)
++        let v = sinf(t * 0.5)
++        p.tilt = v3(-0.05, 0.25 + 0.045 * u, 0.02 * v)
++        p.pel = v3(-0.04, -0.22, 0.08 + 0.02 * v)
++        p.tor = v3(-0.10 + 0.02 * u, -0.02 + 0.08 * v, -0.10 - 0.02 * v)
++        p.hed = v3(0.07 - 0.02 * u, st_glance(t + 1.0, 9.0, 0.60), 0.09)
++        p.foot = [v3(-0.03, 0.26 + 0.02 * u, -0.06), v3(-0.02, -0.02 - 0.01 * u, -0.08)]
++        p.toe = [v3(1.05, 0.0, 0.16), v3(1.10, 0.0, 0.02)]
++        p.arm = [v3(0.72, -0.34 - 0.06 * u - 0.10 * v, 0.34), v3(0.62, 0.26 - 0.06 * sinf(t - 0.7) + 0.10 * v, 0.32)]
++        p.elb = [v3(0.35, -0.9, -0.2), v3(0.55, -0.85, -0.1)]
++        p.hnd = [v3(-0.30, -1.0, 0.15), v3(-0.55, -0.8, 0.20)]
++        // Arrives with both arms overhead and her feet together.
++        let on = 1.0 - an_in(t, 0.5, 1.7)
++        if on > 0.0 {
++            let q = p
++            q.arm = [v3(0.34, 0.88, 0.10), v3(0.34, 0.88, 0.10)]
++            q.hnd = [v3(-0.5, 0.0, 0.0), v3(-0.5, 0.0, 0.0)]
++            q.foot = [v3(-0.03, 0.02, -0.10), v3(-0.02, -0.02, -0.04)]
++            q.tor = v3(-0.20, 0.0, 0.0)
++            q.hed = v3(-0.15, 0.0, 0.0)
++            p = p.lerp(q, on)
++        }
+     } else if c.kind == H_BASTION {
+-        p.hip = v3(0.0, -0.07 + 0.006 * b, 0.0)
+-        p.pel = v3(0.0, -0.16, 0.0)
+-        p.tor = v3(0.04 + 0.015 * sinf(t * 1.1), -0.12, 0.0)
+-        p.hed = v3(0.10, 0.10 * sinf(t * 0.5), 0.0)
+-        p.foot = [v3(0.18, 0.0, 0.16), v3(0.20, 0.0, -0.10)]
+-        p.arm = [v3(0.36, -0.84, 0.16), v3(0.34, -0.72, 0.34)]
+-        p.hnd[0] = v3(0.6 + 0.3 * sinf(t * 0.9), 1.4, 0.0)
+-        p.wep[1] = v3(-0.46, -0.60, 0.72)
+-        p.hip.y -= 0.16 * on
++        // The harpoon planted beside him like a standard, the other fist closing and opening.
++        p.hip = v3(0.010 * w, -0.055 + 0.008 * b, 0.0)
++        p.pel = v3(0.0, 0.06, 0.02 * w)
++        p.tor = v3(-0.03 + 0.022 * sinf(t * 1.1), 0.10 + 0.03 * w, 0.0)
++        p.hed = v3(0.12, st_glance(t, 8.5, 0.55), 0.0)
++        p.foot = [v3(0.24, 0.0, 0.14), v3(0.22, 0.0, -0.06)]
++        p.toe = [v3(0.0, 0.34, 0.16), v3(0.0, 0.30, 0.16)]
++        p.arm = [v3(0.42, -0.80 + 0.01 * b, 0.22), v3(0.62, -0.34, 0.50)]
++        p.elb = [v3(0.8, 0.0, -0.6), v3(0.8, -0.5, -0.2)]
++        p.hnd[0] = v3(0.5 + 0.3 * sinf(t * 0.9), 1.4, 0.0)
++        p.wep[1] = v3(0.10, -1.0, 0.06)
++        // Falls in like a dropped anvil, stands up slowly, and drives the point home.
++        let low = 1.0 - an_in(t, 0.75, 1.45)
++        let up = an_in(t, 1.00, 1.45) * (1.0 - an_in(t, 1.58, 1.72))
++        p.arm[1] = p.arm[1].lerp(v3(0.56, 0.16, 0.50), up)
++        if low > 0.0 {
++            let q = p
++            q.hip = v3(0.0, -0.34, -0.06)
++            q.pel = v3(0.22, 0.06, 0.0)
++            q.tor = v3(0.40, 0.10, 0.0)
++            q.hed = v3(0.05, 0.16, 0.0)
++            q.arm = [v3(0.60, -0.58, 0.30), v3(0.70, -0.30, 0.30)]
++            q.wep[1] = v3(0.45, -0.35, 0.80)
++            p = p.lerp(q, low)
++        }
+     }
+     p
+ }
+diff --git a/src/app.blood b/src/app.blood
+index c39d87e..032d6f3 100644
+--- a/src/app.blood
++++ b/src/app.blood
+@@ -13,7 +13,11 @@ pub struct Game {
+     /// Seconds since the last blow of the match, how dark the picture is while one scene gives way to another, and the seed of the next match.
+     pub end_t: f32, pub veil: f32, pub seed: u32,
+     /// The bodies on the stand: the chosen hero, or your squad after the fight.
+-    pub cast: Vec<Anim>, pub cast_kind: [u32; 3],
++    pub cast: Vec<Anim>, pub cast_kind: [u32; 4],
++    /// The stand's own effects, the clock of whoever is on it, and seconds the title's company has stood there.
++    pub glam: Fx, glam_t: f32, pub muster: f32,
++    /// Test hook: where the stand is and which way it faces.
++    pub spot: [f32; 5],
+     pub coach: Coach, pub wide: bool,
+     /// The foe a stick or thumb is helped to stay on, and where they stood in the view a frame ago.
+     held: u32, held_yaw: f32, held_pitch: f32,
+@@ -21,12 +25,12 @@ pub struct Game {
+ pub fn Game.new(seed: u32, mobile: bool) -> Game {
+     Game {
+         r: Render.new(mobile), m: Match.new(MAP_COLISEUM, MODE_PRISM, Choice {}, seed), an: [], fx: Fx.new(), eye: Eye.new(), hud: Hud.new(), menu: Menu.new(), sound: Sound.new(), i: Input {}, sky: golden_hour(), chart: Chart.new(),
+-        screen: SC_TITLE, t: 0.0, left: 0.0, stage: 0, press: 0, dirty: false, studio: [0.0; 8], free: false, auto: true, bare: false, robot: false, end_t: 0.0, veil: 1.0, seed, cast: [], cast_kind: [99; 3],
++        screen: SC_TITLE, t: 0.0, left: 0.0, stage: 0, press: 0, dirty: false, studio: [0.0; 8], free: false, auto: true, bare: false, robot: false, end_t: 0.0, veil: 1.0, seed, cast: [], cast_kind: [99; 4], glam: Fx.new(), glam_t: 99.0, muster: 0.0, spot: [0.0; 5],
+         coach: Coach.new(), wide: false, held: NOBODY, held_yaw: 0.0, held_pitch: 0.0,
+     }
+ }
+ /// Where the lens looks for each likeness, in metres on the modelled body, and how much of it fills the frame.
+-const SIT: [(f32, f32); 4] = [(1.63, 0.44), (2.08, 0.96), (1.58, 0.42), (1.69, 0.46)]
++const SIT: [(f32, f32); 4] = [(1.63, 0.44), (2.10, 0.66), (1.58, 0.42), (1.69, 0.46)]
+ /// Takes hero `k`'s likeness: the sculpted body itself, lit by the sun against the sky, for the small portraits of the interface.
+ pub fn Game.sit(mut g: Game, k: u32) {
+     let side: u32 = if g.r.mobile { 256 } else { 384 }
+@@ -47,7 +51,13 @@ pub fn Game.sit(mut g: Game, k: u32) {
+     let fov: f32 = 0.42
+     let at = p.up(y)
+     g.r.cut = true
+-    g.r.draw(Cam { p: at.mad(d, wide * 0.5 / std.f32.tan(fov * 0.5)), f: d.scale(-1.0), fov }, p, g.sky, 1.0, Look { vignette: 0.25, blur: 0.0 })
++    // Each against their own colour, with a light of it behind either shoulder.
++    let c = SG_TINT[k.to_u64()]
++    let s = g.sky
++    s.zen = c.scale(0.10).add(v3(0.02, 0.03, 0.06))
++    s.hor = c.scale(0.34).add(v3(0.06, 0.06, 0.08))
++    for x in [0.75f32, -0.75f32] { g.r.lamps.push(Lamp { p: at.mad(right_of(d), x).mad(d, -0.7).up(0.25), r: 2.2, c: SG_LIGHT[k.to_u64()].scale(0.6) }) }
++    g.r.draw(Cam { p: at.mad(d, wide * 0.5 / std.f32.tan(fov * 0.5)), f: d.scale(-1.0), fov }, p, s, 1.0, Look { vignette: 0.25, blur: 0.0 })
+     g.r.g.words(18, [FB_LDR, TX_BUST, 0, 0, k * side, 0, side, side])
+     g.r.scale = if k + 1 < BUSTS { 1.0 } else { keep }
+     if k + 1 == BUSTS {
+@@ -97,10 +107,18 @@ pub fn Game.home(mut g: Game) {
+     g.auto = true
+ }
+ /// Whether the menu wants the hero shown close up, with the match behind held still.
+-fn Game.showing(g: Game) -> bool { g.screen == SC_TITLE && g.menu.page == PG_HERO || g.screen == SC_RESULT }
++fn Game.showing(g: Game) -> bool { g.screen == SC_TITLE || g.screen == SC_RESULT }
++/// Whether the whole company is on the stand.
++fn Game.mustered(g: Game) -> bool { g.screen == SC_TITLE && g.menu.page != PG_HERO }
+ /// Where a hero stands to be looked at: on open floor with the arena behind.
+ fn Game.stand(g: Game) -> (V3, f32) {
+-    for k in g.m.a.marks { if k.kind == MK_SPAWN { return (k.p, k.yaw + PI) } }
++    if g.spot[0] > 0.5 { return (v3(g.spot[1], g.spot[2], g.spot[3]), g.spot[4]) }
++    // Before the temple, with its broken arcades and the whole ring behind.
++    let n: u32 = 0
++    for k in g.m.a.marks { if k.kind == MK_SPAWN && k.team == 1 {
++        if n == 1 { return (k.p, k.yaw + PI) }
++        n += 1
++    } }
+     (V3 {}, 0.0)
+ }
+ /// Turns the view and fills your pad from whatever you are holding.
+@@ -218,6 +236,7 @@ pub fn Game.frame(mut g: Game) {
+     let y = g.m.you.to_u64()
+     let live = g.screen == SC_PLAY && !g.auto
+     let show = g.showing()
++    g.r.fine = if show { 12.0 } else { 7.0 }
+     g.chart.take(g.m.a, mut g.r.g)
+     g.eye.aspect = g.r.w.to_f32() / fmax(g.r.h.to_f32(), 1.0)
+     if live && g.robot && g.end_t == 0.0 {
+@@ -267,14 +286,21 @@ pub fn Game.frame(mut g: Game) {
+             look = g.eye.look(g.m, dt)
+         } else if show {
+             let (p, yaw) = g.stand()
+-            let tall = TALL[g.menu.pick.hero.to_u64()]
+             let res = g.screen == SC_RESULT
+             if res { g.end_t += dt }
++            g.muster += dt
++            let deg = if res || g.mustered() { 40.0f32 } else { STAND_LENS }
++            let kind = g.menu.pick.hero
++            let tall = if res || g.mustered() { 2.30 } else { TALL[kind.to_u64()] + (if kind == H_SERA { 0.36f32 } else { 0.10f32 }) }
+             // Far enough to see the whole of them with a little air, whatever the shape of the screen.
+-            let back = (if res { 2.9 } else { tall * (if g.menu.pick.hero == H_BASTION { 1.72f32 } else { 1.45f32 }) }) / (2.0 * std.f32.tan(lens_of(STAND_LENS, g.eye.aspect) * 0.5))
+-            g.eye.study(g.m, p, yaw, if res { 2.1 } else { tall }, if res { -0.52 } else if g.i.touch { 0.14 } else if g.menu.pick.hero == H_BASTION { 0.20 } else { 0.08 }, back, dt)
++            let back = tall * (if g.mustered() { 1.20 } else if res { 1.34 } else { 1.10f32 }) / (2.0 * std.f32.tan(lens_of(deg, g.eye.aspect) * 0.5))
++            // Steps up as they arrive, then eases back to take them in.
++            let near = if res || g.mustered() { 1.0 + 0.05 * expf(-g.muster * 0.9) } else { 1.0 - 0.20 * expf(-g.menu.fresh_hero() * 2.0) }
++            let aside = if res { -0.50 } else if g.mustered() { 0.40 } else if kind == H_BASTION { 0.05 } else { 0.0 }
++            g.eye.study(p, yaw, tall, aside, back * near, deg, g.menu.spin, dt)
+             look.focus = back
+-            look.lens = 0.85
++            look.lens = 0.9
++            look.vignette = 0.75
+         } else {
+             g.eye.drift(g.m, dt)
+             look.vignette = 0.62
+@@ -360,39 +386,82 @@ fn Game.place_people(mut g: Game) {
+         })
+     }
+ }
+-/// The colour of each hero's disc.
+-const HERO_LIGHT: [V3; 4] = [V3 { x: 0.7, y: 4.2, z: 7.5 }, V3 { x: 6.5, y: 4.0, z: 1.3 }, V3 { x: 0.8, y: 6.5, z: 3.6 }, V3 { x: 8.0, y: 2.2, z: 0.6 }]
+-/// The chosen hero alone on the stand, or after a fight your squad side by side.
++/// The same body with its root and the places effects start from put where it stands; bodies on show are posed about the origin.
++fn staged(a: Anim, p: V3, yaw: f32) -> Anim {
++    let m = M4.yaw(p, yaw)
++    let b = a
++    b.root = m.mul(a.root)
++    b.chest = m.point(a.chest)
++    b.head = m.point(a.head)
++    for k in 0..2 {
++        b.hand[k] = m.point(a.hand[k])
++        b.point[k] = m.dir(a.point[k])
++        b.sole[k] = m.point(a.sole[k])
++    }
++    b
++}
++/// Where each of the company stands for the title: whose place, metres to their left, ahead, and up, and how far turned in.
++const COMPANY: [(u32, f32, f32, f32, f32); 4] = [(H_BASTION, 0.55, -1.75, 0.0, -0.05), (H_SERA, 1.75, -0.70, 0.30, -0.28), (H_KAEL, -1.25, -0.45, 0.0, 0.22), (H_VANE, 0.20, 0.45, 0.0, 0.0)]
++/// The chosen hero alone on the stand; the whole company for the title; after a fight your squad side by side.
+ fn Game.pose_hero(mut g: Game, dt: f32) {
+     let (p, yaw) = g.stand()
+-    while g.cast.len() < 3 { g.cast.push(Anim {}) }
+-    // They stand on a lit rune disc, which also lights them from below.
+-    let c = if g.screen == SC_RESULT { if g.m.won() { v3(7.0, 4.4, 1.2) } else { v3(6.0, 1.2, 0.8) } } else { HERO_LIGHT[g.menu.pick.hero.to_u64()] }
+-    let wide: f32 = if g.screen == SC_RESULT { 2.6 } else { 1.05 + GIRTH[g.menu.pick.hero.to_u64()] }
++    while g.cast.len() < 4 { g.cast.push(Anim {}) }
+     let up = v3(0.0, 1.0, 0.0)
+-    g.fx.dec.clear()
+-    g.fx.decal(DC_SEAL, p, up, heading(g.t * 0.12, 0.0), wide, 0.0, c, 0.9, 1.0, 0.0, 0.8)
+-    g.fx.decal(DC_POOL, p, up, heading(0.0, 0.0), wide * 1.5, 0.0, c.scale(0.14), 0.7, 0.0, 0.0, 0.5)
+-    send(mut g.r, g.fx.dec, PR_FX_DECAL, 5, 36, 0)
+-    g.r.lamps.push(Lamp { p: p.up(0.25), r: 3.2, c: c.scale(0.22) })
+-    if g.screen != SC_RESULT {
+-        let kind = g.menu.pick.hero
+-        g.put_on(0, kind, p, yaw, g.menu.fresh_hero(), 0, dt)
+-        return
+-    }
+-    let y = g.m.you.to_u64()
+-    let won = g.m.won()
+-    let x = right_of(heading(yaw, 0.0))
+-    let n: u64 = 1
+-    g.put_on(0, g.m.f[y].kind, p, yaw, g.end_t, if won { 1 } else { 2 }, dt)
+-    for k in 0..g.m.f.len() {
+-        let f = g.m.f[k]
+-        if k == y || f.team != g.m.f[y].team || !f.hero() || n > 2 { continue }
+-        let s: f32 = if n == 1 { 1.0 } else { -1.0 }
+-        let gap = 0.20 + GIRTH[f.kind.to_u64()] + GIRTH[g.m.f[y].kind.to_u64()]
+-        g.put_on(n, f.kind, p.mad(x, s * gap).mad(heading(yaw, 0.0), -1.1), yaw - s * 0.14, g.end_t, if won { 1 } else { 2 }, dt)
+-        n += 1
++    let kind = g.menu.pick.hero
++    let all = g.mustered()
++    let res = g.screen == SC_RESULT
++    let clock = if res { g.end_t } else if all { g.muster } else { g.menu.fresh_hero() }
++    let fresh = clock < g.glam_t
++    g.glam_t = clock
++    g.glam.stage_begin(g.eye.cam.p, fresh)
++    // The air is already full of petals when the curtain opens.
++    let c = if res { if g.m.won() { v3(7.0, 4.4, 1.2) } else { v3(6.0, 1.2, 0.8) } } else if all { v3(0.8, 4.0, 7.0) } else { SG_LIGHT[kind.to_u64()] }
++    let wide: f32 = if res || all { 4.2 } else { 2.9 }
++    let green = if !res && !all && kind == H_SERA { 0.6 } else { 0.15f32 }
++    if fresh { for _ in 0..40 {
++        g.glam.stage_air(p, yaw, wide, c, green, 0.1)
++        g.glam.age(g.m, 0.1)
++    } }
++    g.glam.stage_air(p, yaw, wide, c, green, dt)
++    g.glam.t += dt
++    g.glam.age(g.m, dt)
++    let disc: f32 = if res || all { 2.9 } else { 1.05 + GIRTH[kind.to_u64()] }
++    g.glam.decal(DC_SEAL, p, up, heading(g.t * 0.12, 0.0), disc, 0.0, c, 0.9, 1.0, 0.0, 0.8)
++    g.glam.decal(DC_POOL, p, up, heading(0.0, 0.0), disc * 1.5, 0.0, c.scale(0.14), 0.7, 0.0, 0.0, 0.5)
++    g.r.lamps.push(Lamp { p: p.up(0.25), r: 3.2, c: c.scale(0.20) })
++    let f = heading(yaw, 0.0)
++    // Their own left.
++    let x = right_of(f).scale(-1.0)
++    if all {
++        for n in 0..4 {
++            let q = COMPANY[n]
++            let at = p.mad(x, q.1).mad(f, q.2).up(q.3)
++            g.put_on(n, q.0, at, yaw + q.4, clock + 5.0 + n.to_f32() * 1.7, 0, dt)
++            g.glam.stage_hero(q.0, staged(g.cast[n], at, yaw + q.4), at, yaw + q.4, clock + 5.0 + n.to_f32() * 1.7, dt, n.to_u32(), mut g.r)
++        }
++    } else if res {
++        let y = g.m.you.to_u64()
++        let how: u32 = if g.m.won() { 1 } else { 2 }
++        let n: u64 = 1
++        g.put_on(0, g.m.f[y].kind, p, yaw, clock, how, dt)
++        for k in 0..g.m.f.len() {
++            let b = g.m.f[k]
++            if k == y || b.team != g.m.f[y].team || !b.hero() || n > 2 { continue }
++            let s: f32 = if n == 1 { -1.0 } else { 1.0 }
++            let gap = 0.20 + GIRTH[b.kind.to_u64()] + GIRTH[g.m.f[y].kind.to_u64()]
++            g.put_on(n, b.kind, p.mad(x, s * gap).mad(f, -1.1), yaw - s * 0.14, clock, how, dt)
++            n += 1
++        }
++    } else {
++        let (off, turn) = st_enter(kind, clock)
++        let at = p.mad(x, off.x).mad(f, off.z).up(off.y)
++        g.put_on(0, kind, at, yaw + turn, clock, 0, dt)
++        let a = staged(g.cast[0], at, yaw + turn)
++        g.glam.stage_hero(kind, a, at, yaw + turn, clock, dt, 0, mut g.r)
++        g.glam.stage_ghosts(kind, a, clock, mut g.r)
+     }
++    for l in g.glam.lit { if g.r.lamps.len() < 16 { g.r.lamps.push(Lamp { p: l.p, r: l.r, c: l.c.scale(0.5) }) } }
++    g.glam.stage_end(g.m, mut g.r)
+ }
+ /// Test hook: one body alone before the sky, with all else left out so that a picture is quick.
+ /// Kind, angle round it in degrees, height of the lens' aim, distance, field of view in degrees, pose (see `put_on`), clock.
+@@ -408,7 +477,7 @@ fn Game.model(mut g: Game, mut look: Look, dt: f32) {
+     for d in g.r.draws { if d.mid.sub(p).length() < 6.0 && d.size < 9.0 { near.push(d) } }
+     g.r.draws.clear()
+     for d in near { g.r.draws.push(d) }
+-    while g.cast.len() < 3 { g.cast.push(Anim {}) }
++    while g.cast.len() < 4 { g.cast.push(Anim {}) }
+     g.studio[7] += dt
+     g.put_on(0, q[1].to_u32(), p, yaw, q[7], q[6].to_u32(), dt)
+     let at = p.up(q[3])
+@@ -426,5 +495,5 @@ fn Game.put_on(mut g: Game, n: u64, kind: u32, p: V3, yaw: f32, clock: f32, how:
+         g.cast[n] = Anim {}
+     }
+     if how == 1 { g.cast[n].cheer(kind, clock, dt) } else if how == 2 { g.cast[n].slump(kind, clock, dt) } else { g.cast[n].show(kind, clock, dt) }
+-    g.r.people.push(Person { kind, root: M4.yaw(p, yaw), bone: g.cast[n].bone, rim: v3(0.55, 0.95, 1.0), seed: 90.0 + n.to_f32() })
++    g.r.people.push(Person { kind, root: M4.yaw(p, yaw), bone: g.cast[n].bone, rim: if kind < 4 { SG_EDGE[kind.to_u64()] } else { v3(0.55, 0.95, 1.0) }, seed: 90.0 + n.to_f32() })
+ }
+diff --git a/src/camera.blood b/src/camera.blood
+index 41ecad1..a1a0c36 100644
+--- a/src/camera.blood
++++ b/src/camera.blood
+@@ -400,21 +400,23 @@ pub fn Eye.drift(mut e: Eye, m: Match, dt: f32) {
+     e.cam = Cam { p, f: to.norm(), fov: lens_of(74.0, e.aspect) }
+     e.fresh = true
+ }
+-/// Lens for the stand, in degrees across at 16:9.
+-pub const STAND_LENS: f32 = 50.0
+-/// A close, low lens on someone standing at `p` facing `yaw`; they stand `aside` of the middle (-1 left .. 1 right).
+-pub fn Eye.study(mut e: Eye, m: Match, p: V3, yaw: f32, tall: f32, aside: f32, back: f32, dt: f32) {
++/// Lens for the stand, in degrees across at 16:9: long, so the hero stands large and the world behind is drawn close.
++pub const STAND_LENS: f32 = 33.0
++/// A low, long lens on someone standing at `p` facing `yaw`; they stand `aside` of the middle (-1 left .. 1 right) and can be walked round by `spin`.
++pub fn Eye.study(mut e: Eye, p: V3, yaw: f32, tall: f32, aside: f32, back: f32, deg: f32, spin: f32, dt: f32) {
+     e.t += dt
+-    let a = yaw + 0.34 + sinf(e.t * 0.35) * 0.05
+-    let d = heading(a, 0.05)
++    let fov = lens_of(deg, e.aspect)
++    let d = heading(yaw + 0.30 + spin + sinf(e.t * 0.30) * 0.035, 0.0)
+     let x = right_of(d.scale(-1.0))
+-    let wide = 2.0 * std.f32.tan(lens_of(STAND_LENS, e.aspect) * 0.5) * back * e.aspect
+-    let eye = p.mad(d, back).up(tall * 0.52).mad(x, -aside * wide * 0.5)
+-    let to = p.up(tall * 0.42).mad(x, -aside * wide * 0.5)
+-    let c = Cam { p: eye, f: to.sub(eye).norm(), fov: lens_of(STAND_LENS, e.aspect) }
++    let wide = 2.0 * std.f32.tan(fov * 0.5) * back * e.aspect
++    let o = p.mad(x, -aside * wide * 0.5)
++    // From the hip, looking up a little: it makes them taller and puts the sky behind them.
++    let eye = o.mad(d, back).up(tall * (0.36 + 0.010 * sinf(e.t * 0.41)))
++    let to = o.up(tall * 0.485)
++    let c = Cam { p: eye, f: to.sub(eye).norm(), fov }
+     if e.fresh { e.cam = c } else {
+-        e.cam.p = e.cam.p.lerp(c.p, 1.0 - expf(-7.0 * dt))
+-        e.cam.f = e.cam.f.lerp(c.f, 1.0 - expf(-7.0 * dt)).norm()
++        e.cam.p = e.cam.p.lerp(c.p, 1.0 - expf(-9.0 * dt))
++        e.cam.f = e.cam.f.lerp(c.f, 1.0 - expf(-9.0 * dt)).norm()
+         e.cam.fov = c.fov
+         e.cam.up = c.up
+     }
+diff --git a/src/hud_shade.blood b/src/hud_shade.blood
+index 759d90d..6c0d1f3 100644
+--- a/src/hud_shade.blood
++++ b/src/hud_shade.blood
+@@ -28,7 +28,9 @@ vec3 frost(vec2 p){vec2 u=1./vec2(textureSize(s10,0));vec3 c=vec3(0);for(int i=0
+ void main(){int k=int(vK.x+.5);float a=1.;
+  if(k==0){vec2 h=vZ*.5;float r=min(vK.y,min(h.x,h.y));vec2 d=abs(vQ-h)-h+r;float s=length(max(d,0.))+min(max(d.x,d.y),0.)-r;a=clamp(.5-s,0.,1.);if(vK.w>0.)a*=clamp(s+vK.w+.5,0.,1.);}
+  else if(k==1){
+-  int g=int(vK.y+.5),m=int(vK.z+.5);vec4 t=texture(s8,(vec2(g&7,g>>3)+vec2(vQ.x,1.-vQ.y))/vec2(8.,12.));
++  int g=int(vK.y+.5),m=int(vK.z+.5);vec2 tu=(vec2(g&7,g>>3)+vec2(vQ.x,1.-vQ.y))/vec2(8.,12.);vec2 tx=dFdx(tu)*.25,ty=dFdy(tu)*.25;
++  // Four looks at a sharper level than the card would choose: small letters keep their corners.
++  vec4 t=(texture(s8,tu+tx+ty*.5,-1.2)+texture(s8,tu-tx-ty*.5,-1.2)+texture(s8,tu+ty-tx*.5,-1.2)+texture(s8,tu-ty+tx*.5,-1.2))*.25;
+   float d=(m&16)!=0?t.b:(m&1)!=0?t.r:t.g,w=max(fwidth(d)*.62,.004);a=smoothstep(.5-w,.5+w,d);vec3 c=vC.rgb;
+   if((m&4)!=0){float y=clamp((vQ.y-.19)/.64,0.,1.);c=mix(mix(c,vec3(1),.55),c*mix(vec3(1.),c,.5)*.86,smoothstep(.05,.95,y));c+=smoothstep(.60,.5,d)*.10;}
+   float o=0.;vec3 oc=vec3(0);
+@@ -72,7 +74,7 @@ void main(){int k=int(vK.x+.5);float a=1.;
+    s+=step(.80,g)*smoothstep(.5,.05,abs(fract(x)-.5)*2.)*smoothstep(e,e+.25,l)*smoothstep(0.,.12,f)*smoothstep(.55,.15,f);}
+   a=min(s,1.)*.42*vC.a;O=vec4(vC.rgb*a,a*.5);return;}
+  else if(k==17){
+-  float s=slab(vQ,vZ,vC.r,5.);vec2 q=vQ/vZ;vec3 c=texture(s5,vec2((vK.y+clamp(q.x,.004,.996))*.25,1.-q.y)).rgb;
++  float s=slab(vQ,vZ,vC.r,5.);vec2 q=vQ/vZ;if(vZ.x<vZ.y)q.x=.5+(q.x-.5)*vZ.x/vZ.y;else q.y=.5+(q.y-.5)*vZ.y/vZ.x;vec3 c=texture(s5,vec2((vK.y+clamp(q.x,.004,.996))*.25,1.-q.y)).rgb;
+   c=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*vec3(.50,.56,.66),vC.g);a=clamp(.5-s,0.,1.)*vC.a;O=vec4(c*a,a);return;}
+  else if(k==14){vec2 h=vZ*.5;vec2 q=(vQ-h)/h.x;float r=length(q),t=turn(atan(q.y,q.x)-vK.y);a=pow(max(1.-r,0.),.8)*clamp((vK.z-t)*r*h.x+.5,0.,1.);O=vec4(vC.rgb*a,a*.5)*vC.a;return;}
+  else{vec2 q=vQ/vZ;vec2 d=abs(vQ-vZ*.5)-vZ*.5;a=clamp(.5-max(d.x,d.y),0.,1.);vec3 c=vC.rgb*mix(.72,1.08,q.x)+.16*(1.-smoothstep(0.,.5,q.y));c+=smoothstep(5.,0.,vZ.x-vQ.x)*.5;O=vec4(c*a,a)*vC.a;return;}
+diff --git a/src/icons.blood b/src/icons.blood
+index fb03c29..abea1ce 100644
+--- a/src/icons.blood
++++ b/src/icons.blood
+@@ -243,3 +243,6 @@ pub const BUSTS: u32 = 4
+ pub fn portrait(mut h: Vec<f32>, kind: u32, x: f32, y: f32, size: f32, a: f32, dim: f32, cut: f32) { quad12(mut h, x, y, size, size, v3(cut, dim, 0.0), a, 17.0, (kind % BUSTS).to_f32(), 0.0, 0.0) }
+ /// 0xRRGGBB to a colour.
+ pub fn tone(c: u32) -> V3 { v3((c >> 16 & 255).to_f32(), (c >> 8 & 255).to_f32(), (c & 255).to_f32()).scale(0.003921569) }
++
++/// The same filling a box that is not square: the sides are cut off, never squeezed.
++pub fn portrait_in(mut h: Vec<f32>, kind: u32, x: f32, y: f32, w: f32, hh: f32, a: f32, dim: f32, cut: f32) { quad12(mut h, x, y, w, hh, v3(cut, dim, 0.0), a, 17.0, (kind % BUSTS).to_f32(), 0.0, 0.0) }
+diff --git a/src/main.blood b/src/main.blood
+index 55c152d..8415e85 100644
+--- a/src/main.blood
++++ b/src/main.blood
+@@ -181,6 +181,7 @@ pub fn vm_sound(h: u64, mut out: [f32]) {
+ /// 2 start: mode, hero, tier, autopilot, seed. 3 run unseen: seconds. 4 title. 5 put fighter: who, xyz, yaw.
+ /// 6 set fighter: who, percent, state, action, action tick, seq. 7 push fighter: who, velocity xyz. 8 hide the interface. 9 let a bot play you.
+ /// 10 Breach: go to act, seconds until the titan. 11 the titan is nearly dead. 12 knock out: who. 13 relic offer: tier. 14 shards in hand.
++/// 20 open a page: which, hero, seconds since they came on, then 1 and xyz, yaw to move the stand.
+ /// 15 heart to: who. 16 what the coach believes you know. 17 isle about to be severed: which.
+ @export("vm_debug")
+ pub fn vm_debug(h: u64, a: [f32]) {
+@@ -228,6 +229,15 @@ pub fn vm_debug(h: u64, a: [f32]) {
+         g.studio[0] = 1.0
+         for k in 0..7 { g.studio[k + 1] = a[k + 1] }
+         g.r.cut = true
++    } else if c == 20 {
++        g.screen = SC_TITLE
++        g.menu.open(a[1].to_u32())
++        g.menu.pick.hero = a[2].to_u32()
++        g.menu.turn_t = a[3]
++        g.muster = a[3]
++        if a[4] > 0.5 { for k in 0..5 { g.spot[k] = a[k + 4] } }
++        g.cut_to()
++        g.eye.t = 0.0
+     } else if c == 19 { g.studio[0] = 0.0 } else if c == 8 { g.bare = a[1] > 0.5 } else if c == 9 { g.robot = a[1] > 0.5 } else if c == 7 && who < g.m.f.len() {
+         g.m.f[who].v = v3(a[2], a[3], a[4])
+         g.m.f[who].grounded = false
+diff --git a/src/menu.blood b/src/menu.blood
+index dc76395..01e551b 100644
+--- a/src/menu.blood
++++ b/src/menu.blood
+@@ -36,13 +36,17 @@ pub struct Menu {
+     pub t: f32, pub page: u32, pub pick: Choice, pub sound: u32,
+     /// Seconds on this page, which spot is lit and how brightly, and last frame's spots for the arrows to move among.
+     in_t: f32, hot: u32, glow_: f32, spots: Vec<Spot>, was: Vec<Spot>, mx: f32, my: f32, held: f32, take: bool, back: bool, side: i32, lean: bool, along: bool, from: u32, touch: bool, pad: bool, turn_t: f32,
++    /// How far the hero on show has been turned by hand, where the pointer was, and whether it took hold of them.
++    pub spin: f32, spin_x: f32, hold: bool, loose_t: f32,
+ }
+-pub fn Menu.new() -> Menu { Menu { wide: false, t: 0.0, page: PG_TITLE, pick: Choice {}, sound: 0, in_t: 0.0, hot: 0, glow_: 0.0, spots: [], was: [], mx: 0.0, my: 0.0, held: 0.0, take: false, back: false, side: 0, lean: false, along: false, from: PG_TITLE, touch: false, pad: false, turn_t: 9.0 } }
++pub fn Menu.new() -> Menu { Menu { wide: false, t: 0.0, page: PG_TITLE, pick: Choice {}, sound: 0, in_t: 0.0, hot: 0, glow_: 0.0, spots: [], was: [], mx: 0.0, my: 0.0, held: 0.0, take: false, back: false, side: 0, lean: false, along: false, from: PG_TITLE, touch: false, pad: false, turn_t: 0.0, spin: 0.0, spin_x: 0.0, hold: false, loose_t: 0.0 } }
+ /// Turns to a page.
+ pub fn Menu.open(mut u: Menu, page: u32) {
+     u.from = u.page
+     u.page = page
+     u.in_t = 0.0
++    if page == PG_HERO { u.turn_t = 0.0 }
++    u.spin = 0.0
+     u.hot = if page == PG_HERO { 50 } else if page == PG_MODE && u.pick.mode == MODE_BREACH { 11 } else { 0 }
+     u.was.clear()
+     u.spots.clear()
+@@ -100,6 +104,26 @@ fn Menu.hands(mut u: Menu, i: Input, dt: f32) {
+         u.sound = MS_MOVE
+     }
+     u.glow_ = damp(u.glow_, 1.0, 14.0, dt)
++    // Anywhere that is not a button takes hold of the hero and turns them; let go, they come round again in their own time.
++    if u.page != PG_HERO { return }
++    if i.tap {
++        u.hold = true
++        u.spin_x = i.mx
++        for s in u.was { if i.mx >= s.x && i.mx < s.x + s.w && i.my >= s.y && i.my < s.y + s.h { u.hold = false } }
++    }
++    if !i.down { u.hold = false }
++    u.loose_t += dt
++    if u.hold {
++        u.spin -= (i.mx - u.spin_x) / fmax(i.h, 1.0) * 4.5
++        u.spin_x = i.mx
++        u.loose_t = 0.0
++    }
++    if absf(i.stick[2]) > 0.2 {
++        u.spin -= i.stick[2] * dt * 3.0
++        u.loose_t = 0.0
++    }
++    u.spin = wrap_pi(u.spin)
++    if u.loose_t > 2.5 { u.spin = damp(u.spin, 0.0, 2.5, dt) }
+ }
+ /// Moves the light to the nearest spot in a direction.
+ fn Menu.step(mut u: Menu, dx: f32, dy: f32) {
+@@ -140,26 +164,38 @@ fn Menu.spot(mut u: Menu, id: u32, x: f32, y: f32, w: f32, h: f32) -> (f32, bool
+ }
+ 
+ // ── pieces ──────────────────────────────────────────────────────────────────────────────────────
+-/// A slanted bar with words on it. `main` ones are lit even at rest.
++/// A slanted bar with words on it. `main` ones are solid gold even at rest.
+ fn Menu.button(mut u: Menu, mut q: Vec<f32>, id: u32, s: str, x: f32, y: f32, w: f32, h: f32, main: bool) -> bool {
+     let (g, hit) = u.spot(id, x, y, w, h)
+     let lean: f32 = 0.22
+     let c = if main { GOLD } else { CYAN }
+-    let ox = x + g * h * 0.16
+-    slab(mut q, ox, y, w, h, v3(0.02, 0.06, 0.10).lerp(c, if main { 0.24 + 0.6 * g } else { 0.06 + 0.78 * g }), 0.80 + 0.18 * g, h * 0.28, TR | BL, lean)
+-    if g > 0.05 {
+-        glow(mut q, ox + w * 0.5, y + h * 0.5, w * 0.62, c, 0.20 * g)
+-        // A glint runs along the lit one.
+-        let k = fract(u.t * 0.55)
+-        fade(mut q, ox + w * k * 0.86, y + 2.0, w * 0.07, h - 4.0, WHITE, 0.0, 0.35 * g * sinf(k * PI), true)
+-    }
+-    slab_edge(mut q, ox, y, w, h, c, 0.45 + 0.55 * g, h * 0.28, TR | BL, lean, fmax(h * 0.035, 1.2))
+-    let ink = if main || g > 0.0 { WHITE.lerp(v3(0.01, 0.04, 0.07), g) } else { WHITE }
++    let ox = x + g * h * 0.12
++    if main || g > 0.05 { glow(mut q, ox + w * 0.5, y + h * 0.5, w * 0.64, c, (if main { 0.10 } else { 0.0 }) + 0.20 * g) }
++    slab(mut q, ox, y, w, h, if main { v3(0.96, 0.66, 0.20).lerp(v3(1.0, 0.86, 0.50), g) } else { v3(0.02, 0.06, 0.10).lerp(c, 0.04 + 0.80 * g) }, if main { 0.96 } else { 0.66 + 0.30 * g }, h * 0.28, TR | BL, lean)
++    // Light falls on the upper half.
++    if main { fade(mut q, ox + h * 0.14, y + h * 0.06, w - h * 0.42, h * 0.42, WHITE, 0.30, 0.04, false) }
++    if g > 0.05 || main {
++        // A glint runs along it.
++        let k = fract(u.t * (if g > 0.05 { 0.55 } else { 0.22 })) * (if g > 0.05 { 1.0 } else { 2.2 })
++        if k < 1.0 { fade(mut q, ox + w * k * 0.86, y + 2.0, w * 0.07, h - 4.0, WHITE, 0.0, (0.20 + 0.25 * g) * sinf(k * PI), true) }
++    }
++    slab_edge(mut q, ox, y, w, h, if main { v3(1.0, 0.92, 0.70) } else { c.lerp(WHITE, g) }, (if main { 0.85 } else { 0.38 }) + 0.15 * g, h * 0.28, TR | BL, lean, fmax(h * 0.030, 1.2))
++    let ink = if main { v3(0.07, 0.035, 0.01) } else { WHITE.lerp(v3(0.01, 0.04, 0.07), g) }
+     let size = h * 0.34
+     let room = w - h * 0.9
+     let wide = wide_of(s, size, 1.0)
+     let k = if wide > room { room / wide } else { 1.0f32 }
+-    write(mut q, s, ox + h * 0.52, y + h * 0.5 - size * k * 0.5, size * k, ink, 1.0, 0.0, 1.0, 0.14)
++    if main { write(mut q, s, ox + w * 0.5, y + h * 0.5 - size * k * 0.5, size * k, ink, 1.0, 0.5, 1.0, 0.14) } else { write(mut q, s, ox + h * 0.52, y + h * 0.5 - size * k * 0.5, size * k, ink, 1.0, 0.0, 1.0, 0.14) }
++    hit
++}
++/// A word that can be chosen, with nothing round it until it is lit.
++fn Menu.word(mut u: Menu, mut q: Vec<f32>, id: u32, s: str, x: f32, y: f32, w: f32, h: f32, a: f32) -> bool {
++    let (g, hit) = u.spot(id, x, y, w, h)
++    if g > 0.0 {
++        fade(mut q, x - h * 0.3, y, w, h, CYAN, 0.34 * g, 0.0, true)
++        panel(mut q, x - h * 0.3, y, h * 0.07, h, CYAN, g, 0.0, 0.0)
++    }
++    write(mut q, s, x + h * (0.05 + 0.22 * g), y + h * 0.30, h * 0.40, WHITE, a * (0.90 + 0.10 * g), 0.0, 1.0, 0.14)
+     hit
+ }
+ /// The hints along the bottom: what the hands can do here.
+@@ -229,7 +265,7 @@ fn hero_role(h: u32) -> (str, str) {
+ /// Name and line for passive, basic, Q, W, E, R.
+ fn kit_words(h: u32, k: u32) -> (str, str) {
+     match h * 6 + k {
+-        0 => ("OVERDRIVE FRICTION", "Slides 35% faster and keeps it longer. Sliding charges the next shot."),
++        0 => ("OVERDRIVE FRICTION", "Slides 35% faster, for longer. Sliding charges the next shot."),
+         1 => ("TWIN ARC-PISTOLS", "Three-round bursts that stack percent at mid range."),
+         2 => ("RICOCHET BOLAS", "A tether-disc that banks off walls and stuns."),
+         3 => ("SLIPSTREAM PYLON", "A booster pad. Whoever crosses it is thrown forward and up."),
+@@ -247,7 +283,7 @@ fn kit_words(h: u32, k: u32) -> (str, str) {
+         15 => ("VECTOR DEFLECT", "Foes in flight turn the way you aim. Friends run faster."),
+         16 => ("UPDRAFT VAULT", "A column of wind, 16 m straight up, for all who stand in it."),
+         17 => ("TEMPEST EYE", "Drags everyone to the orb, holds them, and blows them apart."),
+-        18 => ("SOLAR IGNITION", "Airborne hits light your fists. Three make the next ability burn."),
++        18 => ("SOLAR IGNITION", "Three airborne hits make your next ability burn."),
+         19 => ("CESTUS BRAWLER", "Punch, punch, kick. Jump mid-chain for a flying knee."),
+         20 => ("MAGMA SHOCKWAVE", "Splits the ground ahead and pops foes into the air."),
+         21 => ("AEGIS PARRY", "Take a blow on your guard, give back a worse one."),
+@@ -310,27 +346,32 @@ fn Menu.logo(u: Menu, mut q: Vec<f32>, x: f32, y: f32, size: f32) {
+     }
+ }
+ fn Menu.title(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
+-    fade(mut q, 0.0, 0.0, w * 0.62, h, v3(0.01, 0.03, 0.06), 0.80, 0.0, true)
+-    fade(mut q, 0.0, h * 0.72, w, h * 0.28, v3(0.01, 0.03, 0.06), 0.0, 0.55, false)
+-    let x = if u.touch { 76.0 } else { 112.0 } * k
+-    let size = (if u.touch { 80.0 } else { 124.0 }) * k
+-    let y = h * (if u.touch { 0.09 } else { 0.155 })
++    let night = v3(0.010, 0.026, 0.050)
++    fade(mut q, 0.0, 0.0, w * 0.52, h, night, 0.78, 0.0, true)
++    fade(mut q, 0.0, h * 0.74, w, h * 0.26, night, 0.0, 0.50, false)
++    let x = if u.touch { 72.0 } else { 108.0 } * k
++    let size = (if u.touch { 78.0 } else { 118.0 }) * k
++    let y = h * (if u.touch { 0.10 } else { 0.165 })
+     u.logo(mut q, x, y, size)
+-    let ty = y + size * 2.42
+-    write(mut q, "A KINETIC SKY BRAWLER", x + 4.0 * k, ty, (if u.touch { 14.0 } else { 19.0 }) * k, v3(0.80, 0.93, 0.98), smooth(0.4, 0.9, u.t), 0.0, 0.0, 0.0)
+-    let bh = (if u.touch { 62.0 } else { 66.0 }) * k
+-    let bw = (if u.touch { 330.0 } else { 400.0 }) * k
+-    let gap = (if u.touch { 12.0 } else { 15.0 }) * k
+-    let by = if u.touch { h - (bh + gap) * 3.0 - 32.0 * k } else { ty + 84.0 * k }
++    let ty = y + size * 2.44
++    write(mut q, "A KINETIC SKY BRAWLER", x + 4.0 * k, ty, (if u.touch { 15.0 } else { 20.0 }) * k, v3(0.88, 0.96, 1.0), smooth(0.4, 0.9, u.t), 0.0, 1.0, 0.0)
+     let names: [str; 4] = ["PLAY", "PROVING GROUND", "SETTINGS", "CONTROLS"]
+     let hit: u32 = 99
+-    for n in 0u32..4 {
++    if u.touch {
+         // On glass the four sit two by two where thumbs reach.
+-        let (bx, yy) = if u.touch { (x + (n % 2).to_f32() * (bw + 26.0 * k) + (if n == 0 { 0.0 } else { 0.0 }), by + (n / 2).to_f32() * (bh + gap) + bh * 0.6) } else { (x - n.to_f32() * 0.0, by + n.to_f32() * (bh + gap)) }
+-        let late = smooth(0.15 + 0.07 * n.to_f32(), 0.45 + 0.07 * n.to_f32(), u.in_t)
+-        if u.button(mut q, n + 1, names[n.to_u64()], bx - (1.0 - late) * 140.0 * k, yy, bw, bh, n == 0) { hit = n }
++        let (bw, bh) = (300.0 * k, 66.0 * k)
++        let by = h - bh * 2.0 - 46.0 * k
++        for n in 0u32..4 { if u.button(mut q, n + 1, names[n.to_u64()], x + (n % 2).to_f32() * (bw + 22.0 * k), by + (n / 2).to_f32() * (bh + 14.0 * k), bw, bh, n == 0) { hit = n } }
++    } else {
++        let by = ty + 78.0 * k
++        let bh = 88.0 * k
++        for n in 0u32..4 {
++            let late = smooth(0.15 + 0.07 * n.to_f32(), 0.45 + 0.07 * n.to_f32(), u.in_t)
++            let bx = x - (1.0 - late) * 140.0 * k
++            if n == 0 { if u.button(mut q, 1, names[0], bx - 6.0 * k, by, 380.0 * k, bh, true) { hit = 0 } } else if u.word(mut q, n + 1, names[n.to_u64()], bx + 12.0 * k, by + bh + 26.0 * k + (n - 1).to_f32() * 62.0 * k, 420.0 * k, 54.0 * k, late) { hit = n }
++        }
++        write(mut q, "WRITTEN IN BLOOD 0.0.30", x + 4.0 * k, h - 51.0 * k, 13.0 * k, v3(0.78, 0.86, 0.92), 0.8, 0.0, 0.0, 0.0)
+     }
+-    if !u.touch { write(mut q, "WRITTEN IN BLOOD 0.0.30", x + 4.0 * k, h - 51.0 * k, 13.0 * k, DIM, 0.8, 0.0, 0.0, 0.0) }
+     u.hints(mut q, w, h, k, "")
+     match hit {
+         0 => { u.open(PG_MODE) },
+@@ -427,91 +468,110 @@ fn Menu.say_back(mut u: Menu) -> bool {
+     u.sound = MS_BACK
+     true
+ }
++/// A line of light a fist wide at one end and gone at the other.
++fn hairline(mut q: Vec<f32>, x: f32, y: f32, w: f32, c: V3, a: f32) { fade(mut q, x, y, w, 1.6, c, a, 0.0, true) }
+ fn Menu.heroes(mut u: Menu, mut q: Vec<f32>, w: f32, h: f32, k: f32) -> u32 {
+-    let s = if u.touch { 0.74 } else { 1.0f32 }
+-    let e = (if u.touch { 60.0 } else { 84.0 }) * k
+-    let c = match u.pick.hero { 0 => v3(0.36, 0.72, 1.0), 1 => v3(0.95, 0.76, 0.42), 2 => v3(0.36, 0.95, 0.70), _ => v3(1.0, 0.42, 0.26) }
+-    fade(mut q, 0.0, 0.0, w * 0.50, h, v3(0.01, 0.03, 0.06), 0.96, 0.0, true)
+-    fade(mut q, w * 0.64, 0.0, w * 0.36, h, v3(0.01, 0.03, 0.06), 0.0, 0.82, true)
+-    fade(mut q, 0.0, h * 0.74, w, h * 0.26, v3(0.01, 0.03, 0.06), 0.0, 0.80, false)
++    let e = (if u.touch { 56.0 } else { 84.0 }) * k
++    let c = SG_TINT[u.pick.hero.to_u64()]
++    let night = v3(0.010, 0.026, 0.050).lerp(c, 0.035)
++    // Shade only where there are words; the stage keeps its light.
++    fade(mut q, 0.0, 0.0, w * 0.44, h, night, 0.90, 0.0, true)
++    fade(mut q, w * 0.70, 0.0, w * 0.30, h, night, 0.0, 0.58, true)
++    fade(mut q, 0.0, h * 0.66, w, h * 0.34, night, 0.0, 0.62, false)
+     let a = smooth(0.0, 0.3, u.turn_t) * smooth(0.0, 0.25, u.in_t)
+     let ox = (1.0 - a) * -40.0 * k
+     // Who.
+-    let y = (if u.touch { 26.0 } else { 70.0 }) * k
++    let y = (if u.touch { 24.0 } else { 62.0 }) * k
+     let (role, line_) = hero_role(u.pick.hero)
+-    panel(mut q, e + ox, y, 6.0 * k, 92.0 * k * s, c, a, 0.0, 0.22)
+-    write(mut q, role, e + 26.0 * k + ox, y, 15.0 * k, c, a, 0.0, 1.0, 0.0)
+-    print(mut q, hero_name(u.pick.hero), e + 22.0 * k + ox, y + 27.0 * k, 64.0 * k * s, WHITE, a, 0.0, 1.0, 0.20, T_SHEEN)
+-    if !u.touch { write(mut q, line_, e + 26.0 * k + ox, y + 112.0 * k, 16.0 * k, v3(0.82, 0.91, 0.95), a, 0.0, 0.0, 0.0) }
++    let big = (if u.touch { 54.0 } else { 88.0 }) * k
++    glow(mut q, e + big * 2.0, y + big * 0.8, big * 3.4, c, 0.10 * a)
++    write(mut q, role, e + 4.0 * k + ox, y, (if u.touch { 13.5 } else { 16.0 }) * k, c, a, 0.0, 1.0, 0.0)
++    print(mut q, hero_name(u.pick.hero), e + ox, y + (if u.touch { 24.0 } else { 31.0 }) * k, big, WHITE, a, 0.0, 1.0, 0.20, T_SHEEN)
++    let under = y + (if u.touch { 24.0 } else { 31.0 }) * k + big
++    if !u.touch { write(mut q, line_, e + 4.0 * k + ox, under + 20.0 * k, 17.5 * k, v3(0.90, 0.95, 0.98), a, 0.0, 0.0, 0.0) }
+     // What they do. Passive and basics first, then the four keys.
+-    let ky = y + (if u.touch { 108.0 } else { 168.0 }) * k
+-    let foot = (if u.touch { 128.0 } else { 196.0 }) * k
+-    let row = fmin((h - foot - ky) / 6.0, 104.0 * k)
++    let tile = (if u.touch { 106.0 } else { 132.0 }) * k
++    let high = (if u.touch { 106.0 } else { 164.0 }) * k
++    let gy = h - high - (if u.touch { 24.0 } else { 46.0 }) * k
++    let ky = under + (if u.touch { 20.0 } else { 74.0 }) * k
++    hairline(mut q, e, ky - (if u.touch { 10.0 } else { 18.0 }) * k, w * 0.27, c, 0.75 * a)
++    let row = fmin((gy - ky - (if u.touch { 6.0 } else { 18.0 }) * k) / 6.0, 98.0 * k)
+     let keys: [str; 6] = ["", "LMB", "Q", "RMB", "E", "R"]
+     let pads: [str; 6] = ["", "RT", "LB", "X", "RB", "Y"]
+-    let room = w * (if u.touch { 0.34 } else { 0.30 })
+-    glass(mut q, e - 20.0 * k, ky - 20.0 * k, room + 118.0 * k, row * 6.0 + 16.0 * k, CYAN, 0.62 * a, 26.0 * k, TR | BL, 0.0)
++    let r = fmin(row * 0.36, 29.0 * k)
++    let room = fmin(w * 0.245, 470.0 * k)
+     for n in 0u32..6 {
+         let (name, text) = kit_words(u.pick.hero, n)
+         let yy = ky + n.to_f32() * row
+-        let late = sat(u.turn_t * 7.0 - n.to_f32() * 0.35)
++        let late = sat(u.turn_t * 6.0 - n.to_f32() * 0.35)
+         let x = e + (1.0 - late) * -30.0 * k
+-        let r = fmin(row * 0.40, 30.0 * k)
+-        let tint = if n == 5 { GOLD } else if n == 0 { c } else { CYAN }
+-        slab(mut q, x, yy, r * 2.0, r * 2.0, v3(0.02, 0.06, 0.09).lerp(tint, 0.14), 0.86 * late, r * 0.4, TL | BR, 0.0)
+-        slab_edge(mut q, x, yy, r * 2.0, r * 2.0, tint, 0.8 * late, r * 0.4, TL | BR, 0.0, 1.8 * k)
++        let tint = if n == 5 { GOLD } else { c }
++        if n == 5 { glow(mut q, x + r, yy + r + 3.0 * k, r * 2.1, GOLD, 0.24 * late) }
++        slab(mut q, x, yy + 3.0 * k, r * 2.0, r * 2.0, night.lerp(tint, if n == 5 { 0.34 } else { 0.18 }), 0.80 * late, r * 0.42, TL | BR, 0.0)
++        slab_edge(mut q, x, yy + 3.0 * k, r * 2.0, r * 2.0, tint, (if n == 5 { 1.0 } else { 0.55 }) * late, r * 0.42, TL | BR, 0.0, fmax(1.8 * k, 1.2))
+         let ic = if n == 0 { IC_STAR } else if n == 1 { IC_BASIC + u.pick.hero } else { u.pick.hero * 4 + n - 2 }
+-        icon(mut q, ic, x + r, yy + r, r * 1.25, if n == 0 { c } else { WHITE }, late, 0.0)
+-        let tx = x + r * 2.0 + 16.0 * k
+-        let size = 15.0 * k * (if u.touch { 0.95 } else { 1.0 })
++        icon(mut q, ic, x + r, yy + r + 3.0 * k, r * 1.30, WHITE, late, 0.0)
++        let tx = x + r * 2.0 + 18.0 * k
++        let size = (if u.touch { 14.5 } else { 17.0 }) * k
+         write(mut q, name, tx, yy + 1.0 * k, size, WHITE, late, 0.0, 1.0, 0.0)
+         let key = if n == 0 { "PASSIVE" } else if u.touch { "" } else if u.pad { pads[n.to_u64()] } else { keys[n.to_u64()] }
+-        write(mut q, key, tx + wide_of(name, size, 1.0) + 14.0 * k, yy + 2.5 * k, size * 0.78, tint, late, 0.0, 1.0, 0.0)
+-        let _ = paragraph(mut q, text, tx, yy + size + 9.0 * k, (if u.touch { 12.8 } else { 15.0 }) * k, room, (if u.touch { 18.0 } else { 22.0 }) * k, v3(0.74, 0.85, 0.90), late)
+-    }
+-    // The first relic.
+-    let rw = (if u.touch { 330.0 } else { 408.0 }) * k
+-    let rx = w - e - rw
+-    let ry = (if u.touch { 104.0 } else { 96.0 }) * k
+-    let rh = (if u.touch { 78.0 } else { 98.0 }) * k
+-    write(mut q, "FIRST RELIC", rx, ry - 26.0 * k, 15.0 * k, GOLD, 1.0, 0.0, 1.0, 0.0)
+-    for n in 0u32..4 {
+-        let (name, text, _) = relic_info(n + 1)
+-        let yy = ry + n.to_f32() * (rh + 8.0 * k)
+-        let (g, hit) = u.spot(40 + n, rx, yy, rw, rh)
+-        let on = u.pick.relic == n
+-        slab(mut q, rx, yy, rw, rh, v3(0.02, 0.06, 0.09).lerp(GOLD, if on { 0.26 } else { 0.07 * g }), 0.84, 16.0 * k, TR | BL, 0.0)
+-        slab_edge(mut q, rx, yy, rw, rh, if g > 0.0 { WHITE } else if on { GOLD } else { CYAN }, if g > 0.0 { 0.45 + 0.55 * g } else if on { 0.95 } else { 0.25 }, 16.0 * k, TR | BL, 0.0, 1.8 * k)
+-        icon(mut q, IC_RELIC + n, rx + rh * 0.5, yy + rh * 0.5, rh * 0.50, if on { GOLD } else { v3(0.80, 0.90, 0.95) }, 1.0, 0.0)
+-        write(mut q, name, rx + rh + 2.0 * k, yy + 15.0 * k * s + 2.0 * k, 15.0 * k, if on { GOLD } else { WHITE }, 1.0, 0.0, 1.0, 0.0)
+-        let _ = paragraph(mut q, text, rx + rh + 2.0 * k, yy + 15.0 * k * s + 26.0 * k, (if u.touch { 12.0 } else { 14.0 }) * k, rw - rh - 18.0 * k, (if u.touch { 17.0 } else { 21.0 }) * k, v3(0.74, 0.85, 0.90), 1.0)
+-        if hit { u.pick.relic = n }
++        if key.len() > 0 { write(mut q, key, tx + wide_of(name, size, 1.0) + 14.0 * k, yy + size * 0.11 + 1.0 * k, size * 0.80, tint, late, 0.0, 1.0, 0.0) }
++        let _ = paragraph(mut q, text, tx, yy + size + 10.0 * k, (if u.touch { 12.6 } else { 14.6 }) * k, room, (if u.touch { 18.0 } else { 22.5 }) * k, v3(0.80, 0.88, 0.93), late)
+     }
+-    // The four, and the way in.
+-    let tw = (if u.touch { 92.0 } else { 128.0 }) * k
+-    let gy = h - tw - (if u.touch { 26.0 } else { 44.0 }) * k
+-    let gx = w * 0.5 - (tw + 14.0 * k) * 2.0 + 7.0 * k
++    // The four of them.
+     let was = u.pick.hero
+     for n in 0u32..4 {
+-        let x = gx + n.to_f32() * (tw + 14.0 * k)
+-        let (g, hit) = u.spot(30 + n, x, gy, tw, tw)
++        let x = e + n.to_f32() * (tile + 12.0 * k)
++        let (g, hit) = u.spot(30 + n, x, gy, tile, high)
+         let on = u.pick.hero == n
+-        let lift = (if on { 10.0 } else { 0.0 } + 5.0 * g) * k
+-        let cc = if on { c } else { CYAN }
+-        slab(mut q, x, gy - lift, tw, tw, v3(0.04, 0.10, 0.15).lerp(cc, if on { 0.34 } else { 0.0 }), 0.94, 20.0 * k * s, TL | BR, 0.0)
+-        fade(mut q, x + 3.0 * k, gy - lift + tw * 0.4, tw - 6.0 * k, tw * 0.58, cc, 0.0, if on { 0.55 } else { 0.25 }, false)
+-        portrait(mut q, n, x, gy - lift, tw, 1.0, if on || g > 0.0 { 0.0 } else { 0.45 }, 20.0 * k * s)
+-        slab_edge(mut q, x, gy - lift, tw, tw, if g > 0.0 { WHITE } else { cc }, if on || g > 0.0 { 1.0 } else { 0.4 }, 20.0 * k * s, TL | BR, 0.0, (if on { 3.0 } else { 1.8 }) * k)
+-        if !u.touch { write(mut q, hero_name(n), x + tw * 0.5, gy + tw + 10.0 * k - lift * 0.6, 13.0 * k, if on { WHITE } else { DIM }, 1.0, 0.5, 1.0, 0.0) }
++        let lift = (if on { 8.0 } else { 0.0 } + 5.0 * g) * k
++        let cc = SG_TINT[n.to_u64()]
++        let cut = (if u.touch { 16.0 } else { 22.0 }) * k
++        if on { glow(mut q, x + tile * 0.5, gy + high * 0.5 - lift, high * 0.92, cc, 0.26) }
++        slab(mut q, x, gy - lift, tile, high, v3(0.03, 0.07, 0.11), 0.96, cut, TL | BR, 0.0)
++        portrait_in(mut q, n, x, gy - lift, tile, high, 1.0, if on || g > 0.0 { 0.0 } else { 0.42 }, cut)
++        fade(mut q, x + 2.0 * k, gy - lift + high * 0.60, tile - cut, high * 0.395, night, 0.0, 0.88, false)
++        slab_edge(mut q, x, gy - lift, tile, high, if g > 0.0 { WHITE } else if on { cc } else { v3(0.70, 0.82, 0.90) }, if on || g > 0.0 { 1.0 } else { 0.30 }, cut, TL | BR, 0.0, fmax((if on { 3.4 } else { 1.8 }) * k, 1.2))
++        write_in(mut q, hero_name(n), x + 11.0 * k, gy - lift + high - (if u.touch { 23.0 } else { 27.0 }) * k, (if u.touch { 12.5 } else { 14.5 }) * k, tile - cut - 12.0 * k, if on { WHITE } else { v3(0.82, 0.89, 0.94) }, 1.0, 0.0, 1.0, 0.0)
+         // Stepping along the row is enough to meet them; a pointer has to press, or crossing it would change your hero.
+         if hit || u.hot == 30 + n && u.along { u.pick.hero = n }
+     }
+-    if was != u.pick.hero { u.turn_t = 0.0 }
+-    let bw = (if u.touch { 250.0 } else { 408.0 }) * k
+-    let bh = (if u.touch { 74.0 } else { 88.0 }) * k
+-    let name = match u.pick.mode { 0 => "ENTER THE GROUND", 1 => "FIGHT FOR THE PRISM", _ => "DROP INTO THE RIFT" }
+-    write(mut q, mode_words(u.pick.mode).0, w - e - bw + 10.0 * k, h - bh - (if u.touch { 46.0 } else { 104.0 }) * k, 14.0 * k, DIM, 1.0, 0.0, 1.0, 0.0)
+-    if u.button(mut q, 50, if u.touch { "FIGHT" } else { name }, w - e - bw - 10.0 * k, h - bh - (if u.touch { 24.0 } else { 78.0 }) * k, bw, bh, true) { return GO_START }
++    if was != u.pick.hero {
++        u.turn_t = 0.0
++        u.spin = 0.0
++    }
++    // The first relic: four signs, and the words of the one lit or taken.
++    let bw = (if u.touch { 330.0 } else { 440.0 }) * k
++    let bh = (if u.touch { 76.0 } else { 96.0 }) * k
++    let bx = w - e - bw
++    let by = h - bh - (if u.touch { 24.0 } else { 92.0 }) * k
++    let gap = 12.0 * k
++    let rw = (bw - gap * 3.0) * 0.25
++    let ry = by - rw - (if u.touch { 112.0 } else { 148.0 }) * k
++    let said = u.pick.relic
++    write(mut q, "FIRST RELIC", bx + 2.0 * k, ry - (if u.touch { 26.0 } else { 31.0 }) * k, (if u.touch { 13.5 } else { 15.0 }) * k, GOLD, 1.0, 0.0, 1.0, 0.0)
++    for n in 0u32..4 {
++        let x = bx + n.to_f32() * (rw + gap)
++        let (g, hit) = u.spot(40 + n, x, ry, rw, rw)
++        let on = u.pick.relic == n
++        if g > 0.0 { said = n }
++        if on { glow(mut q, x + rw * 0.5, ry + rw * 0.5, rw * 0.95, GOLD, 0.22) }
++        slab(mut q, x, ry, rw, rw, if on { v3(0.20, 0.14, 0.05) } else { v3(0.02, 0.05, 0.08).lerp(WHITE, 0.10 * g) }, 0.84, rw * 0.20, TL | BR, 0.0)
++        slab_edge(mut q, x, ry, rw, rw, if g > 0.0 { WHITE } else if on { GOLD } else { v3(0.70, 0.82, 0.90) }, if on || g > 0.0 { 1.0 } else { 0.32 }, rw * 0.20, TL | BR, 0.0, fmax((if on { 3.0 } else { 1.8 }) * k, 1.2))
++        icon(mut q, IC_RELIC + n, x + rw * 0.5, ry + rw * 0.5, rw * 0.60, if on { GOLD } else { v3(0.88, 0.94, 0.97) }, 1.0, 0.0)
++        if hit { u.pick.relic = n }
++    }
++    let (name, text, _) = relic_info(said + 1)
++    write(mut q, name, bx + 2.0 * k, ry + rw + 16.0 * k, (if u.touch { 14.5 } else { 17.0 }) * k, if said == u.pick.relic { GOLD } else { WHITE }, 1.0, 0.0, 1.0, 0.0)
++    let _ = paragraph(mut q, text, bx + 2.0 * k, ry + rw + (if u.touch { 41.0 } else { 45.0 }) * k, (if u.touch { 12.6 } else { 14.6 }) * k, bw, (if u.touch { 18.0 } else { 22.5 }) * k, v3(0.82, 0.90, 0.95), 1.0)
++    // And the way in.
++    let (mode, tag, _) = mode_words(u.pick.mode)
++    if !u.touch {
++        write(mut q, tag, w - e, 64.0 * k, 14.5 * k, v3(0.82, 0.90, 0.95), a, 1.0, 1.0, 0.0)
++        write(mut q, mode, w - e, 91.0 * k, 28.0 * k, WHITE, a, 1.0, 1.0, 0.14)
++    }
++    let go = match u.pick.mode { 0 => "ENTER THE GROUND", 1 => "FIGHT FOR THE PRISM", _ => "DROP INTO THE RIFT" }
++    if u.button(mut q, 50, if u.touch { "FIGHT" } else { go }, bx - 8.0 * k, by, bw, bh, true) { return GO_START }
+     if u.leave(mut q, w, h, k) { u.open(if u.pick.mode == MODE_RANGE { PG_TITLE } else { PG_MODE }) }
+     u.hints(mut q, w, h, k, "BACK")
+     GO_NOTHING
+diff --git a/src/render.blood b/src/render.blood
+index 7abad6d..e1c0934 100644
+--- a/src/render.blood
++++ b/src/render.blood
+@@ -140,12 +140,14 @@ pub struct Render {
+     /// The wide shadow view is redrawn every other frame and keeps its matrix between.
+     far_vp: M4, far_age: u32,
+     sky_left: u32, sky_sun: V3,
++    /// Bodies nearer than this are drawn in full; a stand asks for more than a fight.
++    pub fine: f32,
+ }
+ pub fn Render.new(mobile: bool) -> Render {
+     Render {
+         g: Gfx { c: [] }, mobile, w: 0, h: 0, sw: 0, sh: 0, scale: if mobile { 0.7 } else { 1.0 }, frame: 0, warm: 0, slow: 0.0167, cut: true, calm: 0, wait: 400, tried: false,
+         inst: [], draws: [], people: [], fx: [], lamps: [], rings: [], hud: [], props: [Range {}; 48], body: [[Range {}; 3]; 6], isle: [IsleLook {}; 16],
+-        was_vp: M4.ident(), was_p: v3(0.0, -999.0, 0.0), was_f: v3(0.0, 0.0, 1.0), was: [], was_draw: [], moves: [], far_vp: M4.ident(), far_age: 99, sky_left: SKY_PARTS, sky_sun: V3 {},
++        was_vp: M4.ident(), was_p: v3(0.0, -999.0, 0.0), was_f: v3(0.0, 0.0, 1.0), was: [], was_draw: [], moves: [], far_vp: M4.ident(), far_age: 99, sky_left: SKY_PARTS, sky_sun: V3 {}, fine: 7.0,
+     }
+ }
+ pub fn Render.texels(r: Render) -> u32 { (r.inst.len() / 4).to_u32() }
+@@ -741,7 +743,7 @@ fn Person.where_at(q: Person) -> V3 { v3(q.root.m[12], q.root.m[13] + 1.2, q.roo
+ fn Render.someone(mut r: Render, k: u64, at: u32, eye: V3, least: u64) {
+     let q = r.people[k]
+     let d = q.where_at().sub(eye).length() / (if q.kind == H_TITAN { 4.0f32 } else { 1.0f32 })
+-    let lod: u64 = if d < 7.0 && !r.mobile { 0 } else if d < 20.0 { 1 } else { 2 }
++    let lod: u64 = if d < r.fine && !r.mobile { 0 } else if d < 20.0 { 1 } else { 2 }
+     let g = r.body[q.kind.to_u64()][if lod < least { least } else { lod }]
+     r.g.d(0, at.to_f32(), 0.0, 0.0, 0.0)
+     r.g.draw(VA_BODY + q.kind, g.first, g.count, 1)
+diff --git a/src/stage.blood b/src/stage.blood
+new file mode 100644
+index 0000000..b4264ba
+--- /dev/null
++++ b/src/stage.blood
+@@ -0,0 +1,205 @@
++/// The stand where heroes are shown: what drifts, burns and turns about each of them, and the lights they are seen by.
++/// It has effects of its own, apart from those of the match that waits behind it.
++namespace shatterdrift
++
++/// Each hero's colour as light.
++pub const SG_LIGHT: [V3; 4] = [V3 { x: 0.5, y: 3.6, z: 8.5 }, V3 { x: 8.5, y: 4.6, z: 1.1 }, V3 { x: 0.6, y: 7.0, z: 4.4 }, V3 { x: 9.5, y: 2.7, z: 0.5 }]
++/// The same in the interface.
++pub const SG_TINT: [V3; 4] = [V3 { x: 0.36, y: 0.76, z: 1.0 }, V3 { x: 1.0, y: 0.74, z: 0.36 }, V3 { x: 0.34, y: 0.96, z: 0.72 }, V3 { x: 1.0, y: 0.46, z: 0.24 }]
++/// The edge light of each on show. Red well above blue would draw them as foes, so the warm two stay pale.
++pub const SG_EDGE: [V3; 4] = [V3 { x: 0.46, y: 0.82, z: 1.0 }, V3 { x: 0.96, y: 0.80, z: 0.63 }, V3 { x: 0.42, y: 0.96, z: 0.80 }, V3 { x: 0.98, y: 0.76, z: 0.65 }]
++
++/// Empties the frame's lists, and the air too when someone new comes on.
++pub fn Fx.stage_begin(mut x: Fx, eye: V3, fresh: bool) {
++    x.eye = eye
++    x.dec.clear()
++    x.she.clear()
++    x.col.clear()
++    x.dis.clear()
++    x.rib.clear()
++    x.haz.clear()
++    x.lum.clear()
++    x.chi.clear()
++    x.lit.clear()
++    x.ease = 1.0
++    x.load = 0.0
++    if fresh {
++        x.bits.clear()
++        x.arcs.clear()
++        x.shapes.clear()
++        x.chips.clear()
++        for k in 0..FX_TRAILS { x.trails[k].n = 0 }
++    }
++}
++/// Hands everything to the card.
++pub fn Fx.stage_end(mut x: Fx, m: Match, mut r: Render) {
++    x.pools(m)
++    x.node(V3 {}, 0.0, V3 {}, 0.0, V3 {}, 0.0, 0.0, 0.0, 0.0, true)
++    send(mut r, x.dec, PR_FX_DECAL, 5, 36, 0)
++    send(mut r, x.chi, PR_FX_CHIP, 3, 36, 0)
++    send(mut r, x.haz, PR_FX_BIT, 3, 6, 0)
++    send(mut r, x.col, PR_FX_SHELL, 4, 1440, 0)
++    send(mut r, x.she, PR_FX_SHELL, 4, 6144, 0)
++    send(mut r, x.rib, PR_FX_RIBBON, 4, 6, 1)
++    send(mut r, x.lum, PR_FX_BIT, 3, 6, 0)
++    send(mut r, x.dis, PR_FX_DISC, 4, 6, 0)
++}
++/// Petals and sunlit dust crossing a stage `wide` metres to each side of `p`, for anyone standing there.
++pub fn Fx.stage_air(mut x: Fx, p: V3, yaw: f32, wide: f32, c: V3, green: f32, dt: f32) {
++    let f = heading(yaw, 0.0)
++    let s = right_of(f)
++    let wind = s.scale(-0.75).mad(f, 0.15)
++    for _ in 0..x.some(4.0 + wide * 1.3, dt) {
++        let q = x.rng.f()
++        let at = p.mad(s, x.rng.range(-wide, wide * 1.4)).mad(f, x.rng.range(-3.4, 1.6)).up(x.rng.range(0.6, 3.4))
++        let tint = if x.rng.f() < green { v3(0.30, 0.66, 0.24) } else if q < 0.5 { v3(1.0, 0.60, 0.66) } else { v3(1.0, 0.84, 0.80) }
++        x.bit(Bit { p: at, v: wind.scale(x.rng.range(0.6, 1.3)), c: tint, size: x.rng.range(0.030, 0.056), life: x.rng.range(4.0, 7.0), grav: 0.22, drag: 0.5, kind: BT_LEAF, rise: 0.12, swirl: 0.7, seed: q, spin: x.rng.range(-1.6, 1.6) })
++    }
++    for _ in 0..x.some(13.0, dt) {
++        let at = p.mad(s, x.rng.range(-wide, wide)).mad(f, x.rng.range(-3.0, 1.8)).up(x.rng.range(0.0, 3.2))
++        x.bit(Bit { p: at, v: wind.scale(0.2).up(x.rng.range(0.05, 0.25)), c: if x.rng.chance(0.5) { c.scale(0.5) } else { v3(3.4, 2.5, 1.2) }, a: 0.8, size: x.rng.range(0.007, 0.016), life: x.rng.range(2.5, 5.0), kind: BT_MOTE, rise: 0.25, swirl: 0.25, seed: x.rng.f() })
++    }
++}
++/// Passed `at` seconds between the last frame and this one.
++fn sg_at(t: f32, dt: f32, at: f32) -> bool { t >= at && t - dt < at }
++/// The blow with which a hero lands.
++fn Fx.stage_land(mut x: Fx, p: V3, c: V3, s: f32) {
++    let up = v3(0.0, 1.0, 0.0)
++    x.shape(Shape { on: 0, kind: DC_SHOCK, p, c, r0: 2.6 * s, r1: 2.6 * s, life: 0.55, reach: 0.5, fade: 0.01 })
++    x.shape(Shape { on: 0, kind: DC_CRATER, p, c, r0: 1.5 * s, r1: 1.5 * s, life: 3.2, reach: 0.4, fade: 0.5 })
++    x.spray(Spray { n: 16, kind: BT_SMOKE, p: p.up(0.1), jit: 0.3, d: up, cone: 2.2, v0: 1.0, v1: 3.4 * s, c: v3(0.95, 0.86, 0.74), a: 0.45, s0: 0.14, s1: 0.34, grow: 0.5, l0: 0.5, l1: 1.2, drag: 3.0 })
++    x.spray(Spray { n: 26, kind: BT_SPARK, p: p.up(0.1), jit: 0.2, d: up, cone: 1.3, v0: 2.0, v1: 8.0, c, s0: 0.010, s1: 0.024, l0: 0.3, l1: 0.9, grav: 9.0, len: 0.04 })
++    x.debris(9, p.up(0.1), up, 1.2, 4.5, 0.07, FX_MARBLE)
++}
++/// Everything one hero brings along. `t` is seconds since they came on, `k` tells several on one stage apart.
++pub fn Fx.stage_hero(mut x: Fx, kind: u32, a: Anim, p: V3, yaw: f32, t: f32, dt: f32, k: u32, mut r: Render) {
++    let c = SG_LIGHT[kind.to_u64() % 4]
++    let up = v3(0.0, 1.0, 0.0)
++    let f = heading(yaw, 0.0)
++    let s = right_of(f)
++    if kind == H_SERA {
++        // Her ring leans toward whoever looks, so it frames her.
++        let lean = f.scale(0.80).mad(s, 0.22 * sinf(x.t * 0.5)).up(0.72 + 0.05 * sinf(x.t * 0.8)).norm()
++        let (u, w) = fx_square(lean)
++        let o = a.chest.up(-0.22)
++        let open = smooth(0.2, 1.5, t)
++        let rad = mix(0.35, 1.14, open) + 0.03 * sinf(x.t * 1.3)
++        let turn = x.t * 0.55 - 5.0 * (1.0 - open)
++        for q in 0..6 {
++            let g = turn + q.to_f32() * 1.0472
++            let at = o.add(u.scale(cosf(g) * rad)).add(w.scale(sinf(g) * rad))
++            let big = 0.145 + 0.035 * ((q * 2) % 3).to_f32()
++            x.now(BT_ORB, at, big, 0.35 * sinf(x.t * 0.8 + q.to_f32()), x.t, q.to_f32() * 0.31, c.scale(1.15), 1.0)
++            x.now(BT_GLOW, at, big * 2.6, 0.0, 0.0, 0.0, c, 0.45)
++        }
++        for e in 0u32..4 {
++            for i in 0..57 {
++                let v = i.to_f32() / 56.0
++                let g = turn + v * TAU
++                let wob = (0.02 + 0.045 * e.to_f32()) * sinf(g * 3.0 - x.t * 2.2 + e.to_f32() * 2.6)
++                let at = o.add(u.scale(cosf(g) * (rad + wob))).add(w.scale(sinf(g) * (rad + wob))).mad(lean, 0.05 * e.to_f32() * sinf(g * 2.0 + x.t * 1.4))
++                let h = fract(v * (if e % 2 == 0 { 3.0f32 } else { 2.0f32 }) - x.t * 0.22 + e.to_f32() * 0.37)
++                x.node(at, if e == 0 { 0.034 } else { 0.016 }, c.scale(1.2), (0.12 + 1.1 * h * h * h) * open, V3 {}, v * 7.0, RB_GLOW, e.to_f32(), 0.0, i == 0)
++            }
++        }
++        // Scarves of wind that climb round her.
++        for e in 0u32..2 {
++            for i in 0..41 {
++                let v = i.to_f32() / 40.0
++                let g = v * 5.2 - x.t * 1.1 + e.to_f32() * PI
++                let rr = 0.50 + 0.42 * (1.0 - v) + 0.05 * sinf(v * 9.0 + x.t)
++                x.node(p.up(0.06 + v * 2.05).add(s.scale(cosf(g) * rr)).add(f.scale(sinf(g) * rr)), 0.10 * sinf(v * PI), c.scale(0.55), 0.55 * sinf(v * PI), up, v * 5.0, RB_WIND, e.to_f32() * 3.1, 0.0, i == 0)
++            }
++        }
++        x.decal(DC_STORM, p, up, f, 1.25, 0.0, c.scale(0.7), 0.55, 0.0, 0.2, 0.5)
++        if sg_at(t, dt, 0.9) { x.spray(Spray { n: 46, kind: BT_LEAF, p: p.up(0.9), jit: 0.5, d: up, cone: 3.0, v0: 1.4, v1: 3.6, c: v3(0.34, 0.80, 0.46), s0: 0.03, s1: 0.06, l0: 1.2, l1: 2.6, drag: 1.3, grav: 0.3, swirl: 1.4 }) }
++    } else if kind == H_VANE {
++        for q in 0..2 {
++            let h = a.hand[q]
++            x.now(BT_GLOW, h, 0.16, 0.0, 0.0, 0.0, c, 0.9)
++            x.now(BT_GLOW, h, 0.05, 0.0, 0.0, 0.0, v3(7.0, 9.0, 11.0), 0.9)
++            let g = (x.t * 12.0).to_u32() + q.to_u32() * 7 + k * 31
++            for e in 0u32..3 {
++                let z = hash32(g * 5 + e)
++                if z % 100 > 54 { continue }
++                let d = a.point[q].mad(v3(h01(hash32(z + 1)) - 0.5, h01(hash32(z + 2)) - 0.5, h01(hash32(z + 3)) - 0.5), 2.4).norm()
++                x.zigzag(h.mad(a.point[q], -0.16 * h01(hash32(z + 4))), h.mad(d, 0.12 + 0.20 * h01(hash32(z + 5))), c, 0.010, 0.95, 0.55, z)
++            }
++            x.spray(Spray { n: x.some(7.0, dt), kind: BT_SPARK, p: h, jit: 0.03, d: a.point[q], cone: 1.0, v0: 0.5, v1: 2.2, c, s0: 0.006, s1: 0.013, l0: 0.3, l1: 0.8, grav: 3.5, len: 0.05 })
++        }
++        // Afterglow under both soles.
++        for q in 0..2 { x.decal(DC_POOL, v3(a.sole[q].x, p.y, a.sole[q].z), up, f, 0.42, 0.0, c.scale(0.5), 0.5, 0.0, 0.0, 0.4) }
++        if t < 0.72 {
++            // The slide in throws a fan of sparks and leaves a lit groove.
++            x.spray(Spray { n: x.some(150.0, dt), kind: BT_SPARK, p: a.sole[0].up(0.03), jit: 0.1, d: s.scale(1.0).up(0.5), cone: 0.5, v0: 2.0, v1: 8.0, c, s0: 0.010, s1: 0.022, l0: 0.25, l1: 0.7, grav: 9.0, len: 0.05 })
++            x.spray(Spray { n: x.some(26.0, dt), kind: BT_SMOKE, p: a.sole[0].up(0.08), jit: 0.12, d: s, cone: 0.7, v0: 0.5, v1: 1.8, c: v3(0.92, 0.88, 0.82), a: 0.35, s0: 0.10, s1: 0.22, grow: 0.5, l0: 0.5, l1: 1.0, drag: 2.0 })
++        }
++        if t < 2.4 { x.decal(DC_TRACK, p.mad(s, 3.4), up, s.scale(-1.0), 0.16, 3.3, c, 0.8 * smooth(2.4, 0.8, t), 0.0, 0.3, 0.4) }
++    } else if kind == H_BASTION {
++        for q in 0..2 {
++            let sx: f32 = if q == 0 { 1.0 } else { -1.0 }
++            let m = a.root.point(a.bone[2].point(v3(sx * 0.27, 2.24, -0.36)))
++            x.spray(Spray { n: x.some(9.0, dt), kind: BT_SMOKE, p: m, jit: 0.04, d: up.mad(f, -0.15), cone: 0.14, v0: 0.5, v1: 1.1, c: v3(1.15, 1.12, 1.10), a: 0.30, s0: 0.07, s1: 0.13, grow: 0.34, l0: 1.0, l1: 2.0, drag: 0.5, rise: 0.15, swirl: 0.35 })
++            x.spray(Spray { n: x.some(5.0, dt), kind: BT_MOTE, p: m, jit: 0.06, d: up, cone: 0.3, v0: 0.5, v1: 1.4, c, s0: 0.008, s1: 0.016, l0: 0.5, l1: 1.3, swirl: 0.8 })
++        }
++        // Current crawls over the harpoon's head and into the stone.
++        let tip = a.hand[1]
++        let e = v3(3.2, 5.6, 9.5)
++        let g = (x.t * 11.0).to_u32() + k * 17
++        for n in 0u32..5 {
++            let z = hash32(g * 7 + n)
++            if z % 100 > 60 { continue }
++            let a0 = h01(hash32(z + 1)) * TAU
++            let from = tip.mad(a.point[1], -0.55 * h01(hash32(z + 2)))
++            let to = if n < 3 { v3(tip.x + sinf(a0) * (0.25 + 0.5 * h01(hash32(z + 3))), p.y + 0.01, tip.z + cosf(a0) * (0.25 + 0.5 * h01(hash32(z + 3)))) } else { from.add(v3(sinf(a0) * 0.2, 0.15, cosf(a0) * 0.2)) }
++            x.zigzag(from, to, if n % 2 == 0 { e } else { v3(9.5, 6.4, 1.8) }, 0.012, 0.95, 0.5, z)
++        }
++        x.now(BT_GLOW, tip, 0.34, 0.0, 0.0, 0.0, e, 0.5)
++        x.glow(tip.up(0.2), 2.2, e.scale(0.5))
++        x.decal(DC_CRATER, v3(tip.x, p.y, tip.z), up, f, 0.72, 0.0, e, 0.85 * smooth(1.66, 1.72, t), 0.22 + 0.05 * sinf(x.t * 3.0), 0.37, 0.4)
++        if sg_at(t, dt, 0.40) { x.stage_land(p, c, 1.35) }
++        if sg_at(t, dt, 1.70) {
++            x.spray(Spray { n: 30, kind: BT_SPARK, p: v3(tip.x, p.y + 0.05, tip.z), jit: 0.05, d: up, cone: 1.2, v0: 1.5, v1: 6.0, c: e, s0: 0.010, s1: 0.022, l0: 0.3, l1: 0.8, grav: 9.0, len: 0.04 })
++            x.shape(Shape { on: 0, kind: DC_SHOCK, p: v3(tip.x, p.y, tip.z), c: e, r0: 1.4, r1: 1.4, life: 0.45, reach: 0.4, fade: 0.01 })
++        }
++    } else if kind == H_KAEL {
++        for q in 0..2 {
++            let h = a.hand[q]
++            x.spray(Spray { n: x.some(22.0, dt), kind: BT_FLAME, p: h, jit: 0.07, d: up, cone: 0.25, v0: 0.35, v1: 0.9, c: c.scale(0.8), a: 0.60, s0: 0.05, s1: 0.10, grow: -0.05, l0: 0.25, l1: 0.55 })
++            x.spray(Spray { n: x.some(10.0, dt), kind: BT_MOTE, p: h, jit: 0.1, d: up, cone: 0.6, v0: 0.5, v1: 1.6, c, s0: 0.008, s1: 0.018, l0: 0.7, l1: 1.8, swirl: 1.6 })
++            x.glow(h, 1.5, c.scale(0.35))
++        }
++        // Embers lift off the whole disc.
++        for _ in 0..x.some(26.0, dt) {
++            let g = x.rng.f() * TAU
++            let d = 0.5 + 1.5 * x.rng.f()
++            x.bit(Bit { p: p.add(v3(sinf(g) * d, 0.03, cosf(g) * d)), v: v3(x.rng.range(-0.2, 0.2), x.rng.range(0.5, 1.5), x.rng.range(-0.2, 0.2)), c, size: x.rng.range(0.008, 0.020), life: x.rng.range(1.2, 2.8), kind: BT_MOTE, rise: 0.1, swirl: 1.1, seed: x.rng.f() })
++        }
++        x.decal(DC_CRATER, p, up, f, 1.9, 0.0, c, 0.9 * smooth(0.34, 0.40, t), 0.30 + 0.06 * sinf(x.t * 2.3), 0.61, 0.4)
++        if sg_at(t, dt, 0.34) { x.stage_land(p, c, 1.1) }
++        let u = t % 13.0
++        if sg_at(u, dt, 2.08) || sg_at(u, dt, 2.32) {
++            let h = a.hand[0].lerp(a.hand[1], 0.5)
++            x.spray(Spray { n: 34, kind: BT_SPARK, p: h, jit: 0.05, cone: 3.0, v0: 1.5, v1: 6.0, c, s0: 0.010, s1: 0.022, l0: 0.25, l1: 0.7, grav: 7.0, len: 0.04 })
++            x.shape(Shape { on: 2, kind: DS_CLASH, p: h, n: V3 {}, c, r0: 0.5, r1: 0.6, life: 0.16 })
++        }
++    }
++    // Two lights from behind, one to a side, draw the edge of the body in its own colour; one before it opens the face.
++    let high = TALL[kind.to_u64()]
++    x.lit.push(Lamp { p: p.mad(f, -1.15).mad(s, 1.25).up(high * 0.95), r: 3.4, c: c.scale(0.95) })
++    x.lit.push(Lamp { p: p.mad(f, -1.25).mad(s, -1.20).up(high * 0.55), r: 3.0, c: c.scale(0.75) })
++}
++/// Copies of Vane strung out behind his slide.
++pub fn Fx.stage_ghosts(mut x: Fx, kind: u32, a: Anim, t: f32, mut r: Render) {
++    if kind != H_VANE || t > 0.95 { return }
++    let now = st_enter(kind, t).0.x
++    for k in 1u32..4 {
++        let gap = now - st_enter(kind, t - 0.045 * k.to_f32()).0.x
++        if gap < 0.10 { continue }
++        let q = a.root
++        let d = a.root.dir(v3(0.0, 0.0, 1.0)).flat().norm()
++        q.m[12] -= d.x * gap
++        q.m[14] -= d.z * gap
++        r.people.push(Person { kind, root: q, bone: a.bone, rim: SG_LIGHT[0].scale(0.16), ghost: 0.35 + 0.18 * k.to_f32(), glow: 0.9 - 0.2 * k.to_f32(), seed: 95.0 + k.to_f32() })
++    }
++}

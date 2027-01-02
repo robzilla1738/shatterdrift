@@ -48,7 +48,7 @@ blood test --engine native
 sh build.sh          # makes dist/ and release/shatterdrift.wasm
 ```
 
-`docs/BUILDING.md` explains how the code is laid out. `tools/` holds the headless helpers: pictures (`shot.cjs`), bot matches (`bots.cjs`, `modes.cjs`, `tune.cjs`), sound analysis (`hear.cjs`) and a start-up check (`boot.cjs`).
+`wip/` holds paused, unfinished work and how to resume it. `docs/BUILDING.md` explains how the code is laid out. `tools/` holds the headless helpers: pictures (`shot.cjs`), bot matches (`bots.cjs`, `modes.cjs`, `tune.cjs`), sound analysis (`hear.cjs`) and a start-up check (`boot.cjs`).
 
 ## Known limits
 

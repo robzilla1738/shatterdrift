@@ -1,0 +1,1111 @@
+diff --git a/src/anim_cloth.blood b/src/anim_cloth.blood
+index 1a2230d..50eced9 100644
+--- a/src/anim_cloth.blood
++++ b/src/anim_cloth.blood
+@@ -154,7 +154,19 @@ pub fn Anim.cloth(mut a: Anim, kind: u32, r: Rig, turn: M4, floor: f32, fresh: b
+         } else if kind >= H_GOLEM {
+             let k: f32 = if kind == H_TITAN { 2.7 } else { 1.0 }
+             let slow: f32 = if kind == H_TITAN { 0.45 } else { 1.0 }
+-            if e < 4 {
++            if e < 4 && kind == H_TITAN {
++                // The titan's broken halo turns as one behind its head, its quarters breathing in and out.
++                let c = GL_HALO.scale(k)
++                let u = a.t * slow
++                let d = v3(sinf((e.to_f32() + 0.5) * (PI * 0.5)), cosf((e.to_f32() + 0.5) * (PI * 0.5)), 0.0)
++                let o = d.scale(k * (0.035 * sinf(u * 2.0 + e.to_f32() * 2.1) + a.rage * 0.22)).sub(v3(a.wob.x, 0.0, a.wob.z).scale(k * 0.4))
++                let t = m.mul(Qt.axis(AN_FWD, u * 0.30).at(V3 {}).about_at(c))
++                let w = t.dir(o)
++                t.m[12] += w.x
++                t.m[13] += w.y
++                t.m[14] += w.z
++                m = t
++            } else if e < 4 {
+                 // Shards hang in the air behind the back, each on its own slow path, and lag when the body lunges.
+                 let u = a.t * slow
+                 let g = e.to_f32() * 1.7
+diff --git a/src/hero_golem.blood b/src/hero_golem.blood
+index c6a94c8..e59cbbf 100644
+--- a/src/hero_golem.blood
++++ b/src/hero_golem.blood
+@@ -1,187 +1,413 @@
+-/// The corrupted guardian, and the Core Titan, who is the same sculpture grown 2.7 times. A temple statue broken apart and
+-/// held together by violet crystal. Masks and tools are those of `hero_bastion.blood`.
++/// The temple guardian and the Core Titan. Both are built of dressed stone blocks: flat faces with worn bevels, chipped where
++/// they have been struck, some framed in gold. The Titan is a second body on the same bones, grown 2.7 times.
+ namespace shatterdrift
+ 
+-const GP_MARBLE: u32 = 0
++const GP_SLATE: u32 = 0
+ const GP_GOLD: u32 = 1
+ const GP_CRYSTAL: u32 = 2
+-const GP_HEART: u32 = 3
+-const GP_CORE: u32 = 4
+-const GP_MASK: u32 = 5
++const GP_GLOW: u32 = 3
++const GP_MARBLE: u32 = 5
+ 
++/// Masks in a vertex: r nearness to an edge (1 on it, 0 from GL_RIM metres in), g moss, or repeats of the key along its edge,
++/// b what is let into the face (0 nothing, 1/2 two gold lines, 1 a key pattern), a how open it is.
+ pub const GLSL_GOLEM: str = r#"
+ // A running key pattern, below zero on the line. u in repeats, v 0..1 across the band.
+ float glKey(vec2 u){vec2 q=vec2(fract(u.x)*8.,u.y*8.);float d=9.;
+  d=min(d,abs(q.y-.6)-.5);d=min(d,abs(q.y-7.4)-.5);
+  d=min(d,max(abs(q.x-1.)-.5,abs(q.y-4.)-2.4));d=min(d,max(abs(q.y-5.9)-.5,abs(q.x-3.5)-3.));d=min(d,max(abs(q.x-6.)-.5,abs(q.y-4.3)-2.));d=min(d,max(abs(q.y-2.6)-.5,abs(q.x-4.7)-1.8));d=min(d,max(abs(q.x-3.4)-.5,abs(q.y-3.3)-1.1));return d;}
+ void glGold(inout Mat m,vec3 o,vec3 on,float edge,float s){
+- float a=hbf(o*7.,on),b=hbf(o*25.,on);m.alb=mix(vec3(.42,.22,.06),vec3(.95,.63,.24),clamp(a*.7+b*.3+edge*.5,0.,1.));m.alb*=mix(.35,1.,m.ao);float t=smoothstep(.60,.80,a+(1.-m.ao)*.3);m.alb=mix(m.alb,vec3(.10,.05,.10),t*.7);m.metal=1.-t*.5;m.rough=mix(.30,.62,t+b*.15);m.emi+=m.alb*.06;hbBump(m,b*.005*s);}
++ float a=hbf(o*6.,on),b=hbf(o*23.,on);m.alb=mix(vec3(.46,.24,.055),vec3(1.,.69,.27),clamp(a*.6+b*.25+edge*.45,0.,1.));m.alb*=mix(.40,1.,m.ao);
++ float t=smoothstep(.62,.84,a+(1.-m.ao)*.45);m.alb=mix(m.alb,vec3(.10,.13,.085),t*.6);m.metal=1.-t*.6;m.rough=mix(.30,.60,t+b*.12);m.emi+=m.alb*.07*m.ao;hbBump(m,b*.003*s);}
++// Hewn faces: planes folded in slanting directions, so the light breaks over them in flat patches.
++float glHewn(vec3 p){return abs(fract(dot(p,vec3(1.3,.9,-.5)))-.5)+abs(fract(dot(p,vec3(-.7,1.1,1.2))+.3)-.5)+abs(fract(dot(p,vec3(.5,-1.4,.9))+.6)-.5)+.5*abs(fract(dot(p,vec3(2.3,1.9,2.6)))-.5);}
+ void skin_golem(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
+- vec4 k=vT;float s=1.;if(vI.x>4.5){o/=2.7;s=2.7;}
+- float rage=step(.5,vG.z);float beat=.5+.5*sin(uTime*(2.2+2.5*rage)-length(o-vec3(0.,1.8,.4))*3.2);beat=.55+.75*beat*beat*beat+rage*.5;
+- vec3 vio=vec3(.62,.10,1.),mag=vec3(1.,.035,.72);
++ vec4 k=vT;float s=1.;bool titan=vI.x>4.5;if(titan){o/=2.7;s=2.7;}
++ float rage=vG.z>.5?1.:0.,beat=.5+.5*sin(uTime*(2.+2.5*rage)-length(o-vec3(0.,1.8,.4))*3.);beat=.72+.5*beat*beat+rage*.45;
++ vec3 vio=vec3(.30,.075,1.),pale=vec3(.74,.50,1.);
+  if(part==0||part==5){
+-  float a=hbf(o*1.9,on),b=hbf(o*8.,on),c=hb3(o*42.,on);
+-  // Pale stone with smoky veins, weathered and stained from its seams.
+-  vec3 w=o+(texture(s4,o*.55).rgb-.5)*.55;float ve=abs(texture(s4,w*.42+.31).b-.5);float vein=smoothstep(.030,.0,ve)*.75+smoothstep(.12,.0,ve)*.25;
+-  float nr=hbNear(.005*s,.016*s);m.alb=mix(vec3(.60,.555,.50),vec3(.90,.86,.78),smoothstep(.20,.66,a*.78+b*.22));m.alb*=.95+.1*mix(.5,c,nr);m.alb=mix(m.alb,vec3(.40,.37,.42),vein*.42);m.rough=.58+.16*b;
+-  float dirt=smoothstep(.45,1.05,(1.-m.ao)*1.25+b*.30);m.alb=mix(m.alb,vec3(.17,.12,.15),dirt*.80);
+-  float moss=smoothstep(.66,.78,a*.6+b*.4+on.y*.12-.05)*smoothstep(.45,.90,on.y)*.8;m.alb=mix(m.alb,vec3(.085,.13,.030)*(.6+.9*c),moss*.85);m.rough=mix(m.rough,.9,moss);
+-  m.alb=mix(m.alb,vec3(.98,.95,.88),smoothstep(.48,.66,k.r+b*.35-.20)*.6*(1.-moss));
+-  // Cracks run everywhere, and those near the heart and the joints burn.
+-  float q=abs(texture(s4,w*.80+.17).a-.5),q2=min(abs(texture(s4,w*1.7+.63).b-.5),abs(texture(s4,w*.9+.05).a-.38));float heart=exp(-length((o-vec3(0.,1.8,.35))*vec3(1.,.9,.8))*2.5);
+-  float lit=(part==5?.25:1.)*clamp(heart*1.5+.26*smoothstep(.60,.80,texture(s4,o*.33+uTime*.008).a)+rage*.25,0.,1.);
+-  float w1=.011+.014*lit,ln=smoothstep(w1,w1*.35,q)*max(smoothstep(.04,.22,lit),.45*nr),l2=smoothstep(.016,.006,q2)*smoothstep(.55,.80,a+heart*.5)*nr,ha=smoothstep(.10,.0,q);
+-  m.alb*=1.-.85*max(ln,l2*.6);m.alb=mix(m.alb,m.alb*vec3(.55,.34,.70),ha*lit*.8);hbBump(m,(-max(ln,l2*.6)*.018+b*.007+c*.0016)*s);
+-  m.emi=(mix(vio,mag,.35+.4*sin(o.y*5.+uTime))*ha*ha*.30+mix(mag,vec3(1.,.55,1.),.22)*ln*2.9)*lit*beat;
+-  // The heart lights the hole it sits in.
+-  if(part==0){vec3 hd=vec3(0.,1.8,.62)-o;float hl=length(hd);m.emi+=m.alb*mix(vio,mag,.45)*(.35+.65*max(dot(on,hd/hl),0.))*exp(-hl*4.6)*2.6*beat;}
+-  // Gold let into the stone: a key round the ribs, a border on each limb.
+-  float g=9.,ax=abs(o.x);
+-  if(part==0){
+-   if(ax<.72&&o.y>1.3&&o.y<2.5){float an=atan(o.x,o.z-.05);float y=(o.y-1.475-.02*cos(an*2.))/.105;if(y>0.&&y<1.)g=min(g,glKey(vec2(an*3.5,y))/8.*.105);
+-    float ca=abs(length(vec2(o.x,(o.y-1.80)*1.02))-.335);if(o.z>.2)g=min(g,min(ca-.010,abs(ca-.030)-.004));}
+-   else if(ax>.9){float al=(ax-.78)*.7071-(o.y-2.22)*.7071;vec3 rel=vec3(ax-.78,o.y-2.22,o.z-.04)-vec3(.7071,-.7071,0.)*al;float an=atan(rel.z,(rel.x+rel.y)*.7071);if(k.b>.5){float y=(al-1.255)/.115;if(y>0.&&y<1.)g=min(g,glKey(vec2(an*1.9099,y))/8.*.115);}}
+-  }else{float ex=abs(o.x);g=min(g,abs(o.y-2.700-.02*cos(o.x*12.))-.006);g=min(g,max(abs(ex*.9+abs(o.y-2.615)*1.1-.035)-.005,2.54-o.y));
+-   // Blind eyes lit from inside, and light weeping down the cheek.
+-   vec3 f=vec3(ex/2.1,(o.y-2.52)/2.1+1.6,0.);float e=srEye(f);float in_=1.-smoothstep(-.0016,.0008,e);float tear=smoothstep(.010,.002,abs(ex-.066-.006*sin(o.y*60.)))*smoothstep(2.51,2.47,o.y)*smoothstep(2.28,2.40,o.y)*step(.55,o.z);
+-   m.emi+=(mix(mag,vec3(1.,.8,1.),.35)*in_*5.5+mag*exp(-max(e,0.)*260.)*.22+mag*tear*1.1)*step(.5,o.z)*beat;m.alb*=1.-in_;}
+-  float gi=(1.-hbStep(g))*(1.-.8*ln)*(1.-moss);if(gi>.01){vec3 al=m.alb,em=m.emi;float r=m.rough;glGold(m,o,on,.5,s);m.alb=mix(al,m.alb,gi);m.metal=gi;m.rough=mix(r,m.rough,gi);m.emi=mix(em,m.emi,gi);hbBump(m,-gi*.004*s);}
+- }else if(part==1)glGold(m,o,on,max(k.r,k.b),s);
+- else if(part==2||part==3){
+-  // Crystal: dark outside, lit within, with flat faces that flash and a bright spine.
+-  float f=max(dot(m.n,v),0.),fr=pow(1.-f,3.);vec3 r=refract(-v,m.n,.72);float in1=texture(s4,(o+r*.16)*1.3).b,in2=texture(s4,(o+r*.34)*2.6+.4).g;
+-  float fl=pow(clamp(in1*1.5-.25,0.,1.),2.)+.7*smoothstep(.45,.75,in2);vec3 c=mix(vec3(.10,.012,.32),mix(vec3(.42,.05,1.),vec3(.95,.07,.72),clamp(k.y*.8+.25*sin(o.y*3.),0.,1.)),fl);
+-  m.alb=vec3(.20,.025,.40);m.rough=.06;m.metal=0.;float hb=part==3?2.0:1.25;
+-  float ft=.35+.65*fract(dot(floor(on*3.5+.5),vec3(.37,.61,.23)));m.emi=c*(.20+.85*fl*fl)*ft*beat*hb*mix(.45,1.35,k.y)+mix(vio,vec3(1.,.7,1.),.35)*(fr*.25+.55*pow(k.r,3.))*beat*(part==3?1.5:.9);if(part==3)m.emi+=vec3(1.5,.22,1.9)*pow(f,3.)*beat;
+- }else{
+-  // The raw current between the pieces.
+-  float f=max(dot(m.n,v),0.);float n=texture(s4,o*1.6-vec3(0.,uTime*.16,0.)).b,n2=texture(s4,o*3.7+vec3(uTime*.11,0.,0.)).b;float l=smoothstep(.045,.0,abs(n-.5))+.5*smoothstep(.04,.0,abs(n2-.5));
+-  m.alb=vec3(.03,.004,.06);m.rough=.25;float deep=smoothstep(.35,.75,n);m.emi=(mix(vec3(.05,.004,.16),vec3(.50,.03,.70),deep)*(.25+.7*f*f)+mix(vec3(.9,.10,.9),vec3(1.,.72,1.),.35)*l*l*1.5)*beat;
+- }
++  bool mar=part==5;float a=hbf(o*1.5,on),b=hbf(o*7.,on),nr=hbNear(.004*s,.014*s),c=mix(.5,hb3(o*46.,on),nr),e=k.r;
++  vec3 deep=mar?vec3(.135,.122,.105):vec3(.020,.022,.030),lite=mar?vec3(.36,.325,.265):vec3(.066,.072,.088),worn=mar?vec3(.74,.69,.57):vec3(.21,.225,.25);if(titan&&mar){deep*=.62;lite*=.66;}
++  // Broad washes of tone, faces that look up paler than those that look down.
++  float tone=clamp(smoothstep(.18,.74,a*.75+b*.25)*.75+.30*smoothstep(-.5,.9,m.n.y)+(c-.5)*.16,0.,1.);m.alb=mix(deep,lite,tone);m.rough=.90+.08*b;
++  vec3 w=o+(texture(s4,o*.5).rgb-.5)*.5;
++  if(mar){float ve=abs(texture(s4,w*.40+.31).b-.5);m.alb=mix(m.alb,vec3(.24,.23,.27),smoothstep(.045,.0,ve)*.40);m.rough=.72+.16*b;}
++  else{float st=sin(dot(o,vec3(3.,46.,7.))+a*16.);m.alb*=1.+.08*st*nr;}
++  float pit=smoothstep(.70,.80,hb3(o*19.+3.,on))*nr*(1.-smoothstep(.2,.6,e)*.5);m.alb*=1.-.45*pit;hbBump(m,-pit*.004*s);
++  float hw=glHewn(o*2.1+(a-.5)*.5);hbBump(m,hw*(mar?.022:.050)*s*(k.b>.4?.35:1.));m.alb*=mix(1.,.62+.42*hw,mar?.25:.6);
++  // Edges rubbed pale and chipped, seams full of old dirt.
++  float wr=smoothstep(.60,.98,e+(b-.5)*.55+(c-.5)*.25);m.alb=mix(m.alb,worn,wr*.72);
++  m.alb=mix(m.alb,mar?vec3(.115,.095,.085):vec3(.012,.013,.020),smoothstep(.35,1.05,(1.-m.ao)*1.2+b*.22-.05)*.82);
++  // A few long cracks. Those about a titan's heart burn, and all of them do in anger.
++  float q=abs(texture(s4,w*.62+.17).a-.5),pa=smoothstep(.50,.66,texture(s4,o*.31+.6).b),near=exp(-length((o-vec3(0.,1.80,.42))*vec3(1.,.85,.8))*(titan?2.5:5.));
++  float lit=clamp(near*(titan?1.9:.7)+rage*.22*pa,0.,1.),ln=smoothstep(.014+.010*lit,.004,q)*max(pa,smoothstep(.12,.35,lit));
++  m.alb*=1.-.86*ln;hbBump(m,(-ln*.016+b*.005+c*.0013)*s);m.emi=(mix(vio,pale,.35)*ln*2.6+vio*smoothstep(.07,.0,q)*.22)*smoothstep(.10,.5,lit)*beat;
++  if(k.b<.25){
++   float g=k.g+(a-.5)*.75+(b-.5)*.45+(c-.5)*.12,mo=smoothstep(.50,.60,g);vec3 gr=mix(vec3(.022,.036,.010),vec3(.125,.140,.030),clamp(c*.55+b*.5+(g-.6)*.5,0.,1.));
++   m.alb=mix(m.alb,gr,mo*.95);m.rough=mix(m.rough,1.,mo);hbBump(m,mo*(.012+c*.006)*s);m.emi*=1.-mo;
++  }else{
++   // Gold let into the face, as far from its edge as the mask says.
++   float d=(1.-k.r)*.13,g=9.;g=min(g,abs(d-.022)-.0055);
++   if(k.b>.75){g=glKey(vec2(k.g*12.,(d-.014)/.082))*.082/8.;if(d<.013||d>.097)g=9.;}else g=min(g,abs(d-.040)-.0028);
++   float gi=1.-hbStep(g);float lost=smoothstep(.70,.80,a*.6+b*.55);gi*=1.-.85*lost;
++   if(gi>.01){vec3 al=m.alb,em=m.emi;float r=m.rough;m.emi=vec3(0.);glGold(m,o,on,.55,s);m.alb=mix(al,m.alb,gi);m.metal=gi;m.rough=mix(r,m.rough,gi);m.emi=mix(em,m.emi,gi);}
++   m.alb*=1.-.55*smoothstep(.007,.0,g)*smoothstep(-.0005,.0015,g)*(1.-gi);hbBump(m,-smoothstep(.004,-.002,g)*.005*s);
++  }
++ }else if(part==1)glGold(m,o,on,k.r,s);
++ else if(part==2){
++  // Crystal: deep violet, lit within, its flat faces flashing one by one.
++  float f=max(dot(m.n,v),0.),fr=pow(1.-f,3.);vec3 r=refract(-v,m.n,.72);float in1=texture(s4,(o+r*.16)*1.3).b,fl=pow(clamp(in1*1.5-.20,0.,1.),2.);
++  float ft=.45+.55*fract(dot(floor(on*3.5+.5),vec3(.37,.61,.23)));m.alb=vec3(.10,.03,.30);m.rough=.08;
++  m.emi=(mix(vec3(.09,.015,.50),vio*1.3,fl)*ft*1.5+pale*(fr*.35+.9*pow(k.r,4.))+mix(vio,pale,.5)*pow(f,4.)*1.3)*beat;
++ }else{float f=max(dot(m.n,v),0.);m.alb=vec3(.05,.01,.12);m.rough=.4;m.emi=mix(vio*2.2,vec3(1.5,1.05,2.2),smoothstep(.0,.8,(1.-k.r)*1.5)*pow(f,1.5)*.8)*1.5*beat;}
+ }
+ "#
+ 
+-/// Chiselled stone, about -1..1: folded planes in three slanting directions, so broken faces meet in ridges.
++/// How far in from an edge the nearness mask reaches, and how many key repeats fill its byte.
++const GL_RIM: f32 = 0.13
++const GL_KEYS: f32 = 12.0
++
++// ── stones ───────────────────────────────────────────────────────────────
++/// A block to be cut: a box in the frame `at`, `bot` and `top` half width and half depth at its foot and head, half height `hy`.
++/// Faces are numbered +x -x +z -z +y -y.
++@derive(Copy)
++struct GlCut {
++    at: M4, bot: (f32, f32), top: (f32, f32), hy: f32, lean: f32 = 0.0,
++    /// Cut off the four upright edges, and off the corners named in `chip` (bit = x + 2y + 4z, set for the plus side).
++    oct: f32 = 0.0, chip: u32 = 0, deep: f32 = 0.09, seed: u32 = 1,
++    /// Width of the worn bevel, how rough, how mossy, what has gold in it (a bit a face).
++    bevel: f32 = 0.018, wear: f32 = 1.0, moss: f32 = 0.0, up: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }, line: u32 = 0, key: u32 = 0,
++    part: u32 = 0, b0: u32 = 2, b1: u32 = 2, w: f32 = 0.0,
++}
++/// The same as planes in the body's own space.
++@derive(Copy)
++struct GlStone { n: [V3; 18], d: [f32; 18], c: u64, mid: V3, r: f32, q: GlCut }
++fn gl_stone(q: GlCut) -> GlStone {
++    let n: [V3; 18] = [V3 {}; 18]
++    let d: [f32; 18] = [0.0; 18]
++    let h = q.hy
++    let (bx, bz) = q.bot
++    let (tx, tz) = q.top
++    let l = [v3(h * 2.0, bx - tx, 0.0).norm(), v3(h * -2.0, bx - tx, 0.0).norm(), v3(0.0, bz - tz - q.lean, h * 2.0).norm(), v3(0.0, bz - tz + q.lean, h * -2.0).norm()]
++    let c: u64 = 6
++    for k in 0..4 { d[k] = l[k].dot(v3(if k == 0 { bx } else { -bx }, -h, if k == 2 { bz } else { -bz })) }
++    n[4] = v3(0.0, 1.0, 0.0)
++    n[5] = v3(0.0, -1.0, 0.0)
++    d[4] = h
++    d[5] = h
++    for k in 0..4 { n[k] = l[k] }
++    if q.oct > 0.0 {
++        for k in 0..4 {
++            let (sx, sz): (f32, f32) = (if k & 1 == 0 { 1.0 } else { -1.0 }, if k & 2 == 0 { 1.0 } else { -1.0 })
++            let e = n[if sx > 0.0 { 0 } else { 1 }].add(n[if sz > 0.0 { 2 } else { 3 }]).norm()
++            n[c] = e
++            d[c] = fmin(e.dot(v3(bx * sx, -h, bz * sz)), e.dot(v3(tx * sx, h, tz * sz + q.lean))) - q.oct * HALF
++            c += 1
++        }
++    }
++    for k in 0u32..8 {
++        if (q.chip >> k) & 1 == 0 || c >= 18 { continue }
++        let s = v3(if k & 1 == 1 { 1.0 } else { -1.0 }, if k & 2 == 2 { 1.0 } else { -1.0 }, if k & 4 == 4 { 1.0 } else { -1.0 })
++        let j = hash32(q.seed * 31 + k)
++        let e = v3(s.x * (0.45 + h01(j)), s.y * (0.45 + h01(hash32(j + 1))), s.z * (0.45 + h01(hash32(j + 2)))).norm()
++        let p = if s.y > 0.0 { v3(tx * s.x, h, tz * s.z + q.lean) } else { v3(bx * s.x, -h, bz * s.z) }
++        n[c] = e
++        d[c] = e.dot(p) - q.deep * (0.6 + 0.8 * h01(hash32(j + 3))) - q.oct * 0.5
++        c += 1
++    }
++    let o = q.at.point(V3 {})
++    for k in 0..c {
++        // A hair of a turn keeps four planes from meeting in one point.
++        let e = n[k].add(v3(h01(hash32(k.to_u32() * 7 + 1)) - 0.5, h01(hash32(k.to_u32() * 7 + 2)) - 0.5, h01(hash32(k.to_u32() * 7 + 3)) - 0.5).scale(0.006)).norm()
++        n[k] = q.at.dir(e).norm()
++        d[k] = d[k] + n[k].dot(o)
++    }
++    GlStone { n, d, c, mid: o, r: v3(fmax(bx, tx), h, fmax(bz, tz) + absf(q.lean)).length(), q }
++}
++/// Distance to the nearest of all stones, good near them.
++fn gl_far(s: [GlStone], p: V3, most: f32) -> f32 {
++    let best = most
++    for i in 0..s.len() {
++        if p.sub(s[i].mid).len2() > sq(s[i].r + best) || s[i].q.part == GP_GLOW { continue }
++        let d: f32 = -9.0
++        for k in 0..s[i].c { d = fmax(d, s[i].n[k].dot(p) - s[i].d[k]) }
++        best = fmin(best, d)
++    }
++    best
++}
++fn gl_air(s: [GlStone], p: V3, n: V3) -> f32 { sat(0.10 + 0.40 * sat(gl_far(s, p.mad(n, 0.05), 0.05) / 0.05) + 0.50 * sat(gl_far(s, p.mad(n, 0.20), 0.20) / 0.20)) }
++/// Folded planes in slanting directions, about -1..1: where stone breaks it breaks in ridges.
+ fn gl_rough(p: V3) -> f32 {
+     let w = 0.16 * sinf(p.y * 4.1 + p.x * 2.3)
+     let a = absf(fract(p.x * 2.1 + p.y * 1.2 - p.z * 0.7 + w) - 0.5)
+     let b = absf(fract(p.y * 2.3 - p.z * 1.6 + p.x * 0.4 - w) - 0.5)
+     let c = absf(fract(p.z * 2.9 + p.x * 1.9 + p.y * 0.9) - 0.5)
+-    let d = absf(fract(p.x * 5.3 - p.y * 4.7 + p.z * 3.1) - 0.5)
+-    (a + b + c) * 1.45 + d * 0.5 - 1.1
+-}
+-/// Opens a fault `gap` wide along a plane through `c`, with a wandering line.
+-fn gl_split(d: f32, p: V3, c: V3, n: V3, gap: f32) -> f32 {
+-    let q = p.sub(c)
+-    smax(d, gap - absf(q.dot(n) + 0.030 * sinf(q.x * 11.0 + q.z * 7.0) + 0.020 * sinf(q.y * 17.0)), 0.025)
+-}
+-fn gl_torso(p: V3) -> f32 {
+-    let s = hb_shape(p.y, [(1.36, 0.315, 0.265, 0.050), (1.55, 0.430, 0.335, 0.060), (1.80, 0.565, 0.405, 0.060), (2.05, 0.640, 0.430, 0.010), (2.26, 0.590, 0.410, -0.060), (2.43, 0.400, 0.300, -0.060), (2.52, 0.300, 0.220, -0.090)])
+-    let d = bs_hull(p, s)
+-    d = smax(d, fmax(1.375 - p.y, p.y - 2.50), 0.05)
+-    let x = absf(p.x)
+-    // Carved breast and flanks of a marble cuirass, and a yoke that hunches over the neck.
+-    d = smin(d, ellip(v3(x, p.y, p.z), v3(0.270, 2.020, 0.300), v3(0.265, 0.190, 0.190)), 0.06)
+-    d = smin(d, limb(v3(x, p.y, p.z), v3(0.080, 2.530, -0.260), v3(0.540, 2.450, -0.130), 0.205, 0.165), 0.07)
+-    for k in 0..3 { d = smax(d, 0.014 - v3(0.0, absf(p.y - 1.660 - k.to_f32() * 0.095 + 0.22 * (x - 0.30)), 0.0).length() - fmax(0.28 - x, 0.0) - fmax(p.z * -1.0 + 0.05, 0.0), 0.030) }
+-    // Where the heart broke out.
+-    let h = p.sub(v3(0.0, 1.800, 0.560))
+-    let a = atan2f(h.y, h.x)
+-    d = smax(d, 0.295 + 0.035 * sinf(a * 5.0 + 1.0) + 0.022 * sinf(a * 11.0) - h.length(), 0.030)
+-    // Faults that let the light through.
+-    d = gl_split(d, p, v3(0.18, 2.10, 0.0), v3(0.80, 0.52, 0.30).norm(), 0.016)
+-    d = gl_split(d, p, v3(-0.22, 1.72, 0.0), v3(-0.55, 0.80, 0.22).norm(), 0.018)
+-    d = gl_split(d, p, v3(-0.30, 2.25, 0.0), v3(0.90, -0.25, 0.35).norm(), 0.014)
+-    d - 0.030 * gl_rough(p)
++    (a + b + c) * 1.6 - 1.2
+ }
+-fn gl_hips(p: V3) -> f32 {
+-    let x = absf(p.x)
+-    let d = bs_hull(p, hb_shape(p.y, [(0.80, 0.130, 0.150, 0.03), (0.95, 0.270, 0.230, 0.01), (1.10, 0.355, 0.265, 0.0), (1.22, 0.330, 0.250, 0.0)]))
+-    d = smax(d, fmax(p.y - 1.215, 0.80 - p.y), 0.04)
+-    d = smax(d, 0.215 - v3(x - 0.345, p.y - 0.90, p.z).length(), 0.03)
+-    gl_split(d, p, v3(0.10, 1.0, 0.0), v3(0.90, 0.35, 0.1).norm(), 0.012) - 0.020 * gl_rough(p)
+-}
+-/// Arm pieces in the arm's own frame: x toward the body, y down from the shoulder, z forward.
+-fn gl_boulder(p: V3) -> f32 {
+-    let d = ellip(p, v3(-0.045, 0.020, 0.0), v3(0.385, 0.345, 0.390))
+-    // Dressed faces.
+-    d = smax(d, p.dot(v3(-0.92, -0.38, 0.0)) - 0.335, 0.040)
+-    d = smax(d, p.dot(v3(-0.66, 0.42, 0.62)) - 0.335, 0.040)
+-    d = smax(d, p.dot(v3(-0.60, 0.40, -0.69)) - 0.330, 0.040)
+-    d = smax(d, p.dot(v3(-0.40, -0.55, 0.73)) - 0.330, 0.040)
+-    d = smax(d, p.dot(v3(-0.40, -0.55, -0.73)) - 0.325, 0.040)
+-    d = smax(d, p.y - 0.245, 0.035)
+-    d = gl_split(d, p, v3(-0.05, 0.02, 0.08), v3(0.25, 0.60, 0.76).norm(), 0.015)
+-    d - 0.030 * gl_rough(p)
+-}
+-fn gl_upper(p: V3) -> f32 {
+-    let d = bs_hull(p, hb_shape(p.y, [(0.30, 0.165, 0.175, 0.0), (0.45, 0.190, 0.200, 0.0), (0.66, 0.155, 0.165, 0.0)]))
+-    d = smax(d, fmax(0.315 - p.y, p.y - 0.660), 0.035)
+-    gl_split(d, p, v3(0.0, 0.48, 0.0), v3(0.35, 0.86, -0.36).norm(), 0.014) - 0.016 * gl_rough(p)
+-}
+-fn gl_fore(p: V3) -> f32 {
+-    // A fluted column drum for a forearm.
+-    let r = mix(0.205, 0.265, smooth(0.88, 1.38, p.y)) + 0.03 * smooth(1.22, 1.27, p.y)
+-    let a = atan2f(p.z, p.x)
+-    let flute = smooth(0.945, 0.985, p.y) * smooth(1.235, 1.195, p.y)
+-    let w = absf(sinf(a * 7.0))
+-    let d = ((p.x * p.x + p.z * p.z).sqrt() - r + flute * 0.030 * w) * 0.90
+-    d = smax(d, fmax(0.885 - p.y, p.y - 1.395), 0.030)
+-    d = gl_split(d, p, v3(0.03, 1.10, 0.0), v3(0.62, 0.62, 0.48).norm(), 0.013)
+-    d - 0.011 * gl_rough(p)
+-}
+-/// Fist in the hand's frame, wrist at the origin.
+-fn gl_fist(p: V3) -> f32 {
+-    let d = hb_box(p, v3(-0.010, 0.085, 0.0), v3(0.150, 0.120, 0.215), 0.05)
+-    for k in 0..4 {
+-        let z = (k.to_f32() - 1.5) * 0.112
+-        let y = 0.225 - 0.012 * absf(k.to_f32() - 1.3)
+-        d = smin(d, hb_box(p, v3(-0.040, y, z), v3(0.120, 0.082, 0.050), 0.030), 0.012)
+-        d = fmin(d, hb_box(p, v3(0.118, y - 0.050, z), v3(0.058, 0.098, 0.048), 0.028))
++/// How deep wear has eaten at a point, `e` its nearness to an edge.
++fn gl_worn(p: V3, e: f32) -> f32 { smooth(0.10, 0.75, gl_rough(p.scale(3.4))) * smooth(0.60, 1.0, e) * 0.046 + gl_rough(p.scale(1.7).add(v3(0.3, 0.9, 0.1))) * 0.005 }
++
++@derive(Copy)
++struct GlPt { p: V3, n: V3, e: f32, g: f32, b: f32 }
++/// Cuts one stone: each face is clipped by all the others, drawn in by a bevel, and ringed so that the nearness mask is exact.
++fn Mesh.gl_cut(mut m: Mesh, s: GlStone, all: [GlStone], lod: u32, fine: f32) {
++    let q = s.q
++    if lod == 2 && s.r < 0.075 && q.part != GP_GLOW { return }
++    let v: Vec<GlPt> = []
++    let t: Vec<u32> = []
++    // Clipped faces: corners, and the plane beyond the edge that starts at each.
++    let face: Vec<V3> = []
++    let tag: Vec<u32> = []
++    let from: [u64; 19] = [0; 19]
++    for k in 0..s.c {
++        from[k] = face.len()
++        let u = (if absf(s.n[k].y) > 0.9 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }).cross(s.n[k]).norm()
++        let w = s.n[k].cross(u)
++        let o = s.mid.mad(s.n[k], s.d[k] - s.n[k].dot(s.mid))
++        let g: Vec<V3> = [o.mad(u, 9.0).mad(w, 9.0), o.mad(u, -9.0).mad(w, 9.0), o.mad(u, -9.0).mad(w, -9.0), o.mad(u, 9.0).mad(w, -9.0)]
++        let gt: Vec<u32> = [99, 99, 99, 99]
++        for e in 0..s.c {
++            if e == k { continue }
++            let c: Vec<V3> = []
++            let ct: Vec<u32> = []
++            for i in 0..g.len() {
++                let a = g[i]
++                let b = g[(i + 1) % g.len()]
++                let da = a.dot(s.n[e]) - s.d[e]
++                let db = b.dot(s.n[e]) - s.d[e]
++                if da <= 0.0 {
++                    c.push(a)
++                    ct.push(gt[i])
++                    if db > 0.0 {
++                        c.push(a.lerp(b, da / (da - db)))
++                        ct.push(e.to_u32())
++                    }
++                } else if db <= 0.0 {
++                    c.push(a.lerp(b, da / (da - db)))
++                    ct.push(gt[i])
++                }
++            }
++            g = move c
++            gt = move ct
++            if g.len() < 3 { break }
++        }
++        if g.len() < 3 { continue }
++        for i in 0..g.len() {
++            face.push(g[i])
++            tag.push(gt[i])
++        }
+     }
+-    let t = hb_box(v3(p.x, p.y - 0.25 * (p.x - 0.05), p.z), v3(0.135, 0.060, 0.215), v3(0.100, 0.055, 0.055), 0.030)
+-    smin(d, t, 0.012) - 0.010 * gl_rough(p.scale(1.4))
+-}
+-fn gl_thigh(p: V3) -> f32 {
+-    let x = p.x - 0.365
+-    let d = bs_hull(v3(x, p.y, p.z), hb_shape(p.y, [(0.60, 0.165, 0.180, 0.035), (0.78, 0.205, 0.220, 0.02), (0.98, 0.190, 0.205, 0.0)]))
+-    d = smax(d, fmax(0.625 - p.y, p.y - 1.000 - 0.5 * x), 0.04)
+-    gl_split(d, p, v3(0.37, 0.80, 0.0), v3(0.45, 0.80, 0.40).norm(), 0.013) - 0.018 * gl_rough(p)
++    from[s.c] = face.len()
++    for k in s.c..18 { from[k + 1] = face.len() }
++    // The bevelled corners of every face come first in `v`, one for one with `face`.
++    let inn: Vec<V3> = Vec.filled<V3>(face.len(), V3 {})
++    let most: [f32; 18] = [0.0; 18]
++    for k in 0..s.c {
++        let (a, n) = (from[k], from[k + 1] - from[k])
++        if n == 0 { continue }
++        let way: Vec<V3> = []
++        for i in 0..n {
++            let e0 = face[a + i].sub(face[a + (i + n - 1) % n]).norm()
++            let e1 = face[a + (i + 1) % n].sub(face[a + i]).norm()
++            let i0 = s.n[k].cross(e0)
++            let i1 = s.n[k].cross(e1)
++            way.push(i0.add(i1).scale(1.0 / fmax(1.0 + i0.dot(i1), 0.15)))
++        }
++        let w: f32 = 9.0
++        for i in 0..n {
++            let j = (i + 1) % n
++            let e = face[a + j].sub(face[a + i])
++            let l = e.length()
++            w = fmin(w, l / fmax(way[i].sub(way[j]).dot(e.scale(1.0 / fmax(l, 0.00001))), 0.01))
++        }
++        let b = fmin(q.bevel, w * 0.40)
++        most[k] = fmin(w * 0.92, b + GL_RIM)
++        for i in 0..n {
++            inn[a + i] = way[i]
++            v.push(GlPt { p: face[a + i].mad(way[i], b), n: s.n[k], e: 1.0, g: 0.0, b: 0.0 })
++        }
++    }
++    for k in 0..s.c {
++        let (a, n) = (from[k], from[k + 1] - from[k])
++        if n == 0 { continue }
++        let nk = s.n[k]
++        let up = sat((nk.dot(q.up) - 0.12) * 1.25) * q.moss
++        for i in 0..n { v[a + i].g = up }
++        let mid = V3 {}
++        for i in 0..n { mid = mid.add(v[a + i].p.scale(1.0 / n.to_f32())) }
++        // Across each edge a bevel, over each corner a little face.
++        for i in 0..n {
++            let e = tag[a + i].to_u64()
++            if e > k && e < 18 {
++                for j in from[e]..from[e + 1] {
++                    if tag[j].to_u64() != k { continue }
++                    let j1 = if j + 1 == from[e + 1] { from[e] } else { j + 1 }
++                    let (p0, p1, q0, q1) = ((a + i).to_u32(), (a + (i + 1) % n).to_u32(), j1.to_u32(), j.to_u32())
++                    t.push(p0)
++                    t.push(q0)
++                    t.push(q1)
++                    t.push(p0)
++                    t.push(q1)
++                    t.push(p1)
++                }
++            }
++            let z = tag[a + (i + n - 1) % n].to_u64()
++            if e > k && z > k && e < 18 && z < 18 {
++                let x = gl_corner(tag, from, e, k.to_u32(), z.to_u32())
++                let y = gl_corner(tag, from, z, k.to_u32(), e.to_u32())
++                if x < 9999 && y < 9999 {
++                    t.push((a + i).to_u32())
++                    t.push(y)
++                    t.push(x)
++                }
++            }
++        }
++        let gold = (q.key >> k.to_u32()) & 1 == 1 || (q.line >> k.to_u32()) & 1 == 1
++        let key = (q.key >> k.to_u32()) & 1 == 1
++        if lod == 2 && !gold {
++            for i in 2..n {
++                t.push(a.to_u32())
++                t.push((a + i - 1).to_u32())
++                t.push((a + i).to_u32())
++            }
++            for i in 0..n { v[a + i].e = 0.55 }
++            continue
++        }
++        let b = v[a].p.sub(face[a]).length() / fmax(inn[a].length(), 0.01)
++        let w = most[k] - b
++        let e1 = 1.0 - w / GL_RIM
++        let hub = v.len()
++        let deep: f32 = 9.0
++        for i in 0..n { deep = fmin(deep, s.n[k].cross(v[a + (i + 1) % n].p.sub(v[a + i].p).norm()).dot(mid.sub(v[a + i].p))) }
++        let fb: f32 = if key { 1.0 } else if gold { 0.5 } else { 0.0 }
++        v.push(GlPt { p: mid, n: nk, e: sat(1.0 - deep / GL_RIM), g: if gold { 0.0 } else { up }, b: fb })
++        let ring = v.len()
++        for i in 0..n { v.push(GlPt { p: v[a + i].p.mad(inn[a + i], w), n: nk, e: e1, g: if gold { 0.0 } else { up }, b: fb }) }
++        for i in 0..n {
++            let j = (i + 1) % n
++            t.push(hub.to_u32())
++            t.push((ring + i).to_u32())
++            t.push((ring + j).to_u32())
++            let (c0, c1, c2, c3) = (a + i, a + j, ring + j, ring + i)
++            if gold {
++                // Every side of a frame counts its own repeats.
++                let o = v[a + i].p
++                let e = v[a + j].p.sub(o)
++                let l = e.length()
++                let many = fmax(floorf(l / 0.088 + 0.5), 1.0) / GL_KEYS
++                let x = v.len()
++                for z in [c0, c1, c2, c3] {
++                    let y = v[z]
++                    y.b = fb
++                    y.g = sat(y.p.sub(o).dot(e) / (l * l) * many)
++                    v.push(y)
++                }
++                c0 = x
++                c1 = x + 1
++                c2 = x + 2
++                c3 = x + 3
++            }
++            t.push(c0.to_u32())
++            t.push(c1.to_u32())
++            t.push(c2.to_u32())
++            t.push(c0.to_u32())
++            t.push(c2.to_u32())
++            t.push(c3.to_u32())
++        }
++    }
++    if lod < 2 && q.part != GP_GLOW { gl_finer(mut v, mut t, fine) }
++    let at = m.v.len()
++    let base = m.count()
++    for x in v {
++        let (p, n) = (x.p, x.n)
++        if lod < 2 && q.wear > 0.0 {
++            let d = gl_worn(p, x.e) * q.wear
++            let u = (if absf(n.y) > 0.9 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }).cross(n).norm()
++            let w = n.cross(u)
++            let h: f32 = 0.022
++            let soft: f32 = 0.45
++            n = n.add(u.scale((gl_worn(p.mad(u, h), x.e) * q.wear - d) / h * soft)).add(w.scale((gl_worn(p.mad(w, h), x.e) * q.wear - d) / h * soft)).norm()
++            p = p.mad(x.n, -d)
++        }
++        let _ = m.hb_put(p, n, x.e, x.g, x.b, if q.part == GP_GLOW { 1.0 } else { gl_air(all, p, x.n) })
++    }
++    let k = 0
++    while k < t.len() {
++        m.tri(base + t[k], base + t[k + 1], base + t[k + 2])
++        k += 3
++    }
++    m.bind(at, q.part, |_| (q.b0, q.b1, q.w))
+ }
+-fn gl_shin(p: V3) -> f32 {
+-    let x = p.x - 0.418
+-    let z = p.z - 0.02
+-    let a = atan2f(z, x)
+-    let r = mix(0.215, 0.190, smooth(0.15, 0.50, p.y))
+-    let flute = smooth(0.215, 0.250, p.y) * smooth(0.455, 0.420, p.y)
+-    let d = ((x * x + z * z).sqrt() - r + flute * 0.026 * absf(sinf(a * 6.0))) * 0.90
+-    d = smax(d, fmax(0.150 - p.y, p.y - 0.500), 0.030)
+-    d = smin(d, hb_box(p, v3(0.405, 0.520, 0.165), v3(0.120, 0.115, 0.070), 0.040), 0.030)
+-    d - 0.011 * gl_rough(p)
++/// In face `f`, the corner between its neighbours `a` and `b`.
++fn gl_corner(tag: [u32], from: [u64], f: u64, a: u32, b: u32) -> u32 {
++    let n = from[f + 1] - from[f]
++    for i in 0..n {
++        let x = tag[from[f] + i]
++        let y = tag[from[f] + (i + n - 1) % n]
++        if x == a && y == b || x == b && y == a { return (from[f] + i).to_u32() }
++    }
++    9999
+ }
+-fn gl_foot(p: V3) -> f32 {
+-    let x = p.x - 0.445
+-    let w = mix(0.175, 0.225, smooth(-0.15, 0.30, p.z))
+-    let d = hb_box(v3(x, p.y, p.z), v3(0.0, 0.075, 0.085), v3(w, 0.082, 0.315), 0.045)
+-    d = smax(d, v3(0.0, p.y - 0.150, p.z - 0.150).dot(v3(0.0, 0.90, 0.43)), 0.030)
+-    // Three toes.
+-    d = smax(d, -fmax(absf(absf(x) - 0.072) - 0.012, 0.220 - p.z), 0.014)
+-    fmax(d - 0.011 * gl_rough(p), 0.002 - p.y)
++/// Halves every side longer than `fine` until none is left; neighbours agree because only the side itself decides.
++fn gl_finer(mut v: Vec<GlPt>, mut t: Vec<u32>, fine: f32) {
++    for _ in 0..5 {
++        let size: u64 = 64
++        while size < t.len() * 3 { size *= 2 }
++        let key: Vec<u64> = Vec.filled<u64>(size, 0)
++        let val: Vec<u32> = Vec.filled<u32>(size, 0)
++        let out: Vec<u32> = []
++        let any = false
++        let i = 0
++        while i < t.len() {
++            let c: [u32; 3] = [t[i], t[i + 1], t[i + 2]]
++            let h: [u32; 3] = [0xffffffff; 3]
++            let many: u32 = 0
++            for e in 0..3 {
++                let (a, b) = (c[e], c[(e + 1) % 3])
++                if v[a.to_u64()].p.sub(v[b.to_u64()].p).len2() <= fine * fine { continue }
++                many += 1
++                let (lo, hi) = if a < b { (a, b) } else { (b, a) }
++                let id = (lo.to_u64() << 32) | hi.to_u64()
++                let z = hash32(lo * 7919 ^ hi).to_u64() & (size - 1)
++                while key[z] != 0 && key[z] != id { z = (z + 1) & (size - 1) }
++                if key[z] == 0 {
++                    key[z] = id
++                    val[z] = v.len().to_u32()
++                    let (x, y) = (v[a.to_u64()], v[b.to_u64()])
++                    v.push(GlPt { p: x.p.lerp(y.p, 0.5), n: x.n.add(y.n).norm(), e: (x.e + y.e) * 0.5, g: (x.g + y.g) * 0.5, b: (x.b + y.b) * 0.5 })
++                }
++                h[e] = val[z]
++            }
++            i += 3
++            if many == 0 {
++                for e in 0..3 { out.push(c[e]) }
++                continue
++            }
++            any = true
++            if many == 3 {
++                for e in [c[0], h[0], h[2], h[0], c[1], h[1], h[2], h[1], c[2], h[0], h[1], h[2]] { out.push(e) }
++                continue
++            }
++            // Turn it so that the lone side, cut or whole, comes first.
++            let r: u64 = 0
++            for e in 0u64..3 { if (h[e] != 0xffffffff) == (many == 1) { r = e } }
++            let (a, b, d) = (c[r], c[(r + 1) % 3], c[(r + 2) % 3])
++            if many == 1 { for e in [a, h[r], d, h[r], b, d] { out.push(e) } } else {
++                let (x, y) = (h[(r + 1) % 3], h[(r + 2) % 3])
++                for e in [a, b, x, a, x, y, y, x, d] { out.push(e) }
++            }
++        }
++        t = move out
++        if !any { return }
++    }
+ }
+-/// The face: a serene temple statue, twice life size, with a corner struck off.
+-fn gl_mask(p: V3) -> f32 {
+-    let q = v3(p.x / 2.1, (p.y - 2.520) / 2.1 + 1.600, (p.z - 0.420) / 2.1 + 0.010)
+-    let d = sr_face(q) * 2.1
+-    // Hollowed from behind, and cut below the chin.
+-    d = smax(d, 0.400 - p.z, 0.02)
+-    d = smax(d, 2.265 - p.y + 0.15 * absf(p.x), 0.02)
+-    // A heavier brow and a carved band above it.
+-    d = smin(d, limb(v3(absf(p.x), p.y, p.z), v3(0.020, 2.580, 0.575), v3(0.120, 2.575, 0.525), 0.020, 0.016), 0.025)
+-    d = smin(d, ellip(p, v3(0.0, 2.690, 0.440), v3(0.185, 0.060, 0.150)), 0.030)
+-    d = smax(d, p.sub(v3(-0.055, 2.640, 0.55)).dot(v3(-0.66, 0.74, 0.10)) + 0.016 * sinf(p.y * 47.0) + 0.012 * sinf(p.x * 71.0 + p.z * 40.0), 0.008)
+-    gl_split(d, p, v3(0.085, 2.45, 0.5), v3(0.88, 0.47, 0.0), 0.0045)
++/// A frame at `p`, leaning `x` forward, turned `y`, then tipped `z` toward the left.
++fn gl_at(p: V3, x: f32, y: f32, z: f32) -> M4 {
++    let a = [v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0)]
++    for k in 0..3 { a[k] = a[k].about(v3(0.0, 0.0, 1.0), -z).about(v3(1.0, 0.0, 0.0), x).about(v3(0.0, 1.0, 0.0), y) }
++    M4.basis(a[0], a[1], a[2], p)
+ }
++/// Places in the arm's own frame: x toward the body, y down from the shoulder, z forward; `s` is 1 for the left arm.
++fn gl_arm_at(s: f32) -> M4 { M4.basis(v3(-HALF * s, -HALF, 0.0), v3(HALF * s, -HALF, 0.0), v3(0.0, 0.0, 1.0), rig_of(H_GOLEM).joint(if s > 0.0 { 6 } else { 10 })) }
+ 
+ /// A six-sided crystal growing from `p` along `d`, flat faced.
+ fn Mesh.gl_spike(mut m: Mesh, p: V3, d: V3, r: f32, len: f32, seed: u32) {
+@@ -216,275 +442,213 @@ fn Mesh.gl_facet(mut m: Mesh, q: [V3; 4], mid: V3, v: [f32; 4]) {
+         if out { m.tri(a, a + 1 + k, a + 1 + j) } else { m.tri(a, a + 1 + j, a + 1 + k) }
+     }
+ }
+-/// A broken block: an oval of half sizes `h` about `c` cut by a dozen planes. Exact flat faces, lit as if their edges were worn.
+-fn Mesh.gl_block(mut m: Mesh, c: V3, h: V3, seed: u32, lod: u32) {
+-    let plain = lod > 0 || h.x < 0.072
+-    let n: [V3; 13] = [V3 {}; 13]
+-    let d: [f32; 13] = [0.0; 13]
+-    for k in 0..13 {
+-        // Evenly spread directions, each nudged.
+-        let y = 1.0 - (k.to_f32() + 0.5) / 6.5
+-        let a = k.to_f32() * 2.39996 + h01(hash32(seed)) * TAU
+-        let r = (fmax(1.0 - y * y, 0.0)).sqrt()
+-        let j = hash32(seed * 131 + k.to_u32())
+-        n[k] = v3(cosf(a) * r + (h01(j) - 0.5) * 0.5, y + (h01(hash32(j)) - 0.5) * 0.5, sinf(a) * r + (h01(hash32(j + 9)) - 0.5) * 0.5).norm()
+-        d[k] = 0.72 + 0.22 * h01(hash32(j + 5))
+-    }
+-    for k in 0..13 {
+-        let t = (if absf(n[k].y) > 0.9 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }).cross(n[k]).norm()
+-        let b = n[k].cross(t)
+-        let o = n[k].scale(d[k])
+-        let g: Vec<V3> = [o.mad(t, 3.0).mad(b, 3.0), o.mad(t, -3.0).mad(b, 3.0), o.mad(t, -3.0).mad(b, -3.0), o.mad(t, 3.0).mad(b, -3.0)]
+-        for e in 0..13 {
+-            if e == k { continue }
+-            let cut: Vec<V3> = []
+-            for i in 0..g.len() {
+-                let p = g[i]
+-                let q = g[(i + 1) % g.len()]
+-                let dp = p.dot(n[e]) - d[e]
+-                let dq = q.dot(n[e]) - d[e]
+-                if dp <= 0.0 { cut.push(p) }
+-                if (dp < 0.0) != (dq < 0.0) { cut.push(p.lerp(q, dp / (dp - dq))) }
+-            }
+-            g = move cut
+-            if g.len() < 3 { break }
+-        }
+-        if g.len() < 3 { continue }
+-        let mid = V3 {}
+-        for p in g { mid = mid.add(p.scale(1.0 / g.len().to_f32())) }
+-        let nn = v3(n[k].x / h.x, n[k].y / h.y, n[k].z / h.z).norm()
+-        let base = m.count()
+-        let w = g.len().to_u32()
+-        if plain {
+-            let hub = m.hb_put(boxed(c, h, mid), nn, 0.1, 0.0, 0.0, 1.0)
+-            for p in g { let _ = m.hb_put(boxed(c, h, p), nn.add(p.sub(mid).norm().scale(0.30)).norm(), 0.7, 0.0, 0.0, 1.0) }
+-            for i in 0..w { m.tri(hub, hub + 1 + i, hub + 1 + (i + 1) % w) }
+-            continue
+-        }
+-        for p in g { let q = mid.lerp(p, 0.80); let _ = m.hb_put(boxed(c, h, q), nn, 0.15, 0.0, 0.0, 1.0) }
+-        for p in g { let _ = m.hb_put(boxed(c, h, p), nn.add(p.sub(mid).norm().scale(0.55)).norm(), 0.95, 0.0, 0.0, 1.0) }
+-        let hub = m.hb_put(boxed(c, h, mid), nn, 0.0, 0.0, 0.0, 1.0)
+-        for i in 0..w {
+-            let j = (i + 1) % w
+-            m.tri(hub, base + i, base + j)
+-            m.tri(base + i, base + w + i, base + w + j)
+-            m.tri(base + i, base + w + j, base + j)
++
++/// A broken column: fluted drum on a square foot, its top sheared off.
++fn Mesh.gl_column(mut m: Mesh, at: M4, r: f32, h: f32, lod: u32, seed: u32, bone: u32) {
++    let a = m.v.len()
++    let seg: u32 = if lod == 0 { 48 } else if lod == 1 { 24 } else { 8 }
++    let rows: u32 = if lod == 0 { 6 } else if lod == 1 { 3 } else { 1 }
++    let base = m.count()
++    let tilt = h01(hash32(seed)) * TAU
++    let deep: f32 = if lod == 2 { 0.0 } else { 0.11 }
++    for j in 0..rows + 1 {
++        for i in 0..seg + 1 {
++            let t = i.to_f32() / seg.to_f32() * TAU
++            let v = j.to_f32() / rows.to_f32()
++            let d = v3(cosf(t), 0.0, sinf(t))
++            let w = absf(sinf(t * 6.0))
++            let rr = r * (1.0 - 0.10 * v) * (1.0 - deep * w)
++            let top = h * (1.0 + 0.16 * cosf(t - tilt)) + 0.06 * r * gl_rough(d.scale(1.9).up(seed.to_f32()))
++            let slope = deep * 6.0 * cosf(t * 6.0) * signf(sinf(t * 6.0))
++            let n = d.mad(v3(-sinf(t), 0.0, cosf(t)), slope).norm()
++            let _ = m.hb_put(at.point(d.scale(rr).up(top * v)), at.dir(n), fmax(smooth(0.86, 1.0, v), 0.72 * (1.0 - w * 1.6)), 0.0, 0.0, mix(0.45, 1.0, smooth(0.0, 0.35, v)) * (1.0 - 0.4 * w))
+         }
+     }
++    for j in 0..rows { for i in 0..seg {
++        let q = base + j * (seg + 1) + i
++        m.tri(q, q + seg + 1, q + seg + 2)
++        m.tri(q, q + seg + 2, q + 1)
++    } }
++    let n = at.dir(v3(-0.16 * cosf(tilt) * h / r, 1.0, -0.16 * sinf(tilt) * h / r).norm())
++    let hub = m.hb_put(at.point(v3(0.0, h, 0.0)), n, 0.2, 0.8, 0.0, 1.0)
++    for i in 0..seg + 1 {
++        let q = (base + rows * (seg + 1) + i).to_u64()
++        let _ = m.hb_put(hb_at(m, q.to_u32()), n, 0.9, 0.5, 0.0, 1.0)
++    }
++    for i in 0..seg { m.tri(hub, hub + 2 + i, hub + 1 + i) }
++    m.bs_on(a, GP_MARBLE, bone)
+ }
+-fn gl_paint(p: V3, n: V3, free: f32, f: |V3| -> f32) -> u32 { hb_clay(p, n, 0.045, free, |x| f(x)) }
+ 
+-/// As `bs_tol` and `bs_long`, for broken stone.
+-fn gl_tol(lod: u32) -> f32 { [0.0042f32, 0.0160, 0.050][lod.to_u64()] }
+-fn gl_long(lod: u32) -> f32 { [0.14f32, 0.24, 0.45][lod.to_u64()] }
+-pub fn build_golem(mut m: Mesh, lod: u32) {
+-    let r = rig_of(H_GOLEM)
+-    let cell: f32 = [0.0390f32, 0.068, 0.100][lod.to_u64()]
+-    let seg = hb_q(18, lod, 7)
+-    // Trunk.
+-    let a = m.v.len()
+-    m.clay(v3(-0.76, 1.33, -0.52).sub(hb_rim_of(cell)), v3(0.76, 2.78, 0.58).add(hb_rim_of(cell)), cell, 0.0, |p| gl_torso(p), |p, n| gl_paint(p, n, 0.0, |x| gl_torso(x)))
+-    m.hb_thin(a, gl_tol(lod), gl_long(lod), hb_alike(lod))
+-    m.bs_on(a, GP_MARBLE, 2)
+-    let b = m.v.len()
+-    m.clay(v3(-0.40, 0.78, -0.30).sub(hb_rim_of(cell)), v3(0.40, 1.25, 0.32).add(hb_rim_of(cell)), cell, 0.0, |p| gl_hips(p), |p, n| gl_paint(p, n, 0.0, |x| gl_hips(x)))
+-    m.hb_thin(b, gl_tol(lod), gl_long(lod), hb_alike(lod))
+-    m.bs_on(b, GP_MARBLE, 0)
+-    // What fills the gaps: a body of light a little smaller than the stone.
+-    let c = m.v.len()
+-    m.hb_rope([v3(0.0, 0.92, 0.0), v3(0.0, 1.20, 0.0), v3(0.0, 1.55, 0.02), v3(0.0, 2.00, 0.0), v3(0.0, 2.36, 0.02), v3(0.0, 2.50, 0.30)], seg, hb_q(16, lod, 6), 0.0, |v| (0.15 + 0.35 * sinf(sat(v * 1.25 - 0.10) * PI), 0.13 + 0.20 * sinf(sat(v * 1.25 - 0.10) * PI)), |_| v3(0.0, 0.0, 1.0))
+-    m.bind(c, GP_CORE, |p| if p.y < 1.25 { (0u32, 1u32, smooth(1.02, 1.24, p.y)) } else if p.y < 1.9 { (1u32, 2u32, smooth(1.28, 1.50, p.y)) } else { (2u32, 4u32, smooth(2.38, 2.52, p.y)) })
+-    // Loose stones turning in the gap at the waist.
+-    let d = m.v.len()
+-    for k in 0u32..(if lod < 2 { 9 } else { 4 }) {
+-        let t = k.to_f32() / (if lod < 2 { 9.0f32 } else { 4.0 }) * TAU
+-        let s = 0.070 + 0.035 * h01(hash32(k + 7))
+-        m.gl_block(v3(sinf(t) * 0.285, 1.290 + 0.035 * sinf(t * 3.0), cosf(t) * 0.230), v3(s * 1.15, s * 0.80, s), 40 + k, lod)
++// ── the guardian, and the titan ──────────────────────────────────────────────────────────────────────
++fn gl_trunk(mut s: Vec<GlStone>, titan: bool) {
++    // A dark keystone of a chest, wide above and narrow below.
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 1.91, -0.03), 0.0, 0.0, 0.0), bot: (0.34, 0.27), top: (0.72, 0.40), hy: 0.47, oct: 0.13, moss: 0.7 }))
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 1.30, 0.0), 0.0, 0.0, 0.0), bot: (0.26, 0.20), top: (0.29, 0.23), hy: 0.17, oct: 0.09, b0: 0, b1: 1, w: 0.7 }))
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 1.03, 0.0), 0.0, 0.0, 0.0), bot: (0.19, 0.20), top: (0.40, 0.28), hy: 0.17, oct: 0.10, b0: 0, b1: 0 }))
++    // Apron stones.
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 0.93, 0.285), -0.10, 0.0, 0.0), bot: (0.105, 0.040), top: (0.175, 0.055), hy: 0.26, part: GP_MARBLE, line: 4, b0: 0, b1: 0, bevel: 0.014, wear: 0.5 }))
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 0.93, -0.275), 0.10, 0.0, 0.0), bot: (0.12, 0.040), top: (0.21, 0.055), hy: 0.24, part: GP_MARBLE, line: 8, b0: 0, b1: 0, bevel: 0.014, wear: 0.5 }))
++    for k in 0..2 {
++        let x: f32 = if k == 0 { 1.0 } else { -1.0 }
++        // Breast slabs, leaning together over the heart.
++        s.push(gl_stone(GlCut { at: gl_at(v3(0.335 * x, 2.165, 0.385), -0.16, 0.24 * x, 0.10 * x), bot: (0.235, 0.085), top: (0.315, 0.110), hy: 0.215, part: GP_MARBLE, key: 4, moss: 0.9, chip: if k == 0 { 0 } else if titan { 128 } else { 0 }, bevel: 0.016, wear: 0.55, seed: 3 }))
++        // Flanks.
++        s.push(gl_stone(GlCut { at: gl_at(v3(0.415 * x, 1.66, 0.11), 0.0, 0.35 * x, 0.30 * x), bot: (0.095, 0.17), top: (0.13, 0.22), hy: 0.21, oct: 0.05, part: GP_SLATE, seed: 5 + k.to_u32(), chip: 32 }))
++    }
++    // The yoke over the neck, and a stele down the back.
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 2.44, -0.17), 0.10, 0.0, 0.0), bot: (0.70, 0.31), top: (0.50, 0.20), hy: 0.145, oct: 0.10, part: GP_MARBLE, moss: 1.1, chip: if titan { 2 } else { 3 }, seed: 9, deep: 0.13 }))
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 2.00, -0.435), 0.06, 0.0, 0.0), bot: (0.25, 0.070), top: (0.40, 0.095), hy: 0.315, part: GP_MARBLE, key: 8, bevel: 0.016, wear: 0.55 }))
++    // A ring of wedges holds the heart.
++    let n: u32 = 8
++    let big: f32 = if titan { 1.12 } else { 1.0 }
++    for k in 0..n {
++        // The titan's ring has lost two of its stones.
++        if titan && (k == 1 || k == 5) { continue }
++        let t = (k.to_f32() + 0.5) / n.to_f32() * TAU
++        let d = v3(sinf(t), cosf(t), 0.0)
++        let f = M4.basis(v3(d.y, -d.x, 0.0), d, v3(0.0, 0.0, 1.0), v3(0.0, 1.745, 0.370).mad(d, 0.262 * big))
++        s.push(gl_stone(GlCut { at: f, bot: (0.076 * big, 0.120), top: (0.128 * big, 0.085), hy: 0.070, bevel: 0.012, wear: 0.5, part: GP_SLATE }))
++        let g = M4.basis(v3(d.y, -d.x, 0.0), d, v3(0.0, 0.0, 1.0), v3(0.0, 1.745, 0.440).mad(d, 0.192 * big))
++        s.push(gl_stone(GlCut { at: g, bot: (0.066 * big, 0.060), top: (0.083 * big, 0.050), hy: 0.018, bevel: 0.006, wear: 0.0, part: GP_GOLD }))
+     }
+-    m.bs_on(d, GP_MARBLE, 1)
+-    gl_build_heart(mut m, lod)
+-    gl_build_head(mut m, lod, cell)
+-    // One side, then its mirror.
+-    let v0 = m.v.len()
+-    let i0 = m.i.len()
+-    gl_build_arm(mut m, lod, cell)
+-    gl_build_leg(mut m, lod, cell)
+-    let g = m.v.len()
+-    m.gl_block(r.ex[0], v3(0.130, 0.215, 0.105), 71, lod)
+-    m.gl_block(r.ex[0].add(v3(0.150, -0.160, 0.020)), v3(0.070, 0.095, 0.060), 72, lod)
+-    m.bs_on(g, GP_MARBLE, 19)
+-    let h = m.v.len()
+-    m.gl_block(r.ex[2], v3(0.095, 0.160, 0.080), 73, lod)
+-    m.bs_on(h, GP_MARBLE, 21)
+-    let i = m.v.len()
+-    m.gl_spike(r.ex[0].add(v3(-0.03, -0.14, 0.0)), v3(0.25, -1.0, 0.25), 0.045, 0.24, 5)
+-    m.bs_on(i, GP_CRYSTAL, 19)
+-    let j = m.v.len()
+-    m.gl_spike(r.ex[2].add(v3(0.0, -0.10, 0.0)), v3(0.10, -1.0, 0.1), 0.036, 0.20, 6)
+-    m.bs_on(j, GP_CRYSTAL, 21)
+-    // Gold on the yoke.
+-    let k = m.v.len()
+-    m.hb_rope([v3(0.0, 2.300, 0.395), v3(0.170, 2.330, 0.350), v3(0.330, 2.420, 0.190), v3(0.420, 2.520, 0.000), v3(0.400, 2.585, -0.150)], hb_q(8, lod, 4), hb_q(14, lod, 5), 0.5, |v| (0.034, 0.026), |_| v3(0.0, 0.6, 0.8))
+-    m.bs_on(k, GP_GOLD, 2)
+-    m.mirror(v0, i0)
+-    let mid = v0 + (m.v.len() - v0) / 2
+-    m.hb_rebone(mid, 19, 20)
+-    m.hb_rebone(mid, 21, 22)
+-    gl_build_growths(mut m, lod)
+ }
+-fn gl_build_heart(mut m: Mesh, lod: u32) {
+-    let o = v3(0.0, 1.800, 0.540)
+-    let a = m.v.len()
+-    for k in 0u32..(if lod < 2 { 9 } else { 5 }) {
+-        let t = k.to_f32() * 2.39996
+-        let y = 1.0 - (k.to_f32() + 0.5) / 4.5
+-        let s = (fmax(1.0 - y * y, 0.0)).sqrt()
+-        let d = v3(cosf(t) * s, y * 1.25, sinf(t) * s * 0.9)
+-        m.gl_spike(o, d, 0.082, 0.225 + 0.070 * h01(hash32(k + 3)), 20 + k)
++/// The face is a mask: heavy brow, long nose, slits of light, a beard of three stones and a gold band with a crest.
++fn gl_face(mut s: Vec<GlStone>, titan: bool) {
++    let h = GlCut { at: M4.ident(), bot: (0.1, 0.1), top: (0.1, 0.1), hy: 0.1, b0: 4, b1: 4, bevel: 0.011, wear: 0.35 }
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 2.58, 0.34), 0.0, 0.0, 0.0), bot: (0.17, 0.17), top: (0.235, 0.22), hy: 0.30, oct: 0.07, ..h }))
++    // Dark plate behind the features.
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 2.545, 0.535), 0.0, 0.0, 0.0), bot: (0.13, 0.045), top: (0.225, 0.050), hy: 0.24, oct: 0.03, ..h }))
++    // Nose, in one piece with the middle of the brow.
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 2.555, 0.612), 0.0, 0.0, 0.0), bot: (0.050, 0.060), top: (0.034, 0.024), hy: 0.135, lean: -0.018, part: GP_MARBLE, ..h }))
++    for k in 0..2 {
++        let x: f32 = if k == 0 { 1.0 } else { -1.0 }
++        s.push(gl_stone(GlCut { at: gl_at(v3(0.122 * x, 2.692, 0.612), 0.12, 0.16 * x, -0.27 * x), bot: (0.132, 0.055), top: (0.128, 0.070), hy: 0.044, part: GP_MARBLE, ..h }))
++        s.push(gl_stone(GlCut { at: gl_at(v3(0.112 * x, 2.598, 0.578), 0.0, 0.16 * x, -0.27 * x), bot: (0.058, 0.014), top: (0.072, 0.014), hy: 0.0215, bevel: 0.004, wear: 0.0, part: GP_GLOW, b0: 4, b1: 4 }))
++        // Cheek plates run down into the jaw.
++        s.push(gl_stone(GlCut { at: gl_at(v3(0.142 * x, 2.455, 0.580), 0.06, 0.34 * x, 0.20 * x), bot: (0.048, 0.040), top: (0.082, 0.052), hy: 0.115, part: GP_MARBLE, ..h }))
++        // Ear stones, longer than the jaw.
++        s.push(gl_stone(GlCut { at: gl_at(v3(0.268 * x, 2.560, 0.440), 0.0, 0.0, -0.08 * x), bot: (0.036, 0.085), top: (0.052, 0.125), hy: 0.235, part: GP_MARBLE, line: if k == 0 { 1 } else { 2 }, ..h }))
++        s.push(gl_stone(GlCut { at: gl_at(v3(0.088 * x, 2.262, 0.560), 0.14, 0.18 * x, 0.06 * x), bot: (0.030, 0.034), top: (0.042, 0.046), hy: 0.100, part: GP_MARBLE, ..h }))
++        s.push(gl_stone(GlCut { at: gl_at(v3(0.080 * x, 2.150, 0.540), 0.14, 0.18 * x, 0.06 * x), bot: (0.022, 0.028), top: (0.034, 0.040), hy: 0.020, part: GP_GOLD, ..h }))
+     }
+-    m.bs_on(a, GP_HEART, 23)
+-    // Splinters of stone blown out around it.
+-    let b = m.v.len()
+-    for k in 0u32..(if lod < 2 { 8 } else { 0 }) {
+-        let t = k.to_f32() / 8.0 * TAU + 0.3
+-        let e = 0.335 + 0.05 * h01(hash32(k + 55))
+-        let s = 0.026 + 0.026 * h01(hash32(k + 66))
+-        m.gl_block(v3(cosf(t) * e, 1.80 + sinf(t) * e, 0.545 + 0.05 * h01(hash32(k + 77))), v3(s, s * 1.5, s * 0.8), 100 + k, lod)
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 2.372, 0.600), 0.0, 0.0, 0.0), bot: (0.100, 0.034), top: (0.070, 0.040), hy: 0.020, part: GP_MARBLE, ..h }))
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 2.235, 0.592), 0.14, 0.0, 0.0), bot: (0.034, 0.038), top: (0.046, 0.050), hy: 0.108, part: GP_MARBLE, ..h }))
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 2.108, 0.570), 0.14, 0.0, 0.0), bot: (0.024, 0.030), top: (0.038, 0.044), hy: 0.022, part: GP_GOLD, ..h }))
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 2.800, 0.455), -0.06, 0.0, 0.0), bot: (0.255, 0.185), top: (0.275, 0.205), hy: 0.046, oct: 0.09, part: GP_GOLD, ..h }))
++    if !titan {
++        s.push(gl_stone(GlCut { at: gl_at(v3(0.0, 2.935, 0.420), -0.10, 0.0, 0.0), bot: (0.085, 0.215), top: (0.050, 0.150), hy: 0.115, lean: -0.10, part: GP_MARBLE, line: 3, moss: 0.9, ..h }))
++    } else {
++        // Two great horns of slate, each of three stones.
++        for k in 0..2 {
++            let x: f32 = if k == 0 { 1.0 } else { -1.0 }
++            s.push(gl_stone(GlCut { at: gl_at(v3(0.370 * x, 2.800, 0.420), 0.0, 0.0, 1.30 * x), bot: (0.125, 0.130), top: (0.108, 0.112), hy: 0.150, oct: 0.05, ..h }))
++            s.push(gl_stone(GlCut { at: gl_at(v3(0.600 * x, 2.930, 0.440), 0.12, 0.0, 0.78 * x), bot: (0.106, 0.110), top: (0.084, 0.088), hy: 0.160, oct: 0.04, ..h }))
++            s.push(gl_stone(GlCut { at: gl_at(v3(0.480 * x, 2.845, 0.420), 0.0, 0.0, 1.05 * x), bot: (0.128, 0.132), top: (0.122, 0.126), hy: 0.026, oct: 0.05, part: GP_GOLD, ..h }))
++            if k == 0 {
++                s.push(gl_stone(GlCut { at: gl_at(v3(0.720, 3.210, 0.490), 0.22, 0.0, 0.16), bot: (0.084, 0.088), top: (0.054, 0.058), hy: 0.160, oct: 0.03, ..h }))
++                s.push(gl_stone(GlCut { at: gl_at(v3(0.690, 3.500, 0.580), 0.34, 0.0, -0.22), bot: (0.052, 0.056), top: (0.006, 0.008), hy: 0.150, oct: 0.012, ..h }))
++            }
++        }
+     }
+-    m.bs_on(b, GP_MARBLE, 23)
+ }
+-fn gl_build_head(mut m: Mesh, lod: u32, cell: f32) {
+-    let fine: f32 = [0.0125f32, 0.024, 0.046][lod.to_u64()]
+-    let a = m.v.len()
+-    m.clay(v3(-0.205, 2.22, 0.36).sub(hb_rim_of(fine)), v3(0.205, 2.77, 0.68).add(hb_rim_of(fine)), fine, 0.0, |p| gl_mask(p), |p, n| hb_clay(p, n, 0.022, 0.0, |x| gl_mask(x)))
+-    m.hb_thin(a, gl_tol(lod) * 0.42, 0.10, hb_alike(lod))
+-    m.bs_on(a, GP_MASK, 4)
+-    // Behind the mask, a skull of crystal that shows through the break and stands up as a crown.
+-    let b = m.v.len()
+-    m.ball(v3(0.0, 2.510, 0.400), 0.150, 0.185, 0.135, hb_q(16, lod, 6))
+-    sr_fix_balls(mut m, b)
+-    m.bs_on(b, GP_CORE, 4)
+-    let c = m.v.len()
+-    let n: u32 = if lod < 2 { 11 } else { 6 }
+-    for k in 0..n {
+-        let x = k.to_f32() / (n - 1).to_f32() * 2.0 - 1.0
+-        let j = h01(hash32(k + 12))
+-        let big = 1.0 + (if x < 0.1 { 0.55f32 * (1.0 - absf(x + 0.4)) } else { 0.0 })
+-        m.gl_spike(v3(x * 0.140, 2.610 - 0.10 * x * x, 0.380 + 0.05 * j), v3(x * 1.05, 1.0 - 0.35 * absf(x), -0.45 + 0.30 * j), 0.036 + 0.012 * j, (0.19 + 0.11 * j) * big, 200 + k)
++/// One arm; `g` is how much thicker than usual.
++fn gl_arm(mut s: Vec<GlStone>, side: f32, g: f32, titan: bool) {
++    let a = gl_arm_at(side)
++    let b: u32 = if side > 0.0 { 5 } else { 9 }
++    let up = a.dir(v3(0.0, -1.0, 0.0))
++    let cap = a.dir(v3(-0.45, -0.89, 0.0))
++    let arm = GlCut { at: a, bot: (0.1, 0.1), top: (0.1, 0.1), hy: 0.1, b0: b + 2, b1: b + 2, up }
++    // Shoulder: a dark block under a marble lid as broad as the chest.
++    s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(-0.03, 0.07, 0.0), 0.0, 0.0, 0.0)), bot: (0.32 * g, 0.35 * g), top: (0.20 * g, 0.22 * g), hy: 0.28 * g, oct: 0.10, b0: b, b1: b + 1, w: 0.65, up: cap }))
++    s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(-0.085 - 0.07 * (g - 1.0), -0.150 * g, 0.0), 0.0, 0.0, 0.34)), bot: (0.285 * g, 0.315 * g), top: (0.390 * g, 0.420 * g), hy: 0.165 * g, part: GP_MARBLE, key: 2, line: 12, moss: 1.15, chip: if side > 0.0 { 1 } else { 16 }, deep: 0.13, seed: 21, b0: b, b1: b + 1, w: 0.65, up: cap, wear: 0.8, bevel: 0.022 }))
++    s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(0.0, 0.545, 0.0), 0.0, 0.0, 0.0)), bot: (0.150 * g, 0.160 * g), top: (0.125 * g, 0.135 * g), hy: 0.205, oct: 0.07, b0: b + 1, b1: b + 1, up }))
++    s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(-0.01, 0.800, 0.0), 0.0, 0.0, 0.0)), bot: (0.165 * g, 0.175 * g), top: (0.165 * g, 0.175 * g), hy: 0.060, oct: 0.08, part: GP_GOLD, wear: 0.3, up, ..arm }))
++    // Forearm: grows toward the fist, with a slab along its outer side.
++    s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(0.0, 1.145, 0.0), 0.0, 0.0, 0.0)), bot: (0.185 * g, 0.195 * g), top: (0.275 * g, 0.290 * g), hy: 0.290, oct: 0.11, ..arm }))
++    s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(-0.255 * g, 1.120, 0.0), 0.0, 0.0, -0.15)), bot: (0.060, 0.155 * g), top: (0.080, 0.245 * g), hy: 0.315, part: GP_MARBLE, key: 2, bevel: 0.016, wear: 0.55, ..arm }))
++    s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(0.0, 1.455, 0.0), 0.0, 0.0, 0.0)), bot: (0.285 * g, 0.300 * g), top: (0.265 * g, 0.280 * g), hy: 0.034, oct: 0.11, part: GP_GOLD, bevel: 0.012, wear: 0.3, ..arm }))
++    // Fist: palm, four fingers and a thumb, lit from inside.
++    let w = 0.80 + 0.82
++    let hand = GlCut { b0: b + 3, b1: b + 3, bevel: 0.013 * g, wear: 0.4, ..arm }
++    s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(-0.02 * g, w + 0.085 * g, 0.0), 0.0, 0.0, 0.0)), bot: (0.150 * g, 0.190 * g), top: (0.190 * g, 0.255 * g), hy: 0.125 * g, oct: 0.05 * g, ..hand }))
++    s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(0.01 * g, w + 0.265 * g, 0.0), 0.0, 0.0, 0.0)), bot: (0.145 * g, 0.210 * g), top: (0.145 * g, 0.210 * g), hy: 0.085 * g, part: GP_GLOW, wear: 0.0, ..hand }))
++    s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(0.0, w - 0.075, 0.0), 0.0, 0.0, 0.0)), bot: (0.125 * g, 0.135 * g), top: (0.110 * g, 0.140 * g), hy: 0.085, oct: 0.06, part: GP_GLOW, wear: 0.0, ..hand }))
++    for k in 0..4 {
++        let z = (k.to_f32() - 1.5) * 0.128 * g
++        let y = 0.305 - 0.016 * absf(k.to_f32() - 1.4)
++        s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(-0.035 * g, w + y * g, z), 0.0, 0.0, 0.0)), bot: (0.165 * g, 0.056 * g), top: (0.140 * g, 0.052 * g), hy: 0.085 * g, part: GP_MARBLE, ..hand }))
++        s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(0.165 * g, w + (y - 0.060) * g, z), 0.0, 0.0, 0.0)), bot: (0.050 * g, 0.050 * g), top: (0.056 * g, 0.055 * g), hy: 0.120 * g, ..hand }))
+     }
+-    m.gl_spike(v3(-0.090, 2.620, 0.500), v3(-0.45, 0.80, 0.45), 0.034, 0.150, 231)
+-    m.gl_spike(v3(-0.050, 2.665, 0.490), v3(-0.15, 0.90, 0.35), 0.026, 0.120, 232)
+-    m.bs_on(c, GP_CRYSTAL, 4)
+-    // A victor's wreath, still whole on one side.
+-    let d = m.v.len()
+-    for k in 0u32..(if lod == 0 { 8 } else if lod == 1 { 5 } else { 0 }) {
+-        let t = 0.25 + k.to_f32() * (if lod == 0 { 0.20f32 } else { 0.34 })
+-        let p = v3(sinf(t) * 0.195, 2.668 + 0.012 * sinf(t * 7.0), 0.420 + cosf(t) * 0.155)
+-        let e = v3(cosf(t), 0.55, -sinf(t)).norm()
+-        m.hb_rope([p, p.mad(e, 0.045).add(v3(sinf(t) * 0.014, 0.0, cosf(t) * 0.014)), p.mad(e, 0.105)], 5, hb_q(6, lod, 3), 0.6, |v| (0.024 * sinf(sat(v * 0.95 + 0.05) * PI) + 0.001, 0.007), |_| v3(sinf(t), 0.2, cosf(t)).norm())
++    s.push(gl_stone(GlCut { at: a.mul(gl_at(v3(0.150 * g, w + 0.130 * g, 0.285 * g), 0.45, 0.0, 0.25)), bot: (0.058 * g, 0.060 * g), top: (0.055 * g, 0.055 * g), hy: 0.135 * g, part: GP_MARBLE, ..hand }))
++}
++fn gl_leg(mut s: Vec<GlStone>, side: f32) {
++    let b: u32 = if side > 0.0 { 13 } else { 16 }
++    let leg = GlCut { at: M4.ident(), bot: (0.1, 0.1), top: (0.1, 0.1), hy: 0.1, b0: b + 1, b1: b + 1 }
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.365 * side, 0.800, 0.020), 0.0, 0.0, -0.14 * side), bot: (0.150, 0.165), top: (0.205, 0.215), hy: 0.225, oct: 0.08, b0: b, b1: b, seed: 31, chip: 32 }))
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.415 * side, 0.335, 0.010), 0.0, 0.0, 0.0), bot: (0.240, 0.245), top: (0.165, 0.180), hy: 0.190, oct: 0.09, part: GP_MARBLE, line: 7, wear: 0.6, ..leg }))
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.405 * side, 0.575, 0.170), -0.10, 0.0, 0.0), bot: (0.095, 0.045), top: (0.145, 0.070), hy: 0.125, part: GP_MARBLE, line: 4, bevel: 0.013, wear: 0.5, ..leg }))
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.415 * side, 0.150, 0.010), 0.0, 0.0, 0.0), bot: (0.262, 0.268), top: (0.250, 0.256), hy: 0.028, oct: 0.09, part: GP_GOLD, bevel: 0.011, wear: 0.3, ..leg }))
++    let foot = GlCut { b0: b + 2, b1: b + 2, ..leg }
++    s.push(gl_stone(GlCut { at: gl_at(v3(0.435 * side, 0.072, 0.060), 0.0, 0.0, 0.0), bot: (0.235, 0.300), top: (0.185, 0.225), hy: 0.070, lean: -0.05, oct: 0.05, ..foot }))
++    for k in 0..3 {
++        let z = k.to_f32() - 1.0
++        s.push(gl_stone(GlCut { at: gl_at(v3(0.435 * side + 0.150 * z, 0.058, 0.370 - 0.035 * absf(z)), 0.0, 0.10 * z, 0.0), bot: (0.068, 0.110), top: (0.052, 0.070), hy: 0.056, lean: -0.03, part: GP_MARBLE, bevel: 0.012, wear: 0.5, ..foot }))
+     }
+-    m.bs_on(d, GP_GOLD, 4)
+ }
+-fn gl_build_arm(mut m: Mesh, lod: u32, cell: f32) {
+-    let r = rig_of(H_GOLEM)
+-    let s = r.shoulder
+-    let d = v3(HALF, -HALF, 0.0)
+-    let z = v3(0.0, 0.0, 1.0)
+-    let arm = M4.basis(v3(-HALF, -HALF, 0.0), d, z, s)
+-    let n = hb_q(28, lod, 9)
+-    let a = m.v.len()
+-    m.clay(v3(-0.46, -0.36, -0.42).sub(hb_rim_of(cell)), v3(0.36, 0.29, 0.42).add(hb_rim_of(cell)), cell, 0.0, |p| gl_boulder(p), |p, k| gl_paint(p, k, 0.0, |x| gl_boulder(x)))
+-    m.hb_thin(a, gl_tol(lod), gl_long(lod), hb_alike(lod))
+-    m.hb_move(a, arm)
+-    m.bind(a, GP_MARBLE, |_| (5u32, 6u32, 0.65f32))
+-    let b = m.v.len()
+-    m.clay(v3(-0.24, 0.28, -0.25).sub(hb_rim_of(cell)), v3(0.24, 0.70, 0.25).add(hb_rim_of(cell)), cell, 0.0, |p| gl_upper(p), |p, k| gl_paint(p, k, 0.0, |x| gl_upper(x)))
+-    m.hb_thin(b, gl_tol(lod), gl_long(lod), hb_alike(lod))
+-    m.hb_move(b, arm)
+-    m.bs_on(b, GP_MARBLE, 6)
+-    let c = m.v.len()
+-    m.clay(v3(-0.33, 0.86, -0.33).sub(hb_rim_of(cell)), v3(0.33, 1.43, 0.33).add(hb_rim_of(cell)), cell, 0.0, |p| gl_fore(p), |p, k| gl_paint(p, k, 1.0, |x| gl_fore(x)))
+-    m.hb_thin(c, gl_tol(lod), gl_long(lod), hb_alike(lod))
+-    m.hb_move(c, arm)
+-    m.bs_on(c, GP_MARBLE, 7)
+-    let e = m.v.len()
+-    m.clay(v3(-0.21, -0.06, -0.30).sub(hb_rim_of(cell * 0.85)), v3(0.26, 0.35, 0.30).add(hb_rim_of(cell * 0.85)), cell * 0.85, 0.0, |p| gl_fist(p), |p, k| gl_paint(p, k, 0.0, |x| gl_fist(x)))
+-    m.hb_thin(e, gl_tol(lod), gl_long(lod), hb_alike(lod))
+-    m.hb_move(e, M4.basis(v3(-HALF, -HALF, 0.0), d, z, r.wrist()))
+-    m.bs_on(e, GP_MARBLE, 8)
+-    // Light between the stones.
+-    let f = m.v.len()
+-    m.hb_rope([s.mad(d, -0.05), s.mad(d, 0.25), s.mad(d, 0.50), s.mad(d, 0.80), s.mad(d, 1.10), s.mad(d, 1.50), s.mad(d, 1.75)], seg_of(lod), hb_q(14, lod, 6), 0.0, |v| (0.145 + 0.05 * v, 0.145 + 0.05 * v), |_| v3(0.0, 0.0, 1.0))
+-    m.bind(f, GP_CORE, |p| { let y = p.sub(s).dot(d); if y < 1.1 { (6u32, 7u32, smooth(0.70, 0.90, y)) } else { (7u32, 8u32, smooth(1.50, 1.66, y)) } })
+-    // Gold: a hoop on the shoulder, capital and base on the forearm.
+-    let g = m.v.len()
+-    m.hb_turn(s.add(v3(-0.01, -0.01, 0.0)), d, [(0.300, 0.190), (0.348, 0.200), (0.360, 0.225), (0.348, 0.250), (0.300, 0.258)], n, 0.3)
+-    m.bind(g, GP_GOLD, |_| (5u32, 6u32, 0.65f32))
+-    let h = m.v.len()
+-    m.hb_turn(s, d, [(0.195, 0.868), (0.232, 0.876), (0.240, 0.900), (0.232, 0.922), (0.205, 0.930)], n, 0.3)
+-    m.hb_turn(s, d, [(0.255, 1.222), (0.286, 1.230), (0.286, 1.246), (0.270, 1.252)], n, 0.3)
+-    m.hb_turn(s, d, [(0.290, 1.372), (0.318, 1.380), (0.326, 1.402), (0.312, 1.428), (0.250, 1.440), (0.170, 1.440)], n, 0.3)
+-    m.bs_on(h, GP_GOLD, 7)
+-    // Splinters that ride with the elbow and the wrist.
+-    let i = m.v.len()
+-    for k in 0u32..(if lod < 2 { 5 } else { 2 }) {
+-        let t = k.to_f32() * 2.1 + 0.6
+-        let w = 0.055 + 0.03 * h01(hash32(k + 31))
+-        m.gl_block(s.mad(d, 0.775 + 0.03 * sinf(t * 2.0)).add(v3(HALF, HALF, 0.0).scale(cosf(t) * 0.175)).add(z.scale(sinf(t) * 0.175)), v3(w, w * 0.8, w), 140 + k, lod)
++/// What floats behind: steles for a guardian; for the titan a broken halo.
++fn gl_float(mut s: Vec<GlStone>, titan: bool) {
++    if !titan {
++        for k in 0..2 {
++            let x: f32 = if k == 0 { 1.0 } else { -1.0 }
++            s.push(gl_stone(GlCut { at: gl_at(v3(0.43 * x, 2.84, -0.47), -0.16, 0.0, 0.20 * x), bot: (0.120, 0.060), top: (0.165, 0.085), hy: 0.235, part: GP_MARBLE, key: 8, line: 4, moss: 1.0, chip: if k == 0 { 2 } else { 3 }, deep: 0.10, seed: 41 + k.to_u32(), b0: 19 + k.to_u32(), b1: 19 + k.to_u32(), bevel: 0.014, wear: 0.7 }))
++        }
++        return
+     }
+-    for k in 0u32..(if lod < 2 { 4 } else { 0 }) {
+-        let t = k.to_f32() * 1.65 + 0.2
+-        let w = 0.045 + 0.02 * h01(hash32(k + 41))
+-        m.gl_block(s.mad(d, 1.520).add(v3(HALF, HALF, 0.0).scale(cosf(t) * 0.225)).add(z.scale(sinf(t) * 0.225)), v3(w, w * 1.2, w), 150 + k, lod)
++    let n: u32 = 18
++    for k in 0..n {
++        if k == 2 || k == 3 || k == 8 || k == 13 { continue }
++        let t = k.to_f32() / n.to_f32() * TAU
++        let j = h01(hash32(k + 90))
++        let d = v3(sinf(t), cosf(t), 0.0)
++        let f = M4.basis(v3(d.y, -d.x, 0.0), d, v3(0.0, 0.0, 1.0), v3(0.0, GL_HALO.y, GL_HALO.z).mad(d, 1.34 + 0.05 * j))
++        let b = 19 + k * 4 / n
++        let big = k % 3 == 0
++        s.push(gl_stone(GlCut { at: f, bot: (if big { 0.175 } else { 0.150 }, 0.075), top: (if big { 0.205 } else { 0.175 }, 0.085), hy: if big { 0.155 } else { 0.095 + 0.025 * j }, part: if big { GP_MARBLE } else { GP_SLATE }, key: if big { 12 } else { 0 }, moss: 0.5, chip: if j > 0.6 { 34 } else { 0 }, seed: k + 50, b0: b, b1: b, bevel: 0.014, wear: 0.8 }))
+     }
+-    m.bs_on(i, GP_MARBLE, 7)
+-}
+-fn seg_of(lod: u32) -> u32 { hb_q(14, lod, 6) }
+-fn gl_build_leg(mut m: Mesh, lod: u32, cell: f32) {
+-    let n = hb_q(26, lod, 9)
+-    let a = m.v.len()
+-    m.clay(v3(0.13, 0.59, -0.24).sub(hb_rim_of(cell)), v3(0.62, 1.12, 0.28).add(hb_rim_of(cell)), cell, 0.0, |p| gl_thigh(p), |p, k| gl_paint(p, k, 0.0, |x| gl_thigh(x)))
+-    m.hb_thin(a, gl_tol(lod), gl_long(lod), hb_alike(lod))
+-    m.bs_on(a, GP_MARBLE, 13)
+-    let b = m.v.len()
+-    m.clay(v3(0.17, 0.12, -0.25).sub(hb_rim_of(cell)), v3(0.67, 0.67, 0.28).add(hb_rim_of(cell)), cell, 0.0, |p| gl_shin(p), |p, k| gl_paint(p, k, 0.0, |x| gl_shin(x)))
+-    m.hb_thin(b, gl_tol(lod), gl_long(lod), hb_alike(lod))
+-    m.bs_on(b, GP_MARBLE, 14)
+-    let c = m.v.len()
+-    m.clay(v3(0.19, -0.03, -0.27).sub(hb_rim_of(cell * 0.9)), v3(0.70, 0.21, 0.44).add(hb_rim_of(cell * 0.9)), cell * 0.9, 0.0, |p| gl_foot(p), |p, k| gl_paint(p, k, 0.0, |x| gl_foot(x)))
+-    m.hb_thin(c, gl_tol(lod), gl_long(lod), hb_alike(lod))
+-    m.bs_on(c, GP_MARBLE, 15)
+-    let d = m.v.len()
+-    m.hb_rope([v3(0.300, 1.040, 0.0), v3(0.370, 0.800, 0.020), v3(0.400, 0.560, 0.040), v3(0.420, 0.340, 0.020), v3(0.430, 0.080, 0.000)], seg_of(lod), hb_q(10, lod, 5), 0.0, |v| (0.150, 0.150), |_| v3(0.0, 0.0, 1.0))
+-    m.bind(d, GP_CORE, |p| if p.y > 0.35 { (13u32, 14u32, smooth(0.66, 0.48, p.y)) } else { (14u32, 15u32, smooth(0.24, 0.12, p.y)) })
+-    let e = m.v.len()
+-    m.hb_turn(v3(0.418, 0.0, 0.020), v3(0.0, 1.0, 0.0), [(0.200, 0.128), (0.236, 0.136), (0.244, 0.158), (0.232, 0.182), (0.200, 0.190)], n, 0.3)
+-    m.hb_turn(v3(0.418, 0.0, 0.020), v3(0.0, 1.0, 0.0), [(0.180, 0.448), (0.212, 0.454), (0.212, 0.478), (0.185, 0.486)], n, 0.3)
+-    m.bs_on(e, GP_GOLD, 14)
+ }
+-/// Crystals that have burst from the back and the right shoulder; nothing about them is even.
+-fn gl_build_growths(mut m: Mesh, lod: u32) {
+-    let a = m.v.len()
+-    let n: u32 = if lod == 0 { 15 } else if lod == 1 { 11 } else { 6 }
+-    for k in 0..n {
+-        let j = h01(hash32(k + 300))
+-        let i = h01(hash32(k + 340))
+-        let x = (k.to_f32() + 0.5) / n.to_f32() * 1.5 - 0.80
+-        let long = 0.24 + 0.34 * j * (1.0 - 0.5 * absf(x))
+-        m.gl_spike(v3(x * 0.62, 2.440 - 0.16 * absf(x) - 0.22 * i, -0.250 - 0.10 * i), v3(x * 0.9, 0.95 - 0.6 * i, -0.75 - 0.3 * i), 0.050 + 0.035 * j, long, 300 + k)
++/// The middle of the titan's halo, before it is grown.
++pub const GL_HALO: V3 = V3 { x: 0.0, y: 2.42, z: -0.80 }
++
++pub fn build_golem(mut m: Mesh, lod: u32) { gl_body(mut m, lod, false) }
++pub fn build_titan(mut m: Mesh, lod: u32) { gl_body(mut m, lod, true) }
++fn gl_body(mut m: Mesh, lod: u32, titan: bool) {
++    let s: Vec<GlStone> = []
++    gl_trunk(mut s, titan)
++    gl_face(mut s, titan)
++    for k in 0..2 {
++        let x: f32 = if k == 0 { 1.0 } else { -1.0 }
++        gl_arm(mut s, x, if titan && k == 1 { 1.62 } else { 1.0 }, titan)
++        gl_leg(mut s, x)
+     }
+-    m.bs_on(a, GP_CRYSTAL, 2)
+-    let b = m.v.len()
+-    for k in 0..(n / 2) {
+-        let j = h01(hash32(k + 400))
+-        let t = k.to_f32() * 0.9
+-        m.gl_spike(v3(-0.860 - 0.13 * sinf(t), 2.470 - 0.05 * j, 0.0 + 0.17 * cosf(t)), v3(-0.55 - 0.4 * sinf(t), 1.0, 0.55 * cosf(t)), 0.048 + 0.030 * j, 0.20 + 0.28 * j, 400 + k)
++    gl_float(mut s, titan)
++    let fine: f32 = [0.105f32, 0.26, 9.0][lod.to_u64()]
++    for k in 0..s.len() { m.gl_cut(s[k], s, lod, if s[k].q.wear < 0.45 { fine * 2.2 } else { fine }) }
++    // The heart.
++    let a = m.v.len()
++    let o = v3(0.0, 1.745, 0.400)
++    let big: f32 = if titan { 1.3 } else { 1.0 }
++    m.gl_spike(o.add(v3(0.0, 0.0, 0.0)), v3(0.05, 0.10, 1.0), 0.100 * big, 0.20 * big, 20)
++    for k in 0u32..(if lod < 2 { 7 } else { 3 }) {
++        let t = k.to_f32() / 7.0 * TAU + 0.4
++        m.gl_spike(o, v3(sinf(t) * 1.1, cosf(t) * 1.1, 0.75), 0.058 * big, (0.17 + 0.05 * h01(hash32(k + 3))) * big, 21 + k)
+     }
+-    m.bind(b, GP_CRYSTAL, |_| (9u32, 10u32, 0.65f32))
+-    let c = m.v.len()
+-    for k in 0..(if lod == 0 { 5u32 } else { 2 }) {
+-        let j = h01(hash32(k + 500))
+-        m.gl_spike(v3(1.480 + 0.07 * k.to_f32(), 1.720 - 0.09 * k.to_f32(), 0.02 - 0.12 * j), v3(0.8, 0.75, -0.35 - 0.3 * j), 0.036 + 0.022 * j, 0.14 + 0.13 * j, 500 + k)
++    m.bs_on(a, GP_CRYSTAL, 23)
++    if titan {
++        // A ruined colonnade stands on its back.
++        let c: [(f32, f32, f32, f32); 5] = [(-0.50, 0.165, 0.72, -0.26), (-0.22, 0.155, 1.22, -0.10), (0.08, 0.160, 0.92, 0.04), (0.35, 0.155, 0.46, 0.16), (0.56, 0.120, 0.24, 0.30)]
++        for k in 0..5 {
++            let (x, r, h, lean) = c[k]
++            m.gl_column(gl_at(v3(x, 2.48 - 0.10 * absf(x), -0.36 + 0.06 * absf(x)), -0.10, 0.0, lean), r, h, lod, 60 + k.to_u32(), 2)
++        }
+     }
+-    m.bs_on(c, GP_CRYSTAL, 7)
+ }
+diff --git a/src/main.blood b/src/main.blood
+index 55c152d..9109ed1 100644
+--- a/src/main.blood
++++ b/src/main.blood
+@@ -65,7 +65,7 @@ pub fn vm_job(k: u32, mobile: u32, mut out: [u32]) -> u32 {
+ fn build_body(kind: u32, mut m: Mesh, lod: u32) {
+     if kind == H_VANE { build_vane(mut m, lod) } else if kind == H_BASTION { build_bastion(mut m, lod) } else if kind == H_SERA { build_sera(mut m, lod) } else if kind == H_KAEL { build_kael(mut m, lod) } else {
+         let from = m.v.len()
+-        build_golem(mut m, lod)
++        if kind == H_TITAN { build_titan(mut m, lod) } else { build_golem(mut m, lod) }
+         if kind == H_TITAN {
+             let k = from
+             while k < m.v.len() {
+diff --git a/src/shade.blood b/src/shade.blood
+index 81be793..9fea768 100644
+--- a/src/shade.blood
++++ b/src/shade.blood
+@@ -385,13 +385,13 @@ void main(){
+  float gone=1.;if(vG.x>.001){gone=ghosted(s4,vO);if(gone<0.)discard;}
+ #ifdef HULL
+  // The line around a body is its own colour gone dark; a foe's burns red and a friend's is blue, so sides read at a glance.
+- float pal=smoothstep(.58,.70,vR.b-vR.r);vec3 ink=pow(vT.rgb,vec3(2.2))*.10+vec3(.010,.009,.018);
++ float pal=smoothstep(.58,.70,vR.b-vR.r);vec3 ink=(vI.x>3.5?vec3(.02):pow(vT.rgb,vec3(2.2))*.10)+vec3(.010,.009,.018);
+  O=vec4(fogged(mix(mix(ink,vec3(.06,.30,.95),pal*.7),vec3(1.5,.07,.04),foe)+vR.rgb*vG.y*.6,vP),1.-vI.y/64.);return;
+ #else
+  int k=int(vI.x+.5),part=int(vM.z+.5);vec3 N=normalize(vN),V=normalize(cam.xyz-vP);if(!gl_FrontFacing)N=-N;
+  Mat m;m.alb=pow(vT.rgb,vec3(2.2));m.rough=.6;m.metal=0.;m.n=N;m.emi=vec3(0);m.ao=vT.a;m.sss=0.;
+  vec3 on=normalize(vL);
+- if(k==0)skin_vane(m,vO,on,part,V);else if(k==1)skin_bastion(m,vO,on,part,V);else if(k==2)skin_sera(m,vO,on,part,V);else if(k==3)skin_kael(m,vO,on,part,V);else{skin_golem(m,vO,on,part,V);/* Guardians are storm-dark stone, so that they stand out from white marble. */float st=1.-clamp(lum(m.emi)*2.,0.,1.);m.alb*=mix(1.,.42,st);m.emi*=.5;}
++ if(k==0)skin_vane(m,vO,on,part,V);else if(k==1)skin_bastion(m,vO,on,part,V);else if(k==2)skin_sera(m,vO,on,part,V);else if(k==3)skin_kael(m,vO,on,part,V);else skin_golem(m,vO,on,part,V);
+  // Instability shows: hairline cracks of light, in patches, as wide as a pencil stroke whatever the distance; past 180 they burn violet
+  // and jump. Dividing by the slope of the field keeps every one of them a line, so the hero's own colours always win.
+  float hot=smoothstep(95.,175.,vI.z),wild=smoothstep(165.,215.,vI.z),px=length(fwidth(vP));
+@@ -408,7 +408,9 @@ void main(){
+  // Two lights along the silhouette: the sky's, white and strongest where the sun comes round the body, and the team's.
+  float edge=1.-max(dot(N,V),0.),f=smoothstep(.60,.90,edge),close=mix(1.,.55,smoothstep(8.,2.5,length(cam.xyz-vP)));
+  vec3 side=normalize(uKey-V*dot(uKey,V)+1e-4);
+- c+=(m.alb*.6+.4)*(uKeyC*.17+uZen*.3)*smoothstep(.66,.92,edge)*smoothstep(-.1,.9,dot(N,side))*(.35+.65*m.ao)*mix(1.,.6,smoothstep(8.,2.5,length(cam.xyz-vP)))*(1.-.65*foe);
++ // Flat stone would catch these over a whole face at once, so it gets less.
++ float slab=vI.x>3.5?.38:1.;f*=slab;
++ c+=slab*(m.alb*.6+.4)*(uKeyC*.17+uZen*.3)*smoothstep(.66,.92,edge)*smoothstep(-.1,.9,dot(N,side))*(.35+.65*m.ao)*mix(1.,.6,smoothstep(8.,2.5,length(cam.xyz-vP)))*(1.-.65*foe);
+  c+=vR.rgb*f*(.60+.40*N.y)*mix(1.,.45,max(dot(N,uKey),0.))*close*(1.05+vG.y*2.5)+vR.rgb*vG.y*(.10+pow(1.-nv,2.)*1.5);
+  if(vG.x>.001)c+=vR.rgb*6.*smoothstep(.07,0.,gone);
+  c=mix(c,vec3(5.,4.8,4.4)+vR.rgb,clamp(vI.w,0.,.5)*.72);

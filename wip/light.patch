@@ -1,0 +1,149 @@
+diff --git a/src/render.blood b/src/render.blood
+index fbad65c..1c4b685 100644
+--- a/src/render.blood
++++ b/src/render.blood
+@@ -100,9 +100,9 @@ pub struct Ring { pub p: V3, pub r: f32, pub wide: f32, pub power: f32 }
+ 
+ /// The light of the day.
+ @derive(Copy)
+-pub struct Sky { pub sun: V3, pub key: V3, pub zen: V3, pub hor: V3, pub amb: f32 = 1.0, pub exp: f32 = 1.0, pub fog: f32 = 0.0008, pub sea: f32 = -34.0 }
++pub struct Sky { pub sun: V3, pub key: V3, pub zen: V3, pub hor: V3, pub amb: f32 = 1.0, pub exp: f32 = 1.0, pub fog: f32 = 0.0006, pub sea: f32 = -34.0 }
+ pub fn golden_hour() -> Sky {
+-    Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.82, 0.56).scale(3.65), zen: v3(0.070, 0.190, 0.440), hor: v3(0.470, 0.385, 0.330), amb: 1.22, exp: 0.94 }
++    Sky { sun: v3(-0.62, 0.40, 0.68).norm(), key: v3(1.0, 0.82, 0.56).scale(3.65), zen: v3(0.070, 0.190, 0.440), hor: v3(0.470, 0.385, 0.330), amb: 1.12, exp: 0.90 }
+ }
+ 
+ /// What the lens does this frame.
+@@ -581,7 +581,7 @@ pub fn Render.draw(mut r: Render, cam: Cam, hero: V3, s: Sky, t: f32, look: Look
+     for k in 0..r.people.len() { if f.sphere(r.people[k].where_at(), 6.0) { r.someone(k, who[k], cam.p, 0) } }
+     r.g.state(OPAQUE | ST_FRONT)
+     r.g.use_program(PR_HULL)
+-    r.g.d(1, 1.5 * r.sh.to_f32() / 1080.0 + 0.45, 0.0, 0.0, 0.0)
++    r.g.d(1, 1.35 * r.sh.to_f32() / 1080.0 + 0.75, 0.0, 0.0, 0.0)
+     for k in 0..r.people.len() { if f.sphere(r.people[k].where_at(), 6.0) { r.someone(k, who[k], cam.p, 0) } }
+     // Nearest first, so what is hidden costs little.
+     let near: Vec<(f32, u64)> = []
+diff --git a/src/shade.blood b/src/shade.blood
+index a88442d..b041f5d 100644
+--- a/src/shade.blood
++++ b/src/shade.blood
+@@ -120,8 +120,8 @@ vec3 glowin(vec3 p,float h,float mu,float sun){
+ #endif
+  // A look straight up gives the shaded side its form.
+  float ov=clamp(-heap(p+vec3(0,LSTEP*3.,0),FINE-1)/SOFT,0.,1.);
+- vec3 li=vec3(1.02,.915,.76)*exp(-tau*1.5)*(.10+.90*face)*fw*.80*(.42+.58*up)+vec3(1.22,.78,.46)*exp(-tau*vec3(.34,.48,.68))*.17;
+- vec3 am=mix(vec3(.225,.150,.118),vec3(.185,.185,.225),up)*(1.20-.72*ov)*(.70+.30*(1.-dn));
++ vec3 li=vec3(1.02,.935,.80)*exp(-tau*1.5)*(.06+.94*face*face)*fw*.86*(.42+.58*up)+vec3(1.22,.78,.46)*exp(-tau*vec3(.34,.48,.68))*.17;
++ vec3 am=mix(vec3(.185,.135,.125),vec3(.125,.155,.225),up)*(1.20-.72*ov)*(.70+.30*(1.-dn));
+  return uKeyC*li*.36*sun+am*uAmb;
+ }
+ "#
+@@ -137,7 +137,7 @@ void main(){
+   vec3 p=o+d*t;if(T<.01||t>17000.||(y>0.&&p.y>uSea+2400.))break;
+   float h=heap(p,1),s=max(h*.62,11.+t*.0016);
+   if(h<0.){float a=1.-exp(-clamp(-h/SOFT,0.,1.)*THICK*s);vec3 e=glowin(p,h,mu,1.);
+-   float k=1.-exp(-max(t-1500.,0.)*.000085);e=mix(e,mix(vec3(.78,.62,.50),vec3(1.34,.97,.58),pow(max(mu,0.),2.)),k);C+=T*a*e;T*=1.-a;}
++   float k=1.-exp(-max(t-1500.,0.)*.000058);e=mix(e,mix(vec3(.74,.665,.60),vec3(1.34,.99,.62),pow(max(mu,0.),2.)),k);C+=T*a*e;T*=1.-a;}
+   t+=s;
+  }
+  O=vec4(C,1.-T);}
+@@ -160,7 +160,7 @@ void main(){
+    // Isles throw their shadow on the cloud beneath them.
+    if(sun<0.){vec3 q=(uSh1*vec4(p,1.)).xyz*.5+.5;sun=1.;if(all(lessThan(abs(q-.5),vec3(.49)))){sun=0.;for(int k=0;k<4;k++)sun+=texture(s3,vec4(q.xy+(vec2(k&1,k>>1)-.5+j-.5)*.014,1.,q.z))*.25;sun=mix(1.,.22+.78*sun,smoothstep(.49,.36,max(abs(q.x-.5),abs(q.y-.5))));}}
+    // What is already half hidden takes the light of the step before it.
+-   if(T>.38||e.r==0.){e=glowin(p,h,mu,sun);e=mix(e,mix(vec3(.74,.60,.50),vec3(1.30,.95,.57),pow(max(mu,0.),2.)),1.-exp(-t*.00034));}C+=T*a*e;T*=1.-a;}
++   if(T>.38||e.r==0.){e=glowin(p,h,mu,sun);e=mix(e,mix(vec3(.70,.64,.60),vec3(1.30,.97,.61),pow(max(mu,0.),2.)),1.-exp(-t*.00026));}C+=T*a*e;T*=1.-a;}
+   t+=s;
+  }
+  O=vec4(C,T);
+@@ -241,8 +241,8 @@ void main(){
+  bool who=abs((1.-tag)*32.-8.)<7.9;
+  vec3 ex=sd*(who?mix(1.1,.7,smoothstep(.0,6.,sp)):mix(1.25,.75,smoothstep(.0,10.,sp)))+vec3(.0006);
+  vec3 dl=h-m1;float k=max(max(abs(dl.x/ex.x),abs(dl.y/ex.y)),abs(dl.z/ex.z));if(k>1.)h=m1+dl/k;
+- // Limbs swing in ways the tag cannot tell, so a body leans on the newest picture.
+- float a=max(mix(.07,.20,smoothstep(.5,10.,sp)),who?.20:0.);a*=mix(1.,clamp(top*1.35,.25,1.),step(D[0].w,.95));
++ // Limbs swing in ways the tag cannot tell: where a body's past no longer fits, the newest picture wins; where it does, edges get time to settle.
++ float a=max(mix(.07,.20,smoothstep(.5,10.,sp)),who?mix(.085,.30,max(smoothstep(1.5,4.5,k),.5*smoothstep(1.,8.,sp))):0.);a*=mix(1.,clamp(top*1.35,.25,1.),step(D[0].w,.95));
+  vec3 o=max(cy(mix(h,c,a)),0.);O=vec4(o/max(1.-lum(o)*uExp,.002),1.);
+ }
+ "#
+@@ -294,7 +294,7 @@ void main(){
+  vec4 q=vec4(p,1.);p=vec3(dot(r0,q),dot(r1,q),dot(r2,q));n=normalize(vec3(dot(r0.xyz,n),dot(r1.xyz,n),dot(r2.xyz,n)));
+ #ifdef HULL
+  // A step outward that covers D[1].x pixels whatever the distance, until the body is too small to carry it.
+- float w=(VP*vec4(p,1.)).w;p+=n*min(w*2.*D[1].x*(1.+.7*smoothstep(.35,.60,vR.r-vR.b))/(vp.y*length(vec3(VP[0].y,VP[1].y,VP[2].y))),.05);
++ float w=(VP*vec4(p,1.)).w;p+=n*min(w*2.*D[1].x*(1.+.45*smoothstep(.35,.60,vR.r-vR.b))/(vp.y*length(vec3(VP[0].y,VP[1].y,VP[2].y))),.05);
+ #endif
+  vP=p;vN=n;vU=aU;vT=aT;vM=aM;gl_Position=VP*vec4(p,1.);
+ }
+@@ -384,9 +384,9 @@ float close_shade(vec3 p,vec3 n,float nl){
+  if(nl<-.35)return 0.;
+  vec3 o=p+n*(.007+.016*(1.-max(nl,0.)));vec4 h=vec4(o,1.);vec3 q=vec3(dot(F[61],h),dot(F[62],h),dot(F[63],h))*.5+.5;
+  if(any(lessThan(q.xy,vec2(.01)))||any(greaterThan(q.xy,vec2(.99))))return shadow(p,n);
+- float an=IGN*6.2831853,s=0.,f=0.;for(int k=0;k<9;k++){an+=2.39996;s+=texture(s3,vec4(q.xy+vec2(cos(an),sin(an))*sqrt((float(k)+.5)/9.)*.0021,2.,q.z-.000008));}
++ float an=IGN*6.2831853,s=0.,f=0.;for(int k=0;k<12;k++){an+=2.39996;s+=texture(s3,vec4(q.xy+vec2(cos(an),sin(an))*sqrt((float(k)+.5)/12.)*.0034,2.,q.z-.000008));}
+  vec3 g=(uSh0*vec4(o+uKey*.38,1.)).xyz*.5+.5;for(int k=0;k<4;k++){an+=1.5708;f+=texture(s3,vec4(g.xy+vec2(cos(an),sin(an))*uShPx*2.2,0.,g.z-.0001));}
+- return min(s/9.,f*.25);
++ return min(s/12.,f*.25);
+ }
+ // A portrait painter's light: the sun wraps softly to a clear edge, skin and silk glow in their own colour where it turns away,
+ // shade is cool from the sky and warm from below, and a thin line of sun or sky cuts the figure out.
+@@ -399,7 +399,7 @@ vec3 flesh(Mat m,vec3 p,vec3 ng,vec3 v,float foe){
+  vec3 key=mix(vec3(t),pow(vec3(t),1.50-.95*own),thin)*mix(vec3(1.),vec3(1.12,.97,.84),e*.8);
+  vec3 c=dif*key*uKeyC*.245;
+  vec3 h=normalize(v+uKey);float nh=max(dot(m.n,h),0.);
+- c+=uKeyC*sh*min(D_ggx(nh,a)*V_sm(max(nl,0.),nv,a),9.)*smoothstep(0.,.15,nl)*max(nl,.15)*(f0+(1.-f0)*pow(1.-max(dot(v,h),0.),5.))*mix(.85,1.25,m.metal);
++ c+=uKeyC*sh*min(D_ggx(nh,a)*V_sm(max(nl,0.),nv,a),9.)*smoothstep(0.,.15,nl)*max(nl,.15)*(f0+(1.-f0)*pow(1.-max(dot(v,h),0.),5.))*mix(.85-.35*thin,1.25,m.metal);
+  float up=m.n.y*.5+.5,ao=mix(.38,1.,m.ao);vec3 top=uZen*.62+uHor*.20,low=uHor*.26+uKeyC*.030,amb=mix(low,top,smoothstep(.12,.88,up));
+  c+=dif*(amb*ao+vec3(.105,.118,.165)*(.35+.65*nv)*ao+own*thin*vec3(.075,.050,.045)*ao);
+  // Light soaking through from behind.
+@@ -411,10 +411,10 @@ vec3 flesh(Mat m,vec3 p,vec3 ng,vec3 v,float foe){
+  // Nap on cloth.
+  c+=(1.-m.metal)*smoothstep(.55,.85,ro)*pow(1.-nv,3.)*(own*.65+.35)*(top*.45+uKeyC*.055*t)*ao;
+  // The line of light: sun on its side, sky on the other, the team's colour over both.
+- float edge=1.-max(dot(ng,v),0.),near=smoothstep(7.,2.,length(cam.xyz-p)),ln=smoothstep(mix(.60,.76,near),mix(.82,.90,near),edge);
++ float edge=1.-max(dot(ng,v),0.),near=smoothstep(7.,2.,length(cam.xyz-p)),ln=smoothstep(mix(.68,.76,near),mix(.90,.91,near),edge);
+  float side=dot(ng,normalize(uKey-v*dot(uKey,v)+1e-4));
+- c+=(alb*.7+.3)*ln*(uKeyC*.24*smoothstep(-.05,.75,side)*mix(.35,1.,sh)+vec3(.16,.30,.58)*smoothstep(.25,-.6,side))*(.35+.65*m.ao)*(1.-.65*foe);
+- c+=vR.rgb*ln*(.60+.40*ng.y)*mix(.75,.22,near)*(1.+foe*.8+vG.y*2.5)+vR.rgb*vG.y*(.10+pow(1.-nv,2.)*1.5);
++ c+=(alb*.7+.3)*ln*(uKeyC*.24*smoothstep(-.05,.75,side)*mix(.35,1.,sh)+vec3(.16,.30,.58)*smoothstep(.25,-.6,side))*(.35+.65*m.ao)*(1.-.65*foe)*(1.-.60*thin);
++ c+=vR.rgb*ln*(.60+.40*ng.y)*mix(.55,.20,near)*(1.+foe*.35+vG.y*2.5)+vR.rgb*vG.y*(.10+pow(1.-nv,2.)*1.5);
+  return c+m.emi;
+ }
+ void main(){
+@@ -509,8 +509,8 @@ void main(){
+  if(D[0].z>.001){float an=atan(c.y,c.x*asp),s=0.;for(int i=0;i<2;i++){float fr=i==0?38.:71.,id=floor(an*fr/6.2831853*6.),g=h21(vec2(id,floor(uTime*18.)+float(i)*9.)),w=abs(fract(an*fr/6.2831853*6.)-.5)*2.;s+=step(.80,g)*smoothstep(1.,.2,w)*smoothstep(.30+.24*g*g,.70,length(c));}h+=s*D[0].z*vec3(.9,1.,1.1)*.42;}
+  // Grade: a touch of contrast, teal in the darks, a breath of gold in the lights, clean whites, richer colour.
+  vec3 o=pow(film(h),vec3(1./2.2));float l=dot(o,vec3(.2126,.7152,.0722));
+- o=mix(vec3(l),o,1.15);o+=vec3(-.012,.000,.020)*(1.-smoothstep(0.,.45,l))+vec3(.008,.003,-.008)*smoothstep(.45,.7,l)*smoothstep(1.,.8,l);
+- o=clamp(o,0.,1.);o=mix(o,o*o*(3.-2.*o),.22);
++ o=mix(vec3(l),o,1.17);o+=vec3(-.014,.000,.018)*(1.-smoothstep(0.,.45,l))+vec3(.016,.005,-.016)*smoothstep(.45,.7,l)*smoothstep(1.,.8,l);
++ o=clamp(o,0.,1.);o=mix(o,o*o*(3.-2.*o),.36);
+  o=mix(o,vec3(dot(o,vec3(.3,.59,.11))),D[1].y);o=mix(o,vec3(1.),D[0].w);o=mix(o,o*vec3(.96,.20,.26)+vec3(.03,0.,.0),D[1].z*.8*smoothstep(.13,.48,r2));o*=1.-D[1].x;
+  O=vec4(o+(h21(gl_FragCoord.xy+fract(uTime)*97.)-.5)*.010,dot(o,vec3(.299,.587,.114)));}
+ "#
+@@ -524,7 +524,10 @@ void main(){
+  vec2 d=vec2(-((nw+ne)-(sw+se)),(nw+sw)-(ne+se));d.x=-((nw+ne)-(sw+se));
+  float rd=max((nw+ne+sw+se)*.03125,.0078125);float rc=1./(min(abs(d.x),abs(d.y))+rd);d=clamp(d*rc,-8.,8.)*p;
+  vec3 a=.5*(texture(s10,vU-d*.1667).rgb+texture(s10,vU+d*.1667).rgb);vec3 b=a*.5+.25*(texture(s10,vU-d*.5).rgb+texture(s10,vU+d*.5).rgb);float lb=dot(b,vec3(.299,.587,.114));
+- vec3 c=(lb<lo||lb>hi)?a:b;c+=clamp((m.a-(nw+ne+sw+se)*.25)*.32,-.05,.05);
++ vec3 c=(lb<lo||lb>hi)?a:b;
++ // Sharpen only as far as the neighbours go, so no edge grows a halo.
++ vec3 e0=texture(s10,vU+vec2(p.x,0)).rgb,e1=texture(s10,vU-vec2(p.x,0)).rgb,e2=texture(s10,vU+vec2(0,p.y)).rgb,e3=texture(s10,vU-vec2(0,p.y)).rgb;
++ vec3 mn=min(m.rgb,min(min(e0,e1),min(e2,e3))),mx=max(m.rgb,max(max(e0,e1),max(e2,e3)));c=clamp(c+(c-(e0+e1+e2+e3)*.25)*.55,mn,mx);
+  O=vec4(c,1.);
+ }
+ "#
+diff --git a/src/shade_world.blood b/src/shade_world.blood
+index c564d57..041a563 100644
+--- a/src/shade_world.blood
++++ b/src/shade_world.blood
+@@ -108,7 +108,7 @@ void main(){
+     if(pave&&h11(own*171.)<.12){float t=own*40.,s=dot(c*dir*-1.,vec2(cos(t),sin(t)))-.34+(vn(p*3.1)-.5)*.16+(vn(p*11.)-.5)*.03;joint=max(joint,SAT((.0035-abs(s))/px+.5)*min(1.,.008/px)*.75);}
+    }
+    if(l==0)drift(0,uv,q,a,d);else{vec2 gx=dFdx(p)*.25,gy=dFdy(p)*.25;a=textureGrad(s0,vec3(uv,l==2?1:0),gx,gy);d=textureGrad(s1,vec3(uv,l==2?1:0),gx,gy);if(l==2)d.z=0.;}
+-   m.n=bend(N,T,B,(d.xy*2.-1.)*.8+tip);m.ao=d.w*(1.-.30*joint);m.alb=a.rgb*(l==1?vec3(.80,.765,.70):l==2?vec3(.83,.80,.745):vec3(.86,.85,.82));m.rough=a.a+(vM.w>0.?(vM.w-128.)/255.:0.)+(l==1?.14:l==2?.06:.02);
++   m.n=bend(N,T,B,(d.xy*2.-1.)*.8+tip);m.ao=d.w*(1.-.30*joint);m.alb=a.rgb*(l==1?vec3(.75,.675,.565):l==2?vec3(.78,.710,.605):vec3(.81,.755,.665));m.rough=a.a+(vM.w>0.?(vM.w-128.)/255.:0.)+(l==1?.14:l==2?.06:.02);
+    // Veins cut through the solid block, so they turn corners with it: a few long ones, each in a breath of grey, and their threads.
+    vec3 s=vec3(in3.x*.9+in3.y*.45,in3.y*.55-in3.z*.3,in3.z*.9+in3.x*.25);vec4 A=texture(s4,s*.050+.13),C=texture(s4,s*.085+A.rgb*vec3(.30,.34,.22)+.4);
+    float v1=abs(C.b-.5),v2=abs(C.a-.5+(A.b-.5)*.5),th=px*.06,gate=smoothstep(.34,.66,A.a);

@@ -1,0 +1,925 @@
+diff --git a/src/hero_sera.blood b/src/hero_sera.blood
+index 3e4b14a..0cc9fcf 100644
+--- a/src/hero_sera.blood
++++ b/src/hero_sera.blood
+@@ -13,10 +13,17 @@ const SP_PANEL: u32 = 7
+ const SP_PLATE: u32 = 8
+ const SP_LASH: u32 = 9
+ const SP_SLEEVE: u32 = 10
++const SP_LEATHER: u32 = 11
++const SP_BELT: u32 = 12
+ 
+ pub const GLSL_SERA: str = r#"
+-// Opening of the eye in the plane of the face: below zero inside. Same numbers as sr_almond.
+-float srEye(vec3 o){float x=(abs(o.x)-.0315)/.0202,y=o.y-1.5995-.0036*x,k=max(1.-x*x,0.);return max(y-.0094*pow(k,.62)*(1.+.10*x),-.0052*pow(k,.80)-y)+(abs(x)>1.?(abs(x)-1.)*.02:0.);}
++in vec3 vTg;
++// Features are written in the head's own measure: the modelled head before it was grown. Same numbers as SR_HC, SR_HS, sr_upper, sr_lower.
++vec3 srHead(vec3 o){return vec3(0.,1.530,-.010)+(o-vec3(0.,1.530,-.010))/1.10;}
++float srUp(float x){return .0030*x+.0098*pow(max(1.-x*x,0.),.60)*(1.+.10*x);}
++float srLo(float x){return .0030*x-.0056*pow(max(1.-x*x,0.),.75)*(1.+.22*x);}
++float srEye(vec3 h){float x=(abs(h.x)-.0325)/.0215,y=h.y-1.6000;return max(y-srUp(x),srLo(x)-y)+(abs(x)>1.?(abs(x)-1.)*.02:0.);}
++float srBlob(vec3 d,float r){return exp(-dot(d,d)/(r*r));}
+ float srCurl(vec2 p){vec2 c=floor(p),q=fract(p)-.5;if(mod(c.x+c.y,2.)>.5)q.x=-q.x;float r=length(q),a=atan(q.y,q.x)/6.2832;float d=abs(fract(r*5.-a)-.5)/5.;return r<.44?d:.1+abs(r-.47);}
+ // A running vine, one leaf scroll to each unit of x and the stem swinging to either side of y = 0. Distance to its thread.
+ float srVine(vec2 p){float c=floor(p.x),s=mod(c,2.)>.5?-1.:1.;vec2 q=vec2(fract(p.x)-.5,p.y*s);float d=abs(q.y-.34*cos(q.x*3.1416))*.72;
+@@ -24,167 +31,293 @@ float srVine(vec2 p){float c=floor(p.x),s=mod(c,2.)>.5?-1.:1.;vec2 q=vec2(fract(
+  // Two leaves where the scroll leaves the stem.
+  vec2 l=q-vec2(-.30,.36);l=vec2(l.x*.8+l.y*.6,l.y*.8-l.x*.6);d=min(d,(length(vec2(l.x*.45,l.y))-.050)+.045*smoothstep(.0,.16,abs(l.x)));
+  l=q-vec2(.34,-.30);l=vec2(l.x*.6-l.y*.8,l.y*.6+l.x*.8);d=min(d,(length(vec2(l.x*.45,l.y))-.045)+.045*smoothstep(.0,.15,abs(l.x)));return d;}
+-void srGem(inout Mat m,vec3 v,vec3 o){float f=max(dot(m.n,v),0.);m.alb=vec3(.005,.20,.13);m.rough=.07;m.metal=0.;m.emi=vec3(.02,.62,.42)*(.10+.55*pow(f,3.)+.15*sin(uTime*1.7+o.y*9.));}
+-void srSilk(inout Mat m,vec3 v,vec3 o,vec3 on,vec3 c){
+- float n=hbf(o*vec3(9.,3.,9.),on),f=1.-max(dot(m.n,v),0.);m.alb=c*(.75+.5*n)*mix(.55,1.,m.ao);m.alb+=vec3(.02,.12,.07)*f*f*.6;m.rough=.64-.1*n;m.sss=.5;
+-}
++// Jade: a bright heart seen through a dark glass rim.
++void srGem(inout Mat m,vec3 v,vec3 o){float f=max(dot(m.n,v),0.),n=hbf(o*34.,m.n);m.alb=mix(vec3(.003,.060,.045),vec3(.015,.330,.210),f*f*(.6+.6*n));m.rough=.08;m.metal=0.;m.emi=vec3(.010,.400,.250)*(.05+.42*pow(f,4.)*(.6+.8*n)+.08*sin(uTime*1.7+o.y*9.));}
++// Old gold: amber in the hollows, pale only where it is rubbed.
++void srGold(inout Mat m,vec3 o,vec3 on,float edge){float n=hbf(o*24.,on),f=hbf(o*vec3(60.,9.,60.),on);float w=clamp(n*.7+edge*.45-.10,0.,1.);m.alb=mix(vec3(.270,.105,.022),vec3(.830,.480,.165),w);m.alb*=mix(vec3(.30,.20,.16),vec3(1.),smoothstep(.15,.95,m.ao));m.metal=1.;m.rough=mix(.48,.25,w)+.06*f;m.emi=vec3(.070,.032,.006)*m.ao;hbBump(m,(f*.5+n*.5)*.0006);}
++// Silk: deep teal low down and in the folds, leaf green toward the face, a soft sheen along the turn of every fold. `fold` -1 in a hollow, 1 on a ridge.
++void srSilk(inout Mat m,vec3 v,vec3 o,vec3 on,float fold){
++ float n=hbf(o*vec3(7.,2.4,7.),on),hi=smoothstep(.15,1.42,o.y),f=1.-max(dot(m.n,v),0.);float l=clamp(.26+.26*hi+.36*fold+.42*(n-.5),0.,1.);
++ m.alb=mix(mix(vec3(.0025,.034,.034),vec3(.007,.130,.080),smoothstep(0.,.55,l)),vec3(.030,.270,.120),smoothstep(.50,1.,l));
++ m.alb*=mix(vec3(.30,.42,.50),vec3(1.),smoothstep(.15,.90,m.ao));m.alb+=vec3(.010,.095,.060)*f*f*f;m.rough=mix(.66,.50,l);m.sss=.4;
++ // Weave, for near eyes.
++ float wv=hbNear(.0004,.0012);if(wv>0.)m.alb*=1.+.12*wv*(sin(o.y*2600.)*sin((o.x+o.z)*2600.));
++}
++// Brown hide: mottled, dark in the grain and rubbed pale where `edge` is high.
++void srHide(inout Mat m,vec3 o,vec3 on,float edge){float a=hbf(o*9.,on),b=hbf(o*52.,on);m.alb=mix(vec3(.060,.023,.012),vec3(.290,.125,.056),clamp(a*.55+b*.35+edge*.55-.05,0.,1.));m.alb*=mix(.28,1.,smoothstep(.15,.9,m.ao));m.rough=.60-.16*a+.10*b;hbBump(m,b*.0009);m.sss=0.;}
++// Gold thread worked over whatever is there, standing a little proud, with a dark line where it lies on the cloth.
++void srThread(inout Mat m,vec3 o,vec3 on,float g){if(g<.01)return;vec3 b=m.alb,e=m.emi;float r=m.rough,a=m.ao;m.ao=1.;srGold(m,o,on,.75);m.ao=a;m.alb=mix(b,m.alb*mix(.55,1.,a),g);m.metal=g*.85;m.rough=mix(r,.38,g);m.emi=mix(e,m.emi,g);m.sss*=1.-g;hbBump(m,g*.0011);}
+ void skin_sera(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
+- vec4 k=vT;vec3 green=vec3(.010,.168,.098),deep=vec3(.006,.085,.058);
++ vec4 k=vT;vec3 deep=vec3(.004,.045,.038);
+  if(part==0){
+-  float n=hbf(o*30.,on);m.alb=vec3(.90,.640,.520)*(.98+.04*n);m.rough=.50;m.sss=1.;m.emi=vec3(.050,.026,.020);
+-  float ax=abs(o.x);
+-  if(o.y>1.48){
+-   // Blood near the skin: cheeks, nose, ears, and cooler about the eyes.
+-   float front=smoothstep(.02,.06,o.z);
+-   float ch=exp(-dot(vec2(ax-.041,(o.y-1.571)*1.2),vec2(ax-.041,(o.y-1.571)*1.2))*3200.);m.alb=mix(m.alb,vec3(.92,.42,.33),ch*.40*front);
+-   m.alb=mix(m.alb,vec3(.82,.36,.26),exp(-dot(vec3(o.x,o.y-1.563,o.z-.108),vec3(o.x,o.y-1.563,o.z-.108))*9000.)*.35);
+-   float e=srEye(o);
+-   // Shadow on the lids, a dark line along them, a wing at the corner.
+-   float lid=exp(-max(e,0.)*210.)*front*step(1.5985,o.y);m.alb=mix(m.alb,vec3(.46,.20,.15),lid*.55);
+-   float ln=(1.-smoothstep(.0009,.0021,abs(e-.0004)))*front;float up=smoothstep(1.597,1.603,o.y);m.alb=mix(m.alb,vec3(.018,.010,.010),ln*mix(.45,1.,up));
+-   vec2 wg=vec2(ax-.0505,o.y-1.6038);float wing=smoothstep(.0016,.0002,abs(wg.y-wg.x*.55))*smoothstep(.009,.004,abs(wg.x-.003))*front;m.alb=mix(m.alb,vec3(.018,.010,.010),wing);
+-   // Brows: a tapered arch broken into hairs.
+-   float bx=(ax-.0125)/.040,by=o.y-(1.6205+.0090*sin(clamp(bx,0.,1.)*2.2)-.0015*bx),bw=mix(.0046,.0016,clamp(bx,0.,1.))*smoothstep(-.05,.14,bx)*smoothstep(1.04,.9,bx);
+-   float br=smoothstep(bw+.0006,bw-.0008,abs(by))*front*step(0.,bw-.0002);br*=.82+.18*vn(vec2(ax*900.-o.y*700.,o.y*260.));m.alb=mix(m.alb,vec3(.026,.012,.008),br);
+-   // Lips, darker where they meet.
+-   float mx=ax/.0205,my=o.y-1.5372-.0016*mx*mx;float kk=max(1.-mx*mx,0.);float ul=(.0086-.0020*exp(-mx*mx*30.))*pow(kk,.9),ll=-.0102*pow(kk,.62);
+-   float lp=smoothstep(.0007,-.0007,max(my-ul,ll-my))*front*step(mx,1.);m.alb=mix(m.alb,my>0.?vec3(.60,.13,.13):vec3(.76,.22,.21),lp*.85);m.rough=mix(m.rough,.28,lp);
+-   m.alb=mix(m.alb,vec3(.14,.03,.03),(1.-smoothstep(.0004,.0016,abs(my+.0004*cos(mx*5.))))*smoothstep(1.08,.95,mx)*front*.85);
+-   // Nostrils.
+-   vec3 q=vec3(ax-.0046,o.y-1.5592,o.z-.093);m.alb=mix(m.alb,vec3(.20,.06,.05),smoothstep(.0042,.0020,length(q*vec3(1.,1.3,.7))));
++  vec3 h=srHead(o);float ax=abs(h.x),n=hbf(o*22.,on),front=smoothstep(.02,.055,h.z);vec3 q=vec3(ax,h.y,h.z);
++  m.alb=vec3(.745,.425,.285)*(.96+.08*n);m.rough=.52;m.sss=.35;
++  if(o.y>1.46){
++   // Painted light: warm and pale on the planes that face up and front, a cooler rose where the face turns away and under the jaw.
++   float side=smoothstep(.25,.95,abs(on.x)),low=smoothstep(.10,-.75,on.y);
++   m.alb=mix(m.alb,vec3(.600,.300,.215),side*.28);m.alb=mix(m.alb,vec3(.500,.225,.170),low*.45);
++   m.alb=mix(m.alb,vec3(.500,.225,.160),smoothstep(1.512,1.480,h.y)*.55);
++   m.alb=mix(m.alb,vec3(.830,.520,.350),(srBlob((q-vec3(0.,1.648,.080))*vec3(.7,1.,1.),.026)+srBlob((q-vec3(0.,1.588,.095))*vec3(2.2,.8,1.),.018)+1.5*srBlob((q-vec3(.032,1.5850,.076))*vec3(.75,1.1,1.),.014))*.45);
++   // Blood near the skin: cheeks, nose, ears, chin.
++   m.alb=mix(m.alb,vec3(.720,.235,.165),srBlob((q-vec3(.043,1.5705,.060))*vec3(.85,1.25,.7),.019)*.50*front);
++   m.alb=mix(m.alb,vec3(.700,.250,.170),srBlob(q-vec3(0.,1.567,.104),.0115)*.42+srBlob(q-vec3(0.,1.507,.078),.011)*.18+smoothstep(.062,.072,ax)*smoothstep(1.55,1.56,h.y)*smoothstep(1.63,1.61,h.y)*.40);
++   float e=srEye(h),x=(ax-.0325)/.0215,y=h.y-1.6000;
++   if(front>.0){
++    // Smoky lids: deepest at the lashes and the outer corner, a fold over them, and a soft ring of warmth below.
++    float over=smoothstep(-.001,.002,y-srUp(clamp(x,-1.,1.))+.0006);
++    m.alb=mix(m.alb,vec3(.300,.105,.080),exp(-max(e,0.)*165.)*over*(.42+.30*smoothstep(-.5,1.1,x))*front);
++    m.alb=mix(m.alb,vec3(.200,.062,.045),exp(-pow((e-.0054)/.0011,2.))*over*smoothstep(-1.1,-.3,x)*smoothstep(1.10,.75,x)*.75*front);
++    m.alb=mix(m.alb,vec3(.480,.170,.125),exp(-max(e,0.)*260.)*(1.-over)*.55*front);
++    // Liner: thick along the upper rim and out past the corner in a wing; a thread below.
++    float ln=smoothstep(.0021,.0012,e)*over*front;vec2 w=vec2(x-.86,(y-srUp(.90))/.0215-(x-.86)*.52);float wing=smoothstep(.060,.030,abs(w.y)+max(w.x-.05,0.)*.20)*smoothstep(-.10,0.,w.x)*smoothstep(.26,.18,w.x)*front;
++    m.alb=mix(m.alb,vec3(.012,.006,.006),max(ln,wing));m.alb=mix(m.alb,vec3(.070,.024,.020),smoothstep(.0012,.0005,abs(e-.0002))*(1.-over)*smoothstep(-.6,.6,x)*.8*front);
++    m.alb=mix(m.alb,vec3(.66,.27,.21),smoothstep(.0035,.0015,length(vec2(ax-.0116,y+.0030)))*.6);
++    // Brows: a firm arch that dives toward the nose, broken into hairs.
++    float bx=(ax-.0110)/.0430,cb=clamp(bx,0.,1.),by=h.y-(1.6185+.0120*sin(cb*2.05)+.0015*cb),bw=mix(.0042,.0014,cb*cb)*smoothstep(-.04,.10,bx)*smoothstep(1.03,.86,bx);
++    float hair=vn(vec2(ax*820.-h.y*820.,h.y*240.)),br=smoothstep(bw+.0009,bw-.0009,abs(by)+(hair-.5)*.0014)*step(.0003,bw)*front;m.alb=mix(m.alb,vec3(.040,.016,.010),br*(.80+.20*hair));
++    // Lips: a deeper bow above, a fuller one below with a wet light on it, dark where they meet.
++    float mx=ax/.0200,my=h.y-1.5386-.0010*mx*mx,kk=max(1.-mx*mx,0.),ul=(.0090-.0024*exp(-mx*mx*26.))*pow(kk,.95),ll=-.0114*pow(kk,.60);
++    float lp=smoothstep(.0009,-.0006,max(my-ul,ll-my))*step(mx,1.)*front;vec3 lc=my>0.?vec3(.430,.095,.090):mix(vec3(.590,.150,.135),vec3(.740,.270,.235),srBlob(vec3((ax-.004)*1.,h.y-1.5345,0.),.0042));
++    m.alb=mix(m.alb,lc,lp*.88);m.rough=mix(m.rough,.30,lp);
++    m.alb=mix(m.alb,vec3(.085,.016,.016),smoothstep(.0013,.0004,abs(my+.0005*cos(mx*5.)))*smoothstep(1.10,.90,mx)*front*.9);
++    m.alb=mix(m.alb,vec3(.480,.200,.145),srBlob((q-vec3(0.,1.5250,.080))*vec3(.6,1.5,1.),.0070)*.50);
++    vec3 nq=vec3(ax-.0046,h.y-1.5608,h.z-.0955);m.alb=mix(m.alb,vec3(.130,.035,.028),smoothstep(.0031,.0014,length(nq*vec3(.9,1.3,.5))));
++    m.alb=mix(m.alb,vec3(.480,.190,.135),srBlob((q-vec3(.0120,1.5640,.088))*vec3(1.6,1.,.7),.0050)*.45);
++    // A few pale freckles for near eyes.
++    float fk=smoothstep(.80,.93,vn(o.xy*330.))*srBlob((q-vec3(.026,1.575,.075))*vec3(.6,1.2,.6),.020)*hbNear(.0006,.0016);m.alb=mix(m.alb,vec3(.460,.190,.110),fk*.40);
++   }
+    // Roots: the brow darkens in strands into the hair.
+-   vec3 hd=normalize((o-vec3(0.,1.636,-.013))/vec3(.0745,.0885,.0935));float hc=hd.z/max(length(hd.xz),1e-3),hy=hc>0.?mix(-.10,.42,smoothstep(.15,.95,hc)):mix(-.10,-.66,smoothstep(0.,.8,-hc));
+-   float rt=smoothstep(-.15,.05,hd.y-hy+.035*(vn(vec2(atan(hd.x,hd.z)*34.,hd.y*3.))-.5));m.alb=mix(m.alb,vec3(.085,.040,.026),rt*rt*.95);m.emi*=1.-rt;
++   vec3 hd=normalize((h-vec3(0.,1.636,-.013))/vec3(.0745,.0885,.0935));float hc=hd.z/max(length(hd.xz),1e-3),hy=hc>0.?mix(-.10,.42,smoothstep(.15,.95,hc)):mix(-.10,-.66,smoothstep(0.,.8,-hc));
++   float rt=smoothstep(-.10,.10,hd.y-hy+.10*(vn(vec2(atan(hd.x,hd.z)*46.,hd.y*2.))-.5));m.alb=mix(m.alb,vec3(.048,.020,.012),rt*.95);
+    // A gold mark between the brows.
+-   vec2 gm=vec2(o.x,o.y-1.639);float g=min(abs(abs(gm.x)*1.7+abs(gm.y)-.0085)-.0009,length(gm)-.0022);g=min(g,max(abs(gm.x)-.0008,abs(gm.y-.014)-.004));if(front>.5){float a=1.-hbStep(g);if(a>.01){vec3 b=m.alb;hbGold(m,o,on,1.);m.alb=mix(b,m.alb,a);m.metal=a;m.emi*=a;m.rough=mix(.46,.3,a);}}
++   vec2 gm=vec2(h.x,h.y-1.6400);float g=min(abs(abs(gm.x)*1.7+abs(gm.y)-.0075)-.0008,length(gm)-.0020);g=min(g,max(abs(gm.x)-.0007,abs(gm.y-.0125)-.0035));if(front>.5){float a=1.-hbStep(g);if(a>.01){vec3 b=m.alb;hbGold(m,o,on,1.);m.alb=mix(b,m.alb,a);m.metal=a;m.emi*=a*.6;m.rough=mix(.46,.3,a);}}
+   }else{
+-   // Nails, and warmth at the finger ends.
+-   m.alb=mix(m.alb,vec3(.80,.36,.27),k.b*.35);
++   // Nails, warm knuckles and finger ends, a cooler inner arm.
++   m.alb=mix(m.alb,vec3(.690,.250,.175),k.b*.40);m.alb=mix(m.alb,vec3(.560,.270,.185),smoothstep(.2,-.8,on.y)*.35);
+   }
+-  m.alb*=mix(vec3(.72,.50,.46),vec3(1.),smoothstep(.1,.8,m.ao));m.ao=mix(1.,m.ao,.5);
++  m.alb*=mix(vec3(.60,.36,.31),vec3(1.),smoothstep(.02,.45,m.ao));m.ao=mix(1.,m.ao,.35);
+  }else if(part==1){
+-  vec3 c=vec3(sign(o.x)*.0315,1.6005,.0685);vec2 d=(o-c).xy/.0195;d.x-=sign(o.x)*-.03;float r,a=atan(d.y,d.x);
+-  m.alb=vec3(.80,.77,.74)*mix(.55,1.,smoothstep(.35,-.3,d.y))*mix(.7,1.,smoothstep(.95,.55,abs(d.x)));m.rough=.10;
+-  d.y-=.05;r=length(d);float ir=smoothstep(.50,.46,r);float f=.6+.4*vn(vec2(a*7.,r*3.))+.3*sin(a*24.);
+-  vec3 ic=mix(vec3(.012,.20,.13),vec3(.10,.75,.45),smoothstep(.45,.10,r)*f*smoothstep(.35,-.35,d.y));ic*=1.-.85*smoothstep(.34,.45,r);
+-  m.alb=mix(m.alb,ic,ir);m.emi=ic*ir*.35;m.alb=mix(m.alb,vec3(.003),smoothstep(.20,.17,r));m.emi*=1.-smoothstep(.20,.17,r);
+-  m.emi+=vec3(2.6)*smoothstep(.095,.06,length(d-vec2(-.15,.19)))+vec3(.8)*smoothstep(.06,.03,length(d-vec2(.17,-.17)));
+-  m.n=normalize(mix(m.n,v,.25));
++  // The eye: a white that is never white, a deep iris that gathers light at its foot, and the lid's shadow over both.
++  vec3 h=srHead(o);float sx=sign(h.x);vec2 d=vec2((h.x*sx-.0325)*sx,h.y-1.6000);float x=(abs(h.x)-.0325)/.0215,lid=d.y-srUp(clamp(x,-1.,1.));
++  m.alb=mix(vec3(.66,.60,.56),vec3(.50,.27,.23),smoothstep(.62,1.05,abs(x)));m.rough=.10;
++  vec2 i=d-vec2(-sx*.0012,.0014);float r=length(i)/.0104,a=atan(i.y,i.x);
++  float fib=vn(vec2(a*9.+20.,r*2.5))*.6+.4*(.5+.5*sin(a*31.+4.*vn(vec2(a*4.,1.))));
++  vec3 ic=mix(vec3(.006,.090,.060),vec3(.060,.520,.300),smoothstep(.95,.45,r)*(.35+.65*fib));ic=mix(ic,vec3(.300,.620,.220),smoothstep(.62,.36,r)*.55*fib);
++  ic*=mix(.45,1.7,smoothstep(.55,-.75,i.y/.0104));ic*=1.-.90*smoothstep(.78,1.,r);
++  float ir=smoothstep(1.05,.96,r);m.alb=mix(m.alb,ic,ir);m.alb=mix(m.alb,vec3(.002),smoothstep(.43,.37,r));m.emi=ic*ir*.22*smoothstep(.37,.43,r);
++  float sh=smoothstep(-.0052,.0002,lid);m.alb*=mix(1.,.22,sh);m.emi*=1.-sh;
++  m.emi+=vec3(2.4)*smoothstep(.0021,.0014,length((i-vec2(-.0036,.0040))*vec2(1.,.85)))+vec3(.55)*smoothstep(.0013,.0006,length(i-vec2(.0038,-.0042)));
++  m.n=normalize(mix(m.n,v,.35));
+  }else if(part==2){
+-  // Hair: u runs across a lock and v along it.
+-  float s=mix(.5,vn(vec2(k.x*30.+k.b*90.,k.y*3.))*.6+vn(vec2(k.x*74.+k.b*40.,k.y*4.))*.4,hbNear(.0012,.0042));vec3 c=mix(vec3(.030,.015,.011),vec3(.135,.066,.040),s*s*1.3);
+-  float tip=k.b>.5?smoothstep(.45,1.,k.y):0.;c=mix(c,mix(vec3(.004,.10,.09),vec3(.02,.42,.34),s),tip);
+-  m.alb=c*mix(.35,1.,m.ao);m.rough=.34+.25*(1.-s);hbBump(m,s*.0012);m.sss=.3;
+-  float f=max(dot(m.n,v),0.);m.emi=vec3(.20,.10,.05)*.28*pow(1.-abs(f-.72),9.)*s*m.ao;
++  // Hair: u runs round a lock and v along it. Broad clumps, then strands, then two soft bands of light that lie across them all.
++  float near=hbNear(.0010,.0040),cl=vn(vec2(k.x*9.+k.b*90.,k.y*1.6)),st=mix(.5,vn(vec2(k.x*46.+k.b*40.,k.y*3.)),near);float s=cl*.55+st*.45;
++  vec3 c=mix(vec3(.014,.0056,.0036),vec3(.090,.037,.021),smoothstep(.15,.95,s));
++  float tip=k.b>.5?smoothstep(.40,.95,k.y+.10*(s-.5)):0.;c=mix(c,mix(vec3(.003,.050,.046),vec3(.012,.260,.210),s),tip);
++  vec3 T=normalize(vTg-m.n*dot(vTg,m.n)+1e-5);
++  vec3 L=normalize(uKey+v*.8+vec3(0.,.55,0.));vec3 H=normalize(L+v);float sft=(s-.5)*.34;
++  float t1=dot(normalize(T+m.n*(sft+.10)),H),t2=dot(normalize(T+m.n*(sft-.16)),H),b1=pow(max(1.-t1*t1,0.),60.),b2=pow(max(1.-t2*t2,0.),16.);
++  float open=smoothstep(.35,.95,m.ao);m.alb=c*mix(.25,1.,smoothstep(.25,1.,m.ao))*mix(.75,1.12,smoothstep(1.45,1.80,o.y));m.rough=.62;hbBump(m,(cl*.0016+st*.0007));
++  m.emi=(vec3(.50,.30,.18)*b1*.60+mix(vec3(.24,.095,.042),vec3(.02,.26,.20),tip)*b2*.60)*open*(.45+.55*s);
+  }else if(part==3){
+-  // Bodice: silk front between side panels of worked leather, piped in gold.
+-  float ax=abs(o.x);srSilk(m,v,o,on,green);
+-  float sm=.062+.050*smoothstep(1.13,1.27,o.y)-.02*smoothstep(1.13,1.0,o.y)+.03*smoothstep(1.27,1.36,o.y);float side=ax-sm;
+-  if(o.y<1.265&&o.y>.99&&ax<.19){
+-   float t=hbStep(side);if(o.y>1.245-.5*max(ax-.11,0.))t*=1.;float n=hbf(o*60.,on);vec3 le=vec3(.105,.050,.028)*(.7+.7*n);m.alb=mix(m.alb,le,t);m.rough=mix(m.rough,.40,t);
+-   float st=hbLine(fract((o.y+ax*.55)*16.)-.5,.03)*t*hbNear(.002,.005);m.alb*=1.-.55*st;hbBump(m,-st*.0015);
++  // Bodice: taut silk, darker in the folds where it pulls; over the heart a yoke of night-green lace behind the gold halter.
++  float ax=abs(o.x),an=abs(atan(o.x,o.z+.004));
++  if(ax>.165||o.y>1.345&&ax>.10){
++   // Sleeve: rings of soft folds bunch at the elbow and the shoulder.
++   float al=(ax-.152)*.7071-(o.y-1.368)*.7071,w=sin(al*120.+5.*hb3(o*9.,on))*(.35+.65*smoothstep(.10,.20,al)+.4*smoothstep(.05,.0,al));srSilk(m,v,o,on,w*.55+.1);hbBump(m,w*.0022);
++   srThread(m,o,on,max(hbLine(al-.168,.0024),max(hbLine(al-.180,.0010),hbLine(srVine(vec2(atan(o.z+.012,o.y+ax-1.52)*2.4,(al-.140)*34.)),.06)*hbNear(.0022,.006))));
++  }else{
++   float fo=sin(an*9.+o.y*26.+4.*hb3(o*7.,on))*.5*smoothstep(.34,.60,an)+.25;srSilk(m,v,o,on,fo*.7);hbBump(m,fo*.0015);
++   float b=an,nl=1.294+.034*smoothstep(0.,.42,b)-.006*smoothstep(.5,1.1,b),halter=mix(.60,.20,clamp((o.y-1.322)/.068,0.,1.));
++   if(o.y>nl&&o.z>0.&&b<halter+.02){
++    vec2 q=vec2(o.x,o.y)*95.;q=vec2(q.x+q.y,q.x-q.y)*.5;vec2 c=abs(fract(q)-.5);float net=smoothstep(.06,.0,abs(max(c.x,c.y)-.42)),nr=hbNear(.0012,.004);
++    m.alb=mix(vec3(.006,.026,.024),vec3(.020,.085,.066),net*nr+.25*(1.-nr));m.rough=.62;m.alb*=mix(.35,1.,smoothstep(.0,.020,o.y-nl));hbBump(m,net*.0009*nr);m.alb*=mix(.5,1.,smoothstep(0.,.05,halter-b));
++   }else if(o.z>0.&&o.y<nl){
++    // Embroidery climbing the middle from the belt to the heart.
++    float g=hbLine(srVine(vec2(o.y*17.,(ax-.022)*17.)),.05)*step(ax,.042)*step(.0045,ax)*smoothstep(1.262,1.250,o.y)*hbNear(.0018,.005);
++    g=max(g,hbLine(nl-o.y-.011,.0010));srThread(m,o,on,g*.9);
++    m.alb*=mix(.55,1.,smoothstep(0.,.010,nl-o.y))*mix(.72,1.,smoothstep(.0,.030,ax));
++   }
++   // Back: a seam and a gold cord laced down it.
++   if(o.z<0.&&o.y<1.30&&o.y>1.02){float lc=abs(abs(fract(o.y*19.)-.5)*.060-ax);srThread(m,o,on,max(hbLine(lc,.0017),0.)*step(ax,.030));m.alb*=1.-.6*hbLine(o.x,.0018);}
+   }
+-  float fine=hbNear(.0018,.0046);float pipe=hbLine(side,.0034)*step(o.y,1.265)*step(ax,.19);pipe=max(pipe,hbLine(o.y-1.265+.35*max(.085-ax,0.)*0.-.02*cos(ax*22.)+.02,.0032));
+-  float vy=o.y-1.285-ax*.95;pipe=max(pipe,hbLine(vy,.0034)*step(o.y,1.42)*step(0.,o.z));pipe=max(pipe,hbLine(vy-.014,.0015)*step(o.y,1.42)*step(0.,o.z));
+-  // Arms: two bands of thread above the elbow.
+-  if(ax>.19){float al=(ax-.152)*.7071-(o.y-1.368)*.7071;pipe=max(hbLine(al-.175,.0026),hbLine(al-.188,.0012));}
+-  // Scrolls in the deep V.
+-  else if(vy>.018&&o.z>0.&&o.y<1.40)pipe=max(pipe,hbLine(srVine(vec2((o.y-ax*.95)*20.,(ax-.030)*20.)),.05)*step(ax,.055)*.9*fine);
+-  else if(side<-.012&&o.y<1.24&&o.z>0.)pipe=max(pipe,hbLine(srVine(vec2(o.y*13.,o.x*13.)),.05)*.85*step(ax,.040)*fine);
+-  if(pipe>.01){vec3 b=m.alb;float r=m.rough;vec3 e=m.emi;hbGold(m,o,on,.7);m.alb=mix(b,m.alb,pipe);m.metal=pipe;m.rough=mix(r,m.rough,pipe);m.emi=mix(e,m.emi,pipe);hbBump(m,pipe*.0012);}
+  }else if(part==4){
+-  // Leggings above, boots below.
+-  float ax=abs(o.x);vec3 lc=vec3(ax-.088,o.y,o.z);float n=hbf(o*40.,on);
+-  float boot=1.-hbStep(o.y-.415);m.alb=mix(vec3(.030,.016,.012)*(.8+.5*n),deep*(.8+.6*n),boot);m.rough=mix(.74,.46,boot);
+-  float wr=sin(o.y*150.+hb3(o*18.,on)*7.)*smoothstep(.14,.10,abs(o.y-.12))*.5+sin(o.y*170.+5.*hb3(o*14.,on))*smoothstep(.06,.02,abs(o.y-.50))*.4;hbBump(m,wr*.0016);
+-  float g=hbLine(lc.x*.9+.0,.0022)*step(o.z,0.)*step(.52,o.y)*.0;g=max(g,hbLine(abs(lc.x)-.016-.02*smoothstep(.1,.4,o.y),.0018)*boot*step(0.,o.z)*step(.14,o.y));
+-  g=max(g,hbStep(o.z-.088-.3*max(o.y-.045,0.))*boot);g=max(g,1.-hbStep(o.y-.012));g=max(g,hbStep(-.062-o.z)*step(o.y,.07));
+-  if(g>.01){vec3 b=m.alb;float r=m.rough;hbGold(m,o,on,.4);m.alb=mix(b,m.alb,g);m.metal=g;m.rough=mix(r,m.rough,g);m.emi*=g;}
+-  m.alb*=mix(.35,1.,m.ao);
+- }else if(part==5){hbGold(m,o,on,k.b);hbBump(m,hbf(o*70.,on)*.0006);}
++  // Leggings: close dark hide, stitched down the thigh. Boots: green leather with a dark sole, a welt, and gold at toe and heel.
++  float ax=abs(o.x),lx=ax-.088,n=hbf(o*34.,on);float top=.405+.065*pow(max(normalize(vec2(lx,o.z)+1e-5).y,0.),3.);
++  float boot=1.-hbStep(o.y-.415),kn=hbNear(.0015,.005);
++  if(boot<.5){
++   float wr=sin(o.y*170.+5.*hb3(o*12.,on))*smoothstep(.075,.0,abs(o.y-.505))*.9+sin(o.y*90.+lx*40.+4.*hb3(o*9.,on))*smoothstep(.10,.0,abs(o.y-.86))*.5;
++   m.alb=mix(vec3(.014,.0075,.0070),vec3(.070,.036,.028),clamp(n*.5+.25*wr+.25*max(on.z,0.)+.10,0.,1.));m.rough=.50+.15*n;hbBump(m,wr*.0018+n*.0004);
++   float se=abs(lx-.030+.02*smoothstep(.5,.85,o.y))*step(0.,o.z);m.alb*=1.-.65*hbLine(se,.0012);float st=step(.45,fract(o.y*120.))*hbLine(se-.0042,.0009)*kn;m.alb=mix(m.alb,vec3(.30,.16,.06),st*.8);
++   m.alb*=mix(.35,1.,smoothstep(.415,.470,o.y-.05*max(o.z,0.)*0.));
++  }else{
++   float wr=sin(o.y*140.+hb3(o*16.,on)*7.)*smoothstep(.055,.0,abs(o.y-.105));float ed=k.r,w=clamp(n*.45+ed*.8+.22*wr+.25*smoothstep(.1,.4,o.y),0.,1.);
++   m.alb=mix(vec3(.0025,.028,.026),vec3(.014,.130,.082),w);m.alb=mix(m.alb,vec3(.060,.240,.140),ed*ed*.6);m.rough=.40+.18*n;hbBump(m,wr*.0020+n*.0004);
++   float g=hbLine(abs(lx)-.015-.020*smoothstep(.1,.4,o.y),.0017)*step(0.,o.z)*step(.15,o.y);g=max(g,hbLine(abs(lx)-.0075*sin(o.y*62.)*smoothstep(.40,.34,o.y),.0011)*step(0.,o.z)*step(.16,o.y)*kn);
++   float cap=hbStep(o.z-.082-.45*max(o.y-.040,0.)+lx*lx*9.),heel=hbStep(-.050-o.z)*step(o.y,.060);srThread(m,o,on,g);float mt=max(cap,heel);
++   if(mt>.01){vec3 b=m.alb;float r=m.rough,t=m.metal;srGold(m,o,on,.35+k.r);m.alb=mix(b,m.alb,mt);m.rough=mix(r,m.rough,mt);m.metal=mix(t,1.,mt);}
++   m.alb*=1.-.7*hbLine(o.z-.079-.45*max(o.y-.040,0.)+lx*lx*9.,.0014);
++   float sole=1.-hbStep(o.y-.0130);if(sole>.01){m.alb=mix(m.alb,vec3(.022,.011,.007),sole);m.metal*=1.-sole;m.rough=mix(m.rough,.8,sole);m.emi*=1.-sole;}srThread(m,o,on,hbLine(o.y-.0155,.0016)*.9);
++  }
++  m.alb*=mix(.30,1.,smoothstep(.1,.9,m.ao))*mix(.72,1.08,smoothstep(.0,.9,o.y));
++ }else if(part==5){srGold(m,o,on,k.b*.8);}
+  else if(part==6){srGem(m,v,o);}
+  else if(part==7||part==10){
+-  // Hanging panels: border lines follow the edge, scrolls gather toward the hem.
+-  vec2 u=k.xy;bool rib=part==10&&k.b>.7;float L=part==7?.70:rib?.62:.17,W=part==7?mix(.16,.34,k.b):rib?.125:.35;bool lining=m.ao<.62;vec2 q=vec2((abs(u.x-.5)),u.y);float ex=(.5-q.x)*W,ey=(1.-u.y)*L;
++  // Hanging panels: a broad woven border of gold on deep green follows the edge, scrolls gather toward the hem.
++  vec2 u=k.xy;bool rib=part==10&&k.b>.7;float L=part==7?.70:rib?.62:.17,W=part==7?mix(.16,.34,k.b):rib?.125:.35;bool lining=m.ao<.62;float ex=(.5-abs(u.x-.5))*W,ey=(1.-u.y)*L,cx=(u.x-.5)*W;
+   if(part==10&&!rib)ex=9.;
+-  float e=min(ex,ey);vec3 c=mix(green,vec3(.020,.250,.155),smoothstep(.2,1.,u.y)*.7);srSilk(m,v,o,on,c);if(lining){m.alb=mix(m.alb,deep,.6);}
+-  float fold=part==7?sin(u.x*W*95.+hb3(o*5.,on)*3.)*smoothstep(.02,.5,u.y):sin(u.x*36.)*.4;hbBump(m,fold*.0022);
+-  float g=max(hbLine(e-.021,.0022),1.-hbStep(e-.011));
++  float e=min(ex,ey),ph=u.x*W*(part==7?52.:70.)+2.5*hb3(o*3.,on);float fold=(sin(ph)+.45*sin(ph*2.3+1.))*.69*smoothstep(.0,.35,u.y);if(rib)fold=sin(u.y*17.+u.x*3.)*.5;
++  if(part==10&&!rib)fold=sin(u.x*62.+2.*hb3(o*6.,on))*.8;
++  m.ao=max(m.ao,.72);srSilk(m,v,o,on,fold*.75+(lining?-.55:.05));hbBump(m,fold*.0026);if(lining)m.alb*=vec3(.60,.72,.80);
++  // Shade gathers under the belt.
++  if(part==7)m.alb*=mix(.35,1.,smoothstep(0.,.14,u.y));else if(rib)m.alb*=mix(.45,1.,smoothstep(0.,.12,u.y));
++  float fine=hbNear(.0022,.0060),band=part==10&&!rib?.0:1.-hbStep(e-.0235);m.alb=mix(m.alb,deep*(.8+.5*fold),band*.75);
++  float g=hbLine(e-.0235,.0017);
+   if(part==7){
+-   // A vine along the hem that climbs the sides and thins out, and one crest above it; the rest is left plain.
+-   float cx=(u.x-.5)*W,sd=ex,up=smoothstep(.34,.20,ey),fine=hbNear(.0024,.0062);
+-   m.alb=mix(m.alb,vec3(.030,.230,.110),smoothstep(.118,.110,ey)*.45);
+-   if(ey<.110&&e>.030)g=max(g,hbLine(srVine(vec2(cx*10.,(ey-.072)*10.)),.050)*fine);
+-   
+-   vec2 c=vec2(abs(cx),ey-.175);float dm=c.x+abs(c.y)*.55;
+-   if(sd>.040){g=max(g,hbLine(dm-.030,.0022)*step(ey,.25));g=max(g,1.-hbStep(dm-.013));}
+-   g=max(g,hbLine(ey-.117,.0016)*step(.027,sd));
++   float bd=srVine(vec2((ex<ey?u.y*L:cx+L)*26.,(e-.0145)*40.));g=max(g,hbLine(bd,.075)*fine*step(e,.0235)*.9);
++   float hem=smoothstep(.128,.120,ey);m.alb=mix(m.alb,vec3(.016,.190,.110),hem*(1.-band)*.5);
++   if(ey<.118&&e>.027)g=max(g,hbLine(srVine(vec2(cx*9.5,(ey-.072)*10.)),.050)*fine);
++   vec2 c=vec2(abs(cx),ey-.185);float dm=c.x+abs(c.y)*.55;
++   if(ex>.040){float lz=1.-hbStep(dm-.0125);g=max(g,hbLine(dm-.030,.0020)*step(ey,.26));g=max(g,hbLine(dm-.022,.0009)*fine*step(ey,.26));m.alb=mix(m.alb,vec3(.020,.420,.280),lz);m.rough=mix(m.rough,.15,lz);m.emi+=vec3(.004,.10,.065)*lz;g=max(g,hbLine(dm-.0135,.0014));
++    // Two long stems climb from the crest.
++    g=max(g,hbLine(abs(cx)-.012-.016*sin((ey-.24)*13.),.0013)*smoothstep(.235,.245,ey)*smoothstep(.50,.44,ey)*fine);}
++   g=max(g,hbLine(ey-.124,.0015)*step(.0235,ex));
+   }else if(rib){
+-   // A ladder of lozenges up from the point, as on a stole.
+-   vec2 c=vec2((u.x-.5)*W,mod(ey-.05,.085)-.0425);float dm=abs(c.x)*1.1+abs(c.y)*.75,on_=step(ey,.305)*step(.05,ey);
+-   g=max(g,hbLine(dm-.024,.0016)*on_);g=max(g,(1.-hbStep(dm-.010))*on_);g=max(g,hbLine(ey-.32,.0016)*step(.021,ex));
+-  }else g=max(g,hbLine(ey-.040,.0014));
+-  g*=lining?.35:1.;
+-  if(g>.01){vec3 b=m.alb;float r=m.rough;vec3 x=m.emi;hbGold(m,o,on,.6);m.alb=mix(b,m.alb,g);m.metal=g;m.rough=mix(r,m.rough,g);m.emi=mix(x,m.emi,g);hbBump(m,g*.0011);}
++   vec2 c=vec2(cx,mod(ey-.05,.085)-.0425);float dm=abs(c.x)*1.1+abs(c.y)*.75,on_=step(ey,.39)*step(.05,ey);float lz=(1.-hbStep(dm-.0095))*on_;m.alb=mix(m.alb,vec3(.020,.420,.280),lz);m.emi+=vec3(.004,.10,.065)*lz;
++   g=max(g,max(hbLine(dm-.024,.0015),hbLine(dm-.0105,.0010))*on_);g=max(g,hbLine(ey-.40,.0016)*step(.021,ex));
++   g=max(g,hbLine(srVine(vec2(ey*26.,(ex-.0125)*46.)),.08)*fine*step(ex,.0225)*.9);
++  }else{g=max(hbLine(ey-.040,.0014),hbLine(ey-.030,.0009));g=max(g,hbLine(srVine(vec2(u.x*14.,(ey-.018)*52.)),.08)*fine*step(ey,.030));}
++  srThread(m,o,on,g*(lining?.30:1.));
+  }else if(part==8){
+-  // Plates: gold leaf over green enamel, in scrolls.
+-  vec2 u=k.xy;bool col=k.b>.5;float s=col?srVine(vec2(u.x*12.,(u.y-.5)*1.5)):srVine(vec2((u.x-.5)*3.+.5,(u.y-.52)*1.7));float ed=.5-abs(u.y-.5)-(col?.12:.10);if(!col)ed=min(ed,.44-abs(u.x-.5));float en=smoothstep(.040,.066,s)*hbStep(ed);hbGold(m,o,on,.6);hbBump(m,(1.-en)*.0016);
+-  m.alb=mix(m.alb,vec3(.004,.17,.10)*(.7+.6*hbf(o*30.,on)),en);m.metal=mix(1.,.15,en);m.rough=mix(m.rough,.16,en);m.emi*=1.-en;
++  // Plates: gold worked in relief round panels of green enamel that darken toward their rims.
++  vec2 u=k.xy;bool col=k.b>.5;float s=col?srVine(vec2(u.x*12.,(u.y-.5)*1.5)):srVine(vec2((u.x-.5)*3.+.5,(u.y-.52)*1.7));float ed=.5-abs(u.y-.5)-(col?.12:.10);if(!col)ed=min(ed,.44-abs(u.x-.5));
++  float in_=min(s-.050,ed*.8),en=hbStep(in_),n=hbf(o*26.,on);m.ao=max(m.ao,.6);srGold(m,o,on,.35+.35*smoothstep(.05,.0,abs(in_)));
++  vec3 gl=mix(vec3(.002,.032,.030),vec3(.010,.190,.110),smoothstep(.0,.16,in_)*(.55+.7*n));m.alb=mix(m.alb,gl,en);m.metal=mix(1.,.05,en);m.rough=mix(m.rough,.20+.12*n,en);m.emi*=1.-en;
++  m.alb*=1.-.55*smoothstep(.030,.0,abs(in_+.012))*(1.-en);hbBump(m,smoothstep(.02,-.05,in_)*.0022);
++ }else if(part==11){
++  // Corset, straps, bracers: edges rubbed pale, a row of stitches inside them, tooled scrolls.
++  vec2 u=k.xy;float eu=.5-abs(u.x-.5),ev=.5-abs(u.y-.5);bool st=k.b>.7,br=k.b>.4&&!st;float e=st?ev*.017:br?ev*.10:min(eu*.22,ev*.20);
++  srHide(m,o,on,smoothstep(.014,.003,e)*.75+k.r*0.);if(st)m.alb*=vec3(1.5,1.35,1.2);
++  float near=hbNear(.0011,.0038);
++  if(!st){float al=eu*.22<ev*.20&&!br?u.y*.20:u.x*.22;float sl=hbLine(e-.0125,.0011)*step(.38,fract(al*(br?190.:150.)))*near;m.alb=mix(m.alb,vec3(.42,.24,.10),sl*.85);hbBump(m,sl*.0009-hbLine(e-.0125,.0020)*.0006);
++   float tl=br?srVine(vec2(u.x*6.,(u.y-.5)*2.2)):srVine(vec2(u.y*2.6+.3,(u.x-.24)*5.4));float tg=hbLine(tl,.050)*hbNear(.0016,.005)*step(.017,e)*(br?1.:step(u.x,.42));m.alb*=1.-.62*tg;hbBump(m,-tg*.0012);
++   if(!br)m.alb*=mix(.55,1.,smoothstep(.0,.25,eu));}
++ }else if(part==12){
++  // Belt: cast in links with a worked face, each link bevelled and dark where it meets the next.
++  vec2 u=k.xy;float N=k.b>.5?14.:18.,x=abs(fract(u.x*N)-.5),y=abs(u.y-.5);float a=(.5-x)/N*.85,b=(.5-y)*.045;float e=min(a,b),hi=smoothstep(.0,.0045,e);
++  float s=srVine(vec2(u.x*N+.5,(u.y-.5)*1.15)),sc=smoothstep(.085,.045,s)*step(.0055,b);m.ao=1.;srGold(m,o,on,.35+.6*sc+.35*smoothstep(.0055,.0035,e)*hi);
++  float pit=(1.-sc)*smoothstep(.0045,.0065,b)*hbNear(.0022,.007);m.alb*=mix(vec3(1.),vec3(.34,.27,.24),pit*.85);m.alb*=mix(.16,1.,smoothstep(.0,.0018,a));m.rough=mix(m.rough,.62,pit);hbBump(m,hi*.0022+sc*.0016);
+  }else if(part==9){m.alb=vec3(.012,.007,.007);m.rough=.5;}
+ }
+ "#
+ 
++/// The head is modelled a little small and grown about this place, so its features keep simple numbers; the shader undoes it.
++const SR_HC: V3 = V3 { x: 0.0, y: 1.530, z: -0.010 }
++const SR_HS: f32 = 1.10
++fn sr_grow(mut m: Mesh, from: u64) {
++    let k = from
++    while k < m.v.len() {
++        let p = v3(f32.from_bits(m.v[k]), f32.from_bits(m.v[k + 1]), f32.from_bits(m.v[k + 2]))
++        let q = SR_HC.mad(p.sub(SR_HC), mix(1.0, SR_HS, smooth(1.440, 1.505, p.y)))
++        m.v[k] = q.x.to_bits()
++        m.v[k + 1] = q.y.to_bits()
++        m.v[k + 2] = q.z.to_bits()
++        k += 8
++    }
++}
++const SR_EYE: V3 = V3 { x: 0.0325, y: 1.6000, z: 0.0640 }
++const SR_BALL: f32 = 0.0235
++/// The opening of the eye: where the lids meet the ball at `x`, -1 in the inner corner and 1 in the outer.
++fn sr_upper(x: f32) -> f32 { 0.0030 * x + 0.0098 * std.f32.pow(fmax(1.0 - x * x, 0.0), 0.60) * (1.0 + 0.10 * x) }
++fn sr_lower(x: f32) -> f32 { 0.0030 * x - 0.0056 * std.f32.pow(fmax(1.0 - x * x, 0.0), 0.75) * (1.0 + 0.22 * x) }
+ fn sr_almond(p: V3) -> f32 {
+-    let x = (absf(p.x) - 0.0315) / 0.0202
+-    let y = p.y - 1.5995 - 0.0036 * x
+-    let k = fmax(1.0 - x * x, 0.0)
+-    fmax(y - 0.0094 * std.f32.pow(k, 0.62) * (1.0 + 0.10 * x), -0.0052 * std.f32.pow(k, 0.80) - y) + (if absf(x) > 1.0 { (absf(x) - 1.0) * 0.02 } else { 0.0 })
++    let x = (absf(p.x) - SR_EYE.x) / 0.0215
++    let y = p.y - SR_EYE.y
++    fmax(y - sr_upper(x), sr_lower(x) - y) + (if absf(x) > 1.0 { (absf(x) - 1.0) * 0.02 } else { 0.0 })
+ }
+ /// Head and throat without hair. Everything is mirrored through |x|.
+ fn sr_face(q: V3) -> f32 {
+     let p = v3(absf(q.x), q.y, q.z)
+-    let d = ellip(p, v3(0.0, 1.634, -0.010), v3(0.0715, 0.086, 0.090))
+-    d = smin(d, ellip(p, v3(0.0, 1.578, 0.008), v3(0.0565, 0.080, 0.0740)), 0.020)
+-    // Jaw and chin.
+-    d = smin(d, limb(p, v3(0.0415, 1.5500, 0.002), v3(0.007, 1.5085, 0.0625), 0.0140, 0.0120), 0.026)
+-    d = smin(d, ellip(p, v3(0.0, 1.5065, 0.0665), v3(0.0135, 0.0110, 0.0145)), 0.016)
+-    // Cheekbones.
+-    d = smin(d, ellip(p, v3(0.0400, 1.5745, 0.0450), v3(0.0200, 0.0165, 0.0220)), 0.026)
+-    d = smin(d, ellip(p, v3(0.0270, 1.5420, 0.0520), v3(0.0160, 0.0240, 0.0190)), 0.022)
+-    // Eye sockets, then brows over them.
+-    d = smax(d, -ellip(p, v3(0.0290, 1.6035, 0.0935), v3(0.0210, 0.0110, 0.0140)), 0.016)
+-    d = smin(d, limb(p, v3(0.014, 1.6200, 0.0755), v3(0.046, 1.6245, 0.0585), 0.0060, 0.0050), 0.016)
+-    // Nose: bridge, tip, wings.
+-    d = smin(d, limb(p, v3(0.0, 1.6120, 0.0775), v3(0.0, 1.5690, 0.0965), 0.0046, 0.0050), 0.012)
+-    d = smin(d, ellip(p, v3(0.0, 1.5665, 0.0985), v3(0.0062, 0.0058, 0.0066)), 0.006)
+-    d = smin(d, ellip(p, v3(0.0070, 1.5632, 0.0905), v3(0.0042, 0.0042, 0.0062)), 0.006)
++    let d = ellip(p, v3(0.0, 1.634, -0.014), v3(0.0725, 0.088, 0.0900))
++    d = smin(d, ellip(p, v3(0.0, 1.640, 0.022), v3(0.0600, 0.0560, 0.0600)), 0.030)
++    d = smin(d, ellip(p, v3(0.0, 1.580, 0.012), v3(0.0550, 0.0700, 0.0690)), 0.022)
++    // Jaw: a clean line from under the ear to a small firm chin.
++    d = smin(d, limb(p, v3(0.0375, 1.5560, -0.002), v3(0.0040, 1.5125, 0.0640), 0.0105, 0.0105), 0.030)
++    d = smin(d, ellip(p, v3(0.0, 1.5118, 0.0710), v3(0.0112, 0.0108, 0.0125)), 0.018)
++    // Cheekbones high and turned to the front, hollows below.
++    d = smin(d, ellip(p, v3(0.0410, 1.5770, 0.0480), v3(0.0195, 0.0130, 0.0210)), 0.022)
++    d = smin(d, ellip(p, v3(0.0250, 1.5525, 0.0575), v3(0.0190, 0.0240, 0.0190)), 0.026)
++    d = smin(d, ellip(p, v3(0.0330, 1.5560, 0.0380), v3(0.0190, 0.0280, 0.0280)), 0.026)
++    // Eye sockets, then the brow's edge over them.
++    d = smax(d, -ellip(p, v3(0.0260, 1.6080, 0.0970), v3(0.0220, 0.0110, 0.0165)), 0.014)
++    // Full under the eye, so no shadow pools there.
++    d = smin(d, ellip(p, v3(0.0310, 1.5840, 0.0600), v3(0.0210, 0.0110, 0.0185)), 0.016)
++    d = smin(d, limb(p, v3(0.0120, 1.6190, 0.0790), v3(0.0480, 1.6250, 0.0580), 0.0060, 0.0048), 0.014)
++    // Nose: a narrow bridge, a small lifted tip, neat wings.
++    d = smin(d, limb(p, v3(0.0, 1.6120, 0.0790), v3(0.0, 1.5745, 0.0950), 0.0042, 0.0046), 0.015)
++    d = smin(d, ellip(p, v3(0.0, 1.5695, 0.0985), v3(0.0064, 0.0056, 0.0062)), 0.008)
++    d = smin(d, ellip(p, v3(0.0066, 1.5650, 0.0920), v3(0.0042, 0.0042, 0.0058)), 0.005)
++    d = smax(d, -limb(p, v3(0.0036, 1.5600, 0.0985), v3(0.0054, 1.5620, 0.0930), 0.0013, 0.0017), 0.0025)
+     // Lips: a bow above, a fuller one below, a seam between and the dip under them.
+-    d = smin(d, ellip(p, v3(0.0, 1.5380, 0.0690), v3(0.024, 0.0170, 0.0180)), 0.014)
+-    d = smin(d, limb(p, v3(0.0042, 1.5412, 0.0862), v3(0.0165, 1.5392, 0.0785), 0.0046, 0.0022), 0.0045)
+-    d = smin(d, limb(p, v3(0.0, 1.5330, 0.0848), v3(0.0125, 1.5362, 0.0795), 0.0062, 0.0028), 0.0045)
+-    d = smax(d, -limb(p, v3(0.0, 1.5372, 0.0925), v3(0.0200, 1.5388, 0.0820), 0.0010, 0.0008), 0.0032)
+-    d = smax(d, -ellip(p, v3(0.0, 1.5220, 0.0900), v3(0.013, 0.0045, 0.0085)), 0.010)
+-    // Lids wrap the ball of the eye; the opening stops just beneath its surface.
+-    let e = v3(0.0315, 1.6005, 0.0685)
+-    let ball = p.sub(e).length()
+-    d = smin(d, ball - 0.0206, 0.0080)
+-    if p.z > 0.06 { d = fmax(d, -fmax(sr_almond(p), -(ball - 0.0180))) }
+-    // Ears and throat.
+-    d = smin(d, fmax(ellip(p, v3(0.0720, 1.5880, -0.006), v3(0.0075, 0.0270, 0.0165)), -ellip(p, v3(0.0800, 1.5900, -0.003), v3(0.0055, 0.0180, 0.0100))), 0.006)
+-    d = smin(d, limb(p, v3(0.0, 1.415, -0.020), v3(0.0, 1.530, -0.012), 0.0415, 0.0400), 0.022)
+-    smin(d, limb(p, v3(0.022, 1.425, 0.012), v3(0.044, 1.540, -0.016), 0.007, 0.009), 0.014)
++    d = smin(d, ellip(p, v3(0.0, 1.5390, 0.0690), v3(0.0230, 0.0170, 0.0180)), 0.014)
++    d = smin(d, limb(p, v3(0.0042, 1.5436, 0.0866), v3(0.0185, 1.5398, 0.0780), 0.0050, 0.0016), 0.0045)
++    d = smin(d, limb(p, v3(0.0, 1.5332, 0.0850), v3(0.0140, 1.5374, 0.0790), 0.0068, 0.0026), 0.0045)
++    d = smax(d, -limb(p, v3(0.0, 1.5386, 0.0925), v3(0.0200, 1.5396, 0.0815), 0.0007, 0.0008), 0.0030)
++    d = smax(d, -ellip(p, v3(0.0, 1.5235, 0.0900), v3(0.0120, 0.0045, 0.0085)), 0.010)
++    // Lids wrap the ball of the eye with a real edge; a crease runs over the upper one.
++    let ball = p.sub(SR_EYE).length()
++    if p.z > 0.05 && ball < 0.05 {
++        d = smin(d, ball - SR_BALL - 0.0022, 0.0060)
++        let e = sr_almond(p)
++        let c = (e - 0.0052) / 0.0015
++        if p.y > SR_EYE.y && absf(c) < 3.0 && p.x < 0.0540 { d += 0.0012 * expf(-c * c) * smooth(0.0008, 0.0035, p.y - SR_EYE.y) }
++        d = fmax(d, -fmax(e, -(ball - SR_BALL + 0.0008)))
++    }
++    // Ears: a shell with a rolled rim and a lobe.
++    if p.x > 0.045 {
++        let t = v3(p.x - 0.0700 - (1.5880 - p.y) * 0.10, p.y - 1.5880, p.z + 0.0080 + (p.y - 1.5880) * 0.28)
++        let h = ellip(t, V3 {}, v3(0.0072, 0.0265, 0.0155))
++        h = smax(h, -ellip(t, v3(0.0080, 0.0030, 0.0010), v3(0.0060, 0.0190, 0.0098)), 0.0025)
++        h = smin(h, limb(t, v3(0.0030, 0.0120, -0.0035), v3(0.0025, -0.0060, -0.0060), 0.0020, 0.0024), 0.0030)
++        h = smin(h, ellip(t, v3(0.0015, -0.0210, 0.0030), v3(0.0045, 0.0070, 0.0062)), 0.0040)
++        d = smin(d, h, 0.0060)
++    }
++    d = smin(d, limb(p, v3(0.0, 1.415, -0.022), v3(0.0, 1.530, -0.016), 0.0400, 0.0365), 0.020)
++    smin(d, limb(p, v3(0.016, 1.420, 0.014), v3(0.044, 1.545, -0.020), 0.0060, 0.0070), 0.014)
+ }
+ /// The dress from hips to collarbone.
+ fn sr_torso(q: V3) -> f32 {
+     let p = v3(absf(q.x), q.y, q.z)
+-    let s = hb_shape(p.y, [(0.860, 0.150, 0.110, -0.010), (0.925, 0.160, 0.116, -0.010), (0.985, 0.142, 0.103, -0.004), (1.060, 0.108, 0.084, 0.004), (1.100, 0.1035, 0.081, 0.004), (1.200, 0.122, 0.095, 0.000), (1.290, 0.134, 0.097, -0.006), (1.345, 0.126, 0.084, -0.012), (1.390, 0.080, 0.066, -0.016), (1.420, 0.050, 0.052, -0.018)])
++    let s = hb_shape(p.y, [(0.860, 0.150, 0.110, -0.010), (0.925, 0.163, 0.117, -0.010), (0.985, 0.143, 0.103, -0.004), (1.050, 0.1060, 0.083, 0.004), (1.098, 0.0935, 0.078, 0.004), (1.150, 0.0985, 0.083, 0.003), (1.210, 0.1130, 0.092, 0.000), (1.290, 0.1290, 0.095, -0.006), (1.345, 0.124, 0.083, -0.012), (1.390, 0.080, 0.066, -0.016), (1.420, 0.050, 0.052, -0.018)])
+     let d = fmax(hb_oval(p, s), fmax(p.y - 1.445, 0.858 - p.y))
+     let arm = fmax(limb(p, v3(0.040, 1.385, -0.014), v3(0.150, 1.366, -0.012), 0.044, 0.046), p.sub(SR_SH).dot(SR_D) - 0.010)
+     d = smin(d, arm, 0.030)
+-    d = smin(d, ellip(p, v3(0.0560, 1.2650, 0.0560), v3(0.0560, 0.0560, 0.0500)), 0.030)
++    d = smin(d, ellip(p, v3(0.0540, 1.2660, 0.0560), v3(0.0530, 0.0530, 0.0490)), 0.024)
++    // The slope from neck to shoulder.
++    d = smin(d, limb(p, v3(0.030, 1.430, -0.026), v3(0.120, 1.390, -0.020), 0.020, 0.022), 0.030)
+     d = smin(d, ellip(p, v3(0.0700, 0.905, -0.060), v3(0.075, 0.080, 0.070)), 0.040)
+     fmax(d, 0.872 - p.y)
+ }
++/// A place on the dress `a` round from the front at height `y`, standing `out` off it.
++fn sr_on(a: f32, y: f32, out: f32) -> V3 {
++    let d = v3(sinf(a), 0.0, cosf(a))
++    let o = v3(0.0, y, -0.004)
++    let (lo, hi) = (0.03f32, 0.22f32)
++    for _ in 0..11 {
++        let r = (lo + hi) * 0.5
++        if sr_torso(o.mad(d, r)) > 0.0 { hi = r } else { lo = r }
++    }
++    o.mad(d, hi + out)
++}
++/// Upper edge of the bodice: a sweetheart line that runs level under the arms.
++fn sr_neckline(a: f32) -> f32 { let b = absf(wrap_pi(a)); 1.294 + 0.034 * smooth(0.0, 0.42, b) - 0.006 * smooth(0.5, 1.1, b) }
++/// Side panel of the corset: `u` from its front edge to its back edge, `v` down.
++fn sr_corset(u: f32, v: f32) -> V3 {
++    let w = v * 2.0 - 1.0
++    let a = mix(0.62 - 0.20 * (1.0 - w * w) + 0.06 * v, 2.62, u)
++    let top = 1.214 + 0.040 * sinf(u * PI) + 0.012 * u
++    let low = 1.022 - 0.014 * sinf(u * PI)
++    sr_on(a, mix(top, low, v), 0.0035 + 0.0015 * sinf(v * PI))
++}
+ const SR_SH: V3 = V3 { x: 0.152, y: 1.368, z: -0.012 }
+ const SR_D: V3 = V3 { x: 0.70710678, y: -0.70710678, z: 0.0 }
+ /// Left arm in its own frame: x toward the body, y down the arm from the shoulder, z forward.
+@@ -304,35 +437,62 @@ fn sr_sleeve(p: V3) -> f32 {
+     fmax(hb_oval(p, s), -0.008 - p.y)
+ }
+ 
++/// Whether `p` is well inside the box that a finer piece will fill.
++fn sr_inside(p: V3, lo: V3, hi: V3, by: f32) -> bool { p.x > lo.x + by && p.x < hi.x - by && p.y > lo.y + by && p.y < hi.y - by && p.z > lo.z + by && p.z < hi.z - by }
+ fn sr_build_head(mut m: Mesh, lod: u32) {
+-    let fine: f32 = [0.0041f32, 0.0075, 0.014][lod.to_u64()]
++    let fine: f32 = [0.0048f32, 0.0075, 0.014][lod.to_u64()]
+     let a = m.v.len()
+-    surface(mut m, v3(0.0, 1.425, -0.064), v3(0.084, 1.700, 0.118), fine, 0.0, |p| sr_face(p), |p, n| hb_clay(p, n, 0.009, 0.0, |x| sr_face(x)))
++    surface(mut m, v3(0.0, 1.425, -0.064), v3(0.086, 1.700, 0.118), fine, 0.0, |p| sr_face(p), |p, n| hb_clay(p, n, 0.009, 0.0, |x| sr_face(x)))
++    let (flo, fhi) = (v3(-0.0140, 1.4850, 0.0360), v3(0.0660, 1.6560, 0.1160))
++    let (elo, ehi) = (v3(0.0055, 1.5820, 0.0480), v3(0.0620, 1.6300, 0.1000))
++    let (rlo, rhi) = (v3(0.0620, 1.5550, -0.0340), v3(0.0880, 1.6240, 0.0160))
++    if lod == 0 { m.hb_cull(a, |q| { let p = v3(absf(q.x), q.y, q.z); sr_inside(v3(fmax(p.x, 0.02), p.y, p.z), flo, fhi, 0.0105) || sr_inside(v3(fmin(p.x, 0.074), p.y, p.z), rlo, rhi, 0.0095) }) }
+     m.hb_thin(a, sr_tol(lod), sr_long(lod), hb_alike(lod))
++    if lod == 0 {
++        // The front of the face, each eye and each ear again in finer clay, over the holes left for them.
++        let b = m.v.len()
++        let bi = m.i.len()
++        m.clay(flo, fhi, 0.0025, 0.0, |p| sr_face(p), |p, n| hb_clay(p, n, 0.007, 0.0, |x| sr_face(x)))
++        m.hb_cull(b, |p| sr_inside(p, elo, ehi, 0.0060))
++        m.hb_thin(b, 0.00022, 0.02, 0.10)
++        let c = m.v.len()
++        m.clay(elo, ehi, 0.00155, 0.0, |p| sr_face(p), |p, n| hb_clay(p, n, 0.007, 0.0, |x| sr_face(x)))
++        m.hb_thin(c, 0.00012, 0.02, 0.12)
++        let d = m.v.len()
++        m.clay(rlo, rhi, 0.0022, 0.0, |p| sr_face(p), |p, n| hb_clay(p, n, 0.005, 0.0, |x| sr_face(x)))
++        m.hb_thin(d, 0.00022, 0.02, 0.12)
++        m.mirror(b, bi)
++    }
+     m.bind(a, SP_SKIN, |p| (3u32, 4u32, smooth(1.450, 1.505, p.y + fmax(p.z, 0.0) * 0.5)))
+     let b = m.v.len()
+-    for s in [1.0f32, -1.0] { m.ball(v3(0.0315 * s, 1.6005, 0.0685), 0.0195, 0.0195, 0.0195, hb_q(18, lod, 6)) }
++    for s in [1.0f32, -1.0] { m.ball(v3(SR_EYE.x * s, SR_EYE.y, SR_EYE.z), SR_BALL, SR_BALL, SR_BALL, hb_q(26, lod, 8)) }
+     sr_fix_balls(mut m, b)
+     m.bind(b, SP_EYE, |_| (4u32, 4u32, 0.0f32))
+-    // Lashes stand off the upper lid and sweep past the corner.
++    // Lashes: a dark band along the upper lid that thickens and sweeps past the corner, and a few long ones at its end.
+     if lod < 2 {
+         let c = m.v.len()
+         let ci = m.i.len()
+-        let e = v3(0.0315, 1.6005, 0.0685)
+-        let pts: [V3; 7] = [V3 {}; 7]
+-        for k in 0..7 {
+-            let x = -0.95 + k.to_f32() * 0.335
+-            let y = -0.0010 + 0.0036 * x + 0.0098 * std.f32.pow(fmax(1.0 - x * x, 0.0), 0.62) * (1.0 + 0.10 * x)
+-            let d = v3(x * 0.0202, y + 0.0004, 0.0)
+-            let z = (fmax(0.0210 * 0.0210 - d.len2(), 0.0)).sqrt()
+-            pts[k] = e.add(v3(d.x, d.y, z))
++        let pts: [V3; 8] = [V3 {}; 8]
++        for k in 0..8 {
++            let x = -0.96 + k.to_f32() * 0.275
++            let d = v3(x * 0.0215, sr_upper(x) + 0.0004, 0.0)
++            pts[k] = SR_EYE.add(v3(d.x, d.y, (fmax(0.0262 * 0.0262 - d.len2(), 0.0)).sqrt()))
++        }
++        m.hb_rope(pts, 5, hb_q(16, lod, 6), 0.0, |t| (0.0004 + 0.0017 * smooth(0.0, 0.75, t) * (1.0 - smooth(0.92, 1.0, t)), 0.0008), |p| v3(0.0, 1.0, 0.45).norm())
++        let many: u32 = if lod == 0 { 2 } else { 1 }
++        for k in 0..many {
++            let x = 0.99 - k.to_f32() * 0.17
++            let d = v3(x * 0.0215, sr_upper(x), 0.0)
++            let o = SR_EYE.add(v3(d.x, d.y, (fmax(0.0260 * 0.0260 - d.len2(), 0.0)).sqrt()))
++            let l = 0.0056 - 0.0016 * k.to_f32()
++            m.hb_rope([o, o.add(v3(l * 0.55, l * 0.10, l * 0.35)), o.add(v3(l * 0.95, l * 0.62, l * 0.45))], 4, hb_q(6, lod, 3), 0.0, |t| (0.0011 * (1.0 - t) + 0.0001, 0.0006 * (1.0 - t) + 0.0001), |p| v3(0.0, 1.0, 0.2).norm())
+         }
+-        pts[6] = e.add(v3(0.0245, 0.0068, 0.0060))
+-        m.hb_rope(pts, 5, hb_q(14, lod, 6), 0.0, |t| (0.0005 + 0.0016 * smooth(0.0, 0.7, t) * (1.0 - smooth(0.85, 1.0, t)), 0.0007), |p| v3(0.0, 1.0, 0.35).norm())
+         m.bind(c, SP_LASH, |_| (4u32, 4u32, 0.0f32))
+         m.mirror(c, ci)
+     }
+     sr_build_hair(mut m, lod)
++    sr_build_jewels(mut m, lod)
++    sr_grow(mut m, a)
+ }
+ /// `Mesh.ball` keeps plain uv; bodies want the packed normal there, and open masks.
+ fn sr_fix_balls(mut m: Mesh, from: u64) {
+@@ -356,69 +516,169 @@ fn sr_cap(p: V3) -> f32 {
+     let _ = l
+     smax(d, (h.y - u.y) * 0.075, 0.006)
+ }
++/// Locks that make the big shapes, drawn by hand: how wide, a tone, and the places each passes through. The parting is over her left eye.
++/// A lock of hair: a tapering strand that also keeps which way it runs, for the light along it.
++fn sr_strand(mut m: Mesh, pts: [V3], seg: u32, steps: u32, b: f32, size: |f32| -> (f32, f32), out: |V3| -> V3) {
++    let from = m.v.len()
++    m.hb_rope(pts, seg, steps, b, |v| size(v), |p| out(p))
++    let k = from
++    while k < m.v.len() {
++        let v = ((m.v[k + 6] >> 8) & 255).to_f32() / 255.0
++        let t = curve_at(pts, fmin(v + 0.02, 1.0)).sub(curve_at(pts, fmax(v - 0.02, 0.0))).norm()
++        m.v[k + 3] = pack_n(t, 0.0) & 0xffffff
++        k += 8
++    }
++}
+ fn sr_build_hair(mut m: Mesh, lod: u32) {
+     let a = m.v.len()
+-    surface(mut m, v3(0.0, 1.545, -0.125), v3(0.088, 1.740, 0.095), [0.0095f32, 0.014, 0.028][lod.to_u64()], 0.0, |p| sr_cap(p), |p, n| rgba(atan2f(p.z + 0.02, p.x) * 0.3 + 0.5, 0.3, 0.1, 0.45))
++    surface(mut m, v3(0.0, 1.545, -0.125), v3(0.088, 1.740, 0.095), [0.0095f32, 0.014, 0.028][lod.to_u64()], 0.0, |p| sr_cap(p), |p, n| rgba(atan2f(p.z + 0.02, p.x) * 0.3 + 0.5, 0.3, 0.1, 0.42))
+     m.hb_thin(a, sr_tol(lod), sr_long(lod), hb_alike(lod))
+-    let steps = hb_q(8, lod, 3)
+-    let seg = hb_q(5, lod, 4)
+-    let bun = v3(0.0, 1.712, -0.098)
+-    // Locks gathered from all round the hairline into the knot.
+-    let n: u32 = if lod == 0 { 30 } else if lod == 1 { 20 } else { 9 }
++    let steps = hb_q(12, lod, 3)
++    let seg = hb_q(7, lod, 4)
++    // Hair drawn up from the temples, over the ears and from the nape into the knot.
++    let n: u32 = if lod == 0 { 26 } else if lod == 1 { 18 } else { 9 }
+     for k in 0..n {
+         let g = (k.to_f32() + 0.5) / n.to_f32()
+-        let t = (g - 0.5) * TAU
++        let t = mix(0.85, TAU - 0.85, g)
+         let j = h01(hash32(k * 7 + 3))
+-        let s = sr_hairline(t + (j - 0.5) * 0.06)
+-        let to = v3(sinf(t) * 0.30, 0.72, -0.62 - 0.10 * cosf(t)).norm()
++        let s = sr_hairline(t + (j - 0.5) * 0.08)
++        let to = v3(sinf(t) * 0.26, 0.76, -0.60 - 0.10 * cosf(t)).norm()
++        let pts: [V3; 6] = [V3 {}; 6]
++        for i in 0..6 {
++            let x = i.to_f32() * 0.2
++            let lift = -0.0025 + (0.010 + 0.007 * j) * sinf(fmin(x * 1.25, 1.0) * PI) + 0.012 * x * x
++            pts[i] = sr_scalp(s.lerp(to, x).add(v3(0.0, (0.05 + 0.08 * (j - 0.5)) * sinf(x * PI), 0.0)), lift)
++        }
++        let wide = 0.0125 + 0.006 * absf(sinf(t)) + 0.005 * j
++        sr_strand(mut m, pts, seg, steps, 0.05 + 0.4 * j, |v| (wide * (0.45 + 0.55 * smooth(0.0, 0.35, v)) * (1.0 - 0.45 * smooth(0.5, 1.0, v)), 0.0045 + 0.004 * sinf(v * PI)), |p| p.sub(v3(0.0, 1.636, -0.013)).norm())
++    }
++    // From the brow's hairline up and away to either side of the parting.
++    for k in 0..(if lod == 0 { 12u32 } else if lod == 1 { 8u32 } else { 4u32 }) {
++        let g = (k.to_f32() + 0.5) / (if lod == 0 { 12.0f32 } else if lod == 1 { 8.0 } else { 4.0 })
++        let t = mix(-0.98, 0.98, g)
++        let side: f32 = if t > 0.20 { 1.0 } else { -1.0 }
++        let j = h01(hash32(k * 5 + 31))
++        let s = sr_hairline(t)
++        let e = v3(s.x + side * (0.26 + 0.10 * j), 0.86, s.z * 0.60 - 0.05).norm()
+         let pts: [V3; 5] = [V3 {}; 5]
+         for i in 0..5 {
+             let x = i.to_f32() * 0.25
+-            let lift = -0.002 + 0.0135 * sinf(fmin(x * 1.3, 1.0) * PI) * (0.6 + 0.6 * j) + 0.009 * x
+-            pts[i] = sr_scalp(s.lerp(to, x).add(v3(0.0, 0.10 * sinf(x * PI) * sat(cosf(t)), 0.0)), lift)
++            pts[i] = sr_scalp(s.lerp(e, x), -0.0035 + 0.014 * sinf(x * PI * 0.62) + 0.003 * j)
+         }
+-        let wide = 0.0135 + 0.006 * absf(sinf(t)) + 0.003 * j
+-        m.hb_rope(pts, seg, steps, 0.05 + 0.4 * j, |v| (wide * (0.62 + 0.38 * smooth(0.0, 0.4, v)) * (1.0 - 0.45 * smooth(0.5, 1.0, v)), 0.0062), |p| p.sub(v3(0.0, 1.636, -0.013)).norm())
++        sr_strand(mut m, pts, seg, hb_q(9, lod, 3), 0.05 + 0.4 * j, |v| (0.0140 * (0.55 + 0.45 * smooth(0.0, 0.4, v)), 0.0034), |p| p.sub(v3(0.0, 1.636, -0.013)).norm())
+     }
+-    // The knot: bands wound about it.
++    // The great waves from the parting, over the brow and back along the head.
++    sr_lock(mut m, lod, [v3(0.016, 1.732, 0.006), v3(-0.026, 1.744, 0.010), v3(-0.062, 1.726, -0.006), v3(-0.074, 1.704, -0.042), v3(-0.036, 1.716, -0.084)], 0.0230, 0.12, 0.3)
++    sr_lock(mut m, lod, [v3(0.017, 1.729, 0.026), v3(-0.022, 1.746, 0.036), v3(-0.062, 1.724, 0.030), v3(-0.086, 1.688, -0.004), v3(-0.076, 1.682, -0.052), v3(-0.032, 1.704, -0.094)], 0.0225, 0.30, 0.3)
++    sr_lock(mut m, lod, [v3(0.018, 1.723, 0.044), v3(-0.014, 1.743, 0.060), v3(-0.055, 1.718, 0.060), v3(-0.086, 1.672, 0.026), v3(-0.087, 1.656, -0.026), v3(-0.060, 1.676, -0.076), v3(-0.020, 1.700, -0.098)], 0.0215, 0.18, 0.3)
++    sr_lock(mut m, lod, [v3(0.018, 1.714, 0.060), v3(-0.006, 1.732, 0.082), v3(-0.044, 1.706, 0.084), v3(-0.078, 1.660, 0.052), v3(-0.087, 1.632, 0.006), v3(-0.074, 1.642, -0.052), v3(-0.034, 1.678, -0.096)], 0.0185, 0.36, 0.3)
++    sr_lock(mut m, lod, [v3(0.018, 1.731, 0.004), v3(0.046, 1.737, 0.008), v3(0.070, 1.716, -0.010), v3(0.070, 1.702, -0.048), v3(0.034, 1.714, -0.086)], 0.0210, 0.22, 0.3)
++    sr_lock(mut m, lod, [v3(0.018, 1.728, 0.026), v3(0.048, 1.736, 0.032), v3(0.078, 1.704, 0.018), v3(0.084, 1.676, -0.028), v3(0.058, 1.684, -0.074), v3(0.022, 1.702, -0.096)], 0.0205, 0.10, 0.3)
++    sr_lock(mut m, lod, [v3(0.018, 1.720, 0.046), v3(0.045, 1.728, 0.060), v3(0.074, 1.692, 0.052), v3(0.088, 1.650, 0.012), v3(0.082, 1.644, -0.040), v3(0.046, 1.676, -0.092)], 0.0185, 0.34, 0.3)
++    // The knot: strands wound about it, loosely.
++    let bun = v3(0.0, 1.728, -0.100)
+     let w: u32 = if lod == 0 { 9 } else if lod == 1 { 6 } else { 4 }
+     for k in 0..w {
+         let g = k.to_f32() / w.to_f32() * TAU
+-        let pts: [V3; 6] = [V3 {}; 6]
+-        for i in 0..6 {
+-            let x = i.to_f32() / 5.0
+-            let th = g + x * 2.6
+-            let ph = (x - 0.5) * 2.5
++        let j = h01(hash32(k + 90))
++        let big = 1.0 + 0.16 * (j - 0.5)
++        let pts: [V3; 7] = [V3 {}; 7]
++        for i in 0..7 {
++            let x = i.to_f32() / 6.0
++            let th = g + x * 3.1
++            let ph = (x - 0.5) * 2.7
+             let d = v3(cosf(th) * cosf(ph), sinf(ph), sinf(th) * cosf(ph))
+-            pts[i] = bun.add(v3(d.x * 0.0335, 0.012 + d.y * 0.0290 + d.z * -0.010, d.z * 0.0320 - 0.010))
++            pts[i] = bun.add(v3(d.x * 0.0370, d.y * 0.0310 - d.z * 0.012, d.z * 0.0340).scale(big))
+         }
+-        m.hb_rope(pts, seg, steps, 0.1 + 0.3 * h01(hash32(k + 90)), |v| (0.0165 * (0.45 + 0.55 * sinf(v * PI)), 0.0085), |p| p.sub(bun.add(v3(0.0, 0.012, -0.010))).norm())
++        sr_strand(mut m, pts, seg, steps, 0.05 + 0.4 * j, |v| (0.0180 * (0.35 + 0.65 * sinf(v * PI)), 0.0090), |p| p.sub(bun).norm())
++    }
++    // A soft fringe falls from the parting to either temple.
++    sr_lock(mut m, lod, [v3(0.020, 1.694, 0.075), v3(0.004, 1.716, 0.089), v3(-0.026, 1.702, 0.100), v3(-0.055, 1.668, 0.090), v3(-0.072, 1.634, 0.066), v3(-0.078, 1.606, 0.030)], 0.0165, 0.34, 1.0)
++    sr_lock(mut m, lod, [v3(0.018, 1.700, 0.073), v3(-0.008, 1.726, 0.082), v3(-0.044, 1.708, 0.088), v3(-0.074, 1.664, 0.066), v3(-0.084, 1.630, 0.028), v3(-0.076, 1.612, -0.010)], 0.0160, 0.14, 0.9)
++    sr_lock(mut m, lod, [v3(0.018, 1.694, 0.075), v3(0.032, 1.713, 0.086), v3(0.056, 1.692, 0.090), v3(0.075, 1.654, 0.070), v3(0.082, 1.624, 0.038), v3(0.076, 1.602, 0.006)], 0.0150, 0.24, 1.0)
++    // Waves that frame the face, each a loose S.
++    sr_lock(mut m, lod, [v3(0.017, 1.714, 0.064), v3(-0.014, 1.722, 0.090), v3(-0.050, 1.692, 0.092), v3(-0.077, 1.648, 0.066), v3(-0.078, 1.606, 0.050), v3(-0.066, 1.572, 0.058), v3(-0.072, 1.536, 0.060), v3(-0.090, 1.512, 0.052)], 0.0125, 0.42, 1.0)
++    sr_lock(mut m, lod, [v3(-0.030, 1.712, 0.080), v3(-0.066, 1.676, 0.070), v3(-0.086, 1.630, 0.040), v3(-0.080, 1.586, 0.032), v3(-0.090, 1.546, 0.034), v3(-0.082, 1.510, 0.044), v3(-0.064, 1.484, 0.056)], 0.0090, 0.16, 1.0)
++    sr_lock(mut m, lod, [v3(0.019, 1.714, 0.062), v3(0.040, 1.722, 0.080), v3(0.068, 1.690, 0.078), v3(0.085, 1.642, 0.052), v3(0.081, 1.602, 0.042), v3(0.071, 1.568, 0.050), v3(0.078, 1.532, 0.050), v3(0.096, 1.510, 0.042)], 0.0115, 0.38, 1.0)
++    sr_lock(mut m, lod, [v3(0.050, 1.708, 0.066), v3(0.080, 1.668, 0.048), v3(0.088, 1.622, 0.026), v3(0.082, 1.582, 0.022), v3(0.093, 1.540, 0.020), v3(0.086, 1.500, 0.030), v3(0.070, 1.476, 0.042)], 0.0080, 0.20, 1.0)
++    if lod < 2 {
++        sr_lock(mut m, lod, [v3(0.012, 1.712, 0.074), v3(-0.010, 1.706, 0.096), v3(-0.036, 1.676, 0.100), v3(-0.058, 1.640, 0.088), v3(-0.066, 1.606, 0.076)], 0.0042, 0.45, 1.0)
++        sr_lock(mut m, lod, [v3(0.024, 1.712, 0.072), v3(0.046, 1.694, 0.090), v3(0.064, 1.658, 0.082), v3(0.072, 1.622, 0.066)], 0.0036, 0.45, 1.0)
++        sr_lock(mut m, lod, [v3(-0.078, 1.630, 0.040), v3(-0.090, 1.588, 0.020), v3(-0.082, 1.536, 0.016), v3(-0.098, 1.486, 0.018)], 0.0045, 0.35, 1.0)
++        sr_lock(mut m, lod, [v3(0.020, 1.752, -0.110), v3(0.040, 1.772, -0.122), v3(0.064, 1.766, -0.142), v3(0.078, 1.742, -0.150)], 0.0060, 0.30, 1.0)
++        sr_lock(mut m, lod, [v3(-0.018, 1.752, -0.112), v3(-0.034, 1.768, -0.130), v3(-0.060, 1.756, -0.146)], 0.0055, 0.15, 1.0)
+     }
+     m.bind(a, SP_HAIR, |p| (4u32, 4u32, 0.0f32))
+-    // Loose locks: a parted fringe that sweeps to either temple, strands before the ears, and a spray with green tips behind.
+-    let b = m.v.len()
+-    sr_lock(mut m, lod, [v3(0.020, 1.726, 0.030), v3(0.000, 1.716, 0.070), v3(-0.032, 1.690, 0.090), v3(-0.062, 1.655, 0.076), v3(-0.078, 1.615, 0.052)], 0.021, 0.2)
+-    sr_lock(mut m, lod, [v3(0.018, 1.728, 0.020), v3(-0.012, 1.716, 0.066), v3(-0.050, 1.678, 0.080), v3(-0.076, 1.632, 0.052), v3(-0.080, 1.585, 0.034), v3(-0.071, 1.540, 0.040)], 0.019, 0.3)
+-    sr_lock(mut m, lod, [v3(0.018, 1.727, 0.030), v3(0.034, 1.714, 0.068), v3(0.056, 1.684, 0.078), v3(0.074, 1.646, 0.060), v3(0.081, 1.604, 0.036)], 0.019, 0.25)
+-    sr_lock(mut m, lod, [v3(0.020, 1.728, 0.018), v3(0.048, 1.708, 0.056), v3(0.073, 1.660, 0.056), v3(0.083, 1.605, 0.030), v3(0.078, 1.552, 0.030), v3(0.083, 1.505, 0.038)], 0.014, 0.35)
+-    sr_lock(mut m, lod, [v3(0.014, 1.727, 0.034), v3(-0.006, 1.708, 0.082), v3(-0.022, 1.680, 0.096), v3(-0.034, 1.650, 0.093), v3(-0.052, 1.622, 0.084)], 0.0085, 0.15)
+-    sr_lock(mut m, lod, [v3(-0.070, 1.640, 0.040), v3(-0.082, 1.596, 0.024), v3(-0.076, 1.540, 0.022), v3(-0.086, 1.486, 0.034), v3(-0.080, 1.450, 0.046)], 0.0075, 0.3)
+-    m.bind(b, SP_HAIR, |p| (4u32, 4u32, 0.0f32))
++    // What is left loose falls from under the knot and flicks out, green at the ends.
+     let c = m.v.len()
+-    let many: u32 = if lod == 0 { 12 } else if lod == 1 { 8 } else { 4 }
++    let many: u32 = if lod == 0 { 13 } else if lod == 1 { 8 } else { 4 }
+     for k in 0..many {
+         let j = h01(hash32(k + 400))
+         let i = h01(hash32(k + 440))
+         let x = (k.to_f32() + 0.5) / many.to_f32() * 2.0 - 1.0
+-        let deep = if k % 2 == 0 { 0.010f32 } else { 0.0 }
+-        let o = v3(x * 0.022, 1.706 - absf(x) * 0.004, -0.122)
+-        let low = 0.235 + 0.075 * i - 0.075 * absf(x)
+-        sr_lock(mut m, lod, [o, o.add(v3(x * 0.012, 0.004, -0.030 - deep)), o.add(v3(x * 0.026, -0.055, -0.047 - deep)), o.add(v3(x * 0.034, -0.55 * low, -0.040 - deep)), o.add(v3(x * 0.030 + 0.010 * (j - 0.5), -0.85 * low, -0.046 - deep)), o.add(v3(x * 0.050 + 0.030 * (j - 0.5), -1.05 * low, -0.066 - 0.02 * i))], 0.0135 + 0.003 * j, 0.60 + 0.3 * j)
++        let deep = if k % 2 == 0 { 0.012f32 } else { 0.0 }
++        let o = v3(x * 0.030, 1.690 - absf(x) * 0.012, -0.108)
++        let low = 0.185 + 0.095 * i - 0.050 * absf(x)
++        let curl = (if k % 3 == 0 { 0.012f32 } else if k % 3 == 1 { -0.010f32 } else { 0.004f32 }) * (0.6 + 0.8 * i)
++        let out = x * 0.060 + 0.030 * (j - 0.5)
++        sr_lock(mut m, lod, [o, o.add(v3(x * 0.020, -0.010, -0.020 - deep)), o.add(v3(x * 0.030 + curl, -0.28 * low, -0.036 - deep)), o.add(v3(x * 0.040 - curl * 1.2, -0.58 * low, -0.020 - deep * 1.5)), o.add(v3(x * 0.044 + out * 0.5 + curl, -0.86 * low, -0.040 - deep)), o.add(v3(x * 0.050 + out * 1.5, -1.02 * low, -0.072 - 0.04 * i))], 0.0140 + 0.006 * j, 0.60 + 0.3 * j, 1.0)
++    }
++    sr_soften(mut m, a)
++    m.bind(c, SP_HAIR, |p| (4u32, 31u32, smooth(0.015, 0.080, p.sub(v3(0.0, 1.690, -0.108)).length()) * 0.95))
++}
++/// Turns the normals of hair part of the way to the head's own, so the locks light as one mass and not as so many tubes.
++fn sr_soften(mut m: Mesh, from: u64) {
++    let k = from
++    while k < m.v.len() {
++        let n = un_oct(f32.from_bits(m.v[k + 4]), f32.from_bits(m.v[k + 5]))
++        let p = v3(f32.from_bits(m.v[k]), f32.from_bits(m.v[k + 1]), f32.from_bits(m.v[k + 2]))
++        let o = v3(p.x, fmax(p.y - 1.640, 0.0) * 0.9, p.z + 0.020).norm()
++        if n.dot(o) > -0.25 {
++            let q = n.lerp(o, 0.38).norm()
++            let uv = oct_u(q)
++            m.v[k + 4] = uv.0.to_bits()
++            m.v[k + 5] = uv.1.to_bits()
++        }
++        k += 8
+     }
+-    m.bind(c, SP_HAIR, |p| (4u32, 31u32, smooth(0.015, 0.060, p.sub(v3(0.0, 1.706, -0.122)).length()) * 0.95))
+ }
+-fn sr_lock(mut m: Mesh, lod: u32, pts: [V3], wide: f32, tone: f32) {
+-    m.hb_rope(pts, hb_q(5, lod, 4), hb_q(10, lod, 3), tone, |v| (wide * smooth(-0.35, 0.25, v) * (1.0 - smooth(0.45, 1.0, v) * 0.97), 0.0012 + 0.006 * (1.0 - v)), |p| p.sub(v3(0.0, 1.630, -0.010)).norm())
++/// One lock through `pts`; `tip` is how far it thins at its end.
++fn sr_lock(mut m: Mesh, lod: u32, pts: [V3], wide: f32, tone: f32, tip: f32) {
++    sr_strand(mut m, pts, hb_q(7, lod, 4), hb_q(16, lod, 4), tone, |v| (wide * (0.30 + 0.70 * smooth(0.0, 0.30, v)) * (1.0 - smooth(0.40, 1.0, v) * 0.97 * tip) + 0.0002, 0.0012 + fmin(wide * 0.42, 0.0085) * smooth(-0.2, 0.3, v) * (1.0 - 0.9 * tip * smooth(0.5, 1.0, v))), |p| p.sub(v3(0.0, 1.630, -0.016)).norm())
++}
++/// A curved gold leaf from `o` toward `d`, its end bent toward `bend`.
++fn sr_leaf(mut m: Mesh, lod: u32, o: V3, d: V3, bend: V3, len: f32, wide: f32, face: V3) {
++    m.hb_rope([o.mad(d, -0.008), o.mad(d, len * 0.35), o.mad(d, len * 0.70).mad(bend, len * 0.12), o.mad(d, len).mad(bend, len * 0.34)], hb_q(6, lod, 3), hb_q(10, lod, 3), 0.95, |v| (wide * (0.45 + 0.55 * smooth(0.0, 0.35, v)) * (1.0 - smooth(0.35, 1.0, v)) + 0.0003, 0.0022 * (1.0 - 0.7 * v) + 0.0003), |p| face)
++}
++/// Ear drops, and a comb of gold leaves about a jade at the root of the knot.
++fn sr_build_jewels(mut m: Mesh, lod: u32) {
++    let v0 = m.v.len()
++    let i0 = m.i.len()
++    m.hb_turn(v3(0.0765, 1.5640, -0.0020), v3(0.0, -1.0, 0.0), [(0.0, -0.004), (0.003, 0.0), (0.003, 0.003), (0.0012, 0.005), (0.0012, 0.010), (0.0050, 0.011), (0.0060, 0.014), (0.0030, 0.017)], hb_q(10, lod, 5), 1.0)
++    m.bind(v0, SP_GOLD, |_| (4u32, 4u32, 0.0f32))
++    let g = m.v.len()
++    m.hb_turn(v3(0.0765, 1.5485, -0.0020), v3(0.0, -1.0, 0.0), [(0.0035, 0.0), (0.0062, 0.010), (0.0072, 0.017), (0.0060, 0.024), (0.0030, 0.029), (0.0, 0.031)], hb_q(10, lod, 6), 0.0)
++    m.bind(g, SP_JADE, |_| (4u32, 4u32, 0.0f32))
++    m.mirror(v0, i0)
++    let n = m.v.len()
++    let o = v3(0.0, 1.742, -0.062)
++    let z = v3(0.0, 0.55, 0.83).norm()
++    for k in 0..(if lod < 2 { 5u32 } else { 3u32 }) {
++        let s = k.to_f32() - (if lod < 2 { 2.0f32 } else { 1.0 })
++        let t = s * (if lod < 2 { 0.52f32 } else { 1.0 })
++        let d = v3(sinf(t) * 1.1, cosf(t) * 0.66, -0.75 * cosf(t) - 0.25 * absf(sinf(t))).norm()
++        let len: f32 = if k % 2 == 1 { 0.040 } else { 0.058 }
++        sr_leaf(mut m, lod, o.add(v3(sinf(t) * 0.014, cosf(t) * 0.006, -0.002)), d, v3(-sinf(t) * 0.25, 1.0, 0.25).norm(), len, 0.0075, z)
++    }
++    // A crescent clasp that grips the knot from in front.
++    let c: [V3; 7] = [V3 {}; 7]
++    for k in 0..7 {
++        let t = (k.to_f32() - 3.0) * 0.50
++        c[k] = v3(sinf(t) * 0.042, 1.736 - 0.012 * (1.0 - cosf(t)), -0.096 + cosf(t) * 0.040)
++    }
++    m.hb_rope(c, hb_q(7, lod, 4), hb_q(18, lod, 6), 0.9, |v| (0.0110 * std.f32.pow(fmax(sinf(v * PI), 0.0), 0.7) + 0.0006, 0.0034), |p| p.sub(v3(0.0, 1.728, -0.100)).norm())
++    m.bind(n, SP_GOLD, |_| (4u32, 4u32, 0.0f32))
++    sr_jewel(mut m, v3(0.0, 1.7400, -0.0535), v3(0.0, 0.45, 0.9), 0.0120, 0.0165, lod, (4, 4, 0.0))
+ }
+ 
+ fn sr_build_arm_gear(mut m: Mesh, lod: u32) {
+@@ -433,8 +693,8 @@ fn sr_build_arm_gear(mut m: Mesh, lod: u32) {
+     m.hb_turn(SR_SH, SR_D, [(0.0265, 0.452), (0.0285, 0.458), (0.0320, 0.462), (0.0325, 0.474), (0.0290, 0.480), (0.0240, 0.481)], nu, 0.8)
+     m.bind(b, SP_GOLD, |_| (7u32, 7u32, 0.0f32))
+     let c = m.v.len()
+-    m.hb_turn(SR_SH, SR_D, [(0.0330, 0.364), (0.0318, 0.395), (0.0292, 0.430), (0.0268, 0.462)], nu, 0.0)
+-    m.bind(c, SP_PLATE, |_| (7u32, 7u32, 0.0f32))
++    m.hb_turn(SR_SH, SR_D, [(0.0330, 0.364), (0.0318, 0.395), (0.0292, 0.430), (0.0268, 0.462)], nu, 0.5)
++    m.bind(c, SP_LEATHER, |_| (7u32, 7u32, 0.0f32))
+     let d = m.v.len()
+     m.ball(SR_SH.mad(SR_D, 0.412).add(v3(0.022, 0.022, 0.0)), 0.011, 0.011, 0.011, hb_q(12, lod, 6))
+     sr_fix_balls(mut m, d)
+@@ -472,7 +732,7 @@ fn sr_ribbon(u: f32, v: f32) -> V3 {
+     let c = curve_at(line, v)
+     let side = SR_D.lerp(v3(1.0, 0.10, -0.12), smooth(0.0, 0.45, v)).norm()
+     let point = (1.0 - absf(x)) * 0.085 * smooth(0.55, 1.0, v)
+-    c.mad(side, x * mix(0.074, 0.058, v)).add(v3(0.0, -point, (0.012 * sinf(x * 3.4 + v * 4.0) + 0.018 * sinf(v * 8.0)) * v))
++    c.mad(side, x * mix(0.074, 0.058, v)).add(v3(0.0, -point, (0.016 * sinf(x * 3.2 + v * 5.0) + 0.032 * sinf(v * 8.5 + 0.4)) * v))
+ }
+ 
+ /// Shells about one leg: `a` is the turn from the front, `y` height, `out` how far it stands off.
+@@ -535,7 +795,7 @@ fn sr_hip(u: f32, v: f32, k: f32) -> V3 {
+     sr_cone(a, y, (if k < 0.5 { 0.014f32 } else { 0.026 }) + 0.018 * v * v)
+ }
+ /// Deep soft pleats, tight at the belt and open at the hem.
+-fn sr_folds(a: f32, v: f32) -> f32 { (sinf(a * 7.0 + 0.7 + 0.9 * v) + 0.45 * sinf(a * 13.0 + 2.0 - 1.2 * v)) * 0.027 * v * smooth(0.0, 0.7, v) }
++fn sr_folds(a: f32, v: f32) -> f32 { 0.040 * v * v * v * v * v + (sinf(a * 7.0 + 0.7 + 0.9 * v) + 0.45 * sinf(a * 13.0 + 2.0 - 1.2 * v)) * 0.027 * v * smooth(0.0, 0.7, v) }
+ fn sr_side(u: f32, v: f32) -> V3 {
+     let a = mix(2.30, 0.68 + 0.26 * v * v, u)
+     let low = mix(0.190, 0.440, smooth(0.15, 1.0, u)) - 0.060 * smooth(0.7, 1.0, u)
+@@ -576,7 +836,7 @@ fn sr_belt(u: f32, v: f32, k: f32) -> V3 {
+     let a = -u * TAU
+     let c = std.f32.pow(fmax(cosf(a), 0.0), 7.0)
+     let y = if k < 0.5 { mix(1.022, 0.972, v) + c * mix(0.030, -0.030, v) } else { mix(0.984, 0.946, v) - c * mix(0.020, 0.062, v) }
+-    let s = hb_shape(y, [(0.860, 0.150, 0.110, -0.010), (0.925, 0.160, 0.116, -0.010), (0.985, 0.142, 0.103, -0.004), (1.060, 0.108, 0.084, 0.004)])
++    let s = hb_shape(y, [(0.860, 0.150, 0.110, -0.010), (0.925, 0.163, 0.117, -0.010), (0.985, 0.143, 0.103, -0.004), (1.050, 0.106, 0.083, 0.004), (1.098, 0.0935, 0.078, 0.004)])
+     let o: f32 = (if k < 0.5 { 0.009f32 } else { 0.016 }) + 0.006 * sinf(v * PI) + 0.004 * c
+     v3(sinf(a) * (s.x + o), y, cosf(a) * (s.y + o) + s.z)
+ }
+@@ -591,11 +851,13 @@ fn sr_collar(u: f32, v: f32) -> V3 {
+ /// Left shoulder piece, three in a stack: `k` 0 the topmost.
+ fn sr_pauldron(u: f32, v: f32, k: f32) -> V3 {
+     let s = u * 2.0 - 1.0
+-    let line: [V3; 4] = [v3(0.070, 1.447 - 0.012 * k, 0.0), v3(0.145, 1.452 - 0.024 * k, 0.0), v3(0.212 + 0.012 * k, 1.434 - 0.040 * k, 0.0), v3(0.258 + 0.018 * k, 1.452 - 0.062 * k, 0.0)]
++    // Out over the shoulder, down, and up again in a curled lip.
++    let line: [V3; 6] = [v3(0.064, 1.440 - 0.004 * k, 0.0), v3(0.112, 1.462 - 0.010 * k, 0.0), v3(0.166 + 0.006 * k, 1.461 - 0.024 * k, 0.0), v3(0.212 + 0.012 * k, 1.434 - 0.040 * k, 0.0), v3(0.244 + 0.016 * k, 1.418 - 0.052 * k, 0.0), v3(0.272 + 0.018 * k, 1.428 - 0.060 * k, 0.0)]
+     let c = curve_at(line, v)
+-    let wide = mix(0.062, 0.098 - 0.006 * k, smooth(0.0, 0.8, v))
+-    let point = (1.0 - s * s) * 0.038 * smooth(0.4, 1.0, v)
+-    v3(c.x + point, c.y - (0.060 + 0.012 * k) * s * s * (1.0 - 0.25 * v) + point * 0.45, -0.014 + s * wide)
++    let wide = mix(0.056, 0.094 - 0.004 * k, smooth(0.0, 0.65, v)) * (1.0 - 0.16 * smooth(0.7, 1.0, v))
++    let point = (1.0 - s * s) * 0.030 * smooth(0.45, 1.0, v)
++    let crest = 0.007 * (1.0 - absf(s)) * (1.0 - absf(s)) * smooth(0.1, 0.5, v)
++    v3(c.x + point, c.y + crest - (0.070 + 0.008 * k) * s * s * (1.0 - 0.35 * smooth(0.6, 1.0, v)) + point * 0.35, -0.014 + s * wide)
+ }
+ fn sr_build_regalia(mut m: Mesh, lod: u32) {
+     let seg: u32 = 4
+@@ -603,10 +865,12 @@ fn sr_build_regalia(mut m: Mesh, lod: u32) {
+     // Belt and its jewel.
+     for k in 0..2 {
+         let a = m.v.len()
+-        m.hb_sheet(ring, hb_q(5, lod, 2), 0.004, 0.7, |u, v| sr_belt(u, v, k.to_f32()))
++        m.hb_sheet(ring, hb_q(5, lod, 2), 0.004, k.to_f32(), |u, v| sr_belt(u, v, k.to_f32()))
++        m.bind(a, SP_BELT, |p| (0u32, 1u32, smooth(0.97, 1.10, p.y)))
++        let edge = m.v.len()
+         m.hb_trim(1, ring, seg, 0.0038, 0.0042, 0.004, 1.0, |u, v| sr_belt(u, v, k.to_f32()))
+         m.hb_trim(4, ring, seg, 0.0038, 0.0042, 0.004, 1.0, |u, v| sr_belt(u, v, k.to_f32()))
+-        m.bind(a, SP_GOLD, |p| (0u32, 1u32, smooth(0.97, 1.10, p.y)))
++        m.bind(edge, SP_GOLD, |p| (0u32, 1u32, smooth(0.97, 1.10, p.y)))
+     }
+     sr_jewel(mut m, v3(0.0, 0.990, 0.122), v3(0.0, 0.05, 1.0), 0.030, 0.046, lod, (0, 1, 0.3))
+     // Collar, its brooch, and the yoke under the shoulder pieces.
+@@ -618,45 +882,76 @@ fn sr_build_regalia(mut m: Mesh, lod: u32) {
+     m.hb_trim(4, hb_q(32, lod, 10), seg, 0.0050, 0.0052, 0.004, 0.9, |u, v| sr_collar(u, v))
+     m.bind(c, SP_GOLD, |p| (2u32, 3u32, 0.6f32))
+     sr_jewel(mut m, v3(0.0, 1.376, 0.064), v3(0.0, 0.45, 0.9), 0.016, 0.024, lod, (2, 3, 0.2))
+-    sr_jewel(mut m, v3(0.0, 1.283, 0.100), v3(0.0, 0.0, 1.0), 0.012, 0.018, lod, (2, 2, 0.0))
++    sr_jewel(mut m, sr_on(0.0, 1.290, 0.001), v3(0.0, 0.25, 1.0), 0.0135, 0.0200, lod, (2, 2, 0.0))
++    sr_jewel(mut m, sr_on(0.0, 1.190, 0.001), v3(0.0, -0.10, 1.0), 0.0105, 0.0160, lod, (1, 2, 0.7))
++    sr_jewel(mut m, sr_on(0.0, 1.108, 0.001), v3(0.0, -0.05, 1.0), 0.0080, 0.0120, lod, (0, 1, 1.0))
+     let v0 = m.v.len()
+     let i0 = m.i.len()
+-    for k in 0..2 {
+-        let j = (1 - k).to_f32() * 1.35
++    for k in 0..(if lod == 2 { 2u32 } else { 3u32 }) {
++        let j = (if lod == 2 { 1 - k } else { 2 - k }).to_f32()
+         let d = m.v.len()
+         m.hb_sheet(hb_q(16, lod, 5), hb_q(12, lod, 4), 0.005, 0.0, |u, v| sr_pauldron(u, v, j))
+-        m.bind(d, SP_PLATE, |p| (5u32, 6u32, 0.25f32 + 0.16 * j))
++        m.bind(d, SP_PLATE, |p| (5u32, 6u32, 0.22f32 + 0.17 * j))
+         let e = m.v.len()
+         m.hb_trim(15, hb_q(14, lod, 4), seg, 0.0046, 0.0044, 0.005, 0.8, |u, v| sr_pauldron(u, v, j))
+-        m.bind(e, SP_GOLD, |p| (5u32, 6u32, 0.25f32 + 0.16 * j))
++        m.bind(e, SP_GOLD, |p| (5u32, 6u32, 0.22f32 + 0.17 * j))
+     }
+-    // Earring.
++    // A cabochon on the uppermost plate.
++    let o = sr_pauldron(0.5, 0.52, 0.0)
++    sr_boss(mut m, o, v3(0.18, 1.0, 0.0), 0.0165, lod, (5, 6, 0.22))
++    // Corset: leather over silk, bound in gold, with a strap and buckle across it.
+     let f = m.v.len()
+-    m.hb_turn(v3(0.0735, 1.563, -0.004), v3(0.0, -1.0, 0.0), [(0.0, -0.004), (0.003, 0.0), (0.003, 0.003), (0.0012, 0.005), (0.0012, 0.012)], 6, 1.0)
+-    m.bind(f, SP_GOLD, |_| (4u32, 4u32, 0.0f32))
++    m.hb_sheet(hb_q(20, lod, 6), hb_q(10, lod, 3), 0.005, 0.2, |u, v| sr_corset(u, v))
++    m.bind(f, SP_LEATHER, |p| sr_waist(p))
+     let g = m.v.len()
+-    m.hb_turn(v3(0.0735, 1.551, -0.004), v3(0.0, -1.0, 0.0), [(0.0, 0.0), (0.0055, 0.012), (0.0065, 0.018), (0.0045, 0.025), (0.0, 0.030)], 6, 0.0)
+-    m.bind(g, SP_JADE, |_| (4u32, 4u32, 0.0f32))
+-    // Two long pins through the knot, and a fan of gold leaves behind it.
+-    let h = m.v.len()
+-    for k in 0u32..(if lod < 2 { 3 } else { 1 }) {
+-        let t = 0.62 + k.to_f32() * 0.46
+-        let d = v3(sinf(t), cosf(t), -0.25).norm()
+-        let o = v3(0.010, 1.728, -0.108)
+-        m.hb_rope([o, o.mad(d, 0.036), o.mad(d, 0.066).add(v3(0.0, 0.003, 0.0)), o.mad(d, 0.096).add(v3(-0.004, 0.014, 0.0))], hb_q(6, lod, 3), hb_q(8, lod, 3), 0.9, |v| (mix(0.0022, 0.0068, smooth(0.40, 0.58, v)) * (1.0 - smooth(0.55, 1.0, v)) + 0.0003, 0.0022), |p| v3(0.0, 0.2, 1.0).norm())
++    m.hb_trim(15, hb_q(20, lod, 5), seg, 0.0034, 0.0034, 0.005, 0.8, |u, v| sr_corset(u, v))
++    m.bind(g, SP_GOLD, |p| sr_waist(p))
++    if lod < 2 {
++        for k in 0..2 {
++            let y = 1.158 - 0.056 * k.to_f32()
++            let strap = m.v.len()
++            m.hb_sheet(hb_q(16, lod, 6), 2, 0.003, 0.9, |u, v| sr_on(mix(0.64, 2.50, u), y + 0.018 * u - v * 0.017, 0.0088))
++            m.bind(strap, SP_LEATHER, |p| sr_waist(p))
++            let b = m.v.len()
++            let c = sr_on(0.98, y - 0.005, 0.0125)
++            let x = v3(c.x * 0.7, 0.0, c.z).norm()
++            sr_buckle(mut m, c, x, 0.0120, 0.0135, lod)
++            m.bind(b, SP_GOLD, |p| sr_waist(p))
++        }
+     }
+-    m.bind(h, SP_GOLD, |_| (4u32, 4u32, 0.0f32))
++    // Gold that lies on the silk: chevrons below the heart, and the halter lines up to the collar.
++    let h = m.v.len()
++    sr_wire(mut m, lod, |t| sr_on(mix(0.0, 0.47, t), mix(1.108, 1.172, t * t * 0.6 + t * 0.4), 0.0022), 0.0034)
++    sr_wire(mut m, lod, |t| sr_on(mix(0.0, 0.52, t), mix(1.190, 1.222, t), 0.0022), 0.0030)
++    sr_wire(mut m, lod, |t| sr_on(mix(0.20, 0.60, t), mix(1.390, 1.322, t), 0.0020), 0.0040)
++    sr_wire(mut m, lod, |t| { let a = PI * t; sr_on(a, sr_neckline(a), 0.0020) }, 0.0044)
++    m.bind(h, SP_GOLD, |p| sr_waist(p))
+     m.mirror(v0, i0)
+-    // The comb: a crown of leaves with a jewel at its heart, seen from every side above the knot.
+-    let n = m.v.len()
+-    for k in 0u32..(if lod < 2 { 5 } else { 3 }) {
+-        let t = (k.to_f32() - (if lod < 2 { 2.0f32 } else { 1.0 })) * 0.42
+-        let d = v3(sinf(t), cosf(t), 0.25).norm()
+-        let o = v3(sinf(t) * 0.030, 1.722 + cosf(t) * 0.010, -0.050)
+-        m.hb_rope([o, o.mad(d, 0.018).add(v3(0.0, 0.0, 0.004)), o.mad(d, 0.036), o.mad(d, 0.054 - 0.008 * absf(t)).add(v3(0.0, 0.0, -0.006))], hb_q(6, lod, 3), hb_q(8, lod, 3), 0.9, |v| (0.0078 * smooth(-0.3, 0.35, v) * (1.0 - smooth(0.35, 1.0, v)) + 0.0003, 0.0026), |p| v3(0.0, 0.0, 1.0))
+-    }
+-    m.bind(n, SP_GOLD, |_| (4u32, 4u32, 0.0f32))
+-    sr_jewel(mut m, v3(0.0, 1.732, -0.042), v3(0.0, 0.4, 0.9), 0.010, 0.013, lod, (4, 4, 0.0))
++}
++/// Spine to chest, for what is worn on the trunk.
++fn sr_waist(p: V3) -> (u32, u32, f32) { if p.y < 1.13 { (0, 1, smooth(0.97, 1.10, p.y)) } else { (1, 2, smooth(1.12, 1.24, p.y)) } }
++/// A raised gold line along a path, `wide` across.
++fn sr_wire(mut m: Mesh, lod: u32, f: |f32| -> V3, wide: f32) {
++    let c: [V3; 9] = [V3 {}; 9]
++    for k in 0..9 { c[k] = f(k.to_f32() / 8.0) }
++    m.hb_rope(c, hb_q(6, lod, 3), hb_q(18, lod, 5), 0.8, |v| (wide, wide * 0.75), |p| v3(p.x, 0.0, p.z + 0.004).norm())
++}
++/// A square frame with its tongue.
++fn sr_buckle(mut m: Mesh, c: V3, n: V3, w: f32, h: f32, lod: u32) {
++    let x = v3(0.0, 1.0, 0.0).cross(n).norm()
++    let y = n.cross(x)
++    let q: [V3; 5] = [c.mad(x, -w).mad(y, h), c.mad(x, w).mad(y, h), c.mad(x, w).mad(y, -h), c.mad(x, -w).mad(y, -h), c.mad(x, -w).mad(y, h)]
++    for k in 0..4 { m.hb_rope([q[k], q[k].lerp(q[k + 1], 0.5), q[k + 1]], 4, 2, 0.9, |v| (0.0026, 0.0026), |p| n) }
++    m.hb_rope([c.mad(x, -w), c.mad(n, 0.0020), c.mad(x, w)], 4, 2, 0.9, |v| (0.0016, 0.0016), |p| n)
++}
++/// A round jade in a gold bezel.
++fn sr_boss(mut m: Mesh, p: V3, n: V3, r: f32, lod: u32, on: (u32, u32, f32)) {
++    let a = m.v.len()
++    m.hb_turn(p, n.norm(), [(r, -r * 0.3), (r, r * 0.25), (r * 0.88, r * 0.42), (r * 0.72, r * 0.34)], hb_q(18, lod, 7), 0.9)
++    m.bind(a, SP_GOLD, |_| on)
++    let b = m.v.len()
++    m.hb_turn(p, n.norm(), [(r * 0.74, r * 0.26), (r * 0.64, r * 0.50), (r * 0.40, r * 0.66), (0.0, r * 0.72)], hb_q(18, lod, 7), 0.0)
++    m.bind(b, SP_JADE, |_| on)
+ }
+ /// A cut jade lozenge in a gold setting, half width `w` and half height `h`, facing `n`.
+ fn sr_jewel(mut m: Mesh, p: V3, n: V3, w: f32, h: f32, lod: u32, on: (u32, u32, f32)) {
+diff --git a/src/shade.blood b/src/shade.blood
+index a88442d..8b23f9d 100644
+--- a/src/shade.blood
++++ b/src/shade.blood
+@@ -284,7 +284,7 @@ void main(){
+ pub const V_BODY: str = r#"
+ layout(location=0) in vec3 aP;layout(location=1) in vec4 aN;layout(location=2) in vec2 aU;layout(location=3) in vec4 aT;layout(location=4) in vec4 aM;
+ uniform highp sampler2D s2;
+-out vec3 vP;out vec3 vN;out vec2 vU;out vec4 vT;flat out vec4 vM;flat out vec4 vI;out vec3 vO;out vec3 vL;flat out vec4 vR;flat out vec4 vG;
++out vec3 vP;out vec3 vN;out vec2 vU;out vec4 vT;flat out vec4 vM;flat out vec4 vI;out vec3 vO;out vec3 vL;flat out vec4 vR;flat out vec4 vG;out vec3 vTg;
+ vec4 inst(int k){return texelFetch(s2,ivec2(k&511,k>>9),0);}
+ void main(){
+  int b=int(D[0].x)+gl_InstanceID*102;vec4 r0=inst(b),r1=inst(b+1),r2=inst(b+2);vI=inst(b+3);vR=inst(b+4);vG=inst(b+5);
+@@ -296,7 +296,7 @@ void main(){
+  // A step outward that covers D[1].x pixels whatever the distance, until the body is too small to carry it.
+  float w=(VP*vec4(p,1.)).w;p+=n*min(w*2.*D[1].x*(1.+.7*smoothstep(.35,.60,vR.r-vR.b))/(vp.y*length(vec3(VP[0].y,VP[1].y,VP[2].y))),.05);
+ #endif
+- vP=p;vN=n;vU=aU;vT=aT;vM=aM;gl_Position=VP*vec4(p,1.);
++ /* Bodies keep their normal in the uv pair; the other one is free, and hair keeps the way it runs there. */vTg=vec3(dot(m0.xyz,aN.xyz),dot(m1.xyz,aN.xyz),dot(m2.xyz,aN.xyz));vP=p;vN=n;vU=aU;vT=aT;vM=aM;gl_Position=VP*vec4(p,1.);
+ }
+ "#
+ 

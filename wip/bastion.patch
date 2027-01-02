@@ -1,0 +1,1360 @@
+diff --git a/src/hero_bastion.blood b/src/hero_bastion.blood
+index 2416050..4091478 100644
+--- a/src/hero_bastion.blood
++++ b/src/hero_bastion.blood
+@@ -487,45 +487,47 @@ float hbStep(float d){float a=max(fwidth(d),1e-5);return smoothstep(-a*.6,a*.6,d
+ // Yellow metal with a worn polish on its edges and dirt where it is closed.
+ void hbGold(inout Mat m,vec3 o,vec3 on,float edge){float n=hbf(o*26.,on);m.alb=mix(vec3(.62,.34,.09),vec3(1.,.70,.28),clamp(n*.8+.25+edge*.5,0.,1.));m.alb*=mix(.45,1.,m.ao);m.metal=1.;m.rough=mix(.42,.24,clamp(n+edge*.6,0.,1.));m.emi+=vec3(.16,.085,.02)*m.ao;}
+ 
+-// Painted armour: broad clouds of verdigris over calm enamel, worn to bright bronze along its edges. Anything finer than a hand
+-// is for near eyes only, so from across an isle a plate is one clean shape.
+-void bsPlate(inout Mat m,vec3 o,vec3 on,vec3 deep,vec3 pale,float edge,float line){
+- float nr=hbNear(.0035,.011),a=hbf(o*1.5,on),b=hbf(o*7.+3.,on),c=mix(.5,hb3(o*44.,on),nr);
+- m.alb=mix(deep,pale,clamp(smoothstep(.30,.70,a*.8+b*.2)*.62+.30*on.y+.12,0.,1.));m.alb*=.94+.12*c;
+- m.alb=mix(m.alb,pale*vec3(1.05,1.16,1.10),smoothstep(.40,.85,1.-m.ao)*.28);
+- // Rust runs from under seams and lips, a few long tongues and no more.
+- float x=abs(on.x)>.7?o.z:o.x,run=vn(vec2(x*24.,o.y*1.5))*.65+vn(vec2(x*57.,o.y*2.6))*.35,rust=smoothstep(.58,.80,run+(1.-m.ao)*.40)*smoothstep(.75,.25,abs(on.y))*mix(.22,.48,nr);
+- m.alb=mix(m.alb,vec3(.20,.085,.035),rust);m.rough=mix(.36+.14*b,.72,rust);m.metal=.15;
+- float e=edge+(b-.5)*.42+(c-.5)*.22*nr,chip=smoothstep(.66,.66+mix(.22,.09,nr),e),pit=smoothstep(.90,.93,hbf(o*5.3+7.,on)*.8+c*.25)*nr;chip=max(chip,pit*.9);
+- m.alb*=1.-.35*smoothstep(.44,.60,e)*(1.-chip)*nr;
+- m.alb=mix(m.alb,vec3(.74,.45,.21)*(.84+.3*c),chip);m.metal=mix(m.metal,.8,chip);m.rough=mix(m.rough,.48,chip);m.emi+=vec3(.055,.030,.012)*chip*m.ao;
+- m.alb*=(1.-.82*line)*mix(.42,1.,m.ao);hbBump(m,(-chip*.0018+c*.0005)*nr-line*.006+b*.0010);
++// Painted armour, as a brush would lay it: dark at the foot of a plate and light at its shoulder, a pale line where an edge catches the
++// light, bronze showing where paint has gone from corners, and rust run down from the seams. `k`: edge, height in the plate, tone.
++void bsPlate(inout Mat m,vec3 o,vec3 on,vec3 k,float lift){
++ float nr=hbNear(.0035,.011),md=hbNear(.010,.030),a=hbf(o*1.6+k.b*3.,on),b=hbf(o*7.+3.,on),c=mix(.5,hb3(o*44.,on),nr);
++ float x=abs(on.x)>.7?o.z:o.x,br=vn(vec2(x*31.+b*2.,o.y*6.+a*3.));
++ vec3 deep=vec3(.010,.058,.064),mid=vec3(.024,.135,.134),pale=vec3(.080,.275,.250);
++ float t=k.g*.62+k.b*.34+on.y*.20+(a-.5)*.75+(br-.5)*.16*md+lift;
++ m.alb=mix(mix(deep,mid,smoothstep(-.10,.52,t)),pale,smoothstep(.46,1.18,t)*.85);m.alb*=mix(.66,1.06,smoothstep(.1,1.9,o.y));m.alb*=.93+.14*c;
++ // Verdigris blooms, pale and chalky.
++ float vd=smoothstep(.60,.74,a*.55+b*.45);m.alb=mix(m.alb,vec3(.125,.330,.285),vd*.34);
++ // Rust from under the upper seam, in a few long tongues.
++ float run=vn(vec2(x*26.,o.y*1.3+k.b*9.))*.62+vn(vec2(x*63.,o.y*2.2))*.38,rust=smoothstep(.60,.80,run+(k.g-.72)*.30+(1.-m.ao)*.3)*smoothstep(.80,.30,abs(on.y));
++ m.alb=mix(m.alb,vec3(.105,.046,.020),rust*.62);m.rough=mix(.44+.16*b,.80,rust);m.metal=0.;
++ // Worn edges.
++ float e=k.r+(b-.5)*1.05+(c-.5)*.30*nr,line=smoothstep(.15,.62,k.r);
++ m.alb=mix(m.alb,mix(pale,vec3(.30,.52,.45),.45),line*.62*(1.-rust*.6));
++ float chip=smoothstep(.98,.98+mix(.20,.06,nr),e),pit=smoothstep(.885,.91,hbf(o*5.3+7.,on)*.82+c*.25)*md;chip=max(chip,pit);
++ float under=smoothstep(.84,.98,e)*(1.-chip)*md;m.alb*=1.-.45*under;
++ m.alb=mix(m.alb,mix(vec3(.30,.150,.062),vec3(.62,.36,.155),smoothstep(.45,1.,k.r)*.75+c*.25),chip);m.metal=mix(m.metal,.75,chip);m.rough=mix(m.rough,.45,chip);
++ // Fine scratches, for near eyes.
++ float sc=hbLine(vn(vec2(dot(o,vec3(9.,21.,7.)),dot(o,vec3(-60.,11.,52.))*.35))-.5,.012)*step(.62,b)*nr;m.alb=mix(m.alb,pale*1.3,sc*.35);
++ m.alb*=mix(.16,1.,m.ao);hbBump(m,(-chip*.0016+c*.0004)*nr+b*.0012+br*.0006*md);
+ }
++// Cast bronze: umber in the hollows, honey along the edges, a breath of green where water lies.
+ void bsBronze(inout Mat m,vec3 o,vec3 on,float edge){
+- float nr=hbNear(.0035,.011),a=hbf(o*4.,on),b=mix(.5,hbf(o*24.,on),nr);m.alb=mix(vec3(.250,.122,.052),vec3(.56,.315,.145),smoothstep(.25,.72,a*.65+b*.35));m.alb=mix(m.alb,vec3(.95,.64,.33),edge*edge*.75);
+- float g=smoothstep(.50,.95,a*.35+b*.2+(1.-m.ao)*.70);m.alb=mix(m.alb,vec3(.055,.120,.100),g*.6);m.metal=mix(.95,.4,g*.7);m.rough=mix(.38,.70,clamp(g+b*.25-edge*.3,0.,1.));m.alb*=mix(.38,1.,m.ao);m.emi+=m.alb*.060*m.ao;hbBump(m,b*.0018*nr);
++ float nr=hbNear(.0035,.011),a=hbf(o*4.,on),b=mix(.5,hbf(o*24.,on),nr),t=a*.60+b*.30+on.y*.14;
++ m.alb=mix(vec3(.105,.046,.020),vec3(.355,.172,.066),smoothstep(.16,.78,t));m.alb=mix(m.alb,vec3(.72,.42,.18),smoothstep(.25,1.,edge)*.70);m.alb*=mix(.74,1.05,smoothstep(.1,1.9,o.y));
++ float g=smoothstep(.56,.95,a*.45+b*.2+(1.-m.ao)*.6);m.alb=mix(m.alb,vec3(.050,.110,.092),g*.55);m.metal=mix(.88,.3,g*.7);
++ m.rough=mix(.40,.74,clamp(g+b*.30-edge*.30,0.,1.));float d=smoothstep(.72,.82,hbf(o*11.+5.,on))*nr;m.alb*=1.-.35*d;m.alb*=mix(.20,1.,m.ao);m.emi+=m.alb*.045*m.ao;hbBump(m,(b*.0016-d*.0012)*nr);
+ }
+ void bsIron(inout Mat m,vec3 o,vec3 on,float edge){float b=hbf(o*27.,on);m.alb=mix(vec3(.030,.028,.030),vec3(.10,.085,.075),b)+edge*vec3(.16,.13,.10);m.metal=.85;m.rough=.46+.2*b-.15*edge;m.alb*=mix(.35,1.,m.ao);hbBump(m,b*.0014);}
+ void skin_bastion(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
+- vec4 k=vT;if(part>7){vec2 e=min(k.xy,1.-k.xy);k.r=smoothstep(.10,.02,min(e.x,e.y));part=part==8?0:4;}else if(part==1&&k.b>.15)k.r=k.b;float ax=abs(o.x);float beat=.85+.15*sin(uTime*2.6);vec3 hq=o-vec3(-1.19,1.17,.06);hq=vec3(hq.z,(hq.y-hq.x)*.7071,-(hq.x+hq.y)*.7071);
+- if(part==0||part==4){
+-  float ln=0.;
+-  // Where the armour is jointed: a yoke, a keel above the core, slanting breast seams, and bands on the limbs.
+-  if(ax<.50&&o.y>1.34&&o.y<2.05){
+-   if(o.z>0.){ln=max(ln,hbLine(ax,.0045)*step(1.79,o.y));ln=max(ln,hbLine(o.y-1.795-.30*max(ax-.16,0.),.0045)*step(ax,.36));ln=max(ln,hbLine(ax*.80+(o.y-1.64)*-.60-.205,.0045)*step(o.y,1.70)*step(.12,ax));}
+-   else{ln=max(ln,hbLine(o.y-1.76,.0045));ln=max(ln,hbLine(ax-.27,.0045)*step(o.y,1.76));}}
+-  else if(ax>.20&&o.y<1.02&&ax<.62&&o.y>.18){ln=max(ln,hbLine(o.y-.72,.004)*step(.66,o.y));ln=max(ln,hbLine(o.y-.315-.10*max(o.z,0.),.004)*step(o.y,.5));ln=max(ln,hbLine(ax-.285,.0035)*step(.315,o.y)*step(o.y,.5)*step(0.,o.z)*0.);}
+-  // A row of rivet heads beside every seam.
+-  float rv=0.;if(ax<.50&&o.z>0.&&o.y>1.7){vec2 q=vec2(fract(ax*11.)-.5,(o.y-1.818-.30*max(ax-.16,0.))*11.);rv=smoothstep(.15,.09,length(q))*step(.06,ax)*step(ax,.38);}
+-  if(part==0)bsPlate(m,o,on,vec3(.026,.168,.150),vec3(.110,.350,.292),k.r,ln);else bsPlate(m,o,on,vec3(.055,.220,.190),vec3(.155,.400,.335),k.r,ln);
+-  if(rv>0.){m.alb=mix(m.alb,vec3(.55,.32,.15),rv);m.metal=mix(m.metal,.9,rv);hbBump(m,rv*.006);}
+- }else if(part==1){bsBronze(m,o,on,k.r);
+-  if(o.z>.15&&o.y>2.03&&o.y<2.14&&ax<.09){float g=max(abs(fract(o.x*62.5+.5)-.5)*.016-.0042,max(abs(o.y-2.083)-.027,ax-.043));g=1.-hbStep(g);m.alb*=1.-.94*g;m.metal*=1.-g;hbBump(m,-g*.004);m.emi+=vec3(.9,.16,.02)*g*.35*beat;}}
++ vec4 k=vT;if(part==1&&k.b>.15)k.r=k.b;float ax=abs(o.x);float beat=.85+.15*sin(uTime*2.6);vec3 hq=o-vec3(-1.19,1.17,.06);hq=vec3(hq.z,(hq.y-hq.x)*.7071,-(hq.x+hq.y)*.7071);
++ if(part==0)bsPlate(m,o,on,k.rgb,0.);else if(part==4)bsPlate(m,o,on,k.rgb,.35);
++ else if(part==1){bsBronze(m,o,on,k.r);
++  if(o.z>.20&&o.y>2.045&&o.y<2.110&&ax<.040){float g=max(abs(fract(o.y*58.+ax*9.)-.5)*.0172-.0036,ax-.027);g=1.-hbStep(g);m.alb*=1.-.96*g;m.metal*=1.-g;hbBump(m,-g*.004);m.emi+=vec3(1.9,.42,.04)*g*.22*beat;}}
+  else if(part==2){bsIron(m,o,on,k.r);if(k.b>.5){float w=sin(k.y*k.b*260.);hbBump(m,w*.003);m.alb*=.65+.35*smoothstep(-.7,.5,w);}}
+  else if(part==3){
+   // Fire behind thick glass: brightest where you look straight in.
+   float f=max(dot(m.n,v),0.);float n=vn(o.xy*26.+vec2(uTime*.7,-uTime*1.1))*.6+vn(o.zy*41.-uTime*.9)*.4;m.alb=vec3(.25,.05,.01);m.rough=.12;
+-  m.emi=(mix(vec3(1.9,.34,.02),vec3(4.4,1.75,.28),pow(f,1.4)*(.45+.8*n))+vec3(3.2,2.5,1.3)*pow(f,7.)*(.5+.7*n))*beat*mix(1.,1.5,k.b);if(o.y>2.1)m.emi=vec3(7.5,3.1,.55)*(.55+.6*f)*beat;if(vG.y>0.)m.emi*=1.+vG.y*1.5;
++  m.emi=(mix(vec3(1.9,.34,.02),vec3(4.4,1.75,.28),pow(f,1.4)*(.45+.8*n))+vec3(3.2,2.5,1.3)*pow(f,7.)*(.5+.7*n))*beat*mix(1.,1.5,k.b);if(o.y>2.1){float q=abs(o.y-2.193-.28*ax);m.emi=mix(vec3(4.6,1.15,.08),vec3(9.,5.6,1.9),smoothstep(.0085,.001,q))*(.7+.3*f)*beat;}if(vG.y>0.)m.emi*=1.+vG.y*1.5;
+  }else if(part==5){
+   float b=hb3(vec3(hq.xy*50.,hq.z*9.),on),c=hbf(o*22.,on);m.alb=mix(vec3(.26,.28,.32),vec3(.66,.70,.76),b*.5+.3);m.metal=1.;m.rough=.20+.22*c;m.alb*=mix(.5,1.,m.ao);hbBump(m,b*.0010);m.emi=vec3(.05,.22,.60)*.5*smoothstep(.20,.04,length(hq.xy))*smoothstep(1.4,.9,hq.z)*step(.7,hq.z)*(.7+.3*sin(uTime*21.));
+   // Current crawls along the cutting edges toward the points.
+@@ -552,9 +554,6 @@ const BP_PALE: u32 = 4
+ const BP_STEEL: u32 = 5
+ const BP_ARC: u32 = 6
+ const BP_STACK: u32 = 7
+-/// The same paints on a swept panel, whose masks are its u and v.
+-const BP_TEAL_P: u32 = 8
+-const BP_PALE_P: u32 = 9
+ 
+ /// Distance to a squared-off oval tube, `s` as in `hb_oval`.
+ fn bs_hull(p: V3, s: V3) -> f32 {
+@@ -564,428 +563,567 @@ fn bs_hull(p: V3, s: V3) -> f32 {
+     let z2 = z * z
+     ((x2 * x2 + z2 * z2).sqrt().sqrt() - 1.0) * fmin(s.x, s.y) * 0.92
+ }
+-fn bs_chest(q: V3) -> f32 {
+-    let p = v3(absf(q.x), q.y, q.z)
+-    let s = hb_shape(p.y, [(1.37, 0.245, 0.205, 0.010), (1.45, 0.325, 0.262, 0.015), (1.58, 0.405, 0.318, 0.015), (1.74, 0.440, 0.325, 0.000), (1.86, 0.400, 0.290, -0.015), (1.95, 0.300, 0.245, -0.015), (2.01, 0.235, 0.215, -0.010)])
+-    let d = smax(bs_hull(p, s), fmax(p.y - 1.985, 1.385 - p.y), 0.035)
+-    // Breast plates stand proud of the keel.
+-    d = smin(d, ellip(p, v3(0.200, 1.720, 0.190), v3(0.185, 0.150, 0.165)), 0.050)
+-    // Sockets for the arms, the well of the neck, the seat of the core.
+-    d = smax(d, 0.205 - p.sub(v3(0.520, 1.865, -0.020)).length(), 0.030)
+-    let c = v3(p.x, 0.0, p.z - 0.035).length()
+-    d = smax(d, -fmax(c - 0.175, 1.930 - p.y), 0.022)
+-    let k = v3(p.x, p.y - 1.640, 0.0).length()
+-    smax(d, -fmax(k - 0.128, 0.285 - p.z), 0.018)
+-}
+-fn bs_pelvis(q: V3) -> f32 {
+-    let p = v3(absf(q.x), q.y, q.z)
+-    let d = bs_hull(p, hb_shape(p.y, [(0.90, 0.085, 0.105, 0.030), (0.98, 0.135, 0.150, 0.020), (1.08, 0.215, 0.185, 0.005), (1.18, 0.245, 0.190, 0.0)]))
+-    d = smax(d, fmax(p.y - 1.180, 0.900 - p.y), 0.035)
+-    smax(d, 0.165 - p.sub(v3(0.285, 1.000, 0.0)).length(), 0.025)
+-}
+-fn bs_waist(q: V3) -> f32 {
+-    let w = sinf((q.y - 1.16) * 92.0)
+-    fmax(bs_hull(q, hb_shape(q.y, [(1.12, 0.185, 0.155, 0.0), (1.28, 0.170, 0.145, 0.0), (1.44, 0.215, 0.180, 0.0)])) - 0.012 * w, fmax(q.y - 1.42, 1.13 - q.y)) * 0.8
+-}
+-fn bs_helm(q: V3) -> f32 {
+-    let p = v3(absf(q.x), q.y, q.z)
+-    let d = ellip(p, v3(0.0, 2.205, 0.050), v3(0.122, 0.155, 0.150))
+-    d = smax(d, hb_box(p, v3(0.0, 2.195, 0.050), v3(0.113, 0.150, 0.139), 0.030), 0.020)
+-    // Cheek planes close toward the jaw.
+-    d = smax(d, p.sub(v3(0.108, 2.130, 0.060)).dot(v3(0.80, -0.38, 0.46)), 0.012)
+-    d = smax(d, p.sub(v3(0.0, 2.195, 0.192)).dot(v3(0.34, 0.12, 0.93)), 0.014)
+-    // Brow shelf and the slit under it.
+-    let y = p.y - 2.188 - 0.22 * p.x
+-    smax(d, -fmax(fmax(absf(y) - 0.0200, 0.128 - p.z), 0.014 - p.x), 0.006)
+-}
+-fn bs_jaw(q: V3) -> f32 {
+-    let p = v3(absf(q.x), q.y, q.z)
+-    let d = hb_box(p, v3(0.0, 2.085, 0.095), v3(0.083, 0.058, 0.108), 0.022)
+-    d = smax(d, p.sub(v3(0.050, 2.085, 0.196)).dot(v3(0.66, 0.0, 0.75)), 0.008)
+-    d = smax(d, p.sub(v3(0.0, 2.040, 0.190)).dot(v3(0.0, -0.62, 0.78)), 0.010)
+-    // A step down to the breathing grille, whose slots are painted.
+-    smax(d, -hb_box(p, v3(0.0, 2.083, 0.222), v3(0.046, 0.030, 0.026), 0.006), 0.005)
+-}
+-/// Left arm in its own frame: x toward the body, y down the arm from the shoulder, z forward.
+-fn bs_cuff(p: V3) -> f32 {
+-    let d = smax(bs_hull(p, hb_shape(p.y, [(0.17, 0.115, 0.125, 0.0), (0.26, 0.128, 0.138, 0.0), (0.37, 0.108, 0.116, 0.0)])), fmax(0.18 - p.y, p.y - 0.365), 0.020)
+-    smax(d, -(absf(p.y - 0.285) - 0.011), 0.012)
+-}
+-fn bs_fore(p: V3) -> f32 {
+-    let d = bs_hull(p, hb_shape(p.y, [(0.54, 0.118, 0.128, 0.0), (0.62, 0.150, 0.158, 0.0), (0.72, 0.158, 0.168, 0.0), (0.86, 0.126, 0.134, 0.0)]))
+-    d = smax(d, fmax(0.545 - p.y, p.y - 0.850), 0.022)
+-    // The inner side is cut away to the ram that works the wrist; the top rises over the elbow.
+-    d = smax(d, -hb_box(p, v3(0.165, 0.70, 0.0), v3(0.060, 0.120, 0.060), 0.020), 0.014)
+-    smin(d, hb_box(p, v3(-0.122, 0.585, 0.0), v3(0.034, 0.115, 0.085), 0.030), 0.022)
+-}
+-fn bs_palm(p: V3, left: bool) -> f32 {
+-    if !left { return smin(hb_box(p, v3(0.0, 0.085, -0.040), v3(0.092, 0.100, 0.040), 0.022), limb(p, v3(0.0, -0.030, 0.0), v3(0.0, 0.020, -0.020), 0.070, 0.055), 0.030) }
+-    let d = hb_box(p, v3(-0.066, 0.055, 0.0), v3(0.034, 0.070, 0.112), 0.022)
+-    smin(d, limb(p, v3(0.0, -0.030, 0.0), v3(-0.030, 0.020, 0.0), 0.070, 0.055), 0.030)
+-}
+-fn bs_digits(p: V3, left: bool) -> f32 {
+-    let d: f32 = 9.0
+-    if !left {
+-        for k in 0..3 {
+-            let y = 0.030 + k.to_f32() * 0.076
+-            d = fmin(d, fmin(bs_bar(p, v3(0.070, y, -0.030), v3(0.096, y, 0.050), 0.0345), fmin(bs_bar(p, v3(0.096, y, 0.050), v3(0.066, y, 0.122), 0.0325), bs_bar(p, v3(0.066, y, 0.122), v3(0.006, y, 0.142), 0.0300))))
+-        }
+-        let t: [V3; 4] = [v3(-0.070, 0.060, -0.030), v3(-0.098, 0.090, 0.040), v3(-0.075, 0.125, 0.110), v3(-0.030, 0.150, 0.130)]
+-        return fmin(d, fmin(bs_bar(p, t[0], t[1], 0.036), fmin(bs_bar(p, t[1], t[2], 0.033), bs_bar(p, t[2], t[3], 0.029))))
+-    }
+-    for k in 0..3 {
+-        let z = (k.to_f32() - 1.0) * 0.077
+-        let a = v3(-0.064, 0.118, z)
+-        let b = v3(-0.006, 0.168, z)
+-        let c = v3(0.068, 0.140, z)
+-        let e = v3(0.082, 0.070, z * 0.96)
+-        d = fmin(d, fmin(bs_link(p, a, b, 0.0345), fmin(bs_link(p, b, c, 0.0325), bs_link(p, c, e, 0.0300))))
+-    }
+-    let t: [V3; 4] = [v3(-0.055, 0.010, 0.100), v3(0.010, -0.022, 0.118), v3(0.076, 0.004, 0.096), v3(0.092, 0.042, 0.060)]
+-    fmin(d, fmin(bs_link(p, t[0], t[1], 0.036), fmin(bs_link(p, t[1], t[2], 0.033), bs_link(p, t[2], t[3], 0.029))))
+-}
+-/// The same finger bone for a hand whose fingers curl across the arm instead of along it.
+-fn bs_bar(p: V3, a: V3, b: V3, r: f32) -> f32 { bs_link(v3(p.x, p.z, p.y), v3(a.x, a.z, a.y), v3(b.x, b.z, b.y), r) }
+-/// One armoured finger bone: fat in the middle and pinched at the joints.
+-fn bs_link(p: V3, a: V3, b: V3, r: f32) -> f32 {
+-    let ab = b.sub(a)
+-    let t = sat(p.sub(a).dot(ab) / ab.len2())
+-    let q = p.sub(a.mad(ab, t))
+-    let l = fmax(absf(q.z), (q.x * q.x + q.y * q.y).sqrt()) * 0.35 + q.length() * 0.65
+-    (l - r * (0.74 + 0.30 * smooth(0.0, 0.22, t) * smooth(1.0, 0.80, t))) * 0.92
+-}
+-fn bs_thigh(p: V3) -> f32 {
+-    let x = p.x - 0.262 - (0.98 - p.y) * 0.05
+-    let d = bs_hull(v3(x, p.y, p.z), hb_shape(p.y, [(0.64, 0.112, 0.128, 0.022), (0.74, 0.134, 0.155, 0.014), (0.88, 0.152, 0.172, 0.0), (1.02, 0.135, 0.150, 0.0)]))
+-    d = smax(d, fmax(0.655 - p.y - 0.10 * absf(x), p.y - 1.000 - x * 0.55), 0.028)
+-    smax(d, p.z * -1.0 - 0.150, 0.030)
+-}
+-fn bs_shin(p: V3) -> f32 {
+-    let x = p.x - 0.290
+-    let d = bs_hull(v3(x, p.y, p.z), hb_shape(p.y, [(0.17, 0.152, 0.168, -0.005), (0.24, 0.128, 0.142, -0.005), (0.36, 0.146, 0.164, -0.022), (0.46, 0.145, 0.160, -0.012), (0.56, 0.112, 0.120, 0.005)]))
+-    d = smax(d, fmax(0.185 - p.y, p.y - 0.535), 0.026)
+-    // A shin ridge.
+-    smin(d, limb(v3(x, p.y, p.z), v3(0.0, 0.500, 0.118), v3(0.0, 0.215, 0.112), 0.034, 0.030), 0.040)
+-}
+-fn bs_foot(p: V3) -> f32 {
+-    let x = p.x - 0.302
+-    let w = mix(0.128, 0.162, smooth(-0.10, 0.20, p.z))
+-    let d = hb_box(v3(x, p.y, p.z), v3(0.0, 0.060, 0.065), v3(w, 0.066, 0.245), 0.030)
+-    d = smax(d, v3(0.0, p.y - 0.122, p.z - 0.130).dot(v3(0.0, 0.86, 0.51)), 0.018)
+-    d = smin(d, hb_box(v3(x, p.y, p.z), v3(0.0, 0.105, -0.035), v3(0.100, 0.060, 0.105), 0.030), 0.020)
+-    // Split between two toes, and a tread.
+-    d = smax(d, -fmax(absf(x) - 0.011, 0.165 - p.z), 0.008)
+-    fmax(d, 0.004 - p.y)
+-}
+-fn bs_pack(q: V3) -> f32 {
+-    let p = v3(absf(q.x), q.y, q.z)
+-    let d = hb_box(p, v3(0.0, 1.740, -0.365), v3(0.255, 0.190, 0.105), 0.045)
+-    d = smin(d, hb_box(p, v3(0.0, 1.540, -0.320), v3(0.165, 0.110, 0.085), 0.040), 0.030)
+-    for k in 0..3 { d = smax(d, -hb_box(p, v3(0.120, 1.690 + k.to_f32() * 0.055, -0.475), v3(0.085, 0.013, 0.030), 0.008), 0.008) }
+-    d
+-}
+-/// The dome over the left shoulder: `u` from front to back round the arm, `v` from the neck to the brim.
++/// The dome over the left shoulder: `u` from back to front round the arm, `v` from the neck to the brim.
+ fn bs_dome(u: f32, v: f32) -> V3 {
+-    let line: [V3; 7] = [v3(-0.255, 0.170, 0.0), v3(-0.215, 0.235, 0.0), v3(-0.120, 0.305, 0.0), v3(0.0, 0.330, 0.0), v3(0.110, 0.326, 0.0), v3(0.190, 0.318, 0.0), v3(0.245, 0.356, 0.0)]
++    let line: [V3; 7] = [v3(-0.255, 0.170, 0.0), v3(-0.215, 0.240, 0.0), v3(-0.120, 0.312, 0.0), v3(0.0, 0.336, 0.0), v3(0.110, 0.328, 0.0), v3(0.190, 0.322, 0.0), v3(0.245, 0.366, 0.0)]
+     let c = curve_at(line, v)
+     let a = mix(-1.95, 1.95, u)
+     let low = absf(a) / 1.95
+     let r = c.y * (1.0 - 0.10 * low * low)
+-    let q = v3(0.505, 1.885, -0.020).add(v3(HALF, -HALF, 0.0).scale(c.x * (1.0 - 0.20 * low * low)))
++    let q = BS_DOME.add(v3(HALF, -HALF, 0.0).scale(c.x * (1.0 - 0.20 * low * low)))
+     q.add(v3(HALF, HALF, 0.0).scale(cosf(a) * r)).add(v3(0.0, 0.0, sinf(a) * r))
+ }
+-/// A plate that hangs over the left hip.
+-fn bs_skirt(u: f32, v: f32) -> V3 {
+-    let a = mix(2.20, 0.42, u)
+-    let r = mix(0.235, 0.330, v) + 0.015 * sinf(v * PI)
+-    v3(0.055 + sinf(a) * r, mix(1.165, 0.945 + 0.055 * absf(u * 2.0 - 1.0), v), cosf(a) * (r - 0.030))
+-}
++const BS_DOME: V3 = V3 { x: 0.505, y: 1.885, z: -0.020 }
++fn bs_dome_part(nu: u32, nv: u32, u0: f32, u1: f32, v0: f32, v1: f32) -> BqCage { bq_sheet(nu, nv, |u, v| bs_dome(mix(u0, u1, u), mix(v0, v1, v))) }
+ /// Room round a sculpture's box: the surface needs a whole free cell outside it or it tears open.
+ pub fn hb_rim_of(cell: f32) -> V3 { v3(cell, cell, cell).scale(1.3) }
+ /// What a thinned piece may lose in shading, by distance.
+ fn hb_alike(lod: u32) -> f32 { [0.15f32, 0.30, 0.80][lod.to_u64()] }
+-/// How far a thinned piece may stray from its sculpture, and its longest side.
+-fn bs_tol(lod: u32) -> f32 { [0.0021f32, 0.0070, 0.026][lod.to_u64()] }
+-fn bs_long(lod: u32) -> f32 { [0.10f32, 0.17, 0.30][lod.to_u64()] }
+ /// Everything added since `from` belongs to one bone.
+ fn Mesh.bs_on(mut m: Mesh, from: u64, part: u32, bone: u32) { m.bind(from, part, |_| (bone, bone, 0.0f32)) }
++/// Row and column of a loft's face, columns counted from the front on both sides.
++fn bs_rc(k: u32, w: u32) -> (u32, u32) {
++    let c = k % w
++    (k / w, if c < w / 2 { c } else { w - 1 - c })
++}
++/// A great bolt with a true slot between two half heads.
++fn Mesh.bs_slot(mut m: Mesh, p: V3, n: V3, r: f32, lod: u32) {
++    let z = n.norm()
++    let up = if absf(z.y) > 0.8 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }
++    m.hb_turn(p, z, [(r, -r * 0.4), (r, r * 0.26), (r * 0.86, r * 0.44), (r * 0.68, r * 0.44), (r * 0.62, r * 0.16), (0.0, r * 0.16)], hb_q(16, lod, 6), 0.35)
++    if lod > 1 { return }
++    let f = M4.along(up.mad(z, -up.dot(z)).norm().about(z, 0.7), z, p.mad(z, r * 0.14))
++    let pts: [(f32, f32); 7] = [(0.0, 0.0); 7]
++    for s in [1.0f32, -1.0] {
++        for k in 0u64..7 {
++            let a = mix(0.17, PI - 0.17, k.to_f32() / 6.0)
++            pts[k] = (cosf(a) * r * 0.56 * s, sinf(a) * r * 0.56 * s)
++        }
++        m.hb_prism(f, pts, r * 0.32, r * 0.09, 0.25)
++    }
++}
++/// A ram between two points: its sleeve as far as `k` of the way, and the rod that slides in it.
++fn Mesh.bs_sleeve(mut m: Mesh, a: V3, b: V3, r: f32, k: f32, lod: u32) {
++    let l = b.sub(a).length() * k
++    m.hb_turn(a, b.sub(a), [(0.0, -r * 0.6), (r * 1.25, -r * 0.3), (r * 1.25, r * 0.7), (r, r * 1.0), (r, l - r * 0.9), (r * 1.18, l - r * 0.7), (r * 1.18, l), (r * 0.6, l + r * 0.15)], hb_q(12, lod, 5), 0.3)
++}
++fn Mesh.bs_rod(mut m: Mesh, a: V3, b: V3, r: f32, lod: u32) { m.hb_turn(a, b.sub(a), [(r, 0.0), (r, b.sub(a).length())], hb_q(10, lod, 5), 0.0) }
+ 
+ pub fn build_bastion(mut m: Mesh, lod: u32) {
+-    let cell: f32 = [0.0258f32, 0.040, 0.064][lod.to_u64()]
+-    let fine: f32 = [0.0172f32, 0.027, 0.040][lod.to_u64()]
+-    let round = hb_q(28, lod, 8)
+-    // Trunk.
+-    let a = m.v.len()
+-    surface(mut m, v3(0.0, 1.36, -0.36).sub(hb_rim_of(cell)), v3(0.470, 2.02, 0.380).add(hb_rim_of(cell)), cell, 0.0, |p| bs_chest(p), |p, n| hb_clay(p, n, 0.03, 0.0, |x| bs_chest(x)))
+-    m.hb_thin(a, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.bs_on(a, BP_TEAL, 2)
+-    let b = m.v.len()
+-    surface(mut m, v3(0.0, 0.88, -0.22).sub(hb_rim_of(cell * 0.9)), v3(0.270, 1.21, 0.240).add(hb_rim_of(cell * 0.9)), cell * 0.9, 0.0, |p| bs_pelvis(p), |p, n| hb_clay(p, n, 0.03, 0.0, |x| bs_pelvis(x)))
+-    m.hb_thin(b, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.bs_on(b, BP_TEAL, 0)
+-    let c = m.v.len()
+-    surface(mut m, v3(0.0, 1.12, -0.21).sub(hb_rim_of(cell * 0.85)), v3(0.240, 1.43, 0.215).add(hb_rim_of(cell * 0.85)), cell * 0.85, 0.0, |p| bs_waist(p), |p, n| hb_clay(p, n, 0.02, 0.0, |x| bs_waist(x)))
+-    m.hb_thin(c, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.bind(c, BP_IRON, |p| if p.y < 1.26 { (0u32, 1u32, smooth(1.14, 1.24, p.y)) } else { (1u32, 2u32, smooth(1.28, 1.40, p.y)) })
+-    let d = m.v.len()
+-    surface(mut m, v3(0.0, 1.42, -0.49).sub(hb_rim_of(cell)), v3(0.275, 1.95, -0.22).add(hb_rim_of(cell)), cell, 0.0, |p| bs_pack(p), |p, n| hb_clay(p, n, 0.03, 0.0, |x| bs_pack(x)))
+-    m.hb_thin(d, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.bs_on(d, BP_BRONZE, 2)
++    bs_build_trunk(mut m, lod)
+     bs_build_core(mut m, lod)
+-    bs_build_head(mut m, lod, fine)
++    bs_build_head(mut m, lod)
+     // One side, then its mirror.
+     let v0 = m.v.len()
+     let i0 = m.i.len()
+-    bs_build_arm(mut m, lod, cell, fine)
+-    bs_build_leg(mut m, lod, cell)
++    bs_build_arm(mut m, lod)
++    bs_build_leg(mut m, lod)
+     bs_build_trunk_gear(mut m, lod)
+     m.mirror(v0, i0)
+     let mid = v0 + (m.v.len() - v0) / 2
+     m.hb_rebone(mid, 19, 20)
+     m.hb_rebone(mid, 21, 22)
+     m.hb_rebone(mid, 25, 26)
+-    bs_build_hand(mut m, lod, fine, true)
+-    bs_build_hand(mut m, lod, fine, false)
++    bs_build_hand(mut m, lod, true)
++    bs_build_hand(mut m, lod, false)
+     bs_build_harpoon(mut m, lod)
+ }
++fn bs_chest() -> BqCage {
++    bq_loft([(0.0, 1.0), (0.40, 0.98), (0.74, 0.80), (0.96, 0.40), (1.0, -0.06), (0.92, -0.55), (0.60, -0.88), (0.0, -0.98)], [
++        (1.375, 0.205, 0.185, 0.012, 0.0), (1.435, 0.315, 0.262, 0.015, 0.010), (1.500, 0.380, 0.308, 0.015, 0.016), (1.645, 0.434, 0.345, 0.012, 0.022),
++        (1.790, 0.448, 0.338, 0.000, 0.020), (1.905, 0.385, 0.290, -0.015, 0.010), (1.990, 0.262, 0.222, -0.012, 0.0)], 3)
++}
++fn bs_build_trunk(mut m: Mesh, lod: u32) {
++    let c = bs_chest()
++    // The dark frame everything is bolted to.
++    let a = m.v.len()
++    m.bq_shell(c.pick(|k| { let (r, q) = bs_rc(k, 14); !((r == 2 || r == 3) && q == 0) }).grow(-0.030), 2, 0.0, 0.0, 0.0, 0.3)
++    m.bq_done(a, BP_IRON, 2, 0.0)
++    let b = m.v.len()
++    m.bq_shell(c.pick(|k| { let (r, q) = bs_rc(k, 14); r < 2 && q < 3 }), lod, 0.007, 0.010, 0.030, 0.35)
++    m.bq_done(b, BP_TEAL, 2, 0.35)
++    // Yoke over the shoulders, standing a little proud of the breast.
++    let d = m.v.len()
++    m.bq_shell(c.pick(|k| { let (r, q) = bs_rc(k, 14); (r == 4 || r == 5) && q < 3 }).grow(0.012), lod, 0.007, 0.012, 0.042, 0.35)
++    m.bq_done(d, BP_TEAL, 2, 0.60)
++    // A keel from the collar to the furnace, and raised panels beside it.
++    let d1 = m.v.len()
++    let yoke = c.grow(0.014)
++    for s in [0u32, 1] { m.bq_shell(yoke.tile(if s == 0 { 57 } else { 68 }, if s == 0 { (0.10f32, 0.92f32) } else { (0.08f32, 0.90f32) }, (0.20, 0.88), 0.16, 0.012), lod, 0.0, 0.007, 0.016, 0.0) }
++    m.bq_shell(bq_bar(v3(0.0, 1.812, 0.368), v3(0.0, 1.925, 0.300), v3(0.0, 0.0, 1.0), (0.040, 0.016), (0.062, 0.018)), lod, 0.0, 0.009, 0.0, 0.1)
++    m.bq_done(d1, BP_PALE, 2, 0.55)
++    let e = m.v.len()
++    m.bq_shell(c.pick(|k| { let (r, q) = bs_rc(k, 14); (r == 4 || r == 5) && q > 2 }), lod, 0.007, 0.010, 0.030, 0.35)
++    m.bq_done(e, BP_TEAL, 2, 0.25)
++    // Hips: a keel plate in front, its like behind, iron between.
++    let p = bq_loft([(0.0, 1.0), (0.52, 0.90), (1.0, 0.35), (0.95, -0.45), (0.50, -0.95), (0.0, -1.0)], [
++        (0.885, 0.050, 0.075, 0.050, 0.006), (0.965, 0.112, 0.138, 0.032, 0.014), (1.075, 0.205, 0.188, 0.010, 0.018), (1.165, 0.232, 0.196, 0.0, 0.012)], 3)
++    let f = m.v.len()
++    m.bq_shell(p.grow(-0.022), 2, 0.0, 0.0, 0.0, 0.3)
++    m.bq_done(f, BP_IRON, 0, 0.0)
++    let g = m.v.len()
++    m.bq_shell(p.pick(|k| { let (r, q) = bs_rc(k, 10); r < 3 && q < 2 }), lod, 0.0, 0.010, 0.032, 0.30)
++    m.bq_shell(p.pick(|k| { let (r, q) = bs_rc(k, 10); r < 3 && q > 2 }), lod, 0.0, 0.010, 0.032, 0.30)
++    m.bq_done(g, BP_TEAL, 0, 0.45)
++    // Waist: four iron rings, each a band of hard facets.
++    let h = m.v.len()
++    for k in 0..4 {
++        let y = 1.150 + k.to_f32() * 0.068
++        let w = [0.172f32, 0.166, 0.174, 0.192][k]
++        m.bq_shell(bq_loft([(0.0, 1.0), (0.42, 0.97), (0.84, 0.58), (1.0, 0.0), (0.84, -0.58), (0.42, -0.97), (0.0, -1.0)], [(y, w - 0.022, w * 0.84 - 0.022, 0.0, 0.0), (y + 0.014, w, w * 0.84, 0.0, 0.006), (y + 0.052, w, w * 0.84, 0.0, 0.006), (y + 0.068, w - 0.022, w * 0.84 - 0.022, 0.0, 0.0)], 0), if lod == 0 { 0 } else { 2 }, 0.0, 0.006, 0.0, 0.5)
++    }
++    m.bind(h, BP_IRON, |p| if p.y < 1.26 { (0u32, 1u32, smooth(1.14, 1.24, p.y)) } else { (1u32, 2u32, smooth(1.28, 1.40, p.y)) })
++    let i = m.v.len()
++    for k in 0..3 { m.bq_shell(bq_bar(v3(0.0, 1.170 + k.to_f32() * 0.072, 0.158 + 0.005 * k.to_f32()), v3(0.0, 1.218 + k.to_f32() * 0.072, 0.158 + 0.005 * k.to_f32()), v3(0.0, 0.0, 1.0), (0.048 + 0.008 * k.to_f32(), 0.016), (0.054 + 0.008 * k.to_f32(), 0.016)), lod, 0.0, 0.006, 0.0, 0.1) }
++    m.bind(i, BP_IRON, |p| if p.y < 1.26 { (0u32, 1u32, smooth(1.14, 1.24, p.y)) } else { (1u32, 2u32, smooth(1.28, 1.40, p.y)) })
++    // The pack that feeds the stacks.
++    let j = m.v.len()
++    m.bq_shell(bq_loft([(0.0, 1.0), (1.0, 1.0), (1.0, -0.30), (0.72, -1.0), (0.0, -1.0)], [(1.500, 0.150, 0.080, -0.330, 0.0), (1.600, 0.235, 0.110, -0.350, 0.0), (1.860, 0.255, 0.115, -0.360, 0.0), (1.930, 0.200, 0.085, -0.345, 0.0)], 3), lod, 0.0, 0.014, 0.0, 0.2)
++    m.bq_done(j, BP_BRONZE, 2, 0.02)
++    let l = m.v.len()
++    for s in [1.0f32, -1.0] { m.bq_shell(bq_bar(v3(0.095 * s, 1.640, -0.468), v3(0.095 * s, 1.840, -0.478), v3(0.0, 0.0, -1.0), (0.066, 0.018), (0.072, 0.018)), lod, 0.0, 0.012, 0.0, 0.15) }
++    m.bq_done(l, BP_TEAL, 2, 0.5)
++    let o = m.v.len()
++    for k in 0..(if lod < 2 { 4u32 } else { 0 }) { m.bq_shell(bq_bar(v3(-0.070, 1.535 + k.to_f32() * 0.022, -0.430 - 0.006 * k.to_f32()), v3(0.070, 1.535 + k.to_f32() * 0.022, -0.430 - 0.006 * k.to_f32()), v3(0.0, 0.0, -1.0), (0.006, 0.010), (0.006, 0.010)), 1, 0.0, 0.003, 0.0, 0.0) }
++    m.bq_done(o, BP_IRON, 2, 0.0)
++}
+ fn bs_build_core(mut m: Mesh, lod: u32) {
+     let z = v3(0.0, 0.0, 1.0)
+     let n = hb_q(30, lod, 10)
+-    let a = m.v.len()
+     let o = v3(0.0, 1.640, 0.300)
+-    m.hb_turn(o, z, [(0.152, -0.06), (0.162, 0.000), (0.162, 0.034), (0.150, 0.050), (0.132, 0.050), (0.124, 0.040), (0.118, 0.040), (0.112, 0.012), (0.098, 0.012), (0.094, -0.030)], n, 0.35)
++    // Eight-sided bezel, the round collar in it, and the well down to the fire.
++    let a = m.v.len()
++    m.bq_shell(bq_gon(8, o, z, [(0.226, 0.000), (0.226, 0.056), (0.206, 0.078), (0.166, 0.078), (0.160, 0.040)], 0.5), lod, 0.0, 0.007, 0.0, 0.0)
++    // The bronze keel beneath it.
++    let keel = M4.basis(v3(1.0, 0.0, 0.0), v3(0.0, 0.970, 0.243), v3(0.0, -0.243, 0.970), v3(0.0, 1.425, 0.258))
++    m.hb_prism(keel, [(-0.072, -0.070), (0.072, -0.070), (0.128, 0.006), (0.168, 0.084), (-0.168, 0.084), (-0.128, 0.006)], 0.050, 0.014, 0.0)
++    m.bq_done(a, BP_BRONZE, 2, 0.03)
++    let b = m.v.len()
++    m.hb_turn(o, z, [(0.160, 0.060), (0.160, 0.096), (0.150, 0.108), (0.130, 0.108), (0.122, 0.098), (0.122, 0.060)], n, 0.35)
+     for k in 0..8 {
+         let t = (k.to_f32() + 0.5) / 8.0 * TAU
+-        m.hb_rivet(o.add(v3(cosf(t) * 0.141, sinf(t) * 0.141, 0.050)), z, 0.010, lod, 0.7)
++        m.hb_rivet(o.add(v3(cosf(t) * 0.190, sinf(t) * 0.190, 0.078)), z, 0.011, lod, 0.7)
+     }
+-    // The bronze keel beneath it.
+-    m.hb_prism(M4.basis(v3(1.0, 0.0, 0.0), v3(0.0, 0.990, 0.139), v3(0.0, -0.139, 0.990), v3(0.0, 1.430, 0.245)), [(-0.075, -0.075), (0.075, -0.075), (0.125, 0.010), (0.170, 0.095), (0.100, 0.085), (0.0, 0.055), (-0.100, 0.085), (-0.170, 0.095), (-0.125, 0.010)], 0.055, 0.016, 0.2)
+-    for s in [1.0f32, -1.0] { m.hb_bolt(v3(0.092 * s, 1.432, 0.300), v3(0.0, -0.139, 0.990), 0.021, lod, 0.6) }
+-    m.bs_on(a, BP_BRONZE, 2)
+-    let b = m.v.len()
+-    m.hb_turn(o.add(v3(0.0, 0.0, -0.020)), z, [(0.098, 0.0), (0.094, 0.020), (0.080, 0.042), (0.056, 0.060), (0.028, 0.070), (0.0, 0.073)], n, 1.0)
+-    m.bs_on(b, BP_FIRE, 23)
++    for s in [1.0f32, -1.0] { m.bs_slot(keel.point(v3(0.100 * s, 0.030, 0.050)), v3(0.0, -0.243, 0.970), 0.022, lod) }
++    m.bs_on(b, BP_BRONZE, 2)
++    let w = m.v.len()
++    m.hb_turn(o, z, [(0.122, 0.070), (0.110, 0.060), (0.110, 0.030), (0.100, 0.024), (0.098, -0.030)], n, 0.0)
++    m.bs_on(w, BP_IRON, 2)
++    let f = m.v.len()
++    m.hb_turn(o.add(v3(0.0, 0.0, -0.020)), z, [(0.100, 0.0), (0.094, 0.020), (0.080, 0.042), (0.056, 0.060), (0.028, 0.070), (0.0, 0.073)], n, 1.0)
++    m.bs_on(f, BP_FIRE, 23)
+     // Shutter blades that turn with the fire.
+     let c = m.v.len()
+     for k in 0u32..(if lod < 2 { 6 } else { 3 }) {
+         let t = k.to_f32() / (if lod < 2 { 6.0f32 } else { 3.0 }) * TAU
+-        m.hb_rope([bs_about(v3(0.0, 1.640, 0.280), t + 0.0, 0.098, 0.024), bs_about(v3(0.0, 1.640, 0.280), t + 0.12, 0.080, 0.046), bs_about(v3(0.0, 1.640, 0.280), t + 0.32, 0.058, 0.064)], 5, hb_q(6, lod, 2), 0.5, |v| (0.0095 * (1.0 - 0.75 * v), 0.006), |_| v3(0.0, 0.0, 1.0))
++        m.hb_rope([bs_about(v3(0.0, 1.640, 0.280), t + 0.0, 0.098, 0.030), bs_about(v3(0.0, 1.640, 0.280), t + 0.12, 0.080, 0.052), bs_about(v3(0.0, 1.640, 0.280), t + 0.32, 0.058, 0.070)], 5, hb_q(6, lod, 2), 0.5, |v| (0.0105 * (1.0 - 0.75 * v), 0.007), |_| v3(0.0, 0.0, 1.0))
+     }
+-    m.bs_on(c, BP_BRONZE, 23)
++    m.bs_on(c, BP_IRON, 23)
+ }
+-fn bs_build_head(mut m: Mesh, lod: u32, fine: f32) {
++fn bs_build_head(mut m: Mesh, lod: u32) {
++    let half: [(f32, f32); 7] = [(0.0, 1.0), (0.40, 0.94), (0.80, 0.64), (1.0, 0.10), (0.96, -0.48), (0.58, -0.90), (0.0, -1.0)]
++    let far = if lod == 0 { 0u32 } else { lod }
++    // Skull: the brow rises to the temples, so that he frowns.
++    let skull = bq_loft(half, [(2.214, 0.121, 0.152, 0.050, 0.006), (2.285, 0.121, 0.150, 0.044, 0.006), (2.336, 0.099, 0.126, 0.036, 0.004), (2.362, 0.058, 0.078, 0.028, 0.0)], 2).warp(|p| if p.y < 2.23 { v3(p.x, p.y + 0.30 * absf(p.x) * smooth(0.0, 0.12, p.z), p.z) } else { p })
+     let a = m.v.len()
+-    surface(mut m, v3(0.0, 2.035, -0.110).sub(hb_rim_of(fine * 0.62)), v3(0.130, 2.370, 0.210).add(hb_rim_of(fine * 0.62)), fine * 0.62, 0.0, |p| bs_helm(p), |p, n| hb_clay(p, n, 0.016, 0.0, |x| bs_helm(x)))
+-    m.hb_thin(a, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.bs_on(a, BP_TEAL, 4)
++    m.bq_shell(skull.pick(|k| { let (r, q) = bs_rc(k, 12); r > 2 || q < 2 || r > 0 && q < 5 || r == 2 }), far, 0.002, 0.006, 0.016, 0.28)
++    m.bq_done(a, BP_TEAL, 4, 0.55)
+     let b = m.v.len()
+-    surface(mut m, v3(0.0, 2.015, -0.025).sub(hb_rim_of(fine * 0.62)), v3(0.095, 2.155, 0.215).add(hb_rim_of(fine * 0.62)), fine * 0.62, 0.0, |p| bs_jaw(p), |p, n| hb_clay(p, n, 0.014, 0.0, |x| bs_jaw(x)))
+-    m.hb_thin(b, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    // Crest from brow to crown, and a riveted brow band.
+-    m.hb_rope([v3(0.0, 2.222, 0.198), v3(0.0, 2.285, 0.184), v3(0.0, 2.345, 0.120), v3(0.0, 2.366, 0.030), v3(0.0, 2.330, -0.070), v3(0.0, 2.240, -0.112)], hb_q(8, lod, 4), hb_q(18, lod, 6), 0.25, |v| (0.030 - 0.008 * v, 0.022), |p| p.sub(v3(0.0, 2.200, 0.050)).norm())
++    m.bq_shell(skull.pick(|k| { let (r, q) = bs_rc(k, 12); r == 0 && q >= 2 && q < 5 }).grow(0.004), far, 0.002, 0.006, 0.018, 0.28)
++    m.bq_shell(skull.pick(|k| { let (r, q) = bs_rc(k, 12); r < 2 && q == 5 }), far, 0.002, 0.006, 0.016, 0.28)
++    m.bq_done(b, BP_TEAL, 4, 0.30)
++    // The brow, a heavy lip over the eyes.
++    let c = m.v.len()
++    m.bq_rim(skull, far, 0.006, 0.017, 0.016, 0.020, |p| p.y < 2.27 && p.z > 0.05)
++    m.bq_done(c, BP_PALE, 4, 0.70)
++    // Cheeks that close on the jaw, and a guard for the nape.
++    let face = bq_loft(half, [(2.036, 0.050, 0.100, 0.058, 0.0), (2.082, 0.086, 0.134, 0.052, 0.0), (2.130, 0.110, 0.150, 0.050, 0.004), (2.176, 0.117, 0.153, 0.050, 0.008)], 1).warp(|p| if p.y > 2.16 { v3(p.x, p.y + 0.30 * absf(p.x) * smooth(0.0, 0.12, p.z) - 0.004, p.z) } else { p })
++    let d = m.v.len()
++    m.bq_shell(face.pick(|k| { let (r, q) = bs_rc(k, 12); r < 3 && q < 4 }), far, 0.002, 0.006, 0.018, 0.22)
++    m.bq_shell(face.pick(|k| { let (r, q) = bs_rc(k, 12); r < 3 && q > 3 }), far, 0.002, 0.006, 0.018, 0.22)
++    m.bq_done(d, BP_TEAL, 4, 0.40)
++    // Nose ridge between the eyes.
++    let n = m.v.len()
++    m.bq_shell(bq_bar(v3(0.0, 2.226, 0.206), v3(0.0, 2.128, 0.216), v3(0.0, 0.0, 1.0), (0.011, 0.014), (0.019, 0.016)), far, 0.0, 0.005, 0.0, 0.1)
++    m.bq_done(n, BP_PALE, 4, 0.6)
++    let e = m.v.len()
++    m.bq_shell(bq_loft(half, [(2.045, 0.040, 0.080, 0.056, 0.0), (2.120, 0.096, 0.132, 0.050, 0.0), (2.245, 0.100, 0.132, 0.048, 0.0)], 0), 2, 0.0, 0.0, 0.0, 0.5)
++    m.bq_done(e, BP_IRON, 4, 0.0)
++    // Jaw: a bronze wedge with a breathing grille; the crest in five blocks; the ears.
++    let f = m.v.len()
++    m.bq_shell(bq_loft([(0.0, 1.0), (0.62, 0.90), (1.0, 0.45), (1.0, -1.0), (0.0, -1.0)], [(2.018, 0.030, 0.048, 0.142, 0.002), (2.046, 0.050, 0.062, 0.148, 0.004), (2.108, 0.056, 0.064, 0.150, 0.004), (2.128, 0.046, 0.056, 0.150, 0.004)], 3), far, 0.0, 0.006, 0.0, 0.12)
++    let arc: [V3; 6] = [v3(0.0, 2.232, 0.208), v3(0.0, 2.302, 0.196), v3(0.0, 2.358, 0.130), v3(0.0, 2.376, 0.036), v3(0.0, 2.346, -0.062), v3(0.0, 2.262, -0.110)]
++    for k in 0u64..5 {
++        let up = arc[k].add(arc[k + 1]).scale(0.5).sub(v3(0.0, 2.200, 0.050)).norm()
++        let w = 0.030 - 0.002 * k.to_f32()
++        m.bq_shell(bq_bar(arc[k].lerp(arc[k + 1], -0.01), arc[k].lerp(arc[k + 1], 0.95), up, (w - (if k == 0 { 0.008f32 } else { 0.0 }), 0.017), (w, 0.019)), far, 0.0, 0.006, 0.0, 0.1)
++    }
+     for s in [1.0f32, -1.0] {
+-        m.hb_rope([v3(0.012 * s, 2.212, 0.196), v3(0.060 * s, 2.226, 0.178), v3(0.098 * s, 2.238, 0.138), v3(0.120 * s, 2.240, 0.070)], hb_q(6, lod, 4), hb_q(10, lod, 4), 0.35, |v| (0.0125, 0.0105), |p| p.sub(v3(0.0, 2.200, 0.050)).norm())
+-        m.hb_bolt(v3(0.112 * s, 2.172, 0.045), v3(s, 0.0, 0.0), 0.047, lod, 0.5)
+-        m.hb_rope([v3(0.118 * s, 2.190, 0.045), v3(0.128 * s, 2.260, 0.030), v3(0.118 * s, 2.335, 0.000)], 5, hb_q(6, lod, 2), 0.5, |v| (0.010 * (1.0 - 0.6 * v), 0.008 * (1.0 - 0.6 * v)), |_| v3(0.0, 0.0, 1.0))
++        m.bq_shell(bq_gon(8, v3(0.108 * s, 2.190, 0.020), v3(s, 0.0, 0.0), [(0.050, 0.0), (0.050, 0.022), (0.040, 0.032), (0.0, 0.032)], 0.5), if lod == 0 { 0 } else { 2 }, 0.0, 0.005, 0.0, 0.0)
++        // Short fins swept back from the ears.
++        m.bq_shell(bq_bar(v3(0.126 * s, 2.205, 0.005), v3(0.134 * s, 2.300, -0.062), v3(s, 0.0, 0.0), (0.022, 0.008), (0.007, 0.005)), far, 0.0, 0.004, 0.0, 0.1)
+     }
+-    m.bs_on(b, BP_BRONZE, 4)
+-    // Eyes: bars of fire set back in the slit.
+-    let c = m.v.len()
++    m.bq_done(f, BP_BRONZE, 4, 0.02)
++    let g = m.v.len()
+     for s in [1.0f32, -1.0] {
+-        let y = v3(-0.215 * s, 0.976, 0.0)
+-        let x = v3(0.976, 0.215 * s, 0.0)
+-        m.hb_rope([v3(0.014 * s, 2.190, 0.150), v3(0.055 * s, 2.200, 0.148), v3(0.095 * s, 2.209, 0.122)], hb_q(8, lod, 4), hb_q(8, lod, 3), 1.0, |v| (0.0185, 0.016), |_| v3(0.0, 0.0, 1.0))
++        m.bs_slot(v3(0.139 * s, 2.190, 0.020), v3(s, 0.0, 0.0), 0.030, lod)
++        m.hb_rivet(v3(0.098 * s, 2.112, 0.140), v3(0.75 * s, 0.0, 0.65).norm(), 0.007, lod, 0.6)
+     }
+-    m.bs_on(c, BP_FIRE, 4)
+-    // Neck: bellows and two hoses.
+-    let d = m.v.len()
++    m.bs_on(g, BP_BRONZE, 4)
++    // Eyes: blades of fire set back in the slit.
++    let h = m.v.len()
++    for s in [1.0f32, -1.0] { m.hb_rope([v3(0.012 * s, 2.197, 0.178), v3(0.050 * s, 2.208, 0.172), v3(0.088 * s, 2.220, 0.138)], hb_q(8, lod, 4), hb_q(8, lod, 3), 1.0, |v| (0.0150 - 0.004 * v, 0.014), |_| v3(0.0, 0.0, 1.0)) }
++    m.bs_on(h, BP_FIRE, 4)
++    // Neck: bellows and two rams.
++    let i = m.v.len()
+     m.hb_turn(v3(0.0, 1.880, 0.030), v3(0.0, 1.0, 0.06), [(0.110, 0.0), (0.112, 0.045), (0.092, 0.060), (0.108, 0.075), (0.090, 0.095), (0.104, 0.110), (0.086, 0.130), (0.098, 0.145), (0.080, 0.170), (0.078, 0.200)], hb_q(20, lod, 8), 0.0)
+-    m.bind(d, BP_IRON, |p| (3u32, 4u32, smooth(1.96, 2.05, p.y)))
++    m.bind(i, BP_IRON, |p| (3u32, 4u32, smooth(1.96, 2.05, p.y)))
+ }
+ fn bs_build_trunk_gear(mut m: Mesh, lod: u32) {
+-    let up = v3(0.0, 1.0, 0.0)
+-    // Half of the collar: a raised gorget that dips in front.
++    let c = bs_chest()
++    // Breast, flank and back plates.
+     let a = m.v.len()
+-    m.hb_sheet(hb_q(18, lod, 6), hb_q(5, lod, 2), 0.030, 0.0, |u, v| bs_gorget(u, v))
+-    m.bs_on(a, BP_TEAL_P, 2)
++    m.bq_shell(c.pick(|k| { let (r, q) = (k / 14, k % 14); (r == 2 || r == 3) && (q == 1 || q == 2) }).grow(0.004), lod, 0.007, 0.012, 0.036, 0.40)
++    m.bq_done(a, BP_TEAL, 2, 0.45)
++    let a1 = m.v.len()
++    m.bq_shell(c.grow(0.006).tile(3 * 14 + 2, (0.10, 0.86), (0.16, 0.84), 0.20, 0.014), lod, 0.0, 0.007, 0.018, 0.0)
++    m.bq_done(a1, BP_PALE, 2, 0.35)
+     let b = m.v.len()
+-    m.hb_trim(1, hb_q(18, lod, 6), if lod == 0 { 6 } else { 4 }, 0.014, 0.022, 0.030, 0.35, |u, v| bs_gorget(u, v))
+-    // Clamps over the yoke, the great bolt by the armpit, bolts on the flank.
+-    m.hb_prism(M4.along(v3(0.10, 0.80, -0.55).norm(), v3(0.12, 0.55, 0.80).norm(), v3(0.190, 1.905, 0.190)), [(-0.040, -0.062), (0.040, -0.062), (0.050, 0.040), (0.030, 0.062), (-0.030, 0.062), (-0.050, 0.040)], 0.055, 0.014, 0.3)
+-    m.hb_bolt(v3(0.395, 1.760, 0.262), v3(0.42, 0.0, 0.90), 0.070, lod, 0.3)
+-    m.hb_bolt(v3(0.330, 1.480, 0.205), v3(0.72, -0.15, 0.70), 0.036, lod, 0.4)
+-    for k in 0..4 { m.hb_rivet(v3(0.115 + k.to_f32() * 0.062, 1.868 - 0.008 * k.to_f32(), 0.272 - 0.014 * (k * k).to_f32() * 0.9), v3(0.25 * k.to_f32() * 0.5, 0.45, 0.88).norm(), 0.011, lod, 0.6) }
+-    m.bs_on(b, BP_BRONZE, 2)
+-    // Rams beside the spine, front and back.
+-    let c = m.v.len()
+-    m.hb_turn(v3(0.105, 1.150, 0.165), v3(0.10, 1.0, 0.16), [(0.030, 0.0), (0.030, 0.110), (0.024, 0.118), (0.0, 0.118)], hb_q(12, lod, 6), 0.3)
+-    m.hb_turn(v3(0.130, 1.150, -0.150), v3(0.10, 1.0, -0.10), [(0.034, 0.0), (0.034, 0.130), (0.026, 0.138), (0.0, 0.138)], hb_q(12, lod, 6), 0.3)
+-    m.bind(c, BP_BRONZE, |p| (0u32, 1u32, 0.2f32))
++    m.bq_shell(c.pick(|k| { let (r, q) = (k / 14, k % 14); r >= 1 && r < 4 && (q == 3 || q == 4) }), lod, 0.007, 0.010, 0.030, 0.40)
++    m.bq_shell(c.pick(|k| { let (r, q) = (k / 14, k % 14); r >= 1 && r < 4 && (q == 5 || q == 6) }), lod, 0.007, 0.010, 0.030, 0.40)
++    m.bq_done(b, BP_TEAL, 2, 0.20)
++    // Half of the collar, open in front.
++    let n = if lod < 2 { 6u32 } else { 4 }
++    let g = bq_sheet(n, 1, |u, v| bs_gorget(u, v))
+     let d = m.v.len()
+-    m.hb_turn(v3(0.114, 1.240, 0.180), v3(0.10, 1.0, 0.16), [(0.017, 0.0), (0.017, 0.220)], hb_q(10, lod, 5), 0.0)
+-    m.hb_turn(v3(0.140, 1.250, -0.160), v3(0.10, 1.0, -0.10), [(0.019, 0.0), (0.019, 0.200)], hb_q(10, lod, 5), 0.0)
+-    m.bind(d, BP_STEEL, |p| (1u32, 2u32, smooth(1.24, 1.42, p.y)))
+-    // Smokestack.
++    m.bq_shell(g, lod, 0.0, 0.010, 0.030, 0.45)
++    m.bq_shell(g.grow(-0.028).warp(|p| p), 2, 0.0, 0.0, 0.0, 0.45)
++    m.bq_done(d, BP_TEAL, 2, 0.60)
+     let e = m.v.len()
++    m.bq_rim(g, lod, 0.012, 0.022, 0.016, 0.040, |p| p.y > 1.970 && p.x > 0.030)
++    // Clamps that hold the yoke to the breast.
++    m.bq_shell(bq_bar(v3(0.192, 1.752, 0.352), v3(0.176, 1.868, 0.318), v3(0.0, 0.25, 1.0), (0.040, 0.018), (0.032, 0.020)), lod, 0.0, 0.008, 0.0, 0.1)
++    m.bq_done(e, BP_BRONZE, 2, 0.03)
++    let f = m.v.len()
++    m.bs_slot(v3(0.188, 1.784, 0.363), v3(0.05, 0.22, 0.97), 0.021, lod)
++    m.bs_slot(v3(0.400, 1.735, 0.250), v3(0.55, 0.0, 0.84), 0.066, lod)
++    m.bs_slot(v3(0.342, 1.475, 0.196), v3(0.72, -0.25, 0.65), 0.034, lod)
++    for k in 0..4 { m.hb_rivet(v3(0.060 + k.to_f32() * 0.066, 1.822, 0.346 - 0.006 * (k * k).to_f32()), v3(0.10 * k.to_f32(), 0.35, 0.93).norm(), 0.0105, lod, 0.6) }
++    for k in 0..3 { m.hb_rivet(v3(0.262 + k.to_f32() * 0.050, 1.530 + k.to_f32() * 0.012, 0.300 - 0.034 * k.to_f32()), v3(0.55, -0.2, 0.8).norm(), 0.0105, lod, 0.6) }
++    m.bs_on(f, BP_BRONZE, 2)
++    // Rams at the waist, front and back.
++    let h = m.v.len()
++    m.bs_sleeve(v3(0.112, 1.158, 0.172), v3(0.142, 1.408, 0.222), 0.027, 0.50, lod)
++    m.bs_sleeve(v3(0.130, 1.150, -0.150), v3(0.155, 1.420, -0.190), 0.030, 0.50, lod)
++    m.bind(h, BP_BRONZE, |p| (0u32, 1u32, 0.2f32))
++    let i = m.v.len()
++    m.bs_rod(v3(0.126, 1.270, 0.194), v3(0.146, 1.430, 0.226), 0.015, lod)
++    m.bs_rod(v3(0.142, 1.280, -0.170), v3(0.157, 1.440, -0.194), 0.017, lod)
++    m.bind(i, BP_STEEL, |p| (1u32, 2u32, smooth(1.24, 1.42, p.y)))
++    // Smokestack.
++    let j = m.v.len()
+     let o = v3(0.262, 1.900, -0.345)
+     let ax = v3(0.16, 1.0, -0.20).norm()
+-    let n = hb_q(20, lod, 8)
+-    m.hb_turn(o.mad(ax, 0.0), ax, [(0.085, 0.0), (0.098, 0.030), (0.098, 0.085), (0.082, 0.098)], n, 0.3)
+-    m.hb_turn(o.mad(ax, 0.330), ax, [(0.083, 0.0), (0.100, 0.014), (0.104, 0.062), (0.092, 0.076), (0.076, 0.070), (0.070, -0.060), (0.0, -0.062)], n, 0.2)
+-    m.bs_on(e, BP_BRONZE, 21)
+-    let f = m.v.len()
+-    m.hb_turn(o.mad(ax, 0.095), ax, [(0.079, 0.0), (0.081, 0.120), (0.081, 0.240)], n, 1.0)
+-    m.bs_on(f, BP_STACK, 21)
++    let q = hb_q(20, lod, 8)
++    m.hb_turn(o, ax, [(0.085, 0.0), (0.100, 0.030), (0.100, 0.072), (0.090, 0.080), (0.090, 0.088), (0.098, 0.094), (0.098, 0.106), (0.082, 0.112)], q, 0.3)
++    m.hb_turn(o.mad(ax, 0.330), ax, [(0.083, 0.0), (0.094, 0.008), (0.094, 0.022), (0.106, 0.030), (0.108, 0.066), (0.094, 0.080), (0.078, 0.074), (0.072, -0.060), (0.0, -0.062)], q, 0.2)
++    if lod < 2 { for k in 0..6 {
++        let t = k.to_f32() / 6.0 * TAU
++        let s = ax.cross(v3(0.0, 0.0, 1.0)).norm()
++        let r = s.scale(cosf(t)).add(ax.cross(s).scale(sinf(t)))
++        m.bq_shell(bq_bar(o.mad(ax, 0.095).mad(r, 0.084), o.mad(ax, 0.345).mad(r, 0.084), r, (0.009, 0.008), (0.009, 0.008)), 1, 0.0, 0.004, 0.0, 0.0)
++    } }
++    m.bs_on(j, BP_BRONZE, 21)
++    let l = m.v.len()
++    m.hb_turn(o.mad(ax, 0.095), ax, [(0.079, 0.0), (0.081, 0.120), (0.081, 0.240)], q, 1.0)
++    m.bs_on(l, BP_STACK, 21)
+     // Hoses from the pack over the shoulder and under the arm.
+-    let g = m.v.len()
++    let s = m.v.len()
+     m.hb_rope([v3(0.170, 1.930, -0.330), v3(0.230, 2.010, -0.240), v3(0.300, 1.985, -0.130), v3(0.340, 1.900, -0.060)], hb_q(9, lod, 4), hb_q(14, lod, 5), 0.9, |_| (0.024, 0.024), |_| v3(1.0, 0.2, 0.0))
+-    m.hb_rope([v3(0.200, 1.560, -0.360), v3(0.330, 1.480, -0.290), v3(0.390, 1.500, -0.120), v3(0.385, 1.560, 0.030)], hb_q(9, lod, 4), hb_q(14, lod, 5), 0.9, |_| (0.028, 0.028), |_| v3(0.2, 1.0, 0.0))
+-    m.bs_on(g, BP_IRON, 2)
+-    // Hip plate and its bolt.
+-    let h = m.v.len()
+-    m.hb_sheet(hb_q(14, lod, 5), hb_q(7, lod, 3), 0.024, 0.0, |u, v| bs_skirt(u, v))
+-    m.bs_on(h, BP_PALE_P, 25)
+-    let i = m.v.len()
+-    m.hb_trim(15, hb_q(12, lod, 4), if lod == 0 { 6 } else { 4 }, 0.015, 0.020, 0.024, 0.3, |u, v| bs_skirt(u, v))
+-    m.hb_bolt(bs_skirt(0.5, 0.45), v3(0.97, 0.20, 0.10), 0.046, lod, 0.4)
+-    for k in 0..3 { m.hb_rivet(bs_skirt(0.18 + 0.05 * k.to_f32(), 0.30 + 0.2 * k.to_f32()), v3(0.7, 0.2, -0.7).norm(), 0.011, lod, 0.6) }
+-    for k in 0..3 { m.hb_rivet(bs_skirt(0.82 - 0.05 * k.to_f32(), 0.30 + 0.2 * k.to_f32()), v3(0.7, 0.2, 0.7).norm(), 0.011, lod, 0.6) }
+-    m.bs_on(i, BP_BRONZE, 25)
++    m.hb_rope([v3(0.200, 1.560, -0.360), v3(0.350, 1.490, -0.290), v3(0.430, 1.510, -0.120), v3(0.425, 1.570, 0.030)], hb_q(9, lod, 4), hb_q(14, lod, 5), 0.9, |_| (0.028, 0.028), |_| v3(0.2, 1.0, 0.0))
++    m.bs_on(s, BP_IRON, 2)
++    // Hip plates: two lames, the upper over the lower.
++    let t = m.v.len()
++    let upper = bq_sheet(if lod < 2 { 4 } else { 3 }, 1, |u, v| bs_skirt(u, v * 0.52))
++    let lower = bq_sheet(if lod < 2 { 4 } else { 3 }, 1, |u, v| bs_skirt(0.06 + 0.88 * u, 0.46 + v * 0.54))
++    m.bq_shell(lower.grow(-0.006), lod, 0.0, 0.009, 0.024, 0.45)
++    m.bq_done(t, BP_TEAL, 25, 0.25)
++    let w = m.v.len()
++    m.bq_shell(upper.grow(0.014), lod, 0.0, 0.010, 0.030, 0.45)
++    m.bq_done(w, BP_TEAL, 25, 0.60)
++    let x = m.v.len()
++    m.bq_rim(lower.grow(-0.006), lod, 0.006, 0.018, 0.010, 0.024, |p| p.y < 1.03)
++    m.bq_done(x, BP_BRONZE, 25, 0.03)
++    let y = m.v.len()
++    m.bs_slot(bs_skirt(0.45, 0.26).add(v3(0.014, 0.0, 0.0)), v3(0.96, 0.15, 0.10), 0.044, lod)
++    for k in 0..3 { m.hb_rivet(bs_skirt(0.60 + 0.15 * k.to_f32(), 0.14).add(v3(0.008, 0.004, 0.010)), v3(0.7 - 0.2 * k.to_f32(), 0.2, 0.5 + 0.2 * k.to_f32()).norm(), 0.011, lod, 0.6) }
++    m.bs_on(y, BP_BRONZE, 25)
+     // Belt buckle half.
+-    let j = m.v.len()
+-    m.hb_prism(M4.basis(v3(1.0, 0.0, 0.0), up, v3(0.0, 0.0, 1.0), v3(0.0, 1.140, 0.170)), [(0.0, -0.060), (0.060, -0.045), (0.085, 0.010), (0.062, 0.040), (0.0, 0.040)], 0.050, 0.012, 0.35)
+-    m.bs_on(j, BP_BRONZE, 0)
++    let z = m.v.len()
++    m.hb_prism(M4.basis(v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0), v3(0.0, 1.140, 0.178)), [(0.0, -0.070), (0.048, -0.048), (0.082, 0.010), (0.062, 0.042), (0.0, 0.042)], 0.046, 0.012, 0.0)
++    m.bq_done(z, BP_BRONZE, 0, 0.03)
++}
++/// A plate that hangs over the left hip.
++fn bs_skirt(u: f32, v: f32) -> V3 {
++    let a = mix(2.30, 0.52, u)
++    let r = mix(0.240, 0.345, v)
++    v3(0.050 + sinf(a) * r, mix(1.170, 0.940 + 0.060 * absf(u * 2.0 - 1.0), v), cosf(a) * (r - 0.030))
+ }
+ fn bs_gorget(u: f32, v: f32) -> V3 {
+-    let a = mix(PI, 0.0, u)
++    let a = mix(PI, 0.30, u)
+     let c = cosf(a)
+-    let r = mix(0.200, 0.262, v) + 0.012 * sinf(v * PI)
+-    let y = mix(2.075 - 0.075 * smooth(0.1, 1.0, c) + 0.015 * smooth(0.0, 1.0, -c), 1.945 - 0.045 * smooth(0.2, 1.0, c), v)
++    let r = mix(0.205, 0.270, v)
++    let y = mix(2.085 - 0.085 * smooth(0.0, 1.0, c) + 0.010 * smooth(0.0, 1.0, -c), 1.945 - 0.040 * smooth(0.2, 1.0, c), v)
+     v3(sinf(a) * r, y, c * r * 0.96 + 0.020)
+ }
+-fn bs_build_arm(mut m: Mesh, lod: u32, cell: f32, fine: f32) {
+-    let r = rig_of(H_BASTION)
+-    let s = r.shoulder
++fn bs_build_arm(mut m: Mesh, lod: u32) {
++    let rig = rig_of(H_BASTION)
++    let s = rig.shoulder
+     let d = v3(HALF, -HALF, 0.0)
+     let z = v3(0.0, 0.0, 1.0)
++    // In this frame x runs toward the body, y down the arm and z forward.
+     let arm = M4.basis(v3(-HALF, -HALF, 0.0), d, z, s)
+     let n = hb_q(20, lod, 8)
+-    let seg: u32 = if lod == 0 { 6 } else { 4 }
+-    // Shoulder plate with its lamps.
++    // Shoulder plate: a dark shell, three great plates over it with the middle one proud, and a flaring brim in three.
++    let u0 = m.v.len()
++    m.hb_sheet(hb_q(16, lod, 6), hb_q(8, lod, 3), 0.012, 0.0, |u, v| bs_dome(mix(0.02, 0.98, u), mix(0.03, 0.97, v)).lerp(BS_DOME, 0.085))
++    m.bs_on(u0, BP_IRON, 19)
++    let nu = if lod < 2 { 3u32 } else { 2 }
+     let a = m.v.len()
+-    m.hb_sheet(hb_q(26, lod, 8), hb_q(18, lod, 6), 0.030, 0.0, |u, v| bs_dome(u, v))
+-    m.bs_on(a, BP_TEAL_P, 19)
++    for k in 0..3 { m.bq_shell(bs_dome_part(nu, if lod < 2 { 3 } else { 2 }, [0.01f32, 0.335, 0.665][k], [0.325f32, 0.655, 0.99][k], 0.15, 0.690).grow(if k == 1 { 0.016 } else { 0.0 }), lod, 0.007, 0.012, if k == 1 { 0.044 } else { 0.028 }, 0.62) }
++    m.bq_done(a, BP_TEAL, 19, 0.55)
+     let b = m.v.len()
+-    m.hb_trim(1, hb_q(26, lod, 8), seg, 0.030, 0.034, 0.030, 0.3, |u, v| bs_dome(u, v))
+-    m.hb_trim(4, hb_q(26, lod, 8), seg, 0.030, 0.026, 0.030, 0.3, |u, v| bs_dome(u, v))
+-    m.hb_trim(10, hb_q(18, lod, 6), seg, 0.024, 0.030, 0.030, 0.3, |u, v| bs_dome(u, v))
+-    let up = bs_dome(0.44, 0.50)
+-    let un = up.sub(v3(0.505, 1.885, -0.020)).norm()
+-    m.hb_turn(up, un, [(0.088, -0.020), (0.088, 0.018), (0.074, 0.036), (0.070, 0.066), (0.060, 0.074), (0.050, 0.070), (0.048, 0.056)], n, 0.35)
+-    let q = bs_dome(0.63, 0.50)
+-    let qn = q.sub(v3(0.505, 1.885, -0.020)).norm()
+-    m.hb_turn(q, qn, [(0.055, -0.010), (0.055, 0.020), (0.046, 0.034), (0.046, 0.070), (0.036, 0.076), (0.030, 0.064)], hb_q(16, lod, 6), 0.35)
+-    for k in 0..7 { m.hb_rivet(bs_dome(0.10 + k.to_f32() * 0.133, 0.80), bs_dome(0.10 + k.to_f32() * 0.133, 0.80).sub(v3(0.60, 1.80, -0.020)).norm(), 0.013, lod, 0.6) }
+-    m.bs_on(b, BP_BRONZE, 19)
++    for k in 0..3 { m.bq_shell(bs_dome_part(nu, 1, [0.01f32, 0.335, 0.665][k], [0.325f32, 0.655, 0.99][k], 0.710, 0.955), lod, 0.007, 0.010, 0.028, 0.50) }
++    m.bq_done(b, BP_TEAL, 19, 0.30)
+     let c = m.v.len()
+-    m.hb_turn(up.mad(un, 0.048), un, [(0.050, 0.0), (0.044, 0.016), (0.026, 0.028), (0.0, 0.032)], hb_q(18, lod, 7), 0.9)
+-    m.hb_turn(q.mad(qn, 0.058), qn, [(0.032, 0.0), (0.026, 0.010), (0.0, 0.016)], hb_q(12, lod, 6), 0.6)
+-    m.bs_on(c, BP_FIRE, 19)
+-    // Working parts: shoulder ball, arm post, elbow, wrist ram.
++    let band = bs_dome_part(if lod < 2 { 10 } else { 7 }, 1, 0.0, 1.0, 0.0, 0.165).grow(0.016)
++    m.bq_shell(band, lod, 0.0, 0.012, 0.044, 0.40)
++    m.bq_rim(band, lod, 0.016, 0.018, 0.020, 0.050, |p| p.sub(BS_DOME).dot(d) < -0.170)
++    m.bq_rim(bs_dome_part(if lod < 2 { 10 } else { 7 }, 1, 0.0, 1.0, 0.72, 1.0), lod, 0.006, 0.046, 0.024, 0.036, |p| p.sub(BS_DOME).dot(d) > 0.172)
++    m.bq_rim(bs_dome_part(8, if lod < 2 { 3 } else { 2 }, 0.0, 1.0, 0.16, 0.95), lod, 0.010, 0.024, 0.020, 0.036, |p| p.sub(BS_DOME).dot(v3(HALF, HALF, 0.0)) < -0.03)
++    // Ribs that clamp the joints between the plates.
++    for u in [0.33f32, 0.66] { m.bq_shell(bq_bar(bs_dome(u, 0.60), bs_dome(u, 0.80), bs_dome(u, 0.70).sub(BS_DOME).norm(), (0.030, 0.030), (0.036, 0.032)), lod, 0.0, 0.009, 0.0, 0.1) }
++    m.bq_done(c, BP_BRONZE, 19, 0.03)
++    // Its two lamps.
+     let e = m.v.len()
+-    m.hb_turn(s, d, [(0.0, -0.165), (0.090, -0.140), (0.150, -0.060), (0.165, 0.010), (0.150, 0.080), (0.100, 0.140), (0.085, 0.185), (0.085, 0.385), (0.096, 0.400), (0.096, 0.430)], n, 0.0)
+-    m.bind(e, BP_IRON, |p| (5u32, 6u32, smooth(-0.05, 0.08, p.sub(s).dot(d))))
++    let up = bs_dome(0.58, 0.40)
++    let un = up.sub(BS_DOME).norm()
++    m.hb_turn(up, un, [(0.092, -0.020), (0.092, 0.030), (0.080, 0.046), (0.072, 0.046), (0.072, 0.074), (0.064, 0.084), (0.052, 0.084), (0.048, 0.060)], n, 0.35)
++    let q = bs_dome(0.37, 0.40)
++    let qn = q.sub(BS_DOME).norm()
++    m.hb_turn(q, qn, [(0.062, -0.010), (0.062, 0.026), (0.050, 0.038), (0.050, 0.082), (0.042, 0.090), (0.032, 0.090), (0.030, 0.070)], hb_q(16, lod, 6), 0.35)
++    for k in 0..6 { let w = bs_dome(0.07 + k.to_f32() * 0.172, 0.83); m.hb_rivet(w, w.sub(BS_DOME.mad(d, 0.1)).norm(), 0.014, lod, 0.6) }
++    for w in [0.12f32, 0.22, 0.78, 0.88] { let g = bs_dome(w, 0.56); m.hb_rivet(g, g.sub(BS_DOME).norm(), 0.013, lod, 0.6) }
++    m.bs_on(e, BP_BRONZE, 19)
+     let f = m.v.len()
+-    m.hb_turn(s.mad(d, 0.460).mad(z, -0.096), z, [(0.0, 0.0), (0.078, 0.0), (0.088, 0.010), (0.088, 0.182), (0.078, 0.192), (0.0, 0.192)], n, 0.0)
+-    m.hb_turn(s, d, [(0.086, 0.480), (0.086, 0.560), (0.070, 0.580), (0.070, 0.960)], n, 0.0)
+-    m.bs_on(f, BP_IRON, 7)
++    m.hb_turn(up.mad(un, 0.054), un, [(0.050, 0.0), (0.044, 0.014), (0.026, 0.024), (0.0, 0.028)], hb_q(18, lod, 7), 0.9)
++    m.hb_turn(q.mad(qn, 0.066), qn, [(0.032, 0.0), (0.026, 0.010), (0.0, 0.016)], hb_q(12, lod, 6), 0.6)
++    m.bs_on(f, BP_FIRE, 19)
++    // Working parts: shoulder ball, arm post, elbow.
+     let g = m.v.len()
+-    m.clay(v3(-0.150, 0.155, -0.155).sub(hb_rim_of(cell * 0.85)), v3(0.150, 0.385, 0.155).add(hb_rim_of(cell * 0.85)), cell * 0.85, 0.0, |p| bs_cuff(p), |p, k| hb_clay(p, k, 0.022, 0.0, |x| bs_cuff(x)))
+-    m.hb_thin(g, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.hb_move(g, arm)
+-    m.bs_on(g, BP_BRONZE, 6)
++    m.hb_turn(s, d, [(0.0, -0.165), (0.090, -0.140), (0.150, -0.060), (0.165, 0.010), (0.150, 0.080), (0.100, 0.140), (0.085, 0.185), (0.085, 0.385), (0.096, 0.400), (0.096, 0.430)], n, 0.0)
++    m.bind(g, BP_IRON, |p| (5u32, 6u32, smooth(-0.05, 0.08, p.sub(s).dot(d))))
+     let h = m.v.len()
+-    m.clay(v3(-0.185, 0.450, -0.190).sub(hb_rim_of(cell)), v3(0.185, 0.875, 0.190).add(hb_rim_of(cell)), cell, 0.0, |p| bs_fore(p), |p, k| hb_clay(p, k, 0.028, 0.0, |x| bs_fore(x)))
+-    m.hb_thin(h, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.hb_move(h, arm)
+-    m.bs_on(h, BP_TEAL, 7)
++    m.hb_turn(s.mad(d, 0.460).mad(z, -0.082), z, [(0.0, 0.0), (0.082, 0.0), (0.090, 0.008), (0.090, 0.034), (0.074, 0.040), (0.074, 0.124), (0.090, 0.130), (0.090, 0.156), (0.082, 0.164), (0.0, 0.164)], n, 0.0)
++    m.hb_turn(s, d, [(0.082, 0.500), (0.082, 0.560), (0.072, 0.580), (0.072, 0.960)], hb_q(14, lod, 6), 0.0)
++    for w in [1.0f32, -1.0] { m.bq_shell(bq_bar(s.mad(d, 0.350).mad(z, 0.070 * w), s.mad(d, 0.590).mad(z, 0.074 * w), z, (0.040, 0.014), (0.046, 0.014)), if lod == 0 { 0 } else { 2 }, 0.0, 0.006, 0.0, 0.1) }
++    m.bs_on(h, BP_IRON, 7)
++    // Upper arm: two faceted bronze bands.
++    let half: [(f32, f32); 7] = [(0.0, 1.0), (0.50, 0.92), (0.93, 0.42), (1.0, -0.12), (0.80, -0.74), (0.34, -0.98), (0.0, -1.0)]
+     let i = m.v.len()
+-    for w in [1.0f32, -1.0] { m.hb_bolt(s.mad(d, 0.460).mad(z, 0.094 * w), z.scale(w), 0.072, lod, 0.35) }
+-    m.hb_turn(s, d, [(0.118, 0.836), (0.146, 0.846), (0.150, 0.862), (0.150, 0.900), (0.138, 0.914), (0.110, 0.916)], n, 0.35)
+-    m.hb_turn(s, d, [(0.122, 0.538), (0.140, 0.545), (0.140, 0.566), (0.126, 0.574)], n, 0.35)
+-    m.hb_bolt(arm.point(v3(-0.140, 0.735, 0.030)), v3(HALF, HALF, 0.15), 0.050, lod, 0.35)
+-    for k in 0..6 { let t = k.to_f32() / 6.0 * TAU; m.hb_rivet(s.mad(d, 0.881).add(v3(HALF, HALF, 0.0).scale(cosf(t) * 0.149)).add(z.scale(sinf(t) * 0.149)), v3(HALF, HALF, 0.0).scale(cosf(t)).add(z.scale(sinf(t))), 0.012, lod, 0.6) }
+-    m.bs_on(i, BP_BRONZE, 7)
++    m.bq_shell(bq_loft(half, [(0.165, 0.104, 0.112, 0.0, 0.0), (0.186, 0.124, 0.134, 0.0, 0.006), (0.268, 0.130, 0.140, 0.0, 0.008), (0.282, 0.112, 0.120, 0.0, 0.0)], 0), lod, 0.0, 0.010, 0.0, 0.25)
++    m.bq_shell(bq_loft(half, [(0.284, 0.106, 0.114, 0.0, 0.0), (0.296, 0.126, 0.136, 0.0, 0.006), (0.360, 0.112, 0.122, 0.0, 0.004), (0.382, 0.090, 0.098, 0.0, 0.0)], 0), lod, 0.0, 0.010, 0.0, 0.25)
++    m.hb_move(i, arm)
++    m.bq_done(i, BP_BRONZE, 6, 0.02)
++    // Forearm: an outer plate that rises over the elbow, a front plate, and an open window on the ram inside.
++    let fore = bq_loft(half, [(0.540, 0.116, 0.128, 0.0, 0.006), (0.610, 0.146, 0.156, 0.0, 0.012), (0.715, 0.160, 0.172, 0.0, 0.014), (0.790, 0.150, 0.160, 0.0, 0.012), (0.846, 0.122, 0.132, 0.0, 0.006)], 0).warp(|p| if p.y < 0.56 && p.x < -0.08 { v3(p.x - 0.020, p.y - 0.085, p.z * 0.85) } else { p })
+     let j = m.v.len()
+-    m.hb_turn(arm.point(v3(0.112, 0.600, 0.0)), d, [(0.026, 0.0), (0.026, 0.110), (0.016, 0.114), (0.016, 0.225)], hb_q(12, lod, 6), 0.0)
+-    m.bs_on(j, BP_STEEL, 7)
++    m.bq_shell(fore.pick(|k| { let q = k % 12; q >= 7 && q <= 9 }).grow(0.010), lod, 0.006, 0.012, 0.036, 0.38)
++    m.hb_move(j, arm)
++    m.bq_done(j, BP_TEAL, 7, 0.55)
++    let j1 = m.v.len()
++    m.bq_shell(fore.grow(0.012).tile(12 + 8, (0.06, 0.94), (-0.45, 0.10), 0.18, 0.012), lod, 0.0, 0.007, 0.018, 0.0)
++    m.bq_shell(fore.grow(0.012).tile(24 + 8, (0.10, 0.90), (0.50, 1.20), 0.18, 0.012), lod, 0.0, 0.007, 0.018, 0.0)
++    m.hb_move(j1, arm)
++    m.bq_done(j1, BP_PALE, 7, 0.35)
++    let k0 = m.v.len()
++    m.bq_shell(fore.pick(|k| { let q = k % 12; q >= 10 || q <= 1 }), lod, 0.006, 0.010, 0.030, 0.32)
++    m.bq_shell(fore.pick(|k| { let q = k % 12; q == 5 || q == 6 }), lod, 0.006, 0.010, 0.030, 0.32)
++    m.hb_move(k0, arm)
++    m.bq_done(k0, BP_TEAL, 7, 0.28)
++    let l = m.v.len()
++    m.bq_shell(fore.pick(|k| { let q = k % 12; q >= 2 && q <= 4 && (k / 12 == 0 || k / 12 == 3) }), lod, 0.002, 0.009, 0.030, 0.3)
++    m.bq_rim(fore.pick(|k| { let q = k % 12; q >= 7 && q <= 9 }).grow(0.010), lod, 0.006, 0.020, 0.012, 0.030, |p| p.y < 0.530)
++    // Wrist cuff, heavy and eight-sided.
++    m.bq_shell(bq_gon(8, v3(0.0, 0.826, 0.0), v3(0.0, 1.0, 0.0), [(0.128, 0.0), (0.158, 0.012), (0.158, 0.064), (0.142, 0.082), (0.100, 0.082)], 0.5), lod, 0.0, 0.009, 0.0, 0.12)
++    m.hb_move(l, arm)
++    m.bq_done(l, BP_BRONZE, 7, 0.03)
++    let o = m.v.len()
++    for w in [1.0f32, -1.0] { m.bs_slot(s.mad(d, 0.460).mad(z, 0.088 * w), z.scale(w), 0.070, lod) }
++    m.bs_slot(arm.point(v3(-0.168, 0.690, 0.000)), v3(HALF, HALF, 0.0), 0.054, lod)
++    m.hb_rivet(arm.point(v3(-0.160, 0.560, 0.055)), v3(HALF, HALF, 0.3).norm(), 0.013, lod, 0.6)
++    m.hb_rivet(arm.point(v3(-0.160, 0.560, -0.055)), v3(HALF, HALF, -0.3).norm(), 0.013, lod, 0.6)
++    for k in 0..4 { let t = (k.to_f32() + 0.5) / 4.0 * TAU + PI * 0.25; m.hb_rivet(s.mad(d, 0.864).add(v3(HALF, HALF, 0.0).scale(cosf(t) * 0.148)).add(z.scale(sinf(t) * 0.148)), v3(HALF, HALF, 0.0).scale(cosf(t)).add(z.scale(sinf(t))), 0.015, lod, 0.6) }
++    m.bs_sleeve(arm.point(v3(0.108, 0.600, 0.030)), arm.point(v3(0.108, 0.830, 0.030)), 0.022, 0.50, lod)
++    m.bs_sleeve(arm.point(v3(0.108, 0.600, -0.034)), arm.point(v3(0.108, 0.830, -0.034)), 0.022, 0.50, lod)
++    m.bs_on(o, BP_BRONZE, 7)
++    let w = m.v.len()
++    m.bs_rod(arm.point(v3(0.108, 0.700, 0.030)), arm.point(v3(0.108, 0.840, 0.030)), 0.013, lod)
++    m.bs_rod(arm.point(v3(0.108, 0.700, -0.034)), arm.point(v3(0.108, 0.840, -0.034)), 0.013, lod)
++    m.bs_on(w, BP_STEEL, 7)
++}
++/// One finger: armoured bones between knuckle pins. `up` is the way the knuckles' axles run.
++fn Mesh.bs_finger(mut m: Mesh, h: M4, s: f32, pts: [V3], up: V3, r: f32, lod: u32) {
++    for k in 1..pts.len() {
++        let a = h.point(v3(pts[k - 1].x * s, pts[k - 1].y, pts[k - 1].z))
++        let b = h.point(v3(pts[k].x * s, pts[k].y, pts[k].z))
++        let t = b.sub(a).norm()
++        let w = r * (1.06 - 0.07 * k.to_f32())
++        m.bq_shell(bq_bar(a.mad(t, r * 0.12), b.mad(t, if k + 1 == pts.len() { r * 0.5 } else { -r * 0.22 }), h.dir(up), (w * 0.94, w), (w * (if k + 1 == pts.len() { 0.66f32 } else { 0.90 }), w * 0.92)), lod, 0.0, r * 0.27, 0.0, 0.15)
++    }
+ }
+ /// The left hand is a loose fist. The right lies along the harpoon's shaft, fingers under and thumb over.
+-fn bs_build_hand(mut m: Mesh, lod: u32, fine: f32, left: bool) {
++fn bs_build_hand(mut m: Mesh, lod: u32, left: bool) {
+     let r = rig_of(H_BASTION)
+     let s: f32 = if left { 1.0 } else { -1.0 }
+     let w = r.wrist()
+     // x runs to the inner side on the left and to the outer on the right, which keeps both frames right-handed.
+     let hand = M4.basis(v3(-HALF, -HALF * s, 0.0), v3(HALF * s, -HALF, 0.0), v3(0.0, 0.0, 1.0), v3(w.x * s, w.y, w.z))
+     let bone: u32 = if left { 8 } else { 12 }
++    let axle = if left { v3(0.0, 0.0, 1.0) } else { v3(0.0, 1.0, 0.0) }
+     let k = m.v.len()
+-    m.clay(v3(-0.120, -0.090, -0.135).sub(hb_rim_of(fine * 1.15)), v3(0.120, 0.215, 0.130).add(hb_rim_of(fine * 1.15)), fine * 1.15, 0.0, |p| bs_palm(v3(p.x * s, p.y, p.z), left), |p, q| hb_clay(p, q, 0.018, 0.0, |x| bs_palm(v3(x.x * s, x.y, x.z), left)))
+-    m.hb_thin(k, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.hb_move(k, hand)
++    m.hb_turn(v3(w.x * s, w.y, w.z), hand.dir(v3(0.0, 1.0, 0.0)), [(0.072, -0.060), (0.078, -0.040), (0.066, -0.028), (0.074, -0.014), (0.060, 0.004)], hb_q(12, lod, 6), 0.0)
++    if left { m.bq_shell(bq_bar(hand.point(v3(-0.050, -0.015, 0.0)), hand.point(v3(-0.050, 0.118, 0.0)), hand.dir(axle), (0.036, 0.094), (0.032, 0.112)), lod, 0.0, 0.012, 0.0, 0.2) } else { m.bq_shell(bq_bar(hand.point(v3(0.0, -0.015, -0.040)), hand.point(v3(0.0, 0.180, -0.040)), hand.dir(v3(0.0, 0.0, 1.0)), (0.070, 0.036), (0.090, 0.034)), lod, 0.0, 0.012, 0.0, 0.2) }
++    for j in 0..(if lod == 0 { 4u32 } else { 0 }) {
++        // Knuckle pins.
++        let q = if left { [v3(-0.064, 0.122, (j.to_f32() - 1.5) * 0.057), v3(-0.006, 0.168, (j.to_f32() - 1.5) * 0.057), v3(0.064, 0.140, (j.to_f32() - 1.5) * 0.057)] } else { [v3(0.072, 0.010 + j.to_f32() * 0.057, -0.030), v3(0.096, 0.010 + j.to_f32() * 0.057, 0.050), v3(0.066, 0.010 + j.to_f32() * 0.057, 0.118)] }
++        for p in q { m.hb_turn(hand.point(v3(p.x * s, p.y, p.z)).mad(hand.dir(axle), -0.024), hand.dir(axle), [(0.0, 0.0), (0.020, 0.0), (0.020, 0.048), (0.0, 0.048)], 8, 0.0) }
++    }
+     m.bs_on(k, BP_IRON, bone)
+     let l = m.v.len()
+-    m.clay(v3(-0.135, -0.070, -0.125).sub(hb_rim_of(fine)), v3(0.135, 0.250, 0.195).add(hb_rim_of(fine)), fine, 0.0, |p| bs_digits(v3(p.x * s, p.y, p.z), left), |p, q| hb_clay(p, q, 0.014, 0.0, |x| bs_digits(v3(x.x * s, x.y, x.z), left)))
+-    m.hb_thin(l, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.hb_move(l, hand)
+-    m.bs_on(l, BP_BRONZE, bone)
++    if left {
++        for j in 0..4 {
++            let z = (j.to_f32() - 1.5) * 0.057
++            m.bs_finger(hand, s, [v3(-0.064, 0.120, z), v3(-0.006, 0.170, z), v3(0.066, 0.142, z), v3(0.080, 0.078, z * 0.96)], axle, 0.0285, lod)
++        }
++        m.bs_finger(hand, s, [v3(-0.055, 0.010, 0.100), v3(0.006, -0.018, 0.120), v3(0.070, 0.012, 0.106), v3(0.092, 0.052, 0.072)], v3(0.0, 1.0, 0.0), 0.030, lod)
++    } else {
++        for j in 0..4 {
++            let y = 0.010 + j.to_f32() * 0.057
++            m.bs_finger(hand, s, [v3(0.070, y, -0.034), v3(0.097, y, 0.050), v3(0.066, y, 0.120), v3(0.008, y, 0.142)], axle, 0.0285, lod)
++        }
++        m.bs_finger(hand, s, [v3(-0.070, 0.050, -0.030), v3(-0.098, 0.080, 0.040), v3(-0.075, 0.115, 0.108), v3(-0.030, 0.145, 0.130)], axle, 0.031, lod)
++    }
++    m.bq_done(l, BP_BRONZE, bone, 0.02)
+     let o = m.v.len()
+-    let back = if left { M4.basis(v3(0.0, 0.0, 1.0), v3(0.0, 1.0, 0.0), v3(-1.0, 0.0, 0.0), v3(-0.092, 0.055, 0.0)) } else { M4.basis(v3(-1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, 0.080, -0.068)) }
+-    m.hb_prism(hand.mul(back), [(-0.085, -0.075), (0.085, -0.075), (0.118, 0.010), (0.108, 0.092), (-0.108, 0.092), (-0.118, 0.010)], 0.036, 0.014, 0.0)
+-    m.bs_on(o, BP_TEAL, bone)
++    if left { m.bq_shell(bq_bar(hand.point(v3(-0.098, -0.002, 0.0)), hand.point(v3(-0.092, 0.112, 0.0)), hand.dir(axle), (0.018, 0.084), (0.016, 0.116)), lod, 0.0, 0.011, 0.0, 0.2) } else { m.bq_shell(bq_bar(hand.point(v3(0.0, -0.002, -0.086)), hand.point(v3(0.0, 0.176, -0.080)), hand.dir(v3(0.0, 0.0, 1.0)), (0.070, 0.018), (0.096, 0.016)), lod, 0.0, 0.011, 0.0, 0.2) }
++    m.bq_done(o, BP_TEAL, bone, 0.5)
+ }
+-fn bs_build_leg(mut m: Mesh, lod: u32, cell: f32) {
++fn bs_build_leg(mut m: Mesh, lod: u32) {
+     let x = v3(1.0, 0.0, 0.0)
+     let y = v3(0.0, 1.0, 0.0)
+     let z = v3(0.0, 0.0, 1.0)
+     let n = hb_q(22, lod, 8)
++    let half: [(f32, f32); 7] = [(0.0, 1.0), (0.50, 0.92), (0.93, 0.44), (1.0, -0.12), (0.80, -0.74), (0.34, -0.98), (0.0, -1.0)]
++    // Thigh: a prowed front plate that points over the knee, a flank plate, and two behind.
++    let thigh = bq_loft(half, [(0.672, 0.112, 0.130, 0.022, 0.010), (0.752, 0.138, 0.162, 0.014, 0.018), (0.895, 0.154, 0.176, 0.002, 0.016), (1.000, 0.132, 0.152, 0.0, 0.006)], 0).warp(|p| {
++        let low = if p.y < 0.70 { smooth(0.02, 0.15, p.z) * -0.034 } else { 0.0f32 }
++        let top = if p.y > 0.96 { p.x * 0.50 } else { 0.0f32 }
++        v3(p.x + 0.262 + (0.98 - p.y) * 0.05, p.y + low + top, p.z)
++    })
+     let a = m.v.len()
+-    m.clay(v3(0.095, 0.620, -0.195).sub(hb_rim_of(cell)), v3(0.440, 1.040, 0.200).add(hb_rim_of(cell)), cell, 0.0, |p| bs_thigh(p), |p, k| hb_clay(p, k, 0.03, 0.0, |q| bs_thigh(q)))
+-    m.hb_thin(a, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.bs_on(a, BP_TEAL, 13)
++    m.bq_shell(thigh.pick(|k| { let q = k % 12; q >= 10 || q <= 1 }).grow(0.006), lod, 0.006, 0.012, 0.034, 0.32)
++    m.bq_done(a, BP_TEAL, 13, 0.50)
++    let a1 = m.v.len()
++    for q in [0u32, 11] { m.bq_shell(thigh.grow(0.008).tile(12 + q, if q == 0 { (0.10f32, 0.86f32) } else { (0.14f32, 0.90f32) }, (0.16, 1.0), 0.22, 0.010), lod, 0.0, 0.007, 0.016, 0.0) }
++    m.bq_shell(thigh.tile(12 + 2, (0.16, 0.90), (0.02, 0.50), 0.16, 0.010), lod, 0.0, 0.007, 0.016, 0.0)
++    m.bq_done(a1, BP_PALE, 13, 0.30)
+     let b = m.v.len()
+-    m.clay(v3(0.118, 0.160, -0.205).sub(hb_rim_of(cell)), v3(0.462, 0.555, 0.200).add(hb_rim_of(cell)), cell, 0.0, |p| bs_shin(p), |p, k| hb_clay(p, k, 0.03, 0.0, |q| bs_shin(q)))
+-    m.hb_thin(b, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.bs_on(b, BP_TEAL, 14)
++    m.bq_shell(thigh.pick(|k| { let q = k % 12; q == 2 || q == 3 }), lod, 0.007, 0.011, 0.030, 0.35)
++    m.bq_shell(thigh.pick(|k| { let q = k % 12; q == 8 || q == 9 }), lod, 0.007, 0.011, 0.030, 0.35)
++    m.bq_done(b, BP_TEAL, 13, 0.28)
+     let c = m.v.len()
+-    m.clay(v3(0.118, -0.012, -0.205).sub(hb_rim_of(cell * 0.9)), v3(0.490, 0.190, 0.335).add(hb_rim_of(cell * 0.9)), cell * 0.9, 0.0, |p| bs_foot(p), |p, k| hb_clay(p, k, 0.026, 0.0, |q| bs_foot(q)))
+-    m.hb_thin(c, bs_tol(lod), bs_long(lod), hb_alike(lod))
+-    m.bs_on(c, BP_BRONZE, 15)
+-    // Joints.
++    m.bq_shell(thigh.pick(|k| { let q = k % 12; k / 12 > 0 && q >= 4 && q <= 7 }), lod, 0.007, 0.011, 0.030, 0.35)
++    m.bq_done(c, BP_TEAL, 13, 0.18)
+     let d = m.v.len()
+-    m.hb_turn(v3(0.235, 1.060, 0.0), v3(0.18, -1.0, 0.0), [(0.0, -0.140), (0.090, -0.110), (0.140, -0.030), (0.142, 0.050), (0.110, 0.110), (0.092, 0.400)], n, 0.0)
+-    m.bs_on(d, BP_IRON, 13)
++    m.bq_rim(thigh.pick(|k| { let q = k % 12; q >= 10 || q <= 1 }).grow(0.006), lod, 0.004, 0.020, 0.012, 0.030, |p| p.y < 0.69)
++    m.bq_done(d, BP_BRONZE, 13, 0.03)
++    // Shin: a ridge in front, calf plates at the sides, the ram showing behind.
++    let shin = bq_loft(half, [(0.196, 0.150, 0.168, -0.005, 0.020), (0.258, 0.126, 0.146, -0.005, 0.024), (0.385, 0.146, 0.168, -0.018, 0.034), (0.475, 0.142, 0.160, -0.010, 0.032), (0.548, 0.112, 0.128, 0.006, 0.020)], 0).warp(|p| v3(p.x + 0.290, p.y, p.z))
+     let e = m.v.len()
+-    m.hb_turn(v3(0.172, 0.600, 0.030), x, [(0.0, 0.0), (0.082, 0.0), (0.092, 0.010), (0.092, 0.206), (0.082, 0.216), (0.0, 0.216)], n, 0.0)
+-    m.hb_turn(v3(0.288, 0.100, -0.015), y, [(0.085, 0.0), (0.085, 0.060), (0.072, 0.075), (0.086, 0.090), (0.086, 0.130), (0.075, 0.150), (0.075, 0.470)], n, 0.0)
+-    m.bind(e, BP_IRON, |p| (14u32, 15u32, smooth(0.20, 0.13, p.y)))
++    m.bq_shell(shin.pick(|k| { let q = k % 12; q >= 10 || q <= 1 }).grow(0.006), lod, 0.006, 0.012, 0.034, 0.30)
++    m.bq_done(e, BP_TEAL, 14, 0.50)
++    let e1 = m.v.len()
++    for q in [0u32, 11] { m.bq_shell(shin.grow(0.008).tile(12 + q, if q == 0 { (0.12f32, 0.84f32) } else { (0.16f32, 0.88f32) }, (0.14, 0.92), 0.22, 0.010), lod, 0.0, 0.007, 0.016, 0.0) }
++    m.bq_done(e1, BP_PALE, 14, 0.30)
+     let f = m.v.len()
+-    m.hb_bolt(v3(0.391, 0.600, 0.030), x, 0.066, lod, 0.35)
+-    m.hb_bolt(v3(0.169, 0.600, 0.030), x.scale(-1.0), 0.066, lod, 0.35)
+-    // Knee shield: two bent halves.
+-    let kn = M4.along(v3(0.0, 1.0, 0.10).norm(), v3(0.0, -0.10, 1.0).norm(), v3(0.285, 0.575, 0.135))
+-    m.hb_prism(kn, [(-0.075, -0.125), (0.075, -0.125), (0.128, -0.045), (0.128, 0.060), (0.082, 0.115), (-0.082, 0.115), (-0.128, 0.060), (-0.128, -0.045)], 0.062, 0.026, 0.25)
+-    for q in [(0.072f32, 0.052f32), (-0.072, 0.052), (0.072, -0.052), (-0.072, -0.052)] { m.hb_rivet(kn.point(v3(q.0, q.1, 0.062)), kn.dir(v3(0.0, 0.0, 1.0)), 0.017, lod, 0.7) }
+-    m.hb_turn(v3(0.290, 0.180, -0.005), y, [(0.142, -0.008), (0.160, 0.0), (0.160, 0.026), (0.144, 0.036)], n, 0.3)
+-    m.bs_on(f, BP_BRONZE, 14)
++    m.bq_shell(shin.pick(|k| { let q = k % 12; q >= 2 && q <= 4 }), lod, 0.007, 0.011, 0.030, 0.38)
++    m.bq_shell(shin.pick(|k| { let q = k % 12; q >= 7 && q <= 9 }), lod, 0.007, 0.011, 0.030, 0.38)
++    m.bq_done(f, BP_TEAL, 14, 0.25)
++    let f1 = m.v.len()
++    m.bq_rim(shin.grow(0.004), lod, 0.010, 0.024, 0.014, 0.034, |p| p.y < 0.22)
++    m.bq_shell(shin.pick(|k| { let q = k % 12; k / 12 == 3 && (q == 5 || q == 6) }), lod, 0.002, 0.009, 0.030, 0.2)
++    m.bq_done(f1, BP_BRONZE, 14, 0.03)
++    // Boot: sole with a tread, two toe caps, a saddle and a heel block.
++    let sole: [(f32, f32); 7] = [(0.0, 1.0), (0.66, 1.0), (1.0, 0.74), (0.94, 0.0), (0.84, -0.80), (0.56, -1.0), (0.0, -1.0)]
+     let g = m.v.len()
+-    m.hb_bolt(v3(0.408, 0.865, 0.0), v3(1.0, 0.08, 0.0), 0.066, lod, 0.35)
+-    m.hb_bolt(v3(0.255, 0.745, 0.168), v3(0.0, -0.1, 1.0), 0.026, lod, 0.4)
+-    m.hb_turn(v3(0.279, 0.648, 0.020), v3(-0.05, 1.0, 0.0), [(0.104, 0.0), (0.124, 0.008), (0.124, 0.032), (0.110, 0.040)], n, 0.3)
+-    m.bs_on(g, BP_BRONZE, 13)
+-    // Instep guard.
++    m.bq_shell(bq_loft(sole, [(0.002, 0.150, 0.236, 0.065, 0.0), (0.012, 0.160, 0.248, 0.065, 0.0), (0.036, 0.160, 0.248, 0.065, 0.0), (0.044, 0.146, 0.234, 0.065, 0.0)], 3).warp(|p| v3(p.x + 0.302, p.y, p.z)), if lod == 0 { 0 } else { 2 }, 0.0, 0.006, 0.0, 0.1)
++    m.bq_done(g, BP_IRON, 15, 0.0)
+     let h = m.v.len()
+-    m.hb_prism(M4.along(v3(0.0, 0.60, -0.80).norm(), v3(0.0, 0.80, 0.60).norm(), v3(0.302, 0.120, 0.105)), [(-0.098, -0.060), (0.098, -0.060), (0.084, 0.062), (-0.084, 0.062)], 0.045, 0.016, 0.0)
+-    m.bs_on(h, BP_PALE, 15)
++    m.bq_shell(bq_loft(half, [(0.040, 0.136, 0.180, 0.000, 0.0), (0.084, 0.136, 0.172, -0.006, 0.0), (0.142, 0.112, 0.124, -0.020, 0.0)], 2).warp(|p| v3(p.x + 0.302, p.y, p.z)), lod, 0.0, 0.010, 0.0, 0.2)
++    for s in [1.0f32, -1.0] { m.bq_shell(bq_bar(v3(0.302 + 0.064 * s, 0.086, 0.090), v3(0.302 + 0.072 * s, 0.068, 0.318), y, (0.058, 0.050), (0.056, 0.026)).warp(|p| v3(p.x, if p.y < 0.07 { 0.040 } else { p.y }, p.z)), lod, 0.0, 0.011, 0.0, 0.15) }
++    m.bq_shell(bq_bar(v3(0.302, 0.094, -0.100), v3(0.302, 0.086, -0.196), y, (0.088, 0.054), (0.068, 0.040)), lod, 0.0, 0.011, 0.0, 0.15)
++    m.bq_done(h, BP_BRONZE, 15, 0.02)
++    // Instep guard, two overlapping lames.
++    let i = m.v.len()
++    m.bq_shell(bq_sheet(3, 1, |u, v| bs_instep(u, v)), lod, 0.0, 0.010, 0.030, 0.25)
++    m.bq_shell(bq_sheet(3, 1, |u, v| bs_instep(0.08 + 0.84 * u, v - 0.72).add(v3(0.0, 0.010, 0.010))), lod, 0.0, 0.009, 0.026, 0.25)
++    m.bq_done(i, BP_TEAL, 15, 0.55)
++    // Joints.
++    let j = m.v.len()
++    m.hb_turn(v3(0.235, 1.060, 0.0), v3(0.18, -1.0, 0.0), [(0.0, -0.140), (0.090, -0.110), (0.140, -0.030), (0.142, 0.050), (0.120, 0.110), (0.110, 0.300), (0.092, 0.420)], n, 0.0)
++    m.bs_on(j, BP_IRON, 13)
++    let k0 = m.v.len()
++    m.hb_turn(v3(0.172, 0.600, 0.030), x, [(0.0, 0.0), (0.082, 0.0), (0.092, 0.010), (0.092, 0.050), (0.078, 0.060), (0.078, 0.156), (0.092, 0.166), (0.092, 0.206), (0.082, 0.216), (0.0, 0.216)], n, 0.0)
++    m.hb_turn(v3(0.288, 0.100, -0.015), y, [(0.085, 0.0), (0.085, 0.060), (0.072, 0.075), (0.086, 0.090), (0.086, 0.130), (0.082, 0.150), (0.082, 0.470)], hb_q(14, lod, 6), 0.0)
++    m.bind(k0, BP_IRON, |p| (14u32, 15u32, smooth(0.20, 0.13, p.y)))
++    let l = m.v.len()
++    m.bs_slot(v3(0.394, 0.600, 0.030), x, 0.066, lod)
++    m.bs_slot(v3(0.166, 0.600, 0.030), x.scale(-1.0), 0.066, lod)
++    m.bs_sleeve(v3(0.254, 0.215, -0.118), v3(0.254, 0.500, -0.132), 0.024, 0.55, lod)
++    m.bs_sleeve(v3(0.326, 0.215, -0.118), v3(0.326, 0.500, -0.132), 0.024, 0.55, lod)
++    m.bs_on(l, BP_BRONZE, 14)
++    let o = m.v.len()
++    m.bs_rod(v3(0.254, 0.360, -0.125), v3(0.254, 0.510, -0.132), 0.014, lod)
++    m.bs_rod(v3(0.326, 0.360, -0.125), v3(0.326, 0.510, -0.132), 0.014, lod)
++    m.bs_on(o, BP_STEEL, 14)
++    // Knee shield, keeled and folded back at the sides.
++    let p = m.v.len()
++    let knee = bq_sheet(4, 3, |u, v| bs_knee(u, v))
++    m.bq_shell(knee, lod, 0.0, 0.012, 0.046, 0.10)
++    m.bq_done(p, BP_BRONZE, 14, 0.04)
++    let q = m.v.len()
++    for w in [(0.26f32, 0.24f32), (0.74, 0.24), (0.26, 0.80), (0.74, 0.80)] { m.hb_rivet(bs_knee(w.0, w.1).add(v3(0.0, 0.0, 0.002)), v3((w.0 - 0.5) * 0.6, 0.0, 1.0).norm(), 0.018, lod, 0.7) }
++    m.bs_on(q, BP_BRONZE, 14)
++    let r = m.v.len()
++    m.bs_slot(v3(0.424, 0.880, 0.0), v3(1.0, 0.08, 0.0), 0.062, lod)
++    m.hb_rivet(v3(0.212, 0.900, 0.184), v3(-0.25, 0.0, 1.0).norm(), 0.014, lod, 0.6)
++    m.hb_rivet(v3(0.322, 0.900, 0.184), v3(0.25, 0.0, 1.0).norm(), 0.014, lod, 0.6)
++    m.bs_on(r, BP_BRONZE, 13)
++    let t = m.v.len()
++    m.bs_slot(v3(0.432, 0.105, -0.040), x, 0.040, lod)
++    m.bs_slot(v3(0.172, 0.105, -0.040), x.scale(-1.0), 0.040, lod)
++    m.bs_on(t, BP_BRONZE, 15)
++}
++fn bs_instep(u: f32, v: f32) -> V3 {
++    let a = u * 2.0 - 1.0
++    v3(0.302 - a * mix(0.112, 0.128, v) * -1.0, mix(0.196, 0.112, v) - 0.030 * smooth(0.3, 1.0, absf(a)), mix(0.110, 0.196, v) - 0.060 * smooth(0.3, 1.0, absf(a)))
++}
++fn bs_knee(u: f32, v: f32) -> V3 {
++    let a = u * 2.0 - 1.0
++    let wide = if v < 0.34 { mix(0.070, 0.130, v * 3.0) } else if v < 0.67 { 0.130f32 } else { mix(0.130, 0.084, v * 3.0 - 2.0) }
++    let y = if v < 0.34 { mix(-0.140, -0.045, v * 3.0) } else if v < 0.67 { mix(-0.045, 0.062, v * 3.0 - 1.0) } else { mix(0.062, 0.122, v * 3.0 - 2.0) }
++    v3(0.285 + a * wide, 0.578 + y, 0.205 + 0.014 * (1.0 - absf(a) * 2.0) - 0.058 * smooth(0.5, 1.0, absf(a)) - 0.020 * sq(y * 8.0))
+ }
+ /// A point `r` from the forward axis through `o`, turned by `t`, and `h` ahead.
+ fn bs_about(o: V3, t: f32, r: f32, h: f32) -> V3 { v3(o.x + cosf(t) * r, o.y + sinf(t) * r, o.z + h) }
+diff --git a/src/plate.blood b/src/plate.blood
+new file mode 100644
+index 0000000..85acb0c
+--- /dev/null
++++ b/src/plate.blood
+@@ -0,0 +1,373 @@
++/// Armour made from cages (`bq_`): a cage is a few flat faces; from it come plates with bevelled edges and real thickness, and the
++/// mouldings along their borders. Masks are those of `hb_`: how sharp an edge, height within the plate, a tone, occlusion.
++namespace shatterdrift
++
++pub struct BqCage { pub p: Vec<V3>, pub f: Vec<u32> }
++const BQ_NONE: u32 = 0xffffffff
++
++pub fn BqCage.face(mut c: BqCage, a: u32, b: u32, d: u32, e: u32) {
++    c.f.push(a)
++    c.f.push(b)
++    c.f.push(d)
++    c.f.push(e)
++}
++/// A standing shell. `half` runs from the front round the left side to the back in units of half width and half depth; each row is
++/// (y, half width, half depth, middle z, prow). `lids`: 1 closes the bottom, 2 the top. Face k of row r is number r * 2n + k.
++pub fn bq_loft(half: [(f32, f32)], rows: [(f32, f32, f32, f32, f32)], lids: u32) -> BqCage {
++    let c = BqCage { p: [], f: [] }
++    let n = (half.len() - 1).to_u32()
++    let w = n * 2
++    for r in rows {
++        for i in 0..w {
++            let h = half[(if i <= n { i } else { w - i }).to_u64()]
++            c.p.push(v3((if i <= n { h.0 } else { -h.0 }) * r.1, r.0, r.3 + h.1 * r.2 + (if i == 0 { r.4 } else { 0.0f32 })))
++        }
++    }
++    let m = rows.len().to_u32()
++    for j in 0..m - 1 { for i in 0..w { c.face(j * w + i, j * w + (i + 1) % w, (j + 1) * w + (i + 1) % w, (j + 1) * w + i) } }
++    for e in 0u32..2 {
++        if (lids >> e) & 1 == 0 { continue }
++        let o = if e == 0 { 0u32 } else { (m - 1) * w }
++        for i in 0..n {
++            let (a, b, d, g) = (o + i, o + i + 1, o + w - 1 - i, o + (w - i) % w)
++            if i == 0 { if e == 1 { c.face(a, b, d, d) } else { c.face(a, d, b, b) } } else if i == n - 1 { if e == 1 { c.face(a, b, g, g) } else { c.face(a, g, b, b) } } else if e == 1 { c.face(a, b, d, g) } else { c.face(a, g, d, b) }
++        }
++    }
++    c
++}
++/// A patch over the unit square; faces look along du x dv.
++pub fn bq_sheet(nu: u32, nv: u32, f: |f32, f32| -> V3) -> BqCage {
++    let c = BqCage { p: [], f: [] }
++    for j in 0..nv + 1 { for i in 0..nu + 1 { c.p.push(f(i.to_f32() / nu.to_f32(), j.to_f32() / nv.to_f32())) } }
++    let w = nu + 1
++    for j in 0..nv { for i in 0..nu { c.face(j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i) } }
++    c
++}
++/// An `n`-sided turned part about `ax`: rows of (radius, height).
++pub fn bq_gon(n: u32, o: V3, ax: V3, prof: [(f32, f32)], phase: f32) -> BqCage {
++    let c = BqCage { p: [], f: [] }
++    let t = ax.norm()
++    let s = (if absf(t.y) > 0.9 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }).cross(t).norm()
++    let q = t.cross(s)
++    for r in prof { for i in 0..n {
++        let a = (i.to_f32() + phase) / n.to_f32() * TAU
++        c.p.push(o.mad(t, r.1).mad(s, cosf(a) * r.0).mad(q, sinf(a) * r.0))
++    } }
++    for j in 0..prof.len().to_u32() - 1 { for i in 0..n { c.face(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) } }
++    c
++}
++/// A tapering block from `a` to `b`: half sizes across (toward `up` x axis) and along `up` at each end.
++pub fn bq_bar(a: V3, b: V3, up: V3, ra: (f32, f32), rb: (f32, f32)) -> BqCage {
++    let c = BqCage { p: [], f: [] }
++    let t = b.sub(a).norm()
++    let s = up.cross(t).norm()
++    let u = t.cross(s)
++    for e in 0..2 {
++        let (o, r) = if e == 0 { (a, ra) } else { (b, rb) }
++        for q in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { c.p.push(o.mad(s, q.0 * r.0).mad(u, q.1 * r.1)) }
++    }
++    for k in 0u32..4 { c.face(k, (k + 1) % 4, 4 + (k + 1) % 4, 4 + k) }
++    c.face(4, 5, 6, 7)
++    c.face(3, 2, 1, 0)
++    c
++}
++/// The faces of a cage that `keep` says yes to.
++pub fn BqCage.pick(c: BqCage, keep: |u32| -> bool) -> BqCage {
++    let o = BqCage { p: [], f: [] }
++    let to: Vec<u32> = Vec.filled<u32>(c.p.len(), BQ_NONE)
++    for k in 0..c.f.len() / 4 {
++        if !keep(k.to_u32()) { continue }
++        for i in 0u64..4 {
++            let v = c.f[k * 4 + i].to_u64()
++            if to[v] == BQ_NONE {
++                to[v] = o.p.len().to_u32()
++                o.p.push(c.p[v])
++            }
++            o.f.push(to[v])
++        }
++    }
++    o
++}
++pub fn BqCage.warp(c: BqCage, f: |V3| -> V3) -> BqCage {
++    let o = BqCage { p: [], f: [] }
++    for q in c.p { o.p.push(f(q)) }
++    for q in c.f { o.f.push(q) }
++    o
++}
++/// The cage swollen along its own normals.
++pub fn BqCage.grow(c: BqCage, h: f32) -> BqCage {
++    let t = bq_learn(c)
++    let o = BqCage { p: [], f: [] }
++    for k in 0..c.p.len() { o.p.push(c.p[k].mad(t.vn[k], h)) }
++    for q in c.f { o.f.push(q) }
++    o
++}
++
++/// An eight-cornered tile lying `h` above face `k`, between the given shares of its width and height; `cut` is taken off the corners.
++pub fn BqCage.tile(c: BqCage, k: u32, u: (f32, f32), v: (f32, f32), cut: f32, h: f32) -> BqCage {
++    let q = k.to_u64() * 4
++    let (a, b, d, e) = (c.p[c.f[q].to_u64()], c.p[c.f[q + 1].to_u64()], c.p[c.f[q + 2].to_u64()], c.p[c.f[q + 3].to_u64()])
++    let n = d.sub(a).cross(e.sub(b)).norm()
++    let o = BqCage { p: [], f: [] }
++    let cv = cut * (b.sub(a).length() * (u.1 - u.0)) / fmax(e.sub(a).length() * (v.1 - v.0), 0.001)
++    for r in [(0.0f32, cut), (cv, 0.0), (1.0 - cv, 0.0), (1.0, cut)] { for s in [r.1, 1.0 - r.1] {
++        let (x, y) = (mix(u.0, u.1, s), mix(v.0, v.1, r.0))
++        o.p.push(a.lerp(b, x).lerp(e.lerp(d, x), y).mad(n, h))
++    } }
++    for j in 0u32..3 { o.face(j * 2, j * 2 + 1, j * 2 + 3, j * 2 + 2) }
++    o
++}
++
++/// What the faces of a cage have to do with each other: their normals, those at the points, the face across each side, and at each
++/// border point the way inward that keeps a border even.
++struct BqTopo { n: Vec<V3>, vn: Vec<V3>, near: Vec<u32>, inw: Vec<V3> }
++fn bq_deg(c: BqCage, f: u64) -> u64 { if c.f[f * 4 + 3] == c.f[f * 4 + 2] { 3 } else { 4 } }
++fn bq_learn(c: BqCage) -> BqTopo {
++    let nf = c.f.len() / 4
++    let t = BqTopo { n: [], vn: Vec.filled<V3>(c.p.len(), V3 {}), near: Vec.filled<u32>(nf * 4, BQ_NONE), inw: Vec.filled<V3>(c.p.len(), V3 {}) }
++    for f in 0..nf {
++        let (a, b, d, e) = (c.f[f * 4].to_u64(), c.f[f * 4 + 1].to_u64(), c.f[f * 4 + 2].to_u64(), c.f[f * 4 + 3].to_u64())
++        let n = c.p[d].sub(c.p[a]).cross(c.p[e].sub(c.p[b])).norm()
++        t.n.push(n)
++        for i in 0..bq_deg(c, f) {
++            let v = c.f[f * 4 + i].to_u64()
++            t.vn[v] = t.vn[v].add(n)
++        }
++    }
++    for v in 0..c.p.len() { t.vn[v] = t.vn[v].norm() }
++    for f in 0..nf {
++        let k = bq_deg(c, f)
++        for i in 0..k {
++            if t.near[f * 4 + i] != BQ_NONE { continue }
++            let (a, b) = (c.f[f * 4 + i], c.f[f * 4 + (i + 1) % k])
++            for g in f + 1..nf {
++                let h = bq_deg(c, g)
++                for j in 0..h { if c.f[g * 4 + j] == b && c.f[g * 4 + (j + 1) % h] == a {
++                    t.near[f * 4 + i] = g.to_u32()
++                    t.near[g * 4 + j] = f.to_u32()
++                } }
++            }
++        }
++    }
++    let one: Vec<V3> = Vec.filled<V3>(c.p.len(), V3 {})
++    for f in 0..nf {
++        let k = bq_deg(c, f)
++        for i in 0..k {
++            if t.near[f * 4 + i] != BQ_NONE { continue }
++            let (a, b) = (c.f[f * 4 + i].to_u64(), c.f[f * 4 + (i + 1) % k].to_u64())
++            let q = t.n[f].cross(c.p[b].sub(c.p[a])).norm()
++            for v in [a, b] {
++                if one[v].len2() < 0.5 { one[v] = q } else { t.inw[v] = one[v].add(q).scale(1.0 / fmax(1.0 + one[v].dot(q), 0.45)) }
++            }
++        }
++    }
++    t
++}
++
++/// Armour plates from a cage: every side is bevelled, and borders stand `gap` inside the cage's own with a wall `thick` deep. `soft` crowns
++/// the faces (0 flat, 1 round). Far models keep only the faces.
++pub fn Mesh.bq_shell(mut m: Mesh, c: BqCage, lod: u32, gap: f32, bevel: f32, thick: f32, soft: f32) {
++    let t = bq_learn(c)
++    let nf = c.f.len() / 4
++    let pos: Vec<V3> = []
++    for v in 0..c.p.len() { pos.push(c.p[v].mad(t.inw[v], gap)) }
++    if lod > 1 {
++        let far = fmax(soft, 0.45)
++        for f in 0..nf {
++            let k = bq_deg(c, f)
++            let at = m.count()
++            for i in 0..k {
++                let v = c.f[f * 4 + i].to_u64()
++                let _ = m.hb_put(pos[v], t.n[f].lerp(t.vn[v], far).norm(), 0.22, 0.0, 0.0, 1.0)
++            }
++            m.tri(at, at + 1, at + 2)
++            if k == 4 { m.tri(at, at + 2, at + 3) }
++        }
++        return
++    }
++    let w = if lod == 0 { bevel } else { bevel * 1.25 }
++    // How sharp each side is: 0 flat or hollow, 1 a right angle or a border.
++    let hard: Vec<f32> = Vec.filled<f32>(nf * 4, 1.0)
++    for f in 0..nf {
++        let k = bq_deg(c, f)
++        for i in 0..k {
++            let g = t.near[f * 4 + i]
++            if g == BQ_NONE { continue }
++            let out = c.p[c.f[g.to_u64() * 4].to_u64()].add(c.p[c.f[g.to_u64() * 4 + 2].to_u64()]).scale(0.5).sub(c.p[c.f[f * 4 + i].to_u64()]).dot(t.n[f])
++            hard[f * 4 + i] = if out > 0.001 { 0.0 } else { sat((1.0 - t.n[f].dot(t.n[g.to_u64()])) * 4.5 - 0.50) }
++        }
++    }
++    let cp: Vec<V3> = Vec.filled<V3>(nf * 4, V3 {})
++    let cn: Vec<V3> = Vec.filled<V3>(nf * 4, V3 {})
++    for f in 0..nf {
++        let k = bq_deg(c, f)
++        let at = m.count()
++        let most: f32 = 0.0
++        let inner: [V3; 4] = [V3 {}; 4]
++        for i in 0..k {
++            let v = c.f[f * 4 + i].to_u64()
++            let e0 = pos[v].sub(pos[c.f[f * 4 + (i + k - 1) % k].to_u64()])
++            let e1 = pos[c.f[f * 4 + (i + 1) % k].to_u64()].sub(pos[v])
++            let (d0, d1) = (e0.norm(), e1.norm())
++            let nn = d0.cross(d1).norm()
++            if nn.dot(t.n[f]) < 0.3 { nn = t.n[f] }
++            let (n0, n1) = (nn.cross(d0), nn.cross(d1))
++            let way = n0.add(n1).scale(1.0 / fmax(1.0 + n0.dot(n1), 0.25))
++            let room = fmin(e0.length(), e1.length()) / fmax(way.length(), 1.0)
++            cp[f * 4 + i] = pos[v].mad(way, fmin(w, room * 0.30))
++            inner[i] = pos[v].mad(way, fmin(w * 2.8, room * 0.44))
++            cn[f * 4 + i] = t.n[f].lerp(t.vn[v], soft).norm()
++            let s = fmax(hard[f * 4 + i], hard[f * 4 + (i + k - 1) % k])
++            most = fmax(most, s)
++            let _ = m.hb_put(cp[f * 4 + i], cn[f * 4 + i], s * 0.62, 0.0, 0.0, 1.0)
++        }
++        if lod == 0 && most > 0.05 {
++            for i in 0..k { let _ = m.hb_put(inner[i], cn[f * 4 + i], 0.0, 0.0, 0.0, 1.0) }
++            let q = k.to_u32()
++            for i in 0..q {
++                let j = (i + 1) % q
++                m.tri(at + i, at + j, at + q + j)
++                m.tri(at + i, at + q + j, at + q + i)
++            }
++            at += q
++        }
++        m.tri(at, at + 1, at + 2)
++        if k == 4 { m.tri(at, at + 2, at + 3) }
++    }
++    let low: Vec<V3> = []
++    for v in 0..pos.len() { low.push(pos[v].mad(t.vn[v], -w * 0.85)) }
++    for f in 0..nf {
++        let k = bq_deg(c, f)
++        for i in 0..k {
++            let j = (i + 1) % k
++            let (a, b) = (c.f[f * 4 + i].to_u64(), c.f[f * 4 + j].to_u64())
++            let g = t.near[f * 4 + i]
++            let at = m.count()
++            if g != BQ_NONE {
++                if a > b { continue }
++                let z = g.to_u64()
++                let (x, y): (u64, u64) = (0, 0)
++                for q in 0..bq_deg(c, z) {
++                    if c.f[z * 4 + q].to_u64() == a { x = q }
++                    if c.f[z * 4 + q].to_u64() == b { y = q }
++                }
++                let s = hard[f * 4 + i]
++                let _ = m.hb_put(cp[f * 4 + j], cn[f * 4 + j], s, 0.0, 0.0, 1.0)
++                let _ = m.hb_put(cp[f * 4 + i], cn[f * 4 + i], s, 0.0, 0.0, 1.0)
++                let _ = m.hb_put(cp[z * 4 + x], cn[z * 4 + x], s, 0.0, 0.0, 1.0)
++                let _ = m.hb_put(cp[z * 4 + y], cn[z * 4 + y], s, 0.0, 0.0, 1.0)
++                m.tri(at, at + 1, at + 2)
++                m.tri(at, at + 2, at + 3)
++                continue
++            }
++            let out = pos[b].sub(pos[a]).cross(t.n[f]).norm()
++            let tip = out.scale(0.85).add(t.n[f].scale(0.5)).norm()
++            let _ = m.hb_put(cp[f * 4 + j], cn[f * 4 + j], 1.0, 0.0, 0.0, 1.0)
++            let _ = m.hb_put(cp[f * 4 + i], cn[f * 4 + i], 1.0, 0.0, 0.0, 1.0)
++            let _ = m.hb_put(low[a], tip, 0.9, 0.0, 0.0, 0.8)
++            let _ = m.hb_put(low[b], tip, 0.9, 0.0, 0.0, 0.8)
++            m.tri(at, at + 1, at + 2)
++            m.tri(at, at + 2, at + 3)
++            if thick > w {
++                let _ = m.hb_put(low[b], out, 0.3, 0.0, 0.0, 0.55)
++                let _ = m.hb_put(low[a], out, 0.3, 0.0, 0.0, 0.55)
++                let _ = m.hb_put(pos[a].mad(t.vn[a], -thick), out, 0.0, 0.0, 0.0, 0.12)
++                let _ = m.hb_put(pos[b].mad(t.vn[b], -thick), out, 0.0, 0.0, 0.0, 0.12)
++                m.tri(at + 4, at + 5, at + 6)
++                m.tri(at + 4, at + 6, at + 7)
++            }
++        }
++    }
++    // The little faces where bevels meet.
++    for v in 0..pos.len() {
++        let (f0, i0): (u64, u64) = (nf, 0)
++        for f in 0..nf { for i in 0..bq_deg(c, f) {
++            if c.f[f * 4 + i].to_u64() != v { continue }
++            if f0 == nf || t.near[f * 4 + (i + bq_deg(c, f) - 1) % bq_deg(c, f)] == BQ_NONE {
++                f0 = f
++                i0 = i
++            }
++        } }
++        if f0 == nf { continue }
++        let at = m.count()
++        let open = t.near[f0 * 4 + (i0 + bq_deg(c, f0) - 1) % bq_deg(c, f0)] == BQ_NONE
++        if open { let _ = m.hb_put(low[v], t.vn[v], 1.0, 0.0, 0.0, 0.8) }
++        let (f, i) = (f0, i0)
++        for _ in 0..12 {
++            let _ = m.hb_put(cp[f * 4 + i], cn[f * 4 + i], hard[f * 4 + i], 0.0, 0.0, 1.0)
++            let g = t.near[f * 4 + i]
++            if g == BQ_NONE || g.to_u64() == f0 { break }
++            f = g.to_u64()
++            for q in 0..bq_deg(c, f) { if c.f[f * 4 + q].to_u64() == v { i = q } }
++        }
++        let n = m.count() - at
++        for k in 1..n { if k + 1 < n { m.tri(at, at + k + 1, at + k) } }
++    }
++}
++
++/// A squared moulding along the borders of a cage whose middles `keep` picks: `out` past the border, `wide` over the plate, rising `high` and
++/// hanging `low` below its face.
++pub fn Mesh.bq_rim(mut m: Mesh, c: BqCage, lod: u32, out: f32, wide: f32, high: f32, low: f32, keep: |V3| -> bool) {
++    let t = bq_learn(c)
++    let nf = c.f.len() / 4
++    let used: Vec<u32> = Vec.filled<u32>(c.p.len(), 0)
++    for f in 0..nf { let k = bq_deg(c, f); for i in 0..k {
++        let (a, b) = (c.f[f * 4 + i].to_u64(), c.f[f * 4 + (i + 1) % k].to_u64())
++        if t.near[f * 4 + i] == BQ_NONE && keep(c.p[a].add(c.p[b]).scale(0.5)) {
++            used[a] += 1
++            used[b] += 1
++        }
++    } }
++    let h = fmin(high, fmin(wide, out + wide) * 0.5) * 0.48
++    let full: [(f32, f32); 6] = [(-out, -low), (-out, high - h), (-out + h, high), (wide - h, high), (wide, high - h), (wide, -0.002)]
++    let some: [(f32, f32); 6] = [(-out, -low), (-out, high), (wide, high), (wide, -0.002), (0.0, 0.0), (0.0, 0.0)]
++    let n: u64 = if lod == 0 { 6 } else if lod == 1 { 4 } else { 3 }
++    let pr = if lod == 0 { full } else { some }
++    for f in 0..nf { let k = bq_deg(c, f); for i in 0..k {
++        let (a, b) = (c.f[f * 4 + i].to_u64(), c.f[f * 4 + (i + 1) % k].to_u64())
++        if t.near[f * 4 + i] != BQ_NONE || !keep(c.p[a].add(c.p[b]).scale(0.5)) { continue }
++        let dir = c.p[b].sub(c.p[a]).norm()
++        let inn = t.n[f].cross(dir)
++        for q in 0..n - 1 {
++            let (g, z) = (pr[q], pr[q + 1])
++            let (dx, dy) = (z.0 - g.0, z.1 - g.1)
++            let l = fmax((dx * dx + dy * dy).sqrt(), 0.00001)
++            let sharp: f32 = if lod == 0 && (q == 1 || q == 3) { 1.0 } else if q == 2 { 0.30 } else { 0.18 }
++            let at = m.count()
++            for e in [a, b] {
++                // A true corner keeps its own flat ends; a gentle bend is smoothed along.
++                let (iv, nv) = if t.inw[e].len2() > 1.25 { (inn, t.n[f]) } else { (t.inw[e].norm(), t.vn[e]) }
++                let nn = iv.scale(-dy / l).add(nv.scale(dx / l)).norm()
++                for s in [g, z] { let _ = m.hb_put(c.p[e].mad(t.inw[e], s.0).mad(t.vn[e], s.1), nn, sharp, 0.0, 0.0, if s.1 < 0.0 && s.0 < 0.0 { 0.45 } else { 1.0 }) }
++            }
++            m.tri(at, at + 2, at + 3)
++            m.tri(at, at + 3, at + 1)
++        }
++        for e in 0u32..2 {
++            let v = if e == 0 { a } else { b }
++            if used[v] > 1 || lod > 1 { continue }
++            let at = m.count()
++            for q in 0..n { let _ = m.hb_put(c.p[v].mad(t.inw[v], pr[q].0).mad(t.vn[v], pr[q].1), dir.scale(if e == 0 { -1.0 } else { 1.0 }), 0.4, 0.0, 0.0, 0.9) }
++            for q in 1..n.to_u32() - 1 { if e == 0 { m.tri(at, at + q, at + q + 1) } else { m.tri(at, at + q + 1, at + q) } }
++        }
++    } }
++}
++/// Finishes a piece: writes each point's height within it and its tone into the masks, then hangs it on a bone.
++pub fn Mesh.bq_done(mut m: Mesh, from: u64, part: u32, bone: u32, tone: f32) {
++    let (lo, hi): (f32, f32) = (99.0, -99.0)
++    let k = from
++    while k < m.v.len() {
++        let y = f32.from_bits(m.v[k + 1])
++        lo = fmin(lo, y)
++        hi = fmax(hi, y)
++        k += 8
++    }
++    k = from
++    let b = (sat(tone) * 255.0).to_u32() << 16
++    while k < m.v.len() {
++        let g = sat((f32.from_bits(m.v[k + 1]) - lo) / fmax(hi - lo, 0.001))
++        m.v[k + 6] = (m.v[k + 6] & 0xff0000ff) | ((g * 255.0).to_u32() << 8) | b
++        k += 8
++    }
++    m.bind(from, part, |_| (bone, bone, 0.0f32))
++}

@@ -1,0 +1,818 @@
+diff --git a/src/hero_kael.blood b/src/hero_kael.blood
+index 90a815e..14bd876 100644
+--- a/src/hero_kael.blood
++++ b/src/hero_kael.blood
+@@ -3,6 +3,7 @@ namespace shatterdrift
+ 
+ /// Lacquered plate, his alone.
+ pub const P_LACQUER: u32 = 20
++const KA_SKIN: u32 = 0xb57a52
+ 
+ pub const GLSL_KAEL: str = r#"
+ // A rayed sun: p in units of its disc.
+@@ -13,63 +14,159 @@ float ka_sun(vec2 p,float px){
+ // Heat in the metal: slow coals that flare when he does.
+ vec3 ka_coal(float s,float hot){float b=.65+.35*sin(uTime*2.7+s*11.)*sin(uTime*1.3+s*5.)+hot;return mix(vec3(1.,.13,.010),vec3(1.,.40,.06),clamp(b-.35,0.,1.))*b;}
+ void ka_scar(inout Mat m,float d,float px){m.alb=mix(m.alb,m.alb*vec3(.95,.62,.56),ha_line(d,.0026,px+.0008)*.75);m.alb=mix(m.alb,m.alb*vec3(1.25,1.12,1.10)+.03,ha_line(d,.0009,px)*.8);}
++// The head is modelled small and swollen after; this takes a point back to the small one, in metres from the chin.
++vec3 ka_small(vec3 o){return (o-vec3(0.,1.65,-.016))/vec3(1.20,1.135,1.18)+vec3(0.,.03,-.016);}
++// The opening of the eye: how high the upper lid (s=1) and how low the lower one stands at u, -1 inner corner to 1 outer. Millimetres.
++float ka_lid(float u,float s){float e=pow(max(1.-u*u,0.),.625);return 1.7*u+(s>0.?8.3*e*(1.-.16*u):-6.9*e*(1.+.22*u));}
++// One amber eye. q: millimetres from its middle; x outward.
++void ka_eye(inout Mat m,vec2 q,float s,vec3 vr,float in_,float px){
++ float u=q.x/20.5,yu=ka_lid(u,1.);
++ vec3 w=vec3(.78,.73,.69)*(1.-.34*smoothstep(.45,1.05,abs(u)));w=mix(w,vec3(.62,.27,.22),.55*smoothstep(-.80,-1.0,u));
++ vec2 g=q-vec2(-1.4,.5)-clamp(vec2(vr.x*s,vr.y)/max(vr.z,.4),-1.,1.)*1.5;float r=length(g),a=atan(g.y,g.x),ir=8.9;
++ float ray=vn(vec2(a*6.+20.,r*.30))*.6+vn(vec2(a*15.+50.,r*.5))*.4;
++ vec3 c=mix(vec3(.90,.36,.035),vec3(.42,.10,.008),smoothstep(3.6,7.0,r+(ray-.5)*2.4));c*=.62+.75*ray;c*=1.05-.60*smoothstep(-4.5,5.5,g.y);
++ c+=vec3(1.0,.55,.10)*.9*exp(-dot(g-vec2(0.,-4.6),g-vec2(0.,-4.6))*.085);
++ c=mix(c,vec3(.055,.014,.004),smoothstep(ir-1.9,ir-.2,r));c=mix(vec3(.008,.005,.005),c,smoothstep(3.3-px,3.6+px,r));
++ w=mix(w,c,smoothstep(.35+px,-.35-px,r-ir));
++ // The lid's own shadow lies across the top of the ball.
++ w*=mix(vec3(.20,.13,.12),vec3(1.),smoothstep(-.6,5.2,yu-q.y+1.2*u));
++ m.alb=mix(m.alb,w,in_);m.rough=mix(m.rough,.20,in_);m.sss*=1.-in_;m.ao=mix(m.ao,1.,in_*.8);m.metal=0.;
++ vec2 h=vec2(q.x*s,q.y);float gl=smoothstep(2.0+px,1.5-px,length((h-vec2(2.3+(-1.4*s),3.4))*vec2(1.,.82)))+.45*smoothstep(1.2+px,.7-px,length(h-vec2(-2.9+(-1.4*s),-2.7)));
++ m.emi+=in_*(gl*vec3(1.5,1.4,1.25)+vec3(.9,.36,.03)*.16*smoothstep(ir,ir-2.5,r)*smoothstep(3.,5.,r));
++}
++// Skin with blood under it, lit from above by the brush.
++void ka_skin(inout Mat m,vec3 o,vec3 on){
++ float n=vn(ha_uv(o,on)*70.);m.alb*=.96+.08*n;m.rough=.47+.08*n;m.sss=.5;
++ m.alb*=mix(vec3(.74,.68,.70),vec3(1.10,1.07,1.03),smoothstep(-.8,.7,on.y));
++ m.alb*=mix(vec3(.50,.28,.24),vec3(1.),smoothstep(.15,.95,m.ao));
++}
++// Stubble: fine strokes that run down the jaw.
++float ka_grain(vec3 f){return vn(vec2(f.x*900.+f.z*700.,f.y*340.+f.x*200.))*.6+vn(vec2(f.z*1500.-f.x*1300.,f.y*700.))*.4;}
++// Flame-coloured hair. The paint is a map: root to tip, chance, edge to edge.
++void ka_hair(inout Mat m,vec3 v,float hot){
++ float t=vT.r,k=vT.g,u=vT.b*2.-1.,px=HA_PX,fine=1.-smoothstep(.0012,.006,px);
++ float s=vn(vec2(u*3.2+k*91.,t*1.1+k*13.)),f=vn(vec2(u*12.+k*57.,t*2.4)),g=mix(.5,s*.62+f*.38,.35+.65*fine);
++ vec3 c=mix(vec3(.050,.0085,.0045),vec3(.33,.038,.007),smoothstep(.03,.40,t+(g-.5)*.34));c=mix(c,vec3(.70,.130,.012),smoothstep(.30,.72,t+(g-.5)*.50+(k-.5)*.14));c=mix(c,vec3(.98,.40,.055),smoothstep(.76,1.06,t+(g-.5)*.36));
++ c*=mix(vec3(.58,.50,.48),vec3(1.16,1.18,1.2),smoothstep(.22,.74,g));c*=mix(vec3(1.),vec3(.78,.62,.60),step(.66,k));
++ // A broad sheen where each lock turns over, combed by its strands, and a thinner one further on.
++ float a=t+(g-.5)*.26,b=exp(-pow((a-.36-.10*k)/.095,2.))+.55*exp(-pow((a-.66)/.06,2.));b*=smoothstep(1.,.30,abs(u))*(.45+.55*smoothstep(.35,.75,f));
++ c=mix(c,vec3(.98,.36,.10),b*.55);
++ c*=1.-.62*smoothstep(.50,1.,abs(u))*(1.-.55*t);
++ m.alb=c;m.rough=.46+.20*f;m.ao*=mix(.30,1.,smoothstep(.0,.42,t));m.n=ha_bump(m.n,(s*.0022+f*.0007)*fine);m.n=normalize(m.n+v*.30);m.sss=.2;
++ float tip=smoothstep(.55,1.,t+(g-.5)*.4);m.emi+=vec3(1.,.20,.012)*(tip*(.20+hot*1.4)*(.4+g)+hot*.14*t);
++}
+ void skin_kael(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
+  float px=HA_PX,hot=vG.y*1.4;
+- if(part==1){
+-  vec3 f=(o-vec3(0.,1.65,-.016))/vec3(1.20,1.15,1.18)+vec3(0.,.03,-.020);float s=o.x>=0.?1.:-1.;vec2 p=vec2(abs(f.x),f.y)*1000.;mat3 R=ha_turn(on,m.n);vec3 vr=v*R;
+-  ha_skin(m,o,on);m.alb*=vec3(1.,.94,.98);float front=smoothstep(.15,.55,on.z);
+-  m.alb*=mix(vec3(1.),vec3(1.04,.80,.72),.55*exp(-dot(p-vec2(44.,86.),p-vec2(44.,86.))*.0022)*front);
+-  m.alb*=mix(vec3(1.),vec3(1.04,.78,.70),.5*exp(-dot(p-vec2(0.,80.),p-vec2(0.,80.))*.008)*front);
+-  m.alb*=mix(vec3(1.),vec3(1.1,.70,.62),.45*smoothstep(74.,82.,p.x)*smoothstep(60.,90.,p.y));
+-  // Shaved sides and a few days of beard, both in his copper.
+-  float g=vn(f.xy*1500.+f.z*1700.)*.6+vn(f.zy*900.)*.4,fine=1.-smoothstep(.0008,.003,px);
+-  float line=mix(160.,112.,smoothstep(-.005,.030,-f.z+.045))+6.*sin(f.z*90.);float cut=smoothstep(-3.,5.,f.y*1000.-line)*smoothstep(.060,.046,f.z)*smoothstep(50.,58.,p.x+max(-f.z,0.)*900.);cut=max(cut,smoothstep(171.,180.,p.y+p.x*.10+2.*sin(f.x*190.)));
+-  float yb=48.+34.*smoothstep(26.,76.,p.x);float jaw=smoothstep(yb+7.,yb-5.,p.y)*smoothstep(-14.,4.,p.y-max(0.,10.-f.z*1000.)*.3);float mo=exp(-pow((p.y-65.)*.17,2.))*smoothstep(27.,18.,p.x);
+-  float sb=smoothstep(66.,72.,p.x)*smoothstep(104.,92.,p.y)*smoothstep(52.,62.,p.y)*step(-.006,f.z);
+-  float b=clamp(max(jaw,max(mo*.9,sb))*step(.0,f.z+.03),0.,1.);b*=1.-.75*exp(-dot((p-vec2(0.,53.))*vec2(.07,.16),(p-vec2(0.,53.))*vec2(.07,.16)));
+-  m.alb=mix(m.alb,vec3(.110,.030,.009)*(.5+.8*g),b*mix(.72,.58+.30*g,fine));m.alb=mix(m.alb,vec3(.150,.040,.012)*(.5+g),cut*mix(.82,.68+.30*g,fine));m.n=ha_bump(m.n,(max(b,cut))*g*.00016*fine);
+-  if(on.z>.1&&f.z>.03){
+-   float brk=s>0.?smoothstep(2.2,1.2,abs(p.x-41.-(p.y-140.)*.25)):0.;
+-   vec3 keep=m.alb;ha_brow(m,p-vec2(0.,s>0.?0.:1.4),vec2(6.,123.),vec2(42.,139.),vec2(59.,130.),6.6,vec3(.060,.017,.006));m.alb=mix(m.alb,keep,brk);
+-   ha_eye(m,p-vec2(34.,114.),s,vec3(.62,.20,.012),vec2(.4,.5),s>0.?4.9:5.2,4.1,R,vr);
+-   float nd=length((p-vec2(7.8,74.5))*vec2(1.,1.7));m.alb*=1.-.80*smoothstep(3.8,1.7,nd)*smoothstep(-.1,-.5,on.y);
+-   vec2 q=vec2(f.x,f.y)*1000.;float c=54.6+.0015*q.x*q.x-.9*exp(-q.x*q.x*.03)-.03*q.x,w=26.5,e=abs(q.x)/w;
+-   float ul=4.4*(1.-e*e)*(1.-.15*exp(-q.x*q.x*.16)),ll=6.4*(1.-e*e),dy=q.y-c,lip=smoothstep(ul+.9,ul-.9,dy)*smoothstep(-ll-1.3,-ll+.9,dy)*smoothstep(1.,.86,e);
+-   m.alb=mix(m.alb,(dy>0.?vec3(.30,.105,.065):vec3(.44,.170,.115)),lip*.75);m.rough=mix(m.rough,.40,lip*.6);
+-   m.alb=mix(m.alb,vec3(.040,.012,.010),ha_line(abs(dy),mix(1.15,.45,e),max(px*700.,.25))*smoothstep(1.06,.98,e)*.92);
+-   float cn=length(vec2(abs(q.x)-w-1.,dy));m.alb*=1.-.35*exp(-cn*cn*.16);m.alb*=1.-.22*exp(-pow((dy+ll+2.6)*.42,2.))*smoothstep(14.,5.,abs(q.x));
++ if(part==1||part==26){
++  vec3 f=ka_small(o);float s=o.x>=0.?1.:-1.;vec2 p=vec2(abs(f.x),f.y)*1000.;float front=smoothstep(.05,.5,on.z),mm=max(px*820.,.12);
++  ka_skin(m,o,on);
++  // A painter's masses: light brow and nose, a flush across the cheeks and nose, a cooler darker jaw, hollows under the cheekbones.
++  m.alb*=mix(vec3(1.),vec3(1.10,.72,.64),.62*exp(-dot((p-vec2(47.,82.))*vec2(1.,1.3),(p-vec2(47.,82.))*vec2(1.,1.3))*.0026)*front);
++  m.alb*=mix(vec3(1.),vec3(1.10,.70,.62),.55*exp(-dot(p-vec2(0.,80.),p-vec2(0.,80.))*.0085)*front);
++  m.alb*=mix(vec3(1.),vec3(1.14,.66,.58),.60*smoothstep(76.,86.,p.x)*smoothstep(60.,90.,p.y));
++  m.alb*=mix(vec3(1.),vec3(.70,.64,.66),.60*exp(-pow((p.y-66.+.30*(p.x-60.))*.085,2.))*smoothstep(44.,60.,p.x)*smoothstep(-.02,.02,f.z));
++  m.alb*=1.+.14*exp(-p.x*p.x*.020)*smoothstep(84.,92.,p.y)*smoothstep(132.,122.,p.y)*front+.10*exp(-dot(p-vec2(0.,164.),p-vec2(0.,164.))*.0012)*front;
++  float g=ka_grain(f),fine=1.-smoothstep(.0008,.003,px);
++  // Trimmed beard: full along the jaw and round the mouth, fading softly up the cheek and down the neck.
++  float yb=45.+30.*smoothstep(28.,74.,p.x),jaw=smoothstep(yb+17.,yb-9.,p.y+(g-.5)*9.)*smoothstep(-22.,8.,p.y-max(0.,20.-f.z*1000.)*.3);
++  float mo=exp(-pow((p.y-64.5+.10*p.x)*.155,2.))*smoothstep(30.,20.,p.x),sb=smoothstep(60.,69.,p.x)*smoothstep(112.,92.,p.y)*smoothstep(44.,56.,p.y)*step(-.010,f.z);
++  float b=clamp(max(jaw,max(mo*.95,sb*.95))*smoothstep(-.035,-.012,f.z),0.,1.);b*=1.-.80*exp(-dot((p-vec2(0.,54.))*vec2(.055,.15),(p-vec2(0.,54.))*vec2(.055,.15)));b*=1.-.35*exp(-dot((p-vec2(13.,40.))*vec2(.14,.10),(p-vec2(13.,40.))*vec2(.14,.10)));
++  m.alb=mix(m.alb,vec3(.085,.022,.010)*(.45+1.1*g),b*mix(.66,.50+.42*g,fine));m.rough=mix(m.rough,.62,b*.6);
++  // Hair grows out of the scalp: cropped sides that fade toward the temple, dark roots on top.
++  float line=mix(171.,118.,smoothstep(.052,.004,f.z))+5.*sin(f.z*80.);float cut=smoothstep(-5.,13.,f.y*1000.-line+(g-.5)*9.)*smoothstep(50.,60.,p.x+max(-f.z,0.)*900.)*smoothstep(.060,.040,f.z)*smoothstep(84.,80.,p.x);
++  cut=max(cut,smoothstep(174.,190.,p.y+p.x*.06-4.*exp(-p.x*p.x*.004)+(vn(vec2(f.x*520.,f.y*60.))-.5)*16.));
++  m.alb=mix(m.alb,vec3(.060,.014,.007)*(.5+1.0*g),cut*mix(.86,.74+.26*g,fine));m.n=ha_bump(m.n,max(b,cut)*g*.00022*fine);
++  float socket=exp(-dot((p-vec2(32.,118.))*vec2(.036,.075),(p-vec2(32.,118.))*vec2(.036,.075)))*front;m.alb*=mix(vec3(1.),vec3(.62,.46,.42),.60*socket);
++  if(on.z>.0&&f.z>.03){
++   vec2 e=p-vec2(33.,113.5);float u=e.x/20.5,yu=ka_lid(u,1.),yl=ka_lid(u,-1.);
++   m.alb*=1.-.45*exp(-pow((e.y-yu-5.2)*.85,2.))*smoothstep(1.15,.6,abs(u));m.alb=mix(m.alb,m.alb*vec3(1.05,.62,.55),.5*exp(-pow((e.y-yl+1.2)*.9,2.))*smoothstep(1.2,.8,abs(u)));
++   if(part==26){ // from afar everything around the eye is paint
++    mat3 R=ha_turn(on,m.n);float in_=smoothstep(-mm,mm,min(yu-e.y,e.y-yl))*step(abs(u),1.);ka_eye(m,e,s,v*R,in_,mm);
++    float d=e.y-yu,la=smoothstep(-1.0-mm,-.3,d)*smoothstep(2.1+mm,1.5-mm,d)*smoothstep(1.16,1.02,abs(u));m.alb=mix(m.alb,vec3(.018,.008,.006),la);m.emi*=1.-la;
++    float brk=s>0.?smoothstep(2.2,1.2,abs(p.x-43.-(p.y-140.)*.25)):0.;vec3 keep=m.alb;ha_brow(m,p-vec2(0.,s>0.?0.:2.5),vec2(7.,128.),vec2(44.,142.),vec2(63.,132.),6.6,vec3(.050,.012,.005));m.alb=mix(m.alb,keep,brk);
++   }
++   float nd=length((p-vec2(7.0,72.5))*vec2(.85,1.5));m.alb*=mix(vec3(1.),vec3(.16,.07,.06),smoothstep(4.4,1.8,nd)*smoothstep(.1,-.35,on.y));
++   // Mouth: a grin kept to one corner.
++   vec2 q=vec2(f.x,f.y)*1000.;float up=q.x>0.?4.2*smoothstep(7.,27.,q.x):0.,c=55.4-.9*exp(-q.x*q.x*.03)+.0008*q.x*q.x+up,w=26.,h=abs(q.x)/w;
++   float ul=4.8*(1.-h*h)*(1.-.22*exp(-q.x*q.x*.10)),ll=7.2*(1.-h*h),dy=q.y-c,lip=smoothstep(ul+1.,ul-1.,dy)*smoothstep(-ll-1.6,-ll+1.1,dy)*smoothstep(1.,.84,h);
++   m.alb=mix(m.alb,dy>0.?vec3(.235,.070,.050):vec3(.37,.135,.100),lip*.80);m.rough=mix(m.rough,.34,lip*.7);
++   m.alb=mix(m.alb,vec3(.030,.008,.007),ha_line(abs(dy),mix(1.25,.45,h),max(mm*.8,.25))*smoothstep(1.08,.98,h)*.95);
++   float cn=length(vec2(abs(q.x)-w-1.,dy));m.alb*=1.-.45*exp(-cn*cn*.10);m.alb*=1.-.34*exp(-pow((dy+ll+3.2)*.34,2.))*smoothstep(15.,5.,abs(q.x));
++   m.alb*=1.-.22*exp(-pow(ha_seg(p,vec2(17.,80.),vec2(31.,62.))*.34,2.));
+    // The blow that broke his brow, and an old one across the nose.
+-   ka_scar(m,abs(length(vec2(max(abs(f.y-.118)-.034,0.),f.x-.0405-(f.y-.118)*.24)))+step(abs(f.y-.114),.0055)*1.,px/1.08);
+-   ka_scar(m,ha_seg(f.xy,vec2(-.014,.096),vec2(.012,.089))+step(.03,abs(f.x)),px);
++   ka_scar(m,ha_seg(f.xy,vec2(.0385,.103),vec2(.0395,.096))+step(f.x,0.),px);ka_scar(m,ha_seg(f.xy,vec2(.0415,.130),vec2(.0480,.158))+step(f.x,0.),px);
++   ka_scar(m,ha_seg(f.xy,vec2(-.016,.097),vec2(.013,.089))+step(.03,abs(f.x)),px);
+   }
+- }else if(part==2){ha_skin(m,o,on);m.alb*=vec3(1.,.94,.98);
++ }else if(part==21){vec3 f=ka_small(o);m.emi=vec3(0.);m.ao=1.;ka_eye(m,vec2(abs(f.x)*1000.-33.,f.y*1000.-113.5),o.x>=0.?1.:-1.,v*ha_turn(on,m.n),1.,max(px*820.,.12));
++ }else if(part==22){m.alb=vec3(.014,.006,.005);m.rough=.55;
++ }else if(part==23){ // brows: short hairs combed outward
++  float g=vn(vec2(vT.r*9.-vT.b*2.6,vT.b*5.+vT.r*7.))*.55+vn(vec2(vT.r*26.-vT.b*9.,vT.b*4.))*.45;m.alb=mix(vec3(.030,.008,.004),vec3(.105,.026,.010),g)*(.7+.5*vT.b);m.rough=.62;m.n=ha_bump(m.n,g*.0006);
++ }else if(part==2){ka_skin(m,o,on);
+   vec3 a=vec3(abs(o.x)-.222,o.y-1.47,o.z+.012);vec2 r=vec2(dot(a,vec3(.70711,-.70711,0.)),a.z);
+   if(o.x<0.){ka_scar(m,ha_seg(r,vec2(.10,.050),vec2(.19,.012))+step(on.z,.0),px);ka_scar(m,ha_seg(r,vec2(.13,.056),vec2(.205,.026))+step(on.z,.0),px);}
++  if(o.x<0.){float ik=ka_sun(vec2(r.x-.040,r.y)/.044,px/.044)*step(.0,dot(on,vec3(-.7071,.7071,0.)));float bx=r.x-.110-.012*abs(fract(atan(a.z,dot(a,vec3(.70711,.70711,0.)))*2.2)-.5)*2.;ik=max(ik,ha_line(abs(bx),.0045,px));ik=max(ik,ha_line(abs(bx-.013),.0016,px));m.alb=mix(m.alb,m.alb*vec3(.16,.10,.12)+.004,ik*.86);m.emi+=vec3(1.,.22,.02)*ik*hot*.5;}
+   float vein=abs(vn(vec2(r.x*26.,r.y*38.+r.x*9.))-.5);m.n=ha_bump(m.n,smoothstep(.07,.0,vein)*.0006*(1.-smoothstep(.001,.004,px)));
+- }else if(part==3){
+-  vec3 h=ha_hair(m,vec3(.120,.022,.005),vec3(.66,.170,.030),v);float tip=smoothstep(.62,.98,h.x+(h.z-.5)*.40);
+-  m.alb=mix(m.alb,vec3(.98,.36,.05),tip*.9);m.emi+=vec3(1.,.20,.015)*(tip*(.16+hot*1.5)*h.z+hot*.15*h.x);
+- }else if(part==4){ // under-armour: close black weave, ribbed over the belly, coals along the seams
+-  vec2 q=ha_uv(o,on);float x=abs(o.x),fine=1.-smoothstep(.0006,.0025,px);ha_stuff(m,o,on,10,v);m.rough=.62;
+-  float hx=sin(q.x*1400.+sin(q.y*1400.)*1.2)*sin(q.y*1400.);float h=hx*.00018*fine;
+-  float d=9.,sm=9.;if(o.z>0.){vec2 r=vec2(x,o.y);sm=min(ha_seg(r,vec2(.0,1.300),vec2(.085,1.285)),ha_seg(r,vec2(.085,1.285),vec2(.165,1.335)));sm=min(sm,ha_seg(r,vec2(.105,1.270),vec2(.085,1.075)));
+-   d=min(ha_seg(r,vec2(.128,1.262),vec2(.104,1.190)),ha_seg(r,vec2(.104,1.190),vec2(.110,1.090)));
+-   if(x<.085&&o.y<1.285){float y=(o.y-1.085)/.064;float k=abs(fract(y)-.5)*.064;h-=.0016*ha_line(.032-k,.004,px);m.alb*=1.-.45*ha_line(.032-k,.0025,px);h-=.0016*ha_line(x,.004,px);m.alb*=1.-.45*ha_line(x,.002,px);}
+-  }else{vec2 r=vec2(x,o.y);sm=min(x,ha_seg(r,vec2(.0,1.215),vec2(.13,1.325)));d=min(ha_seg(r,vec2(.020,1.240),vec2(.105,1.315)),ha_seg(r,vec2(.105,1.315),vec2(.112,1.400)));d=min(d,ha_seg(r,vec2(.020,1.20),vec2(.095,1.13)));}
+-  m.alb*=1.-.55*ha_line(sm,.0016,px);h-=.0009*ha_line(sm,.003,px);m.n=ha_bump(m.n,h);
+-  float g=ha_line(d,.0026,px);m.alb*=1.-.6*ha_line(d,.007,px);m.emi+=ka_coal(o.y*2.,hot)*g*2.3+vec3(1.,.2,.02)*.05*exp(-d*80.);
++ }else if(part==3){ka_hair(m,v,hot);
++ }else if(part==4){ // sleeveless coat of dark leather: padded ribs, tooled seams, gold thread; skin where it stands open
++  vec2 q=ha_uv(o,on);float x=abs(o.x),y=o.y,fine=1.-smoothstep(.0007,.003,px);
++  float vx=y<1.405?(y-1.340)*.69:y<1.480?.045+(y-1.405)*.49:.082+(y-1.48)*.25;float bare=o.z>-.01?step(x,vx)*step(1.34,y):step(1.552,y);
++  if(bare>.5){m.alb=pow(vec3(.710,.478,.322),vec3(2.2));ka_skin(m,o,on);m.alb*=1.-.45*exp(-x*x*9000.)*smoothstep(1.50,1.42,y);m.alb*=.72+.28*smoothstep(.0,.030,vx-x);
++   float cl=abs(y-1.492-x*.16);m.alb*=1.-.25*exp(-cl*cl*9000.);}
++  else{
++   float big=vn(q*19.)*.6+vn(q*53.)*.4,gr=vn(q*560.)*.6+vn(q*270.)*.4,h=gr*.00026*fine;
++   m.alb=mix(vec3(.018,.019,.030),vec3(.058,.056,.074),smoothstep(1.02,1.50,y)*.75+.25*big);m.rough=.44+.16*gr*fine+.10*(big-.5);m.metal=0.;
++   float sm=9.,gd=9.,pad=0.;vec2 r=vec2(x,y);
++   if(o.z>.0){ // yoke over the chest, a panel down the side, ribs across the belly
++    sm=min(ha_seg(r,vec2(.045,1.300),vec2(.110,1.290)),ha_seg(r,vec2(.110,1.290),vec2(.170,1.350)));sm=min(sm,ha_seg(r,vec2(.110,1.290),vec2(.090,1.10)));
++    gd=min(ha_seg(r,vec2(.052,1.310),vec2(.108,1.300)),ha_seg(r,vec2(.108,1.300),vec2(.166,1.360)));
++    if(x<.098&&y<1.294)pad=1.;else if(y<1.30){pad=2.;}
++   }else{sm=min(x,ha_seg(r,vec2(.0,1.220),vec2(.14,1.330)));sm=min(sm,ha_seg(r,vec2(.07,1.27),vec2(.085,1.05)));gd=ha_seg(r,vec2(.0,1.232),vec2(.14,1.343));if(y<1.21)pad=x<.075?1.:2.;}
++   float sp=pad>1.5?.030:.036,k=pad>1.5?y+x*.55:y-x*.16;if(pad>.5){float c=abs(fract(k/sp)-.5)*2.;h+=.0042*(1.-pow(c,3.));float gv=smoothstep(.80,1.,c);m.alb*=1.-.55*gv;m.alb*=1.+.22*smoothstep(.55,.0,abs(fract(k/sp)-.68)*4.);
++    float st=ha_line(abs(c-.72)*sp*.5,.0008,px)*step(.42,fract((x+y*.2)*150.));m.alb=mix(m.alb,vec3(.30,.17,.06),st*fine*.8);}
++   m.alb*=1.-.60*ha_line(sm,.0016,px);h-=.0012*ha_line(sm,.003,px);float st=ha_line(abs(sm-.0052),.0009,px)*step(.40,fract((x-y)*140.));m.alb=mix(m.alb,vec3(.34,.20,.07),st*fine*.85);
++   float gl=ha_line(gd,.0022,px);m.alb=mix(m.alb,vec3(.72,.39,.085),gl);m.metal=gl*.8;m.rough=mix(m.rough,.30,gl);h+=.0012*gl;
++   m.alb=mix(m.alb,vec3(.17,.13,.12),.30*smoothstep(.62,.80,big)*(1.-gl));m.n=ha_bump(m.n,h);
++  }
++ }else if(part==25){ // his collar: leather outside, crimson within, a cord of gold along the edge
++  float e=abs(vT.g*2.-1.),in_=step(vT.g,.5),fine=1.-smoothstep(.0007,.003,px);vec2 q=ha_uv(o,on);float gr=vn(q*560.),w=vn(vec2(vT.r*40.,vT.g*3.));
++  m.alb=mix(vec3(.052,.050,.066),vec3(.30,.016,.018)*(.65+.6*w),in_);m.rough=mix(.46,.72,in_)+.1*gr;m.n=ha_bump(m.n,gr*.00024*fine);
++  m.alb*=mix(.45,1.1,smoothstep(.95,.15,e));
++  float d=abs(e-.17)*.05,g=ha_line(e*.05,.0052,px);m.alb=mix(m.alb,vec3(.30,.17,.06),ha_line(abs(e-.24)*.05,.0007,px)*step(.4,fract(vT.r*64.))*fine);
++  m.alb=mix(m.alb,vec3(.78,.43,.095)*(.7+.5*vn(vec2(vT.r*190.,vT.g*40.))),g);m.metal=g*.9;m.rough=mix(m.rough,.30,g);
++ }else if(part==24){ // wrapped silk
++  vec2 q=ha_uv(o,on);float fine=1.-smoothstep(.0007,.003,px),f=vn(vec2(o.y*120.+o.x*14.,o.x*9.+o.z*7.)),w=vn(vec2(q.x*40.,q.y*360.));
++  m.rough=.50;m.sss=.25;m.alb*=(.55+.75*f)*(.94+.12*w*fine);m.alb*=mix(vec3(.55,.42,.50),vec3(1.15,1.1,1.05),smoothstep(-.7,.6,on.y));m.alb*=mix(vec3(.36,.22,.26),vec3(1.),smoothstep(.1,.9,m.ao));m.n=ha_bump(m.n,f*.0016+w*.00008*fine);
++ }else if(part==10){ // heavy trousers: twill, a leather panel inside the thigh and over the knee, seams felled down the side
++  vec2 q=ha_uv(o,on);float fine=1.-smoothstep(.0006,.0025,px),mid_=1.-smoothstep(.002,.010,px),big=vn(q*17.)*.6+vn(q*49.)*.4;vec2 r=vec2(abs(o.x)-.115,o.y);
++  float ed=min(r.x+.030+.10*smoothstep(.70,.95,o.y)*.4,.94-o.y-r.x*.5),lea=smoothstep(.0015,-.0015,-min(-ed+.0,9.))*0.;
++  float pn=max(r.x+.018-(o.y-.72)*.05,o.y-.90);pn=min(pn,max(abs(o.y-.540)-.085,-o.z));float in_=smoothstep(.001,-.001,pn);
++  float tw=sin((q.x+q.y)*2600.),gr=vn(q*480.);
++  vec3 cl=mix(vec3(.030,.026,.030),vec3(.092,.072,.066),smoothstep(.25,1.0,o.y))*(.78+.45*big)*(1.+.10*tw*fine*step(px,.0008)),le=mix(vec3(.060,.027,.016),vec3(.145,.066,.036),smoothstep(.3,1.,o.y))*(.72+.5*big);
++  m.alb=mix(cl,le,in_);m.rough=mix(.88,.52+.14*gr,in_);float h=mix(tw*.00006*step(px,.0008),gr*.00028,in_)*fine+(vn(q*vec2(22.,9.)+big)-.5)*.0016*mid_+in_*.0010;
++  m.alb*=1.-.55*ha_line(abs(pn),.0016,px);m.alb=mix(m.alb,vec3(.42,.27,.13),ha_line(abs(pn+.0060),.0009,px)*step(.42,fract((q.x+q.y)*130.))*fine);
++  float ss=abs(o.z+.004)+step(r.x,.0);m.alb*=1.-.45*ha_line(ss,.0016,px);m.alb=mix(m.alb,vec3(.42,.27,.13),ha_line(abs(ss-.006),.0009,px)*step(.42,fract(o.y*130.))*fine);h-=.0012*ha_line(ss,.003,px);
++  m.alb*=mix(vec3(.62,.58,.66),vec3(1.10,1.07,1.04),smoothstep(-.6,.5,on.y));m.alb*=mix(.42,1.,smoothstep(.1,.9,m.ao));m.n=ha_bump(m.n,h);
+  }else if(part==18){ // molten seam
+-  float s=vn(ha_uv(o,on)*60.+vec2(uTime*.5,-uTime*.8));m.emi=ka_coal(o.y*3.+o.x*2.,hot)*(.8+1.9*s*s)*1.5;m.emi+=vec3(1.,.50,.12)*smoothstep(.58,.90,s)*1.3;m.alb=vec3(.05,.01,.0);m.rough=.6;
+- }else if(part==20){ // crimson lacquer over steel: chips at the edges, clear coat
+-  vec2 q=ha_uv(o,on);float fine=1.-smoothstep(.001,.004,px),n=vn(q*44.)*.6+vn(q*130.)*.4,lit=smoothstep(.46,.62,m.alb.r);
+-  float chip=smoothstep(.60,.66,vn(q*150.)*.5+n*.5)*lit*.8;chip=min(chip,1.);m.alb*=.84+.28*vn(q*17.);m.metal=.22;m.rough=.27+.10*n;
+-  float scr=smoothstep(.47,.50,vn(vec2(dot(q,vec2(.8,.6))*420.,dot(q,vec2(-.6,.8))*16.)))*smoothstep(.62,.7,vn(q*9.+4.));
+-  m.alb=mix(m.alb,vec3(.34,.30,.28),chip*.85+scr*.10*fine);m.metal=mix(m.metal,.95,chip);m.n=ha_bump(m.n,-chip*.0004*fine);
++  vec2 q=ha_uv(o,on);float s=vn(q*60.+vec2(uTime*.35,-uTime*.6)),c=vn(q*130.-vec2(0.,uTime*.3));float l=s*.65+c*.35,pu=.80+.20*sin(uTime*2.3+o.y*6.)+hot;
++  float cr=smoothstep(.34,.62,l);m.alb=vec3(.030,.008,.004);m.rough=.7;m.emi=mix(vec3(.34,.020,.002),vec3(2.1,.44,.035),cr)*pu;m.emi+=vec3(1.5,.90,.28)*smoothstep(.62,.86,l)*pu;
++ }else if(part==20){ // crimson lacquer over steel: deep below, bright above, rubbed through along the edges
++  vec2 q=ha_uv(o,on);float fine=1.-smoothstep(.001,.004,px),n=vn(q*26.)*.6+vn(q*80.)*.4,up=smoothstep(-.5,.9,on.y),lit=smoothstep(.50,.66,m.alb.r);
++  m.alb=mix(vec3(.155,.0045,.010),vec3(.52,.018,.014),clamp(up*.85+.18*(n-.5),0.,1.))*mix(.45,1.,smoothstep(.15,.9,m.ao));m.metal=.12;m.rough=.24+.08*n;
++  vec3 a=vec3(o.x-.222,o.y-1.47,o.z+.012);if(o.x>.18&&o.y>1.2){float al=dot(a,vec3(.70711,-.70711,0.));float e=ka_sun(vec2(al-.050,a.z)/.046,px/.046)*step(a.y,.2)*step(.3,dot(on,vec3(.70711,.70711,0.)));m.alb=mix(m.alb,vec3(.90,.50,.11),e);m.metal=mix(m.metal,.9,e);m.rough=mix(m.rough,.28,e);}
++  float chip=lit*smoothstep(.44,.60,vn(q*210.)*.5+n*.5);m.alb=mix(m.alb,vec3(.55,.060,.045),lit*.55);m.alb=mix(m.alb,vec3(.40,.34,.31),chip*.8);m.metal=mix(m.metal,.9,chip*.8);
++  float scr=smoothstep(.485,.50,vn(vec2(dot(q,vec2(.8,.6))*300.,dot(q,vec2(-.6,.8))*11.)))*smoothstep(.66,.78,vn(q*12.+4.));m.alb*=1.-.25*scr*fine;
++  m.n=ha_bump(m.n,-chip*.0003*fine);
++ }else if(part==8||part==9){ // brushed gold and blackened steel: rubbed bright on the edges, soot in the corners
++  vec2 q=ha_uv(o,on);float fine=1.-smoothstep(.0007,.003,px),br=vn(q*vec2(820.,60.))*.5+vn(q*vec2(300.,40.))*.5,big=vn(q*21.)*.6+vn(q*57.)*.4,up=smoothstep(-.7,.8,on.y),ao=smoothstep(.10,.95,m.ao);
++  float l=max(m.alb.r,m.alb.b);
++  if(part==8){float ed=smoothstep(.80,.98,m.alb.r);m.alb=mix(vec3(.30,.115,.020),vec3(.86,.47,.105),clamp(up*.75+big*.35,0.,1.));m.alb=mix(m.alb,vec3(1.,.72,.30),ed*.55);m.alb*=mix(vec3(.26,.15,.12),vec3(1.),ao);m.metal=.88;m.rough=.30+.14*(br-.5)*fine+.14*big-.08*ed;}
++  else{float ed=smoothstep(l*.0+.055,.10,l)*.0;m.alb=mix(m.alb*.55,m.alb*1.25,clamp(up*.7+big*.4,0.,1.))*mix(.35,1.,ao);m.metal=.80;m.rough=.40+.14*(br-.5)*fine+.14*big-ed;}
++  m.n=ha_bump(m.n,(br-.5)*.00018*fine);
+  }else if(part==19){ // crimson cloth with a gold hem; the cape's end is singed
+   float u=abs(vT.r*2.-1.),y=vT.g,back=vT.b,wv=vn(vec2(vT.r*13.,y*3.));vec3 n0=m.n;ha_stuff(m,o,on,19,v);m.n=normalize(n0+v*.30);
+-  m.rough=.85;m.alb=mix(vec3(.24,.013,.016),vec3(.46,.036,.026),.3+.7*wv)*(.75+.35*vn(o.xy*70.));float w=back>.5?.34:.19;
++  m.rough=.85;m.alb=mix(vec3(.24,.013,.016),vec3(.46,.036,.026),.3+.7*wv)*(.75+.35*vn(o.xy*70.));float tail=step(.3,back)*step(back,.7);back=step(.7,back);float w=back>.5?.34:tail>.5?.075:.19;
+   float e=min((1.-u)*w*.5,back>.5?9.:(1.-y)*.46);float t=ha_line(abs(e-.014),.0034,px)+ha_line(abs(e-.022),.0010,px);
+-  if(back<.5){t=max(t,ka_sun(vec2((vT.r-.5)*w,(.60-y)*.46)/.050,px/.05)*.95);}else t=max(t,ka_sun(vec2((vT.r-.5)*w*1.1,(.38-y)*.82)/.098,px/.098));
++  if(tail>.5){t=max(t,ha_line(abs(1.-y-.14)*.4,.0022,px));t=max(t,ha_line(abs(1.-y-.17)*.4,.0010,px));}else if(back<.5){t=max(t,ka_sun(vec2((vT.r-.5)*w,(.60-y)*.46)/.050,px/.05)*.95);}else t=max(t,ka_sun(vec2((vT.r-.5)*w*1.1,(.38-y)*.82)/.098,px/.098));
+   t=clamp(t,0.,1.);m.alb=mix(m.alb,vec3(.98,.60,.14),t);m.metal=t*.45;m.rough=mix(m.rough,.38,t);
+   if(back>.5){float q=vn(vec2(vT.r*17.,y*9.)),s=smoothstep(.78,1.,y+(q-.5)*.22);m.alb*=1.-.88*s;m.emi+=ka_coal(vT.r*3.,hot)*smoothstep(.10,.0,abs(s-.55))*(.35+.9*q)*step(.3,y);}
+  }else ha_stuff(m,o,on,part,v);
+@@ -80,42 +177,58 @@ void skin_kael(inout Mat m,vec3 o,vec3 on,int part,vec3 v){
+ const KA_HEAD: f32 = 1.62
+ const KA_ROOT: V3 = V3 { x: 0.222, y: 1.470, z: -0.012 }
+ 
+-/// Head and neck: heavier brow and jaw than Vane, a nose that has been broken.
++/// Head and neck: a square jaw, high cheekbones, a heavy brow and a straight nose that has been broken once.
+ fn ka_face(w: V3) -> f32 {
+     let p = v3(absf(w.x), w.y - KA_HEAD, w.z)
+     let d = ellip(p, v3(0.0, 0.158, -0.014), v3(0.0775, 0.0890, 0.0965))
+-    d = smin(d, ellip(p, v3(0.0, 0.106, 0.015), v3(0.0670, 0.0830, 0.0680)), 0.030)
+-    d = smin(d, limb(p, v3(0.0510, 0.0600, -0.008), v3(0.0170, 0.0215, 0.0580), 0.0185, 0.0170), 0.024)
+-    d = smin(d, ellip(p, v3(0.0, 0.0195, 0.0655), v3(0.0215, 0.0145, 0.0155)), 0.014)
+-    d = smax(d, -ellip(p, v3(0.0, 0.0170, 0.0850), v3(0.0030, 0.0080, 0.0050)), 0.006)
+-    d = smin(d, ellip(p, v3(0.0485, 0.0920, 0.0450), v3(0.0210, 0.0130, 0.0220)), 0.020)
+-    d = smax(d, -ellip(p, v3(0.0760, 0.0630, 0.0560), v3(0.0150, 0.0240, 0.0240)), 0.026)
+-    d = smin(d, limb(p, v3(0.0090, 0.1310, 0.0810), v3(0.0520, 0.1360, 0.0600), 0.0125, 0.0110), 0.018)
+-    d = smin(d, ellip(p, v3(0.0, 0.0520, 0.0625), v3(0.0290, 0.0255, 0.0250)), 0.020)
+-    d = smax(d, -ellip(p, v3(0.0340, 0.1140, 0.0965), v3(0.0215, 0.0115, 0.0150)), 0.012)
+-    d = smin(d, p.sub(v3(0.0325, 0.1135, 0.0600)).length() - 0.0195, 0.004)
+-    let n = limb(p, v3(0.0, 0.1280, 0.0800), v3(0.0, 0.0880, 0.1010), 0.0076, 0.0088)
+-    n = smin(n, p.sub(v3(0.0, 0.1080, 0.0935)).length() - 0.0088, 0.010)
+-    n = smin(n, p.sub(v3(0.0, 0.0800, 0.1030)).length() - 0.0102, 0.010)
+-    n = smin(n, p.sub(v3(0.0095, 0.0765, 0.0925)).length() - 0.0068, 0.014)
+-    d = smin(d, n, 0.015)
+-    d = smin(d, limb(p, v3(0.0, 0.0585, 0.0865), v3(0.0240, 0.0550, 0.0750), 0.0038, 0.0024), 0.006)
+-    d = smin(d, limb(p, v3(0.0, 0.0490, 0.0857), v3(0.0185, 0.0510, 0.0768), 0.0056, 0.0034), 0.006)
+-    d = smax(d, -limb(p, v3(0.0, 0.0540, 0.0935), v3(0.0260, 0.0545, 0.0800), 0.0017, 0.0012), 0.004)
+-    let e = ellip(p.sub(v3(0.0800, 0.1060, -0.0130)).about(v3(0.0, 1.0, 0.0), -0.42), V3 {}, v3(0.0078, 0.0300, 0.0185))
+-    e = smax(e, -ellip(p, v3(0.0925, 0.1090, -0.0070), v3(0.0090, 0.0190, 0.0110)), 0.006)
+-    d = smin(d, e, 0.006)
+-    d = smin(d, limb(p, v3(0.0, -0.1100, -0.0170), v3(0.0, 0.0480, -0.0200), 0.0660, 0.0580), 0.022)
+-    // The cords of the neck.
+-    smin(d, limb(p, v3(0.0160, -0.0900, 0.0260), v3(0.0520, 0.0480, -0.0300), 0.0120, 0.0120), 0.016)
++    d = smin(d, ellip(p, v3(0.0, 0.108, 0.014), v3(0.0680, 0.0820, 0.0670)), 0.030)
++    // Jaw: down from the ear, a hard corner, then forward to a broad chin with a cleft.
++    d = smin(d, limb(p, v3(0.0600, 0.0960, -0.0100), v3(0.0545, 0.0480, -0.0040), 0.0160, 0.0150), 0.020)
++    d = smin(d, limb(p, v3(0.0545, 0.0470, -0.0040), v3(0.0190, 0.0240, 0.0600), 0.0165, 0.0165), 0.020)
++    d = smin(d, ellip(p, v3(0.0, 0.0240, 0.0660), v3(0.0230, 0.0155, 0.0160)), 0.012)
++    d = smax(d, -ellip(p, v3(0.0, 0.0200, 0.0865), v3(0.0028, 0.0085, 0.0055)), 0.007)
++    // Cheekbone, and the hollow beneath.
++    d = smin(d, limb(p, v3(0.0400, 0.0880, 0.0570), v3(0.0660, 0.0990, 0.0200), 0.0155, 0.0130), 0.016)
++    d = smax(d, -ellip(p, v3(0.0790, 0.0610, 0.0600), v3(0.0150, 0.0200, 0.0250)), 0.034)
++    // Brow.
++    d = smin(d, limb(p, v3(0.0100, 0.1330, 0.0800), v3(0.0560, 0.1390, 0.0560), 0.0125, 0.0110), 0.014)
++    d = smin(d, ellip(p, v3(0.0, 0.0530, 0.0610), v3(0.0300, 0.0250, 0.0250)), 0.020)
++    // Sockets, each with its ball.
++    d = smax(d, -ellip(p, v3(0.0330, 0.1150, 0.0985), v3(0.0250, 0.0150, 0.0230)), 0.010)
++    d = smin(d, p.sub(KA_EYE).length() - KA_BALL + 0.0016, 0.003)
++    let n = limb(p, v3(0.0, 0.1310, 0.0790), v3(0.0, 0.0900, 0.1005), 0.0066, 0.0078)
++    n = smin(n, p.sub(v3(0.0, 0.1080, 0.0925)).length() - 0.0088, 0.010)
++    n = smin(n, ellip(p, v3(0.0, 0.0822, 0.1030), v3(0.0100, 0.0086, 0.0100)), 0.008)
++    n = smin(n, ellip(p, v3(0.0096, 0.0778, 0.0890), v3(0.0070, 0.0064, 0.0120)), 0.012)
++    d = smin(d, n, 0.017)
++    d = smin(d, limb(p, v3(0.0, 0.0598, 0.0865), v3(0.0225, 0.0562, 0.0745), 0.0044, 0.0022), 0.005)
++    d = smin(d, limb(p, v3(0.0, 0.0498, 0.0858), v3(0.0190, 0.0520, 0.0765), 0.0062, 0.0036), 0.005)
++    d = smax(d, -limb(p, v3(0.0, 0.0552, 0.0935), v3(0.0270, 0.0558, 0.0790), 0.0016, 0.0012), 0.004)
++    d = smin(d, limb(p, v3(0.0, -0.1100, -0.0170), v3(0.0, 0.0480, -0.0200), 0.0680, 0.0590), 0.020)
++    // The cords of the neck, and the apple.
++    d = smin(d, limb(p, v3(0.0140, -0.0820, 0.0300), v3(0.0560, 0.0560, -0.0320), 0.0125, 0.0130), 0.012)
++    smin(d, ellip(p, v3(0.0, -0.0230, 0.0400), v3(0.0090, 0.0130, 0.0090)), 0.014)
++}
++/// An ear in its own small space: x out from the head, y up, z forward.
++fn ka_ear(p: V3) -> f32 {
++    let t = p.y * 0.20
++    let q = v3((p.y - 0.002) / 0.0300, (p.z + t) / 0.0185, 0.0).length()
++    // A rolled rim, a dish, an inner fold, a lobe and the nub in front.
++    let rim = v3((q - 1.0) * 0.0225, p.x - 0.0085 + 0.0030 * q * q, 0.0).length() - 0.0036
++    let dish = fmax((q - 1.0) * 0.0225, absf(p.x - 0.0045 * q * q + 0.0015) - 0.0028)
++    let d = smin(rim, dish, 0.003)
++    let q2 = v3((p.y + 0.001) / 0.0190, (p.z + t - 0.002) / 0.0105, 0.0).length()
++    d = smin(d, v3((q2 - 1.0) * 0.0140, p.x - 0.0050, 0.0).length() - 0.0024, 0.003)
++    d = smin(d, ellip(p, v3(0.0045, -0.0290, 0.0060), v3(0.0050, 0.0095, 0.0085)), 0.006)
++    smin(d, ellip(p, v3(0.0035, -0.0060, 0.0165), v3(0.0055, 0.0075, 0.0050)), 0.005)
+ }
+ fn ka_torso(w: V3) -> f32 {
+     let p = va_abs(w)
+     let d = ellip(p, v3(0.0, 1.325, -0.014), v3(0.185, 0.185, 0.112))
+     // Slabs of chest, squared off below, and the spread of the back.
+-    d = smin(d, ha_slabby(p.sub(v3(0.088, 1.385, 0.050)).about(v3(0.0, 1.0, 0.0), -0.34), V3 {}, v3(0.050, 0.028, 0.006), 0.040), 0.016)
++    d = smin(d, ha_slabby(p.sub(v3(0.088, 1.385, 0.050)).about(v3(0.0, 1.0, 0.0), -0.34), V3 {}, v3(0.052, 0.028, 0.010), 0.042), 0.012)
+     d = smin(d, ellip(p, v3(0.136, 1.325, -0.046), v3(0.090, 0.140, 0.072)), 0.030)
+-    d = smin(d, ellip(p, v3(0.0, 1.140, 0.000), v3(0.146, 0.130, 0.096)), 0.050)
++    d = smin(d, ellip(p, v3(0.0, 1.140, 0.000), v3(0.138, 0.130, 0.093)), 0.050)
+     d = smin(d, ellip(p, v3(0.034, 1.165, 0.066), v3(0.040, 0.105, 0.034)), 0.020)
+     d = smin(d, ellip(p, v3(0.112, 1.150, 0.030), v3(0.040, 0.085, 0.052)), 0.024)
+     d = smin(d, ellip(p, v3(0.0, 1.010, -0.006), v3(0.156, 0.100, 0.108)), 0.050)
+@@ -124,11 +237,16 @@ fn ka_torso(w: V3) -> f32 {
+ }
+ /// Upper arm and elbow in bench space: deltoid, biceps, triceps.
+ fn ka_arm(p: V3) -> f32 {
+-    let d = limb(p, v3(0.000, 0.0, 0.0), v3(0.300, 0.0, 0.0), 0.0580, 0.0520)
+-    d = smin(d, ellip(p, v3(0.040, 0.010, 0.0), v3(0.104, 0.086, 0.094)), 0.014)
+-    d = smin(d, ellip(p, v3(0.172, -0.004, 0.030), v3(0.084, 0.054, 0.052)), 0.012)
+-    d = smin(d, ellip(p, v3(0.160, 0.006, -0.033), v3(0.100, 0.054, 0.048)), 0.012)
+-    smin(d, ellip(p, v3(0.365, 0.004, 0.006), v3(0.085, 0.050, 0.050)), 0.020)
++    let d = limb(p, v3(0.000, 0.0, 0.0), v3(0.300, 0.0, 0.0), 0.0560, 0.0500)
++    // Three heads of the shoulder.
++    d = smin(d, ellip(p, v3(0.036, 0.014, 0.0), v3(0.106, 0.086, 0.076)), 0.010)
++    d = smin(d, ellip(p, v3(0.030, 0.000, 0.040), v3(0.092, 0.062, 0.054)), 0.008)
++    d = smin(d, ellip(p, v3(0.030, 0.000, -0.042), v3(0.090, 0.062, 0.052)), 0.008)
++    // Biceps in front, the long and the outer triceps behind.
++    d = smin(d, ellip(p, v3(0.186, -0.008, 0.032), v3(0.082, 0.050, 0.050)), 0.007)
++    d = smin(d, ellip(p, v3(0.156, 0.018, -0.032), v3(0.092, 0.046, 0.046)), 0.007)
++    d = smin(d, ellip(p, v3(0.168, -0.022, -0.030), v3(0.090, 0.044, 0.044)), 0.007)
++    smin(d, ellip(p, v3(0.365, 0.004, 0.006), v3(0.085, 0.052, 0.052)), 0.016)
+ }
+ fn ka_slacks(w: V3) -> f32 {
+     let p = va_abs(w)
+@@ -137,7 +255,7 @@ fn ka_slacks(w: V3) -> f32 {
+     l = smin(l, ellip(p, v3(0.080, 0.955, -0.048), v3(0.082, 0.088, 0.076)), 0.040)
+     l = smin(l, limb(p, v3(0.120, 0.540, 0.008), v3(0.125, 0.290, -0.010), 0.0720, 0.0640), 0.030)
+     let a = atan2f(p.z, p.x - 0.120)
+-    l = l + 0.0060 * sinf(w.y * 84.0 + sinf(a * 2.0 + 0.5) * 2.0) * (smooth(0.68, 0.58, w.y) * smooth(0.44, 0.50, w.y) + smooth(0.43, 0.37, w.y)) + 0.0034 * sinf(w.y * 42.0 + p.x * 50.0 + w.z * 30.0) * smooth(0.66, 0.76, w.y) * smooth(0.98, 0.88, w.y)
++    l = l + 0.0085 * sinf(w.y * 84.0 + sinf(a * 2.0 + 0.5) * 2.0) * (smooth(0.68, 0.58, w.y) * smooth(0.44, 0.50, w.y) + smooth(0.43, 0.37, w.y)) + 0.0050 * sinf(w.y * 42.0 + p.x * 50.0 + w.z * 30.0) * smooth(0.66, 0.76, w.y) * smooth(0.98, 0.88, w.y)
+     smin(d, l, 0.030)
+ }
+ fn ka_boot(w: V3) -> f32 { va_boot(v3((w.x - 0.126) / 1.10 + 0.108, w.y / 1.10, w.z / 1.10)) * 1.10 }
+@@ -224,122 +342,384 @@ pub fn build_kael(mut m: Mesh, lod: u32) {
+     if lod > 0 { m.ha_thin(v0, i0, if lod == 1 { 0.0150 } else { 0.0360 }) }
+ }
+ 
+-fn ka_scalp(a: f32, e: f32, out: f32) -> V3 {
+-    let d = v3(sinf(a) * cosf(e), sinf(e), cosf(a) * cosf(e))
+-    v3(d.x * (0.0775 + out), 1.778 + d.y * (0.0890 + out), -0.014 + d.z * (0.0965 + out))
++const KA_EYE: V3 = V3 { x: 0.0330, y: 0.1135, z: 0.0500 }
++const KA_BALL: f32 = 0.0268
++const KA_SKULL: V3 = V3 { x: 0.0, y: 1.778, z: -0.014 }
++
++/// A place on the skull: `a` over the top from straight ahead to straight behind, `b` out to the side.
++fn ka_crown(a: f32, b: f32, out: f32) -> V3 {
++    v3(KA_SKULL.x + sinf(b) * (0.0775 + out), KA_SKULL.y + cosf(b) * sinf(a) * (0.0890 + out), KA_SKULL.z + cosf(b) * cosf(a) * (0.0965 + out))
++}
++/// A lock of hair along a curve of four points: full below the middle, drawn out to a point, always lying on the head it grows
++/// from. Paint is a map: red root to tip, green chance, blue edge to edge.
++fn Mesh.ka_lock(mut m: Mesh, a: V3, b: V3, c: V3, d: V3, w: f32, th: f32, twist: f32, luck: f32, lod: u32) {
++    let steps = ha_n(lod, 11, 6, 3)
++    let ac = ha_n(lod, 4, 2, 2)
++    let base = m.count()
++    let row = ac + 3
++    let hub = KA_SKULL.add(v3(0.0, -0.020, -0.010))
++    for k in 0..steps + 1 {
++        let t = k.to_f32() / steps.to_f32()
++        let q = 1.0 - t
++        let p = a.scale(q * q * q).mad(b, 3.0 * q * q * t).mad(c, 3.0 * q * t * t).mad(d, t * t * t)
++        let tan = b.sub(a).scale(q * q).mad(c.sub(b), 2.0 * q * t).mad(d.sub(c), t * t).norm()
++        let s0 = tan.cross(p.sub(hub).norm()).norm()
++        let o0 = s0.cross(tan)
++        let e = twist * t
++        let s = s0.scale(cosf(e)).mad(o0, sinf(e))
++        let o = s.cross(tan)
++        let z = fmax(t - 0.18, 0.0) / 0.82
++        let r = mix(0.22, 1.0, smooth(0.0, 0.34, t)) * (1.0 - z) * (1.0 + 0.95 * z) + 0.006
++        let paint = to_byte(t) | (to_byte(luck) << 8)
++        for i in 0..ac + 1 {
++            let u = i.to_f32() / ac.to_f32() * 2.0 - 1.0
++            let h = 1.0 - u * u
++            m.tint = paint | (to_byte(u * 0.5 + 0.5) << 16) | 0xff000000
++            let _ = m.skin(p.mad(s, u * w * r).mad(o, h * th * r), o.mad(s, u * (0.5 + 1.4 * th / w)).norm())
++        }
++        for i in 0..2 {
++            let u = i.to_f32() * 2.0 - 1.0
++            m.tint = paint | (to_byte(u * 0.5 + 0.5) << 16) | 0x78000000
++            let _ = m.skin(p.mad(s, u * w * r), o.scale(-1.0).mad(s, u * 0.5).norm())
++        }
++        if k > 0 {
++            for i in 0..ac + 2 {
++                if i != ac {
++                    let j = base + (k - 1) * row + i
++                    let n = if i < ac { o } else { o.scale(-1.0) }
++                    m.ha_tri(j, j + 1, j + row + 1, n)
++                    m.ha_tri(j, j + row + 1, j + row, n)
++                }
++            }
++        }
++    }
+ }
++
+ fn ka_build_head(mut m: Mesh, lod: u32) {
+     let whole = m.v.len()
+-    let fine: [f32; 3] = [0.0080, 0.0130, 0.0240]
++    let fine: [f32; 3] = [0.0054, 0.0120, 0.0240]
+     let q = m.v.len()
+     let i = m.i.len()
+-    let skin = ha_rgb(0xd6a080)
+-    surface(mut m, v3(-0.1, 1.520, -0.120), v3(0.098, 1.882, 0.124), fine[lod.to_u64()], 0.0, |p| ka_face(p), |p, n| skin)
+-    m.ha_cull(q, i, |p| p.y > 1.842 && p.z < 0.050 && absf(p.x) < 0.040 || p.y < 1.566 && p.z < 0.010)
+-    m.ha_shade(q, 0.55, |p| ka_all(p))
+-    m.bind(q, P_FACE, |p| ka_head_bone(p))
+-    // Short on top, brushed up and back like a struck flame.
++    let skin = ha_rgb(KA_SKIN)
++    surface(mut m, v3(-0.1, 1.520, -0.120), v3(0.098, 1.882, 0.124), fine[lod.to_u64()], 0.0, |p| ka_face(p), |p, n| {
++        // Creases keep their own shade.
++        let c = fmax(0.008 - ka_face(p.mad(n, 0.008)), 0.0) / 0.008
++        (skin & 0xffffff) | (to_byte(1.0 - fmin(c * 1.1, 0.75)) << 24)
++    })
++    m.ha_cull(q, i, |p| p.y > 1.842 && p.z < 0.040 && absf(p.x) < 0.040 || p.y < 1.566 && p.z < 0.010)
++    m.ha_shade(q, 0.45, |p| ka_all(p))
++    m.ha_warp(q, |p| {
++        // One corner of the mouth goes up.
++        let k = smooth(0.006, 0.026, p.x) * smooth(0.046, 0.034, p.x) * smooth(0.034, 0.048, p.y - KA_HEAD) * smooth(0.076, 0.062, p.y - KA_HEAD) * smooth(0.04, 0.06, p.z)
++        v3(p.x + k * 0.0012, p.y + k * 0.0040, p.z)
++    })
++    m.bind(q, if lod == 0 { P_FACE } else { 26 }, |p| ka_head_bone(p))
++    let v0 = m.v.len()
++    let i0 = m.i.len()
++    // Ears.
++    q = m.v.len()
++    let fe: [f32; 3] = [0.0036, 0.0070, 0.0120]
++    m.clay(v3(-0.008, -0.044, -0.030), v3(0.018, 0.040, 0.030), fe[lod.to_u64()], 0.0, |p| ka_ear(p), |p, n| {
++        let c = fmax(0.006 - ka_ear(p.mad(n, 0.006)), 0.0) / 0.006
++        (skin & 0xffffff) | (to_byte(1.0 - fmin(c * 1.2, 0.85)) << 24)
++    })
++    let ea: f32 = 0.50
++    m.ha_place(q, HaF { x: v3(cosf(ea), 0.0, sinf(ea)), y: v3(-0.06, 1.0, 0.0).norm(), z: v3(-sinf(ea), 0.0, cosf(ea)), o: v3(0.0735, KA_HEAD + 0.1020, -0.0140) })
++    m.bind(q, if lod == 0 { P_FACE } else { 26 }, |_| (4u32, 4u32, 0.0f32))
++    if lod == 0 {
++        // The ball of the eye, then lids with a thickness of their own.
++        q = m.v.len()
++        m.tint = 0xffffffff
++        m.ha_patch(14, 8, false, |u, v| {
++            let x = u * 2.0 - 1.0
++            ka_ball(x, mix(ka_lid(x, false) - 0.0010, ka_lid(x, true) + 0.0010, v), 0.0)
++        })
++        m.bind(q, 21, |_| (4u32, 4u32, 0.0f32))
++        q = m.v.len()
++        m.tint = (skin & 0xffffff) | 0xe8000000
++        let up: [(f32, f32); 6] = [(-0.0002, -0.0006), (0.0000, 0.0024), (0.0012, 0.0034), (0.0044, 0.0036), (0.0076, 0.0026), (0.0110, -0.0022)]
++        m.ha_patch(16, 5, false, |u, v| ka_lid_at(u * 2.24 - 1.12, v, up, true))
++        let lo: [(f32, f32); 6] = [(0.0002, -0.0006), (0.0000, 0.0012), (-0.0008, 0.0019), (-0.0026, 0.0019), (-0.0048, 0.0010), (-0.0075, -0.0020)]
++        m.ha_patch(16, 5, true, |u, v| ka_lid_at(u * 2.24 - 1.12, v, lo, false))
++        m.bind(q, P_FACE, |_| (4u32, 4u32, 0.0f32))
++        // Lashes: a dark fringe that grows toward the outer corner.
++        q = m.v.len()
++        m.ha_patch(16, 2, false, |u, v| {
++            let x = u * 2.10 - 1.0
++            let l = mix(0.0016, 0.0034, smooth(-0.6, 1.0, x)) * smooth(1.10, 0.98, x)
++            ka_ball(x, ka_lid(x, true) - 0.0005 + l * v, 0.0030 + 0.0036 * v * (1.2 - v) + 0.0006)
++        })
++        m.bind(q, 22, |_| (4u32, 4u32, 0.0f32))
++    }
++    m.mirror(v0, i0)
++    if lod == 0 {
++        // Brows with weight; the left one broken by the scar.
++        q = m.v.len()
++        for s in 0..2 {
++            let d: f32 = if s == 0 { 1.0 } else { -1.0 }
++            let from = m.count()
++            m.ha_patch(18, 5, s == 1, |u, v| {
++                let t = u
++                let x = mix(0.0070, 0.0640, t)
++                let y = if t < 0.62 { mix(0.1290, 0.1435, sinf(t / 0.62 * 1.5708) * 0.6 + t / 0.62 * 0.4) } else { mix(0.1435, 0.1345, sq((t - 0.62) / 0.38)) }
++                let w = 0.0066 * smooth(-0.10, 0.20, t) * (1.0 - 0.86 * smooth(0.55, 1.0, t))
++                let c = v * 2.0 - 1.0
++                let gap = if s == 0 { smooth(0.050, 0.020, absf(t - 0.665 - c * 0.03)) } else { 0.0f32 }
++                let at = ha_drop(v3(x, KA_HEAD + y + c * w + (if s == 1 { 0.0026f32 } else { 0.0f32 }), 0.088 - x * 0.35), -0.0012 + 0.0046 * (1.0 - c * c) * (1.0 - 0.5 * t) - gap * 0.008, |p| ka_face(p))
++                v3(at.x * d, at.y, at.z)
++            })
++            m.ka_map(from, 18, 5, 0)
++            for k in from..m.count() { m.v[k.to_u64() * 8 + 6] = (m.v[k.to_u64() * 8 + 6] & 0xff0000ff) | ((m.v[k.to_u64() * 8 + 6] & 0xff00) << 8) }
++        }
++        m.bind(q, 23, |_| (4u32, 4u32, 0.0f32))
++    }
+     q = m.v.len()
++    ka_build_mane(mut m, lod)
++    m.bind(q, P_HAIR, |_| (4u32, 4u32, 0.0f32))
++    m.ha_swell(whole, v3(0.0, 1.650, -0.016), v3(1.20, 1.135, 1.18))
++}
++/// A place on the eye: `x` from the inner corner to the outer, `y` metres up from its middle, `out` from the ball.
++fn ka_ball(x: f32, y: f32, out: f32) -> V3 {
++    let a = x * 0.0205 / KA_BALL
++    let b = y / KA_BALL
++    let n = v3(a, b, fmax(1.0 - a * a - b * b, 0.05).sqrt())
++    v3(KA_EYE.x, KA_EYE.y + KA_HEAD, KA_EYE.z).mad(n, KA_BALL + out)
++}
++fn ka_lid(u: f32, upper: bool) -> f32 {
++    let z = fmax(1.0 - u * u, 0.0)
++    let e = z.sqrt() * z.sqrt().sqrt().sqrt()
++    (1.7 * u + (if upper { 8.3 * e * (1.0 - 0.16 * u) } else { -6.9 * e * (1.0 + 0.22 * u) })) * 0.001
++}
++fn ka_lid_at(x: f32, v: f32, prof: [(f32, f32); 6], upper: bool) -> V3 {
++    let f = fmin(v * 5.0, 4.999)
++    let i = f.to_u64()
++    let t = f - i.to_f32()
++    let c = clampf(x, -1.0, 1.0)
++    // Past the corners the lids dive back into the face.
++    let over = fmax(absf(x) - 1.0, 0.0)
++    ka_ball(x, ka_lid(c, upper) + mix(prof[i].0, prof[i + 1].0, t) * (1.0 - 0.25 * absf(c)), mix(prof[i].1, prof[i + 1].1, t) - over * 0.030)
++}
++/// The mane: struck up from the brow and blown back like a flame, close at the sides, licking up at every end.
++fn ka_build_mane(mut m: Mesh, lod: u32) {
+     let rng = Rng { s: 41 }
+-    // Rows from the brow over the crown and down the back: where along the skull, how many, half the spread, length, half
+-    // width, how far up they point, and how much they stand.
+-    let rows: [(f32, f32, f32, f32, f32, f32, f32); 7] = [(0.074, 4.0, 0.040, 0.088, 0.021, 1.25, 0.50), (0.056, 5.0, 0.054, 0.112, 0.026, 1.05, 0.55), (0.030, 5.0, 0.060, 0.122, 0.028, 0.85, 0.55), (0.000, 6.0, 0.064, 0.118, 0.028, 0.60, 0.52),
+-        (-0.032, 6.0, 0.064, 0.110, 0.028, 0.30, 0.50), (-0.060, 4.0, 0.056, 0.118, 0.034, 0.12, 0.34), (-0.086, 4.0, 0.048, 0.112, 0.035, -0.35, 0.16)]
+-    for k in 0..7 {
++    // Over the skull from hairline to nape: angle, how many, how far to the sides, length, half width, lift, curl.
++    let rows: [[f32; 7]; 9] = [
++        [0.27, 6.0, 0.62, 0.096, 0.0170, 0.34, 0.06], [0.52, 6.0, 0.72, 0.126, 0.0220, 0.42, 0.14], [0.92, 6.0, 0.80, 0.154, 0.0255, 0.38, 0.22],
++        [1.28, 6.0, 0.86, 0.166, 0.0265, 0.32, 0.30], [1.64, 6.0, 0.88, 0.180, 0.0260, 0.29, 0.38], [2.02, 6.0, 0.94, 0.172, 0.0255, 0.23, 0.44],
++        [2.42, 6.0, 1.00, 0.160, 0.0250, 0.18, 0.46], [2.84, 6.0, 1.05, 0.142, 0.0235, 0.15, 0.42], [3.26, 5.0, 0.98, 0.118, 0.0215, 0.13, 0.34]]
++    for k in 0..9 {
+         let w = rows[k]
+-        let n = w.1.to_u32()
++        let n = w[1].to_u32()
+         for j in 0..n {
+-            let u = (j.to_f32() + 0.5 + rng.range(-0.12, 0.12)) / n.to_f32() * 2.0 - 1.0
+-            let x = u * w.2
+-            // Up from wherever the skull is under this root.
+-            let z = w.0 + rng.range(-0.005, 0.005)
+-            let y2 = 1.0 - sq(x / 0.0775) - sq((z + 0.014) / 0.0965)
+-            let root = v3(x, 1.778 + 0.0890 * fmax(y2, 0.02).sqrt() - 0.006, z)
+-            let out = v3(x / 0.0060, (root.y - 1.778) / 0.0079, (z + 0.014) / 0.0093).norm()
+-            let sweep = v3(-0.16 + u * 0.44, w.5, if k == 0 { -0.20 } else { -0.80 }).norm()
+-            let len = w.3 * (if (j + k.to_u32()) % 2 == 0 { rng.range(0.98, 1.18) } else { rng.range(0.76, 0.92) }) * (1.0 - 0.18 * absf(u))
+-            let mid_ = root.mad(out, len * w.6 * 0.72).mad(sweep, len * 0.34)
+-            let tip = root.mad(out, len * w.6 * 0.70).mad(sweep, len).add(v3(0.0, len * 0.16, 0.0))
+-            m.ha_clump(root.mad(out, -0.003), mid_, tip, w.4 * rng.range(0.90, 1.12), 0.0155, out, rng.f(), lod)
++            let u = (j.to_f32() + 0.5 * (k % 2).to_f32() + 0.25 + rng.range(-0.14, 0.14)) / n.to_f32() * 2.0 - 1.0
++            let a = w[0] + rng.range(-0.05, 0.05)
++            let b = u * w[2]
++            let root = ka_crown(a, b, -0.007)
++            let out = ka_crown(a, b, 1.0).sub(ka_crown(a, b, 0.0)).norm()
++            let back = ka_crown(a + 0.05, b, 0.0).sub(ka_crown(a - 0.05, b, 0.0)).norm()
++            let len = w[3] * (if (j + k.to_u32()) % 2 == 0 { rng.range(1.00, 1.24) } else { rng.range(0.66, 0.90) }) * (1.0 - 0.20 * absf(u))
++            // The wind comes from his left.
++            let lean = v3(-0.30 + u * 0.30 + rng.range(-0.08, 0.08), 0.0, 0.0)
++            let wave = tangent_side(back, out).scale(len * (if k % 2 == 0 { rng.range(0.05, 0.16) } else { rng.range(-0.16, -0.05) }))
++            let p1 = root.mad(out, len * w[5] * 0.80).mad(back, len * 0.14)
++            let p2 = root.mad(out, len * w[5] * 0.86).mad(back, len * 0.68).mad(lean, len * 0.5).add(wave)
++            let p3 = root.mad(out, len * w[5] * 0.62).mad(back, len * 0.98).mad(lean, len * 1.1).sub(wave).add(v3(0.0, len * w[6], 0.0))
++            let luck = rng.f()
++            m.ka_lock(root, p1, p2, p3, w[4] * rng.range(0.84, 1.24), w[4] * 0.52, rng.range(-0.5, 0.5), luck, lod)
++            // A thinner lick beside each, parting from it near the end.
++            if lod < 2 {
++                let sw = rng.range(-1.0, 1.0)
++                let sd = tangent_side(back, out).scale(if sw > 0.0 { 1.0 } else { -1.0 })
++                let k2 = rng.range(1.02, 1.20)
++                m.ka_lock(root.mad(sd, w[4] * 0.5).mad(out, 0.002), p1.mad(sd, w[4] * 0.6).mad(out, 0.006), root.add(p2.sub(root).scale(k2 * 0.98)).mad(sd, w[4] * 0.7).mad(out, 0.005), root.add(p3.sub(root).scale(k2)).mad(sd, w[4] * 1.3).add(v3(0.0, len * 0.06, 0.0)), w[4] * 0.42, w[4] * 0.30, rng.range(-0.7, 0.7), rng.f(), lod)
++            }
+         }
+     }
+-    // Down the back of the skull to the nape, lying close.
+-    let tiers: [(f32, f32, f32, f32, f32, f32); 3] = [(0.36, 4.0, 1.05, 0.112, 0.036, -0.70), (0.06, 4.0, 0.95, 0.098, 0.034, -0.90), (-0.24, 3.0, 0.75, 0.084, 0.030, -1.10)]
+-    for k in 0..3 {
+-        let w = tiers[k]
+-        let n = w.1.to_u32()
+-        for j in 0..n {
+-            let a = PI + ((j.to_f32() + 0.5 + rng.range(-0.12, 0.12)) / n.to_f32() * 2.0 - 1.0) * w.2
+-            let root = ka_scalp(a, w.0, -0.003)
+-            let out = ka_scalp(a, w.0, 1.0).sub(ka_scalp(a, w.0, 0.0)).norm()
+-            let blow = v3(out.x * 0.35 - 0.12, w.5, -0.45)
+-            let sweep = blow.sub(out.scale(blow.dot(out) * 0.85)).norm()
+-            let len = w.3 * (if (j + k.to_u32()) % 2 == 0 { rng.range(1.00, 1.20) } else { rng.range(0.70, 0.86) })
+-            m.ha_clump(root, root.mad(out, len * 0.26).mad(sweep, len * 0.45), root.mad(out, len * 0.22).mad(sweep, len), w.4, 0.0145, out, rng.f(), lod)
++    // Fine hair along the brow, rooted in the skin, and a loose strand or two that fell forward.
++    if lod < 2 {
++        for j in 0..11 {
++            let u = (j.to_f32() + 0.5) / 11.0 * 2.0 - 1.0
++            let b = u * 0.74
++            let a = 0.150 + 0.16 * u * u - 0.05 * (1.0 - fmin(absf(u) * 4.0, 1.0)) + rng.range(-0.02, 0.02)
++            let root = ka_crown(a, b, -0.002)
++            let out = ka_crown(a, b, 1.0).sub(ka_crown(a, b, 0.0)).norm()
++            let back = ka_crown(a + 0.05, b, 0.0).sub(ka_crown(a - 0.05, b, 0.0)).norm()
++            let len = rng.range(0.060, 0.085)
++            m.ka_lock(root, root.mad(back, len * 0.35).mad(out, len * 0.18), root.mad(back, len * 0.70).mad(out, len * 0.34), root.mad(back, len).mad(out, len * 0.44).add(v3(u * 0.012 - 0.006, 0.0, 0.0)), 0.0085, 0.0040, 0.0, rng.f(), lod)
+         }
++        let r = ka_crown(0.42, -0.20, 0.004)
++        m.ka_lock(r, r.add(v3(-0.004, 0.034, 0.030)), r.add(v3(-0.026, 0.016, 0.052)), r.add(v3(-0.036, -0.034, 0.036)), 0.0110, 0.0055, 0.3, 0.35, lod)
++        m.ka_lock(r.add(v3(-0.010, 0.0, 0.0)), r.add(v3(-0.016, 0.028, 0.026)), r.add(v3(-0.044, 0.012, 0.042)), r.add(v3(-0.052, -0.020, 0.026)), 0.0075, 0.0040, -0.3, 0.75, lod)
+     }
+-    m.bind(q, P_HAIR, |_| (4u32, 4u32, 0.0f32))
+-    m.ha_swell(whole, v3(0.0, 1.650, -0.016), v3(1.20, 1.15, 1.18))
+ }
++fn tangent_side(t: V3, out: V3) -> V3 { t.cross(out).norm() }
+ 
+ fn ka_build_body(mut m: Mesh, lod: u32) {
+-    let cell: [f32; 3] = [0.0180, 0.0300, 0.0520]
++    let cell: [f32; 3] = [0.0140, 0.0280, 0.0520]
+     let c = cell[lod.to_u64()]
+     let q = m.v.len()
+-    surface(mut m, v3(-0.3, 1.020, -0.150), v3(0.305, 1.640, 0.145), c, 0.0, |p| smax(smax(ka_torso(p), absf(p.x) * 0.80 + (p.y - 1.46) * 0.35 - 0.196, 0.008), p.y - 1.590 + fmax(p.z, 0.0) * 0.45, 0.006), |p, n| ha_rgb(0x1d1d24))
+-    m.ha_shade(q, 0.9, |p| ka_all(p))
++    surface(mut m, v3(-0.3, 1.000, -0.150), v3(0.305, 1.640, 0.160), c, 0.0, |p| smax(smax(ka_torso(p), absf(p.x) * 0.80 + (p.y - 1.46) * 0.35 - 0.196, 0.008), p.y - 1.600 + fmax(p.z, 0.0) * 0.45, 0.006), |p, n| {
++        let k = fmax(0.014 - ka_torso(p.mad(n, 0.014)), 0.0) / 0.014
++        0x242424 | (to_byte(1.0 - fmin(k * 1.2, 0.6)) << 24)
++    })
++    m.ha_shade(q, 0.8, |p| ka_all(p))
+     m.bind(q, P_COAT, |p| ka_torso_bone(p))
++    // Collar and lapels in one sheet with a thickness: standing behind the neck, lying open on the chest.
++    let v0 = m.v.len()
++    let i0 = m.i.len()
++    q = v0
++    let from = m.count()
++    let nu = ha_n(lod, 22, 12, 6)
++    let nv = ha_n(lod, 9, 5, 3)
++    m.ha_patch(nu, nv, true, |u, v| ka_lapel(u, v))
++    m.ka_map(from, nu, nv, 0)
++    m.ha_shade(q, 0.35, |p| ka_all(p))
++    m.bind(q, 25, |p| ka_torso_bone(p))
++    // Rolled edge where the coat ends at the arm.
+     q = m.v.len()
+-    m.tint = ha_rgb(0x24242c)
+-    let neck = HaF { x: v3(1.0, 0.0, 0.0), y: v3(0.0, 0.16, -1.0).norm(), z: v3(0.0, 1.0, 0.16).norm(), o: v3(0.0, 1.510, -0.014) }
+-    m.ha_turned(neck, [(0.0760, 0.000), (0.0790, 0.022), (0.0780, 0.050), (0.0750, 0.082), (0.0720, 0.087), (0.0640, 0.085)], ha_n(lod, 24, 14, 8))
+-    m.ha_shade(q, 0.6, |p| ka_all(p))
+-    m.bind(q, P_KNIT, |_| (2u32, 3u32, 0.25f32))
+-    // Straps that carry the shoulder: across the chest, under the right arm.
+-    let n = ha_n(lod, 42, 20, 9)
++    let hole: [V3; 11] = [V3 {}; 11]
++    for k in 0..11 {
++        let a = k.to_f32() / 10.0 * TAU
++        hole[k] = KA_ROOT.add(v3(-0.004 + cosf(a) * 0.075, 0.018 + cosf(a) * 0.088, sinf(a) * 0.110))
++    }
++    m.ha_strap(hole, 0.0110, 0.0060, 0.0010, ha_n(lod, 26, 14, 7), |p| fmin(ka_torso(p), ka_shoulder(p)))
++    m.ha_shade(q, 0.4, |p| ka_all(p))
++    m.bind(q, P_STRAP, |p| ka_torso_bone(p))
++    m.mirror(v0, i0)
++    // One broad strap that carries the shoulder plates: across the chest, under the right arm.
++    let n = ha_n(lod, 44, 20, 9)
+     q = m.v.len()
+-    m.ha_strap([v3(0.150, 1.520, -0.030), v3(0.135, 1.500, 0.060), v3(0.080, 1.420, 0.110), v3(0.0, 1.335, 0.110), v3(-0.080, 1.265, 0.095), v3(-0.160, 1.220, 0.020), v3(-0.140, 1.250, -0.080), v3(-0.050, 1.340, -0.125), v3(0.060, 1.450, -0.110), v3(0.150, 1.520, -0.030)], 0.0230, 0.0050, 0.0010, n, |p| ka_torso(p))
+-    m.ha_strap([v3(0.080, 1.420, 0.110), v3(0.130, 1.340, 0.090), v3(0.185, 1.290, 0.020), v3(0.160, 1.300, -0.080), v3(0.060, 1.450, -0.110)], 0.0165, 0.0046, 0.0010, n / 2, |p| ka_torso(p))
++    m.ha_strap([v3(0.165, 1.520, -0.030), v3(0.150, 1.500, 0.060), v3(0.090, 1.410, 0.110), v3(0.0, 1.325, 0.110), v3(-0.080, 1.255, 0.095), v3(-0.160, 1.210, 0.020), v3(-0.140, 1.240, -0.080), v3(-0.050, 1.330, -0.125), v3(0.060, 1.440, -0.110), v3(0.165, 1.520, -0.030)], 0.0210, 0.0056, 0.0030, n, |p| ka_torso(p))
+     m.ha_shade(q, 0.5, |p| ka_all(p))
+     m.bind(q, P_STRAP, |p| ka_torso_bone(p))
++    let seg = ha_n(lod, 24, 12, 7)
+     // The clasp: a small sun.
+-    let f = ha_rest(v3(0.070, 1.408, 0.12), v3(1.0, 0.0, 0.0), 0.005, |p| ka_torso(p))
++    let f = ha_rest(v3(0.046, 1.370, 0.12), v3(1.0, 0.0, 0.0), 0.009, |p| ka_torso(p))
+     q = m.v.len()
+-    let seg = ha_n(lod, 20, 12, 7)
+     m.tint = ha_rgb(0xe0a544)
+-    m.ha_turned(f, [(0.0330, -0.004), (0.0330, 0.0035), (0.0300, 0.0065), (0.0235, 0.0065), (0.0215, 0.0040), (0.0170, 0.0040), (0.0170, 0.0070), (0.0140, 0.0080)], seg)
+-    if lod == 0 { for k in 0..8 { m.ha_plate(f.spin(k.to_f32() * TAU / 8.0), [(0.030, -0.006), (0.046, 0.0), (0.030, 0.006)], 0.0012, 0.0045, 0.004, 0.0, 0.0, 1, 1) } }
++    m.ha_turned(f, [(0.0330, -0.008), (0.0330, 0.0035), (0.0300, 0.0065), (0.0235, 0.0065), (0.0215, 0.0040), (0.0170, 0.0040), (0.0170, 0.0070), (0.0140, 0.0080)], seg)
++    if lod == 0 { for k in 0..12 { m.ha_plate(f.spin(k.to_f32() * TAU / 12.0), [(0.030, -0.006), (if k % 2 == 0 { 0.050f32 } else { 0.042 }, 0.0), (0.030, 0.006)], 0.0012, 0.0045, 0.004, 0.0, 0.0, 1, 1) } }
+     m.bind(q, P_BRASS, |p| ka_torso_bone(p))
+     q = m.v.len()
+     m.ha_turned(f, [(0.0145, 0.0070), (0.0090, 0.0110), (0.0, 0.0125)], seg)
+     m.bind(q, P_EMBER, |p| ka_torso_bone(p))
+-    // Belt, broad as a fighter's, with a gold boss and hip plates.
++    if lod == 0 {
++        // Two short straps close the coat, and a buckle on the long one.
++        for k in 0..2 {
++            let y = 1.222 - k.to_f32() * 0.062
++            q = m.v.len()
++            m.ha_strap([v3(-0.062, y + 0.006, 0.090), v3(-0.030, y, 0.100), v3(0.010, y - 0.002, 0.105), v3(0.056, y + 0.004, 0.090)], 0.0100, 0.0042, 0.0010, 10, |p| ka_torso(p))
++            m.bind(q, P_STRAP, |p| ka_torso_bone(p))
++            q = m.v.len()
++            m.tint = ha_rgb(0xe0a544)
++            m.ha_buckle(ha_rest(v3(0.022, y, 0.11), v3(1.0, 0.0, 0.0), 0.0062, |p| ka_torso(p)), 0.0115, 0.0125, 0.0024)
++            m.ha_stud(ha_rest(v3(-0.050, y + 0.005, 0.11), v3(1.0, 0.0, 0.0), 0.0050, |p| ka_torso(p)), 0.0042, 8)
++            m.ha_stud(ha_rest(v3(0.046, y + 0.002, 0.11), v3(1.0, 0.0, 0.0), 0.0050, |p| ka_torso(p)), 0.0042, 8)
++            m.bind(q, P_BRASS, |p| ka_torso_bone(p))
++        }
++        q = m.v.len()
++        m.tint = ha_rgb(0xe0a544)
++        m.ha_buckle(ha_rest(v3(-0.050, 1.279, 0.11), v3(0.78, 0.62, 0.0), 0.0085, |p| ka_torso(p)), 0.0180, 0.0225, 0.0034)
++        m.bind(q, P_BRASS, |p| ka_torso_bone(p))
++    }
++    ka_build_waist(mut m, lod)
++}
++/// `u` runs from the back of the neck to the breastbone, `v` from the inside face over the edge to the outside.
++fn ka_lapel(u: f32, v: f32) -> V3 {
++    let root: [V3; 7] = [v3(0.0, 1.556, -0.098), v3(0.056, 1.560, -0.082), v3(0.096, 1.545, -0.022), v3(0.094, 1.508, 0.050), v3(0.070, 1.450, 0.094), v3(0.036, 1.385, 0.113), v3(0.000, 1.325, 0.108)]
++    let edge: [V3; 7] = [v3(0.0, 1.640, -0.124), v3(0.076, 1.642, -0.104), v3(0.134, 1.622, -0.018), v3(0.158, 1.560, 0.072), v3(0.140, 1.476, 0.112), v3(0.082, 1.392, 0.128), v3(0.018, 1.312, 0.121)]
++    let p = curve_at(root, u)
++    let e = curve_at(edge, u)
++    let t = curve_at(root, fmin(u + 0.02, 1.0)).sub(curve_at(root, fmax(u - 0.02, 0.0)))
++    let w = e.sub(p)
++    let n = w.cross(t).norm()
++    let k = 1.0 - absf(v * 2.0 - 1.0)
++    let s = if v < 0.5 { 1.0f32 } else { -1.0 }
++    // Bellied a little, and thick until just before the edge.
++    p.mad(w, k).mad(n, s * 0.0042 * (1.0 - k * k * k * k * k * k).sqrt() + 0.012 * k * (1.0 - k) * 2.0)
++}
++fn ka_shoulder(p: V3) -> f32 {
++    let q = v3(absf(p.x), p.y, p.z).sub(KA_ROOT)
++    ka_arm(v3((q.x - q.y) * HALF, (q.x + q.y) * HALF, q.z))
++}
++/// A silk sash wound three times, its knot and tails, the belt over it and plates at the hips.
++fn ka_sash(a: f32, v: f32) -> V3 {
++    let y = 1.116 - 0.104 * v + 0.010 * sinf(a + 0.6)
++    let w = v * 3.0 + 0.10 * a + 0.10 * sinf(a * 2.0 + 1.0)
++    let f = w - floorf(w)
++    let band = (f * (1.0 - f) * 4.0).sqrt()
++    let fold = 0.5 + 0.5 * sinf(w * 18.0 + sinf(a * 3.0) * 1.5)
++    let end = smooth(0.0, 0.07, v) * smooth(1.0, 0.93, v)
++    ha_drop(v3(sinf(a) * 0.165, y, cosf(a) * 0.125), -0.004 + end * (0.012 + 0.009 * band + 0.0030 * fold), |p| ka_hips(p))
++}
++fn ka_build_waist(mut m: Mesh, lod: u32) {
++    let seg = ha_n(lod, 24, 12, 7)
++    let q = m.v.len()
++    m.tint = ha_rgb(0xa51d22)
++    m.ha_patch(ha_n(lod, 48, 24, 12), ha_n(lod, 16, 6, 3), true, |u, v| ka_sash((u - 0.11) * TAU, v))
++    m.ha_shade(q, 0.5, |p| ka_all(p))
++    m.bind(q, 24, |p| ka_torso_bone(p))
++    // The knot sits on his right hip.
++    let kn = ha_rest(v3(-0.098, 1.058, 0.100), v3(1.0, 0.0, 0.0), 0.020, |p| ka_hips(p))
++    q = m.v.len()
++    let kc: [f32; 3] = [0.0070, 0.0120, 0.0220]
++    let silk = ha_rgb(0xb02227)
++    m.clay(v3(-0.050, -0.045, -0.022), v3(0.050, 0.045, 0.034), kc[lod.to_u64()], 0.0, |p| ka_knot(p), |p, n| (silk & 0xffffff) | (to_byte(1.0 - fmin(fmax(0.010 - ka_knot(p.mad(n, 0.010)), 0.0) * 90.0, 0.8)) << 24))
++    m.ha_place(q, kn)
++    m.bind(q, 24, |_| (0u32, 1u32, 0.3f32))
++    let nu = ha_n(lod, 6, 4, 2)
++    let nv = ha_n(lod, 14, 8, 4)
++    for s in 0..2 {
++        q = m.v.len()
++        let long = if s == 0 { 0.420f32 } else { 0.310 }
++        for side in 0..2 {
++            let from = m.count()
++            m.ha_patch(nu, nv, side == 1, |u, v| {
++                let x = u * 2.0 - 1.0
++                let w = mix(0.014, 0.040, smooth(0.0, 0.6, v))
++                let cx = -0.098 + (if s == 0 { -0.030f32 } else { 0.012 }) * v - 0.018 * v * s.to_f32()
++                v3(cx + x * w, 1.050 - v * long + 0.030 * x * smooth(0.8, 1.0, v), 0.136 + 0.030 * smooth(0.0, 0.3, v) - 0.016 * v + 0.010 * s.to_f32() + 0.009 * sinf(x * 4.0 + v * 7.0 + s.to_f32() * 2.0) * smooth(0.0, 0.3, v) - (if side == 0 { 0.0f32 } else { 0.004 }))
++            })
++            m.ka_map(from, nu, nv, 128)
++        }
++        m.ha_shade(q, 0.3, |p| ka_all(p))
++        m.bind(q, P_CAPE, |p| (0u32, 23u32, smooth(1.030, 0.900, p.y)))
++    }
++    // Belt with a gold boss.
+     let ring: [V3; 13] = [V3 {}; 13]
+     for k in 0..13 {
+         let a = k.to_f32() / 12.0 * TAU + 0.1
+-        ring[k] = v3(sinf(a) * 0.170, 1.046 - 0.010 * cosf(a), cosf(a) * 0.125)
++        ring[k] = v3(sinf(a) * 0.170, 1.034 - 0.012 * cosf(a), cosf(a) * 0.125)
+     }
+     q = m.v.len()
+-    m.ha_strap(ring, 0.0340, 0.0065, 0.0020, ha_n(lod, 40, 20, 9), |p| ka_hips(p))
++    m.ha_strap(ring, 0.0210, 0.0065, 0.0150, ha_n(lod, 44, 20, 9), |p| ka_hips(p))
+     m.ha_shade(q, 0.4, |p| ka_all(p))
+-    m.bind(q, P_STRAP, |_| (0u32, 1u32, 0.2f32))
+-    let b = ha_rest(v3(0.0, 1.036, 0.12), v3(1.0, 0.0, 0.0), 0.008, |p| ka_hips(p))
+-    m.ka_trimmed(b, [(-0.050, 0.0), (-0.030, -0.036), (0.030, -0.036), (0.050, 0.0), (0.030, 0.036), (-0.030, 0.036)], 0.008, 0.0070, 2.0, 0.0, lod, 0, 0, 0.0)
++    m.bind(q, P_STRAP, |_| (0u32, 1u32, 0.1f32))
++    let b = ha_rest(v3(0.0, 1.024, 0.12), v3(1.0, 0.0, 0.0), 0.022, |p| ka_hips(p))
++    m.ka_trimmed(b, [(-0.054, 0.0), (-0.034, -0.034), (0.034, -0.034), (0.054, 0.0), (0.034, 0.034), (-0.034, 0.034)], 0.008, 0.0070, 2.0, 0.0, lod, 0, 0, 0.0)
+     q = m.v.len()
+     m.tint = ha_rgb(0xe0a544)
+-    m.ha_turned(b, [(0.0240, 0.008), (0.0240, 0.0165), (0.0205, 0.0190), (0.0165, 0.0190), (0.0150, 0.0160)], seg)
++    m.ha_turned(b, [(0.0250, 0.008), (0.0250, 0.0165), (0.0215, 0.0190), (0.0165, 0.0190), (0.0150, 0.0160)], seg)
++    if lod == 0 { for k in 0..10 { m.ha_plate(b.spin(k.to_f32() * TAU / 10.0), [(0.0235, -0.0055), (0.0340, 0.0), (0.0235, 0.0055)], 0.0010, 0.0155, 0.0, 0.0, 0.0, 1, 1) } }
+     m.bind(q, P_BRASS, |_| (0u32, 0u32, 0.0f32))
+     q = m.v.len()
+     m.ha_turned(b, [(0.0155, 0.0150), (0.0090, 0.0195), (0.0, 0.0210)], seg)
+     m.bind(q, P_EMBER, |_| (0u32, 0u32, 0.0f32))
+     for s in 0..2 {
+-        let g = ha_f(v3(0.166, 0.985, 0.020), v3(1.0, 0.20, 0.12), v3(0.0, 0.0, -1.0))
+-        let t = ha_f(v3(0.190, 0.896, 0.018), v3(1.0, 0.16, 0.12), v3(0.0, 0.0, -1.0))
++        let g = ha_f(v3(0.176, 0.978, 0.010), v3(1.0, 0.20, 0.10), v3(0.0, 0.0, -1.0))
++        let t = ha_f(v3(0.200, 0.888, 0.008), v3(1.0, 0.16, 0.10), v3(0.0, 0.0, -1.0))
+         let leg: u32 = if s == 0 { 13 } else { 16 }
+         m.ka_trimmed(if s == 0 { t } else { t.other() }, [(-0.066, 0.050), (-0.060, -0.034), (0.0, -0.064), (0.060, -0.034), (0.066, 0.050)], 0.007, 0.0060, 3.4, 0.0, lod, 0, leg, 0.55)
+         m.ka_trimmed(if s == 0 { g } else { g.other() }, [(-0.070, 0.050), (-0.064, -0.034), (0.0, -0.058), (0.064, -0.034), (0.070, 0.050)], 0.007, 0.0130, 3.4, 0.0, lod, 0, leg, 0.30)
+     }
+ }
++fn ka_knot(p: V3) -> f32 {
++    let d = ellip(p, v3(0.0, 0.0, 0.006), v3(0.0200, 0.0180, 0.0170))
++    d = smin(d, limb(p, v3(-0.012, 0.016, 0.006), v3(0.014, -0.014, 0.012), 0.0120, 0.0120), 0.003)
++    d = smin(d, limb(p, v3(0.012, 0.006, 0.002), v3(0.034, 0.016, 0.0), 0.0100, 0.0150), 0.004)
++    d = smin(d, limb(p, v3(-0.012, -0.004, 0.002), v3(-0.034, 0.008, 0.0), 0.0100, 0.0140), 0.004)
++    d + 0.0016 * sinf((p.x + p.y) * 420.0)
++}
+ 
+ /// Fist inside its gauntlet, wrist at x = 0: knuckles forward, back of the hand up.
+ fn ka_fist(p: V3) -> f32 {
+@@ -372,9 +752,12 @@ fn ka_build_arms(mut m: Mesh, lod: u32) {
+     let i0 = m.i.len()
+     let f = va_arm(KA_ROOT)
+     let al = HaF { x: f.y, y: f.z, z: f.x, o: f.o }
+-    let c: [f32; 3] = [0.0165, 0.0260, 0.0420]
++    let c: [f32; 3] = [0.0115, 0.0240, 0.0420]
+     let q = m.v.len()
+-    m.clay(v3(-0.080, -0.095, -0.105), v3(0.425, 0.110, 0.105), c[lod.to_u64()], 0.0, |p| smax(ka_arm(p), p.x - 0.410, 0.004), |p, n| ha_rgb(0xd29b7a))
++    m.clay(v3(-0.080, -0.095, -0.105), v3(0.425, 0.110, 0.105), c[lod.to_u64()], 0.0, |p| smax(ka_arm(p), p.x - 0.410, 0.004), |p, n| {
++        let k = fmax(0.012 - ka_arm(p.mad(n, 0.012)), 0.0) / 0.012
++        (ha_rgb(KA_SKIN) & 0xffffff) | (to_byte(1.0 - fmin(k * 1.5, 0.7)) << 24)
++    })
+     m.ha_place(q, f)
+     m.ha_shade(q, 0.85, |p| ka_all(p))
+     m.bind(q, P_SKIN, |p| ka_arm_bone(p))
+@@ -542,13 +925,10 @@ fn ka_build_pauldron(mut m: Mesh, lod: u32) {
+     }
+     // Broad enough to own his outline from behind.
+     m.ha_swell(start, f.at(0.050, -0.010, 0.0), v3(1.20, 1.20, 1.20))
+-    // Neck guard.
+-    let g = ha_f(v3(0.118, 1.560, -0.006), v3(0.80, 0.42, 0.10), v3(0.10, 0.0, -1.0))
+-    m.ka_trimmed(g, [(-0.082, -0.030), (-0.070, 0.030), (-0.030, 0.052), (0.040, 0.058), (0.078, 0.036), (0.086, -0.030)], 0.007, 0.0100, 5.5, -1.0, lod, 2, 5, 0.5)
+ }
+ 
+ fn ka_build_legs(mut m: Mesh, lod: u32) {
+-    let c: [f32; 3] = [0.0235, 0.0350, 0.0560]
++    let c: [f32; 3] = [0.0165, 0.0320, 0.0560]
+     let q = m.v.len()
+     surface(mut m, v3(-0.24, 0.300, -0.145), v3(0.240, 1.070, 0.130), c[lod.to_u64()], 0.0, |p| smax(smax(ka_slacks(p), 0.320 - p.y, 0.006), p.y - 1.040, 0.006), |p, n| ha_rgb(0x56392b))
+     m.ha_shade(q, 0.85, |p| ka_all(p))

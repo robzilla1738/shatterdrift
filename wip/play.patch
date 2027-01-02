@@ -1,0 +1,743 @@
+diff --git a/src/_tests_modes.blood b/src/_tests_modes.blood
+index 2f628dc..f32bf9b 100644
+--- a/src/_tests_modes.blood
++++ b/src/_tests_modes.blood
+@@ -57,7 +57,7 @@ test "prism holds everyone for the count, then lets go" {
+     tmd_run(mut m, 60)
+     assert m.rules.phase == PH_PLAY && m.f[0].p.sub(from).flat().length() > 0.5
+ }
+-test "a fall counts once and its victim is back in four seconds, away from rivals" {
++test "a fall counts once and its victim is back in three seconds, away from rivals" {
+     let m = tmd_open(MODE_PRISM, 5)
+     tmd_run(mut m, 250)
+     m.ev.clear()
+@@ -65,33 +65,33 @@ test "a fall counts once and its victim is back in four seconds, away from rival
+     m.rule()
+     assert m.rules.score[0] == 1 && m.rules.score[1] == 0
+     assert m.rules.feed[0].vic == 4 && m.rules.feed[0].who == 0 && m.rules.feed[0].x == 2
+-    tmd_run(mut m, 235)
++    tmd_run(mut m, 175)
+     assert !m.f[4].alive() && m.rules.score[0] == 1
+     tmd_run(mut m, 12)
+     assert m.f[4].alive() && m.f[4].safe > 90 && m.f[4].pct == 0.0
+     for k in 0..3 { assert m.f[k].p.sub(m.f[4].p).flat().length() > 6.0 }
+ }
+-test "relic tiers come at eight and sixteen, only from what is offered, and pick themselves in the end" {
++test "relic tiers come at six and thirteen, only from what is offered, and pick themselves in the end" {
+     let m = tmd_open(MODE_PRISM, 2)
+     m.f[0].bot = false
+     tmd_run(mut m, 250)
+     assert !m.offered()
+-    m.rules.score[0] = 8
++    m.rules.score[0] = 6
+     tmd_run(mut m, 2)
+     assert m.offered() && m.rules.offer_tier == 2 && m.f[1].relic[1] >= 5 && m.f[3].relic[1] == 0
+     assert !m.choose(0, 1) && !m.choose(1, m.rules.offer[0])
+     let want = m.rules.offer[1]
+     assert m.choose(0, want) && m.f[0].relic[1] == want && !m.offered()
+-    m.rules.score[0] = 16
++    m.rules.score[0] = 13
+     tmd_run(mut m, 2)
+     assert m.offered() && m.rules.offer_tier == 3
+     tmd_run(mut m, 725)
+     assert !m.offered() && m.f[0].relic[2] >= 9
+ }
+-test "twenty-five ends it, slowly, and names the best" {
++test "twenty ends it, slowly, and names the best" {
+     let m = tmd_open(MODE_PRISM, 9)
+     tmd_run(mut m, 250)
+-    m.rules.score[1] = 24
++    m.rules.score[1] = 19
+     m.ev.clear()
+     m.rule()
+     assert tmd_told(m, 12.0) && !m.rules.over
+diff --git a/src/_tests_sim.blood b/src/_tests_sim.blood
+index 4b3e506..365559a 100644
+--- a/src/_tests_sim.blood
++++ b/src/_tests_sim.blood
+@@ -25,7 +25,7 @@ test "freeze and hitstun stay inside their clamps" (seed: u64, mut t: std.Tape)
+     let mag = tst_f(mut t, 0.0, 400.0)
+     let n = t.pick(40).to_u32()
+     let s = stop_of(mag)
+-    assert s >= 2 && s <= 14
++    assert s >= 2 && s <= 15
+     assert stun_of(mag, 1) >= 6 && stun_of(mag, 1) <= 72
+     assert stun_of(mag, n + 1) <= stun_of(mag, n) && stun_of(mag, n) >= 4
+ }
+diff --git a/src/bots.blood b/src/bots.blood
+index f95e696..a067be2 100644
+--- a/src/bots.blood
++++ b/src/bots.blood
+@@ -43,20 +43,20 @@ pub fn Match.order_one(mut m: Match, i: u32, g: Goal) {
+ // Initiate, Challenger, Grandmaster.
+ 
+ /// Ticks between something happening and a bot knowing it.
+-const BT_REACT: [u32; 3] = [21, 14, 8]
++const BT_REACT: [u32; 3] = [24, 14, 8]
+ /// How far the hand wanders off the mark, in radians.
+-const BT_SHAKE: [f32; 3] = [0.085, 0.045, 0.024]
++const BT_SHAKE: [f32; 3] = [0.10, 0.045, 0.024]
+ /// Fastest turn, radians a second.
+ const BT_TURN: [f32; 3] = [6.0, 9.0, 13.0]
+-const BT_TECH: [f32; 3] = [0.10, 0.38, 0.62]
+-const BT_DI: [f32; 3] = [0.22, 0.62, 0.88]
++const BT_TECH: [f32; 3] = [0.05, 0.38, 0.62]
++const BT_DI: [f32; 3] = [0.10, 0.62, 0.88]
+ /// Chance of seeing each chance to follow up.
+ const BT_COMBO: [f32; 3] = [0.30, 0.65, 0.90]
+ /// Ticks between decisions to use an ability, at least.
+-const BT_PAUSE: [u32; 3] = [55, 30, 16]
++const BT_PAUSE: [u32; 3] = [75, 30, 16]
+ /// Least ticks spent pressing, and drawing off.
+ const BT_PRESS: [u32; 3] = [70, 80, 100]
+-const BT_EASY: [u32; 3] = [140, 100, 70]
++const BT_EASY: [u32; 3] = [170, 100, 70]
+ const BT_DODGE: [f32; 3] = [0.08, 0.32, 0.55]
+ /// How much they care where a blow will send someone.
+ const BT_HERD: [f32; 3] = [0.4, 1.1, 1.6]
+diff --git a/src/bots_fight.blood b/src/bots_fight.blood
+index 31b23c0..d221330 100644
+--- a/src/bots_fight.blood
++++ b/src/bots_fight.blood
+@@ -243,6 +243,8 @@ fn Match.bt_pick(m: Match, i: u64, b: Brain, g: Goal) -> u32 {
+         let same: f32 = 0.0
+         for q in 0..m.minds.b.len() { if q != i && m.f[q].team == f.team && m.f[q].alive() && m.minds.b[q].foe == who { same += 1.0 } }
+         s -= fmax(same - 0.6 * tm.group, 0.0) * 9.0
++        // Nobody holding a controller for the first time is set upon by a pack: one at a time from Initiates, two from Challengers.
++        if !o.bot && f.tier < 2 && same > f.tier.to_f32() + 0.5 && b.foe != who { s -= 40.0 } else if !o.bot && f.tier == 0 && same > 0.5 { s -= 14.0 }
+         if s > top {
+             top = s
+             best = who
+diff --git a/src/camera.blood b/src/camera.blood
+index 41ecad1..5808656 100644
+--- a/src/camera.blood
++++ b/src/camera.blood
+@@ -19,6 +19,8 @@ pub struct Eye {
+     pub watch: u32, pub dead_t: f32,
+     /// How much the crosshair has opened (radians), for the interface.
+     pub bloom: f32,
++    /// How hard the hands should feel the last moment, 0..1, until the page has taken it.
++    pub buzz: f32,
+     /// Seconds since a hand last turned the view; assistance waits for it.
+     quiet: f32, axis: V3, kick_v: V3, dip: f32, dip_v: f32, roll: f32, launch: f32, push: f32, punch: f32, speed: f32, fresh: bool,
+     chroma: f32, flash: f32, hurt: f32, grey: f32, rumble: f32, ko_p: V3, ko_by: u32, end_t: f32, fell: V3,
+@@ -29,7 +31,7 @@ pub fn Eye.new() -> Eye {
+     Eye {
+         cam: Cam { p: v3(0.0, 4.0, -8.0), f: v3(0.0, 0.0, 1.0) }, yaw: 0.0, pitch: -0.244, dist: 4.2, shake: 0.0, kick: V3 {}, t: 0.0, at: V3 {},
+         ahead: 0.0, wind: 0.0, veil: [], veil_id: 98, side: 1.0, side_to: 1.0, side_t: 9.0, block_t: 0.0, gust: 0.0, pace: 0.0, near: 0.0,
+-        aspect: 1.777, home: V3 {}, off: false, watch: 0xffff, dead_t: 0.0, bloom: 0.0,
++        aspect: 1.777, home: V3 {}, off: false, watch: 0xffff, dead_t: 0.0, bloom: 0.0, buzz: 0.0,
+         quiet: 9.0, axis: v3(1.0, 0.0, 0.0), kick_v: V3 {}, dip: 0.0, dip_v: 0.0, roll: 0.0, launch: 0.0, push: 0.0, punch: 0.0, speed: 0.0, fresh: true,
+         chroma: 0.0, flash: 0.0, hurt: 0.0, grey: 0.0, rumble: 0.0, ko_p: V3 {}, ko_by: NOBODY, end_t: 0.0, fell: V3 {},
+     }
+@@ -61,6 +63,13 @@ fn Eye.jolt(mut e: Eye, d: V3, amount: f32) {
+ pub fn Eye.hear(mut e: Eye, m: Match) {
+     let you = m.you
+     for q in m.ev {
++        if q.who == you || q.other == you {
++            let b: f32 = match q.kind {
++                E_HIT => if q.mag < 6.0 { 0.0 } else { (if q.other == you { 0.25 } else { 0.10 }) + q.mag * 0.010 },
++                E_BRINK | E_KO => 1.0, E_SHATTER => 1.0, E_PARRY => 0.7, E_WALL => 0.5, E_TECH => 0.35, E_GEYSER => 0.3, E_LAND => if q.mag > 14.0 { 0.25 } else { 0.0 }, _ => 0.0,
++            }
++            e.buzz = fmax(e.buzz, fmin(b, 1.0))
++        }
+         let near = 1.0 - smooth(6.0, 46.0, q.p.sub(e.cam.p).length())
+         if q.kind == E_HIT {
+             if q.other == you {
+@@ -81,6 +90,15 @@ pub fn Eye.hear(mut e: Eye, m: Match) {
+             e.jolt(q.d, if mine { 0.30 } else { near * 0.16 })
+             e.chroma = fmax(e.chroma, if mine { 1.0 } else { near * 0.5 })
+             if mine { e.flash = fmax(e.flash, 0.35) }
++        } else if q.kind == E_BRINK {
++            let mine = q.who == you || q.other == you
++            e.jolt(q.d, if mine { 0.34 } else { near * 0.12 })
++            if mine {
++                e.chroma = 1.0
++                e.punch = -0.17
++                e.flash = fmax(e.flash, 0.24)
++                e.kick_v = e.kick_v.mad(q.d, if q.other == you { 5.0 } else { 2.4 })
++            }
+         } else if q.kind == E_KO {
+             e.ko_p = q.p
+             e.ko_by = q.who
+diff --git a/src/core.blood b/src/core.blood
+index 3ade720..435c535 100644
+--- a/src/core.blood
++++ b/src/core.blood
+@@ -142,6 +142,8 @@ pub struct Fighter {
+     pub stale: [f32; 16] = [0.0; 16],
+     /// How high it was when it was last sent flying, or is now if it is not.
+     pub from_y: f32 = 0.0,
++    /// Where its feet last stood, and whether a second wind is still there to bring it back (see `sim_leap`).
++    pub home: V3 = V3 {}, pub wind: bool = true,
+ }
+ @inline pub fn Fighter.alive(f: Fighter) -> bool { f.state != S_DEAD && !f.out }
+ @inline pub fn Fighter.mid(f: Fighter) -> V3 { v3(f.p.x, f.p.y + TALL[f.kind.to_u64()] * 0.55, f.p.z) }
+@@ -242,6 +244,12 @@ pub const E_MATCH: u32 = 28
+ pub const E_SPIKE: u32 = 29
+ pub const E_RESCUE: u32 = 30
+ pub const E_HEAL: u32 = 31
++/// A blow that will end `other` unless they steer out of it: `p` them, `d` the way they go, `x` how (see E_KO).
++pub const E_BRINK: u32 = 32
++/// `who` helped another to end `other`.
++pub const E_ASSIST: u32 = 33
++/// `who` ended the streak of `other`; `mag` is how long it had grown.
++pub const E_SHUT: u32 = 34
+ 
+ @derive(Copy)
+ pub struct Ev { pub kind: u32 = 0, pub p: V3 = V3 {}, pub d: V3 = V3 {}, pub who: u32 = 0xffff, pub other: u32 = 0xffff, pub mag: f32 = 0.0, pub x: f32 = 0.0, pub what: u32 = 0 }
+diff --git a/src/fx_hear.blood b/src/fx_hear.blood
+index 6bce75f..80495e7 100644
+--- a/src/fx_hear.blood
++++ b/src/fx_hear.blood
+@@ -194,7 +194,12 @@ fn Fx.on_move(mut x: Fx, m: Match, e: Ev) {
+         if f.surf == G_GRASS && sd < 0.5 { x.spray(Spray { n: 1, kind: BT_LEAF, p: e.p.up(0.05), cone: 0.8, v0: 0.8, v1: 2.0, c: v3(0.30, 0.55, 0.16), s0: 0.03, s1: 0.05, l0: 0.4, l1: 0.8, grav: 4.0, drag: 2.0, swirl: 2.0 }) }
+         if f.surf == G_WATER { x.spray(Spray { n: 4, kind: BT_SPRAY, p: e.p.up(0.05), cone: 0.7, v0: 1.0, v1: 3.0, c: v3(0.8, 1.0, 1.1), s0: 0.012, s1: 0.03, l0: 0.2, l1: 0.4, grav: 10.0, len: 0.03, least: 0.03 }) }
+         if f.kind > 3 { x.dust_ring(e.p, n, 0.4 * big, 2.0, 7, fx_dust(f.surf), 0.18 * big) }
+-    } else if e.kind == E_JUMP { x.dust_ring(e.p, n, 0.18, 2.6, 8, fx_dust(f.surf), 0.17 * big) } else if e.kind == E_LAND {
++    } else if e.kind == E_JUMP { x.dust_ring(e.p, n, 0.18, 2.6, 8, fx_dust(f.surf), 0.17 * big) } else if e.kind == E_AIRJUMP && e.mag > 0.5 {
++        // A second wind: a column of air shoves them up out of the drop.
++        x.shape(Shape { on: 1, kind: SH_PILLAR, p: e.p.up(-3.0), c: FX_CYAN, len: 13.0, r0: 1.5, r1: 0.6, life: 0.5 })
++        for k in 0..3 { x.shape(Shape { on: 2, kind: DS_INK, p: e.p.up(-0.8 * k.to_f32()), n: up, c: FX_CYAN, r0: 0.5, r1: 2.6 - 0.5 * k.to_f32(), life: 0.36, t: -0.05 * k.to_f32() }) }
++        x.spray(Spray { n: 22, kind: BT_LINE, p: e.p.up(-1.0), jit: 0.9, d: up, cone: 0.10, v0: 10.0, v1: 26.0, c: FX_CYAN, s0: 0.02, s1: 0.05, l0: 0.25, l1: 0.55, drag: 1.0, len: 0.05, least: 0.4 })
++    } else if e.kind == E_LAND {
+         let s = clampf(e.mag / 22.0, 0.15, 1.5) * big
+         x.dust_ring(e.p, n, 0.25, 2.2 + 3.5 * s, 6 + (7.0 * s).to_u32(), fx_dust(f.surf), 0.15 + 0.16 * s)
+         if s > 0.75 {
+@@ -538,6 +543,17 @@ fn Fx.on_other(mut x: Fx, m: Match, an: [Anim], e: Ev) {
+         x.shape(Shape { on: 2, kind: DS_PRISM, p: e.p.mad(d, 0.8), n: d, c: v3(9.0, 4.5, 4.0), r0: 0.6, r1: 3.6, life: 0.36 })
+         x.spray(Spray { n: 22, kind: BT_SHARD, p: e.p, jit: 0.5, d, cone: 0.10, v0: 26.0, v1: 60.0, c: r, s0: 0.05, s1: 0.12, l0: 0.2, l1: 0.4, drag: 2.5, len: 0.06, least: 0.8 })
+         x.bend(e.p, 6.0, 1.5, 1.0, 0.35)
++    } else if e.kind == E_BRINK {
++        // The end of someone, most likely: black and red lightning about them, and a long fan the way they will go.
++        let r = v3(11.0, 0.9, 0.7)
++        let sd = x.rng.f()
++        x.shape(Shape { on: 2, kind: DS_CLASH, p: e.p, n: V3 {}, c: r, r0: 3.4, r1: 6.4, life: 0.34, a: 1.3 })
++        x.bit(Bit { p: e.p.mad(e.p.sub(x.eye).norm(), 0.4), kind: BT_STAR, c: v3(10.0, 9.0, 8.0), size: 2.4, grow: 6.0, life: 0.15, seed: sd, rot: sd * 6.0 })
++        x.crackle(e.p, 2.8, 12, r)
++        x.spray(Spray { n: 26, kind: BT_SHARD, p: e.p, jit: 0.4, d: e.d, cone: 0.14, v0: 30.0, v1: 74.0, c: r, s0: 0.05, s1: 0.13, l0: 0.18, l1: 0.42, drag: 2.5, len: 0.06, least: 0.9 })
++        x.spray(Spray { n: 12, kind: BT_SHARD, p: e.p, cone: 3.0, v0: 12.0, v1: 30.0, c: v3(9.0, 8.5, 8.0), s0: 0.04, s1: 0.10, l0: 0.12, l1: 0.26, drag: 4.0, len: 0.05, least: 0.5 })
++        x.bend(e.p, 9.0, 2.2, 1.0, 0.4)
++        x.lamp(e.p, 12.0, r.scale(1.8), 0.3)
+     } else if e.kind == E_RESCUE {
+         let g = v3(2.5, 9.0, 6.0)
+         x.shape(Shape { on: 1, kind: SH_GUARD, p: e.p, c: g, r0: 0.8, r1: 1.6, life: 0.5, who: e.other })
+diff --git a/src/hud.blood b/src/hud.blood
+index 9b1c145..956b9ce 100644
+--- a/src/hud.blood
++++ b/src/hud.blood
+@@ -92,7 +92,11 @@ pub fn Hud.hear(mut h: Hud, m: Match) {
+                     h.call(s, if h.streak == 2 { "DOUBLE" } else if h.streak == 3 { "TRIPLE" } else if h.streak == 4 { "RAMPAGE" } else { "UNSTOPPABLE" }, if h.streak > 3 { VIOLET } else { GOLD }, IC_KO + how, 1.9, 1.2)
+                 }
+             } else if q.other == you { h.combo_t = 9.0 }
+-        } else if q.kind == E_SPIKE && q.who == you { h.call("METEOR SPIKE", "", CRIMSON, IC_SPIKE, 1.2, 0.9) } else if q.kind == E_PARRY && q.who == you { h.call("PARRY", "", GOLD, 13, 0.7, 0.5) } else if q.kind == E_TECH && q.who == you { h.call("TECH", "", CYAN, IC_JUMP, 0.6, 0.42) } else if q.kind == E_RESCUE && q.who == you { h.call("RESCUE", "", CYAN, 4, 1.2, 0.7) } else if q.kind == E_DEFLECT && q.who == you { h.call("DEFLECT", "", CYAN, 9, 0.9, 0.5) } else if q.kind == E_LEVEL && q.who == you {
++        } else if q.kind == E_SPIKE && q.who == you { h.call("METEOR SPIKE", "", CRIMSON, IC_SPIKE, 1.2, 0.9) } else if q.kind == E_PARRY && q.who == you { h.call("PARRY", "", GOLD, 13, 0.7, 0.5) } else if q.kind == E_TECH && q.who == you { h.call("TECH", "", CYAN, IC_JUMP, 0.6, 0.42) } else if q.kind == E_RESCUE && q.who == you { h.call("RESCUE", "", CYAN, 4, 1.2, 0.7) } else if q.kind == E_RESCUE && q.other == you { h.call("SAVED", if q.who.to_u64() < m.f.len() { hero_name(m.f[q.who.to_u64()].kind) } else { "" }, CYAN, 4, 1.3, 0.6) } else if q.kind == E_ASSIST && q.who == you { h.call("ASSIST", hero_name(m.f[q.other.to_u64()].kind), CYAN, 99, 0.9, 0.42) } else if q.kind == E_SHUT && q.who == you {
++            let s = number(q.mag.to_u32())
++            s.push(" KO STREAK ENDED")
++            h.call("SHUTDOWN", s, CRIMSON, IC_SKULL, 1.6, 0.9)
++        } else if q.kind == E_AIRJUMP && q.who == you && q.mag > 0.5 { h.call("SECOND WIND", "ONCE A FALL", CYAN, 99, 0.9, 0.42) } else if q.kind == E_DEFLECT && q.who == you { h.call("DEFLECT", "", CYAN, 9, 0.9, 0.5) } else if q.kind == E_LEVEL && q.who == you {
+             let s: str = "LEVEL "
+             num(mut s, m.f[you.to_u64()].level, 1)
+             h.call(s, "", GOLD, IC_STAR, 1.1, 0.5)
+@@ -1015,7 +1019,8 @@ pub struct Brief {
+     pub use_: str,
+ }
+ pub fn Match.brief(m: Match) -> Brief {
+-    let b = Brief { score: m.rules.score, goal: m.rules.goal, head: "PRISM // SUNSPIRE COLISEUM", goal_text: "FIRST TO", state: "25 KO", tint: CYAN, use_: "" }
++    let b = Brief { score: m.rules.score, goal: m.rules.goal, head: "PRISM // SUNSPIRE COLISEUM", goal_text: "FIRST TO", state: number(m.rules.goal), tint: CYAN, use_: "" }
++    b.state.push(" KO")
+     let y = m.you.to_u64()
+     let f = m.f[y]
+     if m.mode == MODE_BREACH {
+diff --git a/src/kits.blood b/src/kits.blood
+index d5bb896..8941a9d 100644
+--- a/src/kits.blood
++++ b/src/kits.blood
+@@ -281,8 +281,10 @@ fn Match.kit_begin(mut m: Match, i: u64, act: u32, seq: u32) {
+     m.tell(Ev { kind: E_CAST, p: f.mid(), d: f.dir, who: i.to_u32(), x: seq.to_f32(), what: act })
+     // Melee turns to, and steps in on, whoever is close and roughly ahead.
+     if act == A_BASIC && (f.kind == H_BASTION || f.kind == H_KAEL) || act == A_KNEE {
+-        let reach: f32 = if f.kind == H_BASTION { 5.0 } else { 4.4 }
+-        let t = m.target(i, f.aim, reach, 0.35)
++        // A person looks over the shoulder, not down a sight, and is given more room for it.
++        let ease: f32 = if f.bot { 0.0 } else { 1.0 }
++        let reach = (if f.kind == H_BASTION { 5.0 } else { 4.4 }) + 1.4 * ease
++        let t = m.target(i, f.aim, reach, 0.35 - 0.35 * ease)
+         if t != NOBODY {
+             let o = m.f[t.to_u64()]
+             let to = o.mid().sub(f.mid())
+@@ -383,6 +385,15 @@ fn Match.kit_act(mut m: Match, i: u64) {
+ 
+ // Vane.
+ 
++/// A person's shot that passes near someone is bent most of the way onto them, and ahead of them if they run.
++fn Match.kit_lean(m: Match, i: u64, p: V3, d: V3, speed: f32, far: f32) -> V3 {
++    if m.f[i].bot { return d }
++    let t = m.kit_seek(m.f[i].team, p, d, far, 0.975)
++    if t == NOBODY { return d }
++    let o = m.f[t.to_u64()]
++    let at = o.mid().mad(o.v, if o.stop > 0 { 0.0 } else { o.mid().sub(p).length() / speed })
++    d.lerp(at.sub(p).norm(), 0.75).norm()
++}
+ fn Match.kit_pistols(mut m: Match, i: u64) {
+     let f = m.f[i]
+     let t = f.act_t
+@@ -393,7 +404,7 @@ fn Match.kit_pistols(mut m: Match, i: u64) {
+     let d = f.aim.flat().norm()
+     let p = f.p.up(1.34).mad(d, 0.6).add(v3(-d.z, 0.0, d.x).scale(0.24 * side))
+     let way = f.at.sub(p)
+-    let go = if way.len2() < 4.0 || way.norm().dot(f.aim) < 0.3 { f.aim } else { way.norm() }
++    let go = m.kit_lean(i, p, if way.len2() < 4.0 || way.norm().dot(f.aim) < 0.3 { f.aim } else { way.norm() }, 80.0, 34.0)
+     // Charge won by sliding goes out with the first round.
+     let charge = if n == 0 && f.charge > 0.25 { f.charge } else { 0.0 }
+     if charge > 0.0 { m.f[i].charge = 0.0 }
+@@ -472,7 +483,7 @@ fn Match.kit_cleaver(mut m: Match, i: u64) {
+     f.v = d.scale(f.power)
+     f.drive = true
+     m.f[i] = f
+-    let h = Hit { dmg: 20.0, base: 9.0, scale: (18.0 + 1.6 * f.power) * 0.22, dir: lifted(d, 24.0), what: A_R, freeze: 3 }
++    let h = Hit { dmg: 20.0, base: 9.0, scale: (20.0 + 1.1 * f.power) * 0.20, dir: lifted(d, 24.0), what: A_R, freeze: 3 }
+     let n = m.kit_cleave(i, f.mid(), d, 1.7, -0.4, h, false)
+     if n > 0 && m.f[i].act == A_R { m.f[i].act_t = fmax(t.to_f32(), 30.0).to_u32() }
+     if m.f[i].act_t >= 42 { m.f[i].v = d.scale(f.power * 0.55) }
+@@ -571,7 +582,7 @@ fn Match.kit_blades(mut m: Match, i: u64) {
+     if f.aim.flat().len2() > 0.0001 { m.f[i].dir = f.aim.flat().norm() }
+     if f.act_t != 5 { return }
+     let side: f32 = if f.seq == 0 { 1.0 } else if f.seq == 1 { -1.0 } else { 0.0 }
+-    let d = f.line()
++    let d = m.kit_lean(i, f.hand(), f.line(), 34.0, 24.0)
+     let out = v3(-d.z, 0.0, d.x).scale(0.16 * side)
+     m.kit_throw(Proj { kind: P_CHAKRAM, who: i.to_u32(), team: f.team, p: f.hand(), v: d.add(out).norm().scale(34.0), to: f.at, life: 0.75, r: if f.seq == 2 { 0.95 } else { 0.65 }, power: f.seq.to_f32() })
+     m.kit_fire(i, f.hand(), d, 1.0)
+@@ -830,7 +841,7 @@ fn Match.kit_comet(mut m: Match, i: u64) {
+         f.struck = [0; 2]
+         m.f[i] = f
+         m.tell(Ev { kind: E_FIRE, p: f.p, d: v3(0.0, 1.0, 0.0), who: i.to_u32(), mag: 4.0, x: 1.0, what: A_R })
+-        let h = Hit { dmg: 20.0, base: 11.0, scale: 9.6 * (if hot { 1.2 } else { 1.0 }), dir: v3(0.0, 0.8, 1.0), what: A_R, fire: hot, freeze: 2 }
++        let h = Hit { dmg: 20.0, base: 11.0, scale: 8.2 * (if hot { 1.2 } else { 1.0 }), dir: v3(0.0, 0.8, 1.0), what: A_R, fire: hot, freeze: 2 }
+         let _ = m.kit_cleave(i, f.p.up(0.6), f.dir, 5.0, -1.1, h, true)
+         return
+     }
+@@ -1035,7 +1046,7 @@ fn Match.kit_meets(mut m: Match, k: u64, a: V3, b: V3) -> bool {
+         let gap = kit_miss(o, a, b)
+         if o.team == q.team {
+             // A friend thrown off the edge is caught and reeled home.
+-            if q.kind == P_HARPOON && gap < q.r + 1.9 && !o.grounded && q.who.to_u64() < m.f.len() && (o.flying || m.offstage(who)) {
++            if q.kind == P_HARPOON && gap < q.r + 2.8 && !o.grounded && q.who.to_u64() < m.f.len() && (o.flying || m.offstage(who)) {
+                 o.pose(S_GRAPPLE)
+                 o.act = A_NONE
+                 o.hook_who = q.who
+@@ -1172,6 +1183,7 @@ fn Match.kit_column(mut m: Match, k: u64) {
+         if d.y < -1.0 || d.y > 6.0 || d.flat().len2() > z.r * z.r { continue }
+         m.zone[k].hitmask = m.zone[k].hitmask | mark_of(j, false)
+         m.zone[k].more = m.zone[k].more | mark_of(j, true)
++        let lost = m.offstage(j.to_u32())
+         // Sixteen metres of rise.
+         f.v = f.v.flat().scale(0.8).up((2.0 * GRAVITY * f.mods.lowgrav * 16.0).sqrt())
+         let held = f.act
+@@ -1184,6 +1196,7 @@ fn Match.kit_column(mut m: Match, k: u64) {
+             f.flying = true
+             f.blame(z.who, A_E)
+         } else {
++            if z.who != j.to_u32() && (f.flying || lost) { m.tell(Ev { kind: E_RESCUE, p: f.mid(), d: v3(0.0, 1.0, 0.0), who: z.who, other: j.to_u32() }) }
+             f.flying = false
+             f.stun = 0
+         }
+diff --git a/src/main.blood b/src/main.blood
+index 55c152d..e79bc31 100644
+--- a/src/main.blood
++++ b/src/main.blood
+@@ -122,14 +122,16 @@ pub fn vm_pull(h: u64, mut out: [u32]) -> u32 {
+     g.r.g.c.clear()
+     n.to_u32()
+ }
+-/// Bit 0: the game wants the mouse pointer. Bit 1, once: the player asked for the whole screen, or to give it back.
++/// Bits 8..15: how hard a pad or phone should shake now. Bit 0: the game wants the mouse pointer. Bit 1, once: the player asked for the whole screen, or to give it back.
+ @export("vm_want")
+ pub fn vm_want(h: u64) -> u32 {
+     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+     defer { std.hot.box_put<Game>(h, move g) }
+     let wide: u32 = if g.wide { 2 } else { 0 }
+     g.wide = false
+-    wide | (if g.screen == SC_PLAY && !g.auto { 1 } else { 0 })
++    let b = (g.eye.buzz * 255.0).to_u32()
++    g.eye.buzz = 0.0
++    wide | (if g.screen == SC_PLAY && !g.auto { 1 | b << 8 } else { 0 })
+ }
+ 
+ /// Sixteen words the page keeps between visits.
+@@ -255,6 +257,34 @@ pub fn vm_peek(h: u64, i: u32, mut o: [f32]) {
+         for k in 0..8 { if k < o.len() { o[k] = z[k].to_f32() } }
+         return
+     }
++    if i == 902 {
++        // The moment: who you are, how many things just happened, the clock, how many fighters, where you look, whether relics are on offer, and how fast time runs.
++        let z: [f32; 8] = [g.m.you.to_f32(), g.m.ev.len().to_f32(), g.m.t, g.m.f.len().to_f32(), g.eye.yaw, g.eye.pitch, if g.m.offered() { 1.0 } else { 0.0 }, g.m.pace]
++        for k in 0..8 { if k < o.len() { o[k] = z[k] } }
++        return
++    }
++    if i == 903 {
++        // Your body: frozen, stunned, standing, the four cooldowns, seconds until you are back, dodges and jumps left, in flight, over nothing, and the way home.
++        let b = g.m.f[g.m.you.to_u64()]
++        let z: [f32; 15] = [b.stop.to_f32(), b.stun.to_f32(), if b.grounded { 1.0 } else { 0.0 }, b.cd[0], b.cd[1], b.cd[2], b.cd[3], b.back_t, b.dodges.to_f32(), b.jumps.to_f32(), if b.flying { 1.0 } else { 0.0 }, if g.eye.off { 1.0 } else { 0.0 }, g.eye.home.x, g.eye.home.y, g.eye.home.z]
++        for k in 0..15 { if k < o.len() { o[k] = z[k] } }
++        return
++    }
++    if i == 904 {
++        let b = g.m.f[g.m.you.to_u64()]
++        let z: [f32; 6] = [g.m.rules.score[0].to_f32(), g.m.rules.score[1].to_f32(), b.assists.to_f32(), b.shards.to_f32(), b.dealt, g.m.rules.act.to_f32()]
++        for k in 0..6 { if k < o.len() { o[k] = z[k] } }
++        return
++    }
++    if i >= 1000 {
++        // The things that happened in the last tick, one by one.
++        let n = (i - 1000).to_u64()
++        if n >= g.m.ev.len() { return }
++        let v = g.m.ev[n]
++        let z: [f32; 9] = [v.kind.to_f32(), v.who.to_f32(), v.other.to_f32(), v.mag, v.x, v.what.to_f32(), v.p.x, v.p.y, v.p.z]
++        for k in 0..9 { if k < o.len() { o[k] = z[k] } }
++        return
++    }
+     if i.to_u64() >= g.m.f.len() { return }
+     let f = g.m.f[i.to_u64()]
+     let q: [f32; 16] = [f.p.x, f.p.y, f.p.z, f.v.x, f.v.y, f.v.z, f.pct, f.state.to_f32(), f.act.to_f32(), f.kos.to_f32(), f.falls.to_f32(), f.kind.to_f32(), f.team.to_f32(), f.level.to_f32(), g.m.t, g.r.scale]
+diff --git a/src/menu.blood b/src/menu.blood
+index dc76395..03dc4ba 100644
+--- a/src/menu.blood
++++ b/src/menu.blood
+@@ -257,7 +257,7 @@ fn kit_words(h: u32, k: u32) -> (str, str) {
+ }
+ fn mode_words(k: u32) -> (str, str, str) {
+     match k {
+-        1 => ("PRISM", "3 V 3  //  FIRST TO 25", "One broken coliseum, a pit in its heart, and two squads who want it. Fast rounds, a new relic at 8 and 16 knock-outs."),
++        1 => ("PRISM", "3 V 3  //  FIRST TO 20", "One broken coliseum, a pit in its heart, and two squads who want it. Fast rounds, a new relic at 6 and 13 knock-outs."),
+         2 => ("SKYFALL BREACH", "6 SQUADS  //  7 ISLES", "Drop in, clear the camps, forge relics, claim the anchors, and watch the islands break away. Then wake the Titan."),
+         _ => ("PROVING GROUND", "ALONE  //  NO RULES", "Empty stone and a few targets. Learn what your hands can do."),
+     }
+diff --git a/src/modes.blood b/src/modes.blood
+index 1e342f7..6a2f2ff 100644
+--- a/src/modes.blood
++++ b/src/modes.blood
+@@ -60,7 +60,7 @@ pub const PH_PLAY: u32 = 1
+ pub const PH_END: u32 = 2
+ 
+ pub const MD_MAX: u64 = 18
+-pub const PRISM_GOAL: u32 = 25
++pub const PRISM_GOAL: u32 = 20
+ /// Shards a forge asks for, by tier, and for quenching your instability once all three relics are made.
+ pub const FORGE_COST: [u32; 4] = [0, 4, 14, 30]
+ pub const QUENCH_COST: u32 = 5
+@@ -281,7 +281,7 @@ fn Match.md_deaths(mut m: Match) {
+             m.f[i].back_t = 1.2
+             continue
+         }
+-        m.f[i].back_t = 4.0
++        m.f[i].back_t = m.md_wait(f.team)
+         if m.rules.phase == PH_END { continue }
+         if m.mode == MODE_PRISM {
+             // A fall with nobody to thank still counts for the other side.
+@@ -292,6 +292,12 @@ fn Match.md_deaths(mut m: Match) {
+         }
+     }
+ }
++/// Seconds out after a fall: three, and less for a side that is well behind.
++fn Match.md_wait(m: Match, team: u32) -> f32 {
++    let t = (team % 2).to_u64()
++    let down = if m.rules.score[1 - t] > m.rules.score[t] { m.rules.score[1 - t] - m.rules.score[t] } else { 0 }
++    3.0 - 0.2 * fmin(fmax(down.to_f32() - 3.0, 0.0), 5.0)
++}
+ /// Counts down and brings back.
+ fn Match.md_returns(mut m: Match) {
+     for i in 0..m.f.len() {
+@@ -455,7 +461,9 @@ fn Match.md_offers(mut m: Match) {
+         // A new tier at a third and at two thirds of the goal.
+         for s in 0u64..2 {
+             let n = m.rules.score[s]
+-            let tier: u32 = if n >= 16 { 3 } else if n >= 8 { 2 } else { 1 }
++            // Falling behind never means falling behind in relics for long.
++            let o = m.rules.score[1 - s]
++            let tier: u32 = if n >= 13 || o >= 16 { 3 } else if n >= 6 || o >= 9 { 2 } else { 1 }
+             if tier <= m.rules.squad[s].tier || m.rules.phase == PH_END { continue }
+             m.rules.squad[s].tier = tier
+             for i in 0..m.f.len() {
+@@ -571,7 +579,7 @@ pub fn Match.goal_text(m: Match) -> str {
+     if m.mode == MODE_PRISM {
+         if m.rules.phase == PH_COUNT { return "Ready" }
+         let mine = (m.f[m.you.to_u64()].team % 2).to_u64()
+-        return if m.rules.point[mine] && m.rules.point[1 - mine] { "Next knock-out wins" } else if m.rules.point[mine] { "One more knock-out" } else if m.rules.point[1 - mine] { "They need one more. Stay on the stage." } else { "First squad to 25 knock-outs" }
++        return if m.rules.point[mine] && m.rules.point[1 - mine] { "Next knock-out wins" } else if m.rules.point[mine] { "One more knock-out" } else if m.rules.point[1 - mine] { "They need one more. Stay on the stage." } else { "First squad to 20 knock-outs" }
+     }
+     m.br_text()
+ }
+diff --git a/src/sim.blood b/src/sim.blood
+index e4707a2..30b4cb7 100644
+--- a/src/sim.blood
++++ b/src/sim.blood
+@@ -20,12 +20,14 @@ pub const MAG_MAX: f32 = 100.0
+ /// Impact speed the wall Bastion raises needs to end someone; stone asks for more, see `shatter_speed`.
+ pub const SHATTER_V: f32 = 28.0
+ /// How much harder a shaken body flies than its percent alone would say: nothing under 85%, half again at 160%, and ever on.
+-pub fn overdrive(pct: f32) -> f32 { 1.0 + 0.52 * smooth(85.0, 160.0, pct) + 0.55 * smooth(160.0, 230.0, pct) }
++pub fn overdrive(pct: f32) -> f32 { 1.0 + 0.60 * smooth(100.0, 165.0, pct) + 0.55 * smooth(165.0, 230.0, pct) }
++/// What every blow on a hero is multiplied by: how fast a fight ripens.
++pub const BITE: f32 = 1.6
+ /// Blows in a row after which the victim is shaken loose and cannot be struck for a moment.
+ pub const STRING_MAX: u32 = 8
+ pub const SLIDE_TOP: f32 = 19.0
+-const SIM_COYOTE: u32 = 6
+-const SIM_BUFFER: u32 = 7
++const SIM_COYOTE: u32 = 8
++const SIM_BUFFER: u32 = 9
+ /// Half sizes of Bastion's wall, and its height.
+ pub const WALL_W: f32 = 3.5
+ pub const WALL_D: f32 = 0.55
+@@ -319,6 +321,7 @@ fn Match.sim_frozen(mut m: Match, i: u64) {
+         let p = m.pad[i]
+         let u = p.go.up((if p.held & B_JUMP != 0 { 0.7f32 } else { 0.0f32 }) - (if p.held & B_CROUCH != 0 { 0.7f32 } else { 0.0f32 }))
+         f.v = bend(f.launch, u)
++        if f.mag > 20.0 { f.wind = false }
+         f.launch = V3 {}
+         f.grounded = false
+         f.coyote = 0
+@@ -373,6 +376,7 @@ pub fn Fighter.refresh(mut f: Fighter) {
+     f.dodges = f.mods.dodges
+     f.hops = 0
+     f.glide = 1.0
++    f.wind = true
+ }
+ 
+ // ── bodies in motion ────────────────────────────────────────────────────────────────────────────
+@@ -453,6 +457,7 @@ fn Match.sim_body(mut m: Match, i: u64) {
+ 
+     if f.grounded {
+         f.coyote = SIM_COYOTE
++        f.home = f.p
+         let s = f.v.flat().length()
+         if f.state == S_GROUND && s > 1.5 {
+             f.foot += s * TICK
+@@ -655,6 +660,10 @@ fn Match.sim_leap(mut m: Match, i: u64, mut f: Fighter, go: V3) {
+         m.tell(Ev { kind: E_WALLJUMP, p: f.p.up(0.6), d: n, who, mag: out.length() })
+         return
+     }
++    if f.wind && f.state != S_GRAPPLE && f.p.y < f.home.y - 0.8 && !m.below(f.p, 1.0, 16.0).hit {
++        m.sim_second_wind(i, mut f, go)
++        return
++    }
+     if f.jumps > 0 && f.state != S_GRAPPLE {
+         f.jumps -= 1
+         // The second jump also swings your speed toward where you push.
+@@ -669,6 +678,23 @@ fn Match.sim_leap(mut m: Match, i: u64, mut f: Fighter, go: V3) {
+         m.tell(Ev { kind: E_AIRJUMP, p: f.p, d: f.v, who })
+     }
+ }
++/// Over nothing and below where its feet last stood: once a fall, a jump carries a body back up to there. A misstep costs a
++/// fright, not a life; whoever was thrown out by a real blow has lost it (see `sim_frozen`).
++fn Match.sim_second_wind(mut m: Match, i: u64, mut f: Fighter, go: V3) {
++    let g = GRAVITY * f.mods.lowgrav
++    let y = clampf((2.1 * g * (fmin(f.home.y - f.p.y, 11.0) + 2.2)).sqrt(), JUMP_V * 1.05, 26.0)
++    let to = f.home.sub(f.p).flat()
++    // Home, unless the stick clearly says somewhere else.
++    let d = if go.len2() > 0.04 && go.norm().dot(to.norm()) < 0.2 && to.len2() > 1.0 { go.norm() } else if go.len2() > 0.04 { to.norm().add(go.norm()).norm() } else { to.norm() }
++    let s = clampf((to.length() + 1.2) * g / (y * 1.5), 4.0, 13.0)
++    f.v = d.scale(s).up(y)
++    f.wind = false
++    f.flying = false
++    kit_cancel(mut f)
++    sim_off(mut f)
++    f.cut = true
++    m.tell(Ev { kind: E_AIRJUMP, p: f.p, d: f.v, who: i.to_u32(), mag: 1.0 })
++}
+ fn sim_off(mut f: Fighter) {
+     f.grounded = false
+     f.coyote = 0
+@@ -789,9 +815,9 @@ fn Match.sim_reach(mut m: Match, i: u64, mut f: Fighter, go: V3) -> bool {
+     let tall = TALL[k]
+     let d = go.norm()
+     if f.grounded && d.dot(f.wall) > -0.35 { return false }
+-    let top = tall * (if f.grounded { 0.78 } else { 1.38 })
+-    let low = if f.grounded { 0.56 } else { tall * 0.22 }
+-    for s in 0..3 {
++    let top = tall * (if f.grounded { 0.78 } else { 1.55 })
++    let low = if f.grounded { 0.56 } else { tall * 0.12 }
++    for s in 0..4 {
+         let x = f.p.mad(d, r + 0.18 + s.to_f32() * 0.34)
+         let q = m.sight(x.up(top), v3(0.0, -1.0, 0.0), top - low)
+         if !q.hit || q.n.y < 0.72 || q.t < 0.02 { continue }
+@@ -1021,9 +1047,20 @@ pub fn Match.fall(mut m: Match, vic: u32, x: u32) {
+         let w = who.to_u64()
+         m.f[w].kos += 1
+         m.f[w].streak += 1
++        if f.hero() && m.f[w].hero() {
++            // A knock-out is a breath: some of the strain goes, the way home is ready again and the rest comes sooner.
++            m.f[w].pct = fmax(m.f[w].pct - 15.0, 0.0)
++            m.f[w].cd[2] = 0.0
++            for k in 0..2 { m.f[w].cd[k] *= 0.5 }
++        }
++    }
++    let helped = NOBODY
++    if f.aid_t < 10.0 && f.aid.to_u64() < m.f.len() && f.aid != who && f.aid != vic && m.f[f.aid.to_u64()].team != f.team {
++        m.f[f.aid.to_u64()].assists += 1
++        helped = f.aid
+     }
+-    if f.aid_t < 10.0 && f.aid.to_u64() < m.f.len() && f.aid != who && f.aid != vic && m.f[f.aid.to_u64()].team != f.team { m.f[f.aid.to_u64()].assists += 1 }
+     f.falls += 1
++    let run = f.streak
+     f.streak = 0
+     f.pose(S_DEAD)
+     f.act = A_NONE
+@@ -1034,6 +1071,9 @@ pub fn Match.fall(mut m: Match, vic: u32, x: u32) {
+     f.carry = false
+     m.f[vic.to_u64()] = f
+     m.tell(Ev { kind: E_KO, p: f.mid(), d: f.v, who, other: vic, mag: f.v.length(), x: x.to_f32(), what: f.by_kind })
++    if !f.hero() { return }
++    if helped != NOBODY { m.tell(Ev { kind: E_ASSIST, p: f.mid(), who: helped, other: vic }) }
++    if who != NOBODY && run >= 3 { m.tell(Ev { kind: E_SHUT, p: f.mid(), who, other: vic, mag: run.to_f32() }) }
+ }
+ 
+ /// Puts a fighter into the world whole: fresh percent, full air options, a moment of safety. Keeps its level, relics and record.
+@@ -1041,7 +1081,7 @@ pub fn Match.revive(mut m: Match, i: u32, p: V3, yaw: f32) {
+     let f = m.f[i.to_u64()]
+     let g = Fighter {
+         kind: f.kind, team: f.team, slot: f.slot, bot: f.bot, tier: f.tier, p, yaw, aim: heading(yaw, 0.0), at: p.mad(heading(yaw, 0.0), 20.0),
+-        level: f.level, xp: f.xp, shards: f.shards, relic: f.relic, kos: f.kos, falls: f.falls, assists: f.assists, dealt: f.dealt, best: f.best,
++        home: p, level: f.level, xp: f.xp, shards: f.shards, relic: f.relic, kos: f.kos, falls: f.falls, assists: f.assists, dealt: f.dealt, best: f.best,
+         hp: f.hp_max, hp_max: f.hp_max, cd: f.cd, safe: if f.hero() { 120 } else { 0 },
+     }
+     m.f[i.to_u64()] = g
+@@ -1086,7 +1126,7 @@ pub fn launch_of(base: f32, scale: f32, pct: f32, mass: f32, g: f32) -> f32 {
+     let p = clampf(pct, 0.0, 999.0)
+     clampf((base + scale * (1.0 + 0.014 * p + 0.00008 * p * p)) / fmax(mass, 0.5) * g, 0.0, MAG_MAX)
+ }
+-pub fn stop_of(mag: f32) -> u32 { clampf(2.0 + mag * 0.18, 2.0, 14.0).to_u32() }
++pub fn stop_of(mag: f32) -> u32 { clampf(2.0 + mag * 0.23, 2.0, 15.0).to_u32() }
+ /// Ticks unable to act; each blow of a long string holds for less, so none lasts for ever.
+ pub fn stun_of(mag: f32, combo: u32) -> u32 {
+     let s = clampf(mag * 1.45, 6.0, 72.0)
+@@ -1111,7 +1151,7 @@ pub fn Match.strike(mut m: Match, att: u32, vic: u32, h: Hit) -> f32 {
+     let worn = if by && h.what != A_NONE { m.f[a].stale[key] } else { 0.0 }
+     // A string that goes on adds less with every blow.
+     let long: f32 = if f.combo_t < 1.2 && f.combo > 2 { fmax(1.0 - 0.15 * (f.combo - 2).to_f32(), 0.3) } else { 1.0 }
+-    let dmg = h.dmg * am.dmg * (if f.hero() { long * (1.0 - 0.6 * worn) } else { 1.0 })
++    let dmg = h.dmg * am.dmg * (if f.hero() { BITE * long * (1.0 - 0.6 * worn) } else { 1.0 })
+     if by {
+         m.f[a].dealt += dmg
+         if f.hero() && h.what != A_NONE { m.f[a].wear(key, if h.quiet { 0.012 } else if key == A_BASIC.to_u64() { 0.2 } else { 0.3 }) }
+@@ -1180,7 +1220,9 @@ pub fn Match.strike(mut m: Match, att: u32, vic: u32, h: Hit) -> f32 {
+     if f.flying && f.stun > 0 && f.cling == 0 && going.length() > fmax(mag, 20.0) && !spike { push = going.scale(0.9).add(push.scale(0.4)) }
+     f.combo = if f.combo_t < 1.2 { f.combo + 1 } else { 1 }
+     f.combo_t = 0.0
+-    let stop = stop_of(mag) + h.freeze + (if h.fire { 4 } else { 0 })
++    // Would this be the end of them? Then everything holds its breath.
++    let end = if mag > 30.0 && !f.flying { m.sim_brink(f, push, mag) } else { NOBODY }
++    let stop = stop_of(mag) + h.freeze + (if h.fire { 4 } else { 0 }) + (if end != NOBODY { 7 } else { 0 })
+     f.stop = stop
+     f.cling = 0
+     // The greatest blows carry well beyond the longest hitstun.
+@@ -1215,8 +1257,10 @@ pub fn Match.strike(mut m: Match, att: u32, vic: u32, h: Hit) -> f32 {
+         m.tell(Ev { kind: E_SPIKE, p: f.mid(), d: way, who: att, other: vic, mag, x: f.pct })
+         if am.spike_slow && m.offstage(vic) { m.sim_slow(0.22, 0.30) }
+     }
+-    // A blow that looks like the end of someone holds its breath.
+-    if mag > 44.0 && (att == m.you || vic == m.you) { m.sim_slow(0.35, 0.22) }
++    if end != NOBODY {
++        m.tell(Ev { kind: E_BRINK, p: f.mid(), d: push.norm(), who: att, other: vic, mag, x: end.to_f32() })
++        if att == m.you || vic == m.you { m.sim_slow(0.22, 0.34) }
++    } else if mag > 44.0 && (att == m.you || vic == m.you) { m.sim_slow(0.35, 0.22) }
+     if f.mods.thorns > 0.0 && by && !h.far && m.f[a].hero() {
+         let back = Hit { dmg: dmg * 0.4, base: mag * f.mods.thorns, dir: way.scale(-1.0).flat().up(0.35), what: A_NONE, far: true }
+         // Thorns never answer thorns.
+@@ -1227,6 +1271,25 @@ pub fn Match.strike(mut m: Match, att: u32, vic: u32, h: Hit) -> f32 {
+     }
+     mag
+ }
++/// How a body struck like this would end if it only held on: 0 ring, 2 shatter, 3 sky; NOBODY if it would live.
++fn Match.sim_brink(m: Match, f: Fighter, push: V3, mag: f32) -> u32 {
++    let v = push
++    let p = f.mid()
++    let drop = GRAVITY * 0.62 * f.mods.lowgrav
++    let n = (stun_of(mag, 1) + 10) / 5
++    for _ in 0..n {
++        let q = p
++        v = v.scale(expf(-flight_drag(v.length()) * 5.0 * TICK))
++        v.y -= drop * 5.0 * TICK
++        p = p.mad(v, 5.0 * TICK)
++        let l = v.length() * 5.0 * TICK
++        let t = m.a.ray(q, v.norm(), l)
++        if t.hit { return if f.pct >= f.shatter_at && -v.dot(t.n) > shatter_speed(f.pct, f.shatter_at) { 2 } else { NOBODY } }
++        if p.sub(m.a.mid).flat().length() > m.a.blast_r { return 0 }
++        if p.y > m.sky_over(f) { return 3 }
++    }
++    NOBODY
++}
+ /// The same move again and again wears thin, and any other freshens it.
+ fn Fighter.wear(mut f: Fighter, key: u64, by: f32) {
+     for k in 0u64..16 { f.stale[k] = if k == key { fmin(f.stale[k] + by, 1.0) } else { f.stale[k] * (1.0 - by * 0.5) } }
+diff --git a/src/sound.blood b/src/sound.blood
+index 44485ae..9bb85b8 100644
+--- a/src/sound.blood
++++ b/src/sound.blood
+@@ -136,7 +136,7 @@ pub fn Sound.hear(mut s: Sound, m: Match, cam: Cam) {
+             }
+             // A knockout is news wherever it happens.
+             s.put(Cue { id: Q_KO, g: if mine { 1.0 } else if m.mode == MODE_BREACH { 0.24 + 0.5 * near } else { 0.5 + 0.25 * near }, pan: sd_pan(cam, e.p) * 0.7, far: if mine { -1.0 } else { fmin(far * 0.35, 40.0) }, p: e.x.to_u32() })
+-        } else if e.kind == E_JUMP { s.at(m, cam, Cue { id: Q_JUMP, g: 0.42 * small, p: me_surf(m, e.who) + 16 * kind }, e.p, e.who, 9.0) } else if e.kind == E_AIRJUMP { s.at(m, cam, Cue { id: Q_AIRJUMP, g: 0.5 * small, p: 16 * kind }, e.p, e.who, 11.0) } else if e.kind == E_LAND { s.at(m, cam, Cue { id: Q_LAND, g: 0.62 * small, mag: absf(e.mag), p: e.x.to_u32() % 16 + 16 * kind }, e.p, e.who, if kind >= H_GOLEM { 30.0 } else { 11.0 }) } else if e.kind == E_SLIDE { s.at(m, cam, Cue { id: Q_SLIDE, g: 0.5 * small }, e.p, e.who, 9.0) } else if e.kind == E_DODGE { s.at(m, cam, Cue { id: Q_DODGE, g: 0.6 * small }, e.p, e.who, 11.0) } else if e.kind == E_MANTLE { s.at(m, cam, Cue { id: Q_MANTLE, g: 0.5 * small }, e.p, e.who, 8.0) } else if e.kind == E_WALLJUMP { s.at(m, cam, Cue { id: Q_WALLJUMP, g: 0.6 * small }, e.p, e.who, 12.0) } else if e.kind == E_TECH { s.at(m, cam, Cue { id: Q_TECH, g: 0.75 * small }, e.p, e.who, 18.0) } else if e.kind == E_CAST || e.kind == E_FIRE {
++        } else if e.kind == E_JUMP { s.at(m, cam, Cue { id: Q_JUMP, g: 0.42 * small, p: me_surf(m, e.who) + 16 * kind }, e.p, e.who, 9.0) } else if e.kind == E_AIRJUMP && e.mag < 0.5 { s.at(m, cam, Cue { id: Q_AIRJUMP, g: 0.5 * small, p: 16 * kind }, e.p, e.who, 11.0) } else if e.kind == E_LAND { s.at(m, cam, Cue { id: Q_LAND, g: 0.62 * small, mag: absf(e.mag), p: e.x.to_u32() % 16 + 16 * kind }, e.p, e.who, if kind >= H_GOLEM { 30.0 } else { 11.0 }) } else if e.kind == E_SLIDE { s.at(m, cam, Cue { id: Q_SLIDE, g: 0.5 * small }, e.p, e.who, 9.0) } else if e.kind == E_DODGE { s.at(m, cam, Cue { id: Q_DODGE, g: 0.6 * small }, e.p, e.who, 11.0) } else if e.kind == E_MANTLE { s.at(m, cam, Cue { id: Q_MANTLE, g: 0.5 * small }, e.p, e.who, 8.0) } else if e.kind == E_WALLJUMP { s.at(m, cam, Cue { id: Q_WALLJUMP, g: 0.6 * small }, e.p, e.who, 12.0) } else if e.kind == E_TECH { s.at(m, cam, Cue { id: Q_TECH, g: 0.75 * small }, e.p, e.who, 18.0) } else if e.kind == E_CAST || e.kind == E_FIRE {
+             // Ultimates carry across the whole arena.
+             let big = e.what == A_R || e.what == A_ROAR
+             let reach: f32 = if big { 48.0 } else if kind == H_TITAN { 60.0 } else if kind == H_GOLEM { 26.0 } else { 15.0 }
+@@ -155,7 +155,10 @@ pub fn Sound.hear(mut s: Sound, m: Match, cam: Cam) {
+         } else if e.kind == E_ZONE && e.what == Z_TELL && e.p.sub(me.p).length() < e.mag + 5.0 && (e.who.to_u64() >= m.f.len() || m.f[e.who.to_u64()].team != me.team) {
+             // You are standing where it will land, or nearly.
+             s.put(Cue { id: Q_WARN, g: if e.p.sub(me.p).length() < e.mag + 1.0 { 0.85 } else { 0.5 }, pan: sd_pan(cam, e.p) * 0.6, far: -1.0, p: 0, mag: e.x })
+-        } else if e.kind == E_ZONE { s.at(m, cam, Cue { id: Q_ZONE, g: 0.55, p: e.what }, e.p, NOBODY, 20.0) } else if e.kind == E_ZONE_END { s.at(m, cam, Cue { id: Q_ZONE_END, g: if e.what == Z_TEMPEST { 1.0 } else { 0.6 }, p: e.what }, e.p, NOBODY, if e.what == Z_TEMPEST { 48.0 } else { 20.0 }) } else if e.kind == E_HOOK { s.at(m, cam, Cue { id: Q_HOOK, g: 0.7 * small, mag: e.x }, e.p, e.who, 18.0) } else if e.kind == E_DEFLECT { s.at(m, cam, Cue { id: Q_DEFLECT, g: 0.75 }, e.p, NOBODY, 22.0) } else if e.kind == E_RELIC || e.kind == E_LEVEL || e.kind == E_SHARD || e.kind == E_HEAL { if e.who == you { s.put(Cue { id: if e.kind == E_RELIC { Q_RELIC } else if e.kind == E_LEVEL { Q_LEVEL } else if e.kind == E_SHARD { Q_SHARD } else { Q_HEAL }, g: 0.62, far: -1.0 }) } } else if e.kind == E_SPIKE { s.at(m, cam, Cue { id: Q_SPIKE, g: 0.95 }, e.p, if mine { you } else { NOBODY }, 40.0) } else if e.kind == E_RESCUE { s.at(m, cam, Cue { id: Q_RESCUE, g: 0.8 }, e.p, if mine { you } else { NOBODY }, 30.0) } else if e.kind == E_MATCH { s.news(e, m) }
++        } else if e.kind == E_ZONE { s.at(m, cam, Cue { id: Q_ZONE, g: 0.55, p: e.what }, e.p, NOBODY, 20.0) } else if e.kind == E_ZONE_END { s.at(m, cam, Cue { id: Q_ZONE_END, g: if e.what == Z_TEMPEST { 1.0 } else { 0.6 }, p: e.what }, e.p, NOBODY, if e.what == Z_TEMPEST { 48.0 } else { 20.0 }) } else if e.kind == E_HOOK { s.at(m, cam, Cue { id: Q_HOOK, g: 0.7 * small, mag: e.x }, e.p, e.who, 18.0) } else if e.kind == E_DEFLECT { s.at(m, cam, Cue { id: Q_DEFLECT, g: 0.75 }, e.p, NOBODY, 22.0) } else if e.kind == E_RELIC || e.kind == E_LEVEL || e.kind == E_SHARD || e.kind == E_HEAL { if e.who == you { s.put(Cue { id: if e.kind == E_RELIC { Q_RELIC } else if e.kind == E_LEVEL { Q_LEVEL } else if e.kind == E_SHARD { Q_SHARD } else { Q_HEAL }, g: 0.62, far: -1.0 }) } } else if e.kind == E_SPIKE { s.at(m, cam, Cue { id: Q_SPIKE, g: 0.95 }, e.p, if mine { you } else { NOBODY }, 40.0) } else if e.kind == E_BRINK {
++            s.rush += 0.25 * near
++            s.at(m, cam, Cue { id: Q_BRINK, g: 1.0 }, e.p, if mine { you } else { NOBODY }, 30.0)
++        } else if e.kind == E_ASSIST && e.who == you { s.put(Cue { id: Q_HEAL, g: 0.55, far: -1.0 }) } else if e.kind == E_AIRJUMP && e.mag > 0.5 { s.at(m, cam, Cue { id: Q_GEYSER, g: 0.6 * small }, e.p, e.who, 20.0) } else if e.kind == E_RESCUE { s.at(m, cam, Cue { id: Q_RESCUE, g: 0.8 }, e.p, if mine { you } else { NOBODY }, 30.0) } else if e.kind == E_MATCH { s.news(e, m) }
+     }
+ }
+ fn me_surf(m: Match, who: u32) -> u32 { if who.to_u64() < m.f.len() { m.f[who.to_u64()].surf % 16 } else { 0 } }
+diff --git a/src/synth_cue.blood b/src/synth_cue.blood
+index 26201a5..0fc812f 100644
+--- a/src/synth_cue.blood
++++ b/src/synth_cue.blood
+@@ -49,6 +49,8 @@ pub const Q_ROAR: u32 = 59
+ pub const Q_WARN: u32 = 60
+ /// An anchor passes another eighth: `mag` 1..7, `p` 1 if it is not yours.
+ pub const Q_CLAIM: u32 = 61
++/// A blow that will very likely end someone.
++pub const Q_BRINK: u32 = 62
+ 
+ pub fn Synth.cue(mut s: Synth, c: Cue) {
+     let q = c
+@@ -774,6 +776,15 @@ fn Synth.c_mine(mut s: Synth, c: Cue) {
+         s.tone(q, Tone { g: 0.24 + 0.1 * hot, f0: 220.0, f1: 440.0 + 220.0 * hot, ft: 0.1, dec: 0.5, att: 0.01, ratio: 1.414, idx: 2.0 + 2.0 * hot, idt: 0.3, trem: 24.0, tdep: 0.6, send: 0.3 })
+         s.bar(q, Bar { g: 0.2 + 0.1 * hot, f: 1396.9, of: T_CRYSTAL, dec: 0.7, damp: 0.3, send: 0.4 })
+         s.rain(q, Rain { g: 0.15 * hot, of: R_SPARK, n0: 60.0, n1: 10.0, len: 0.5, lo: 900.0, hi: 4000.0, dec: 0.2 })
++    } else if c.id == Q_BRINK {
++        // One hard crack of stone and steel, a held breath, and the floor gives way under it.
++        s.punch = fmax(s.punch, sat(q.g))
++        s.deep = fmax(s.deep, 0.7 * q.g)
++        s.air(q, Air { g: 1.0, f0: 7000.0, f1: 1500.0, ft: 0.012, q: 0.7, dec: 0.09, att: 0.0004, send: 0.3 })
++        s.bar(q, Bar { g: 0.5, f: 233.0, of: T_PLATE, dec: 1.1, damp: 0.3, send: 0.6 })
++        s.tone(q, Tone { g: 0.7, f0: 940.0, f1: 180.0, ft: 0.05, dec: 0.28, ratio: 1.41, idx: 4.0, idt: 0.1, drive: 1.8, send: 0.3 })
++        s.tone(q, Tone { g: 1.1, f0: 150.0, f1: 33.0, ft: 0.10, dec: 0.9, drive: 1.6 })
++        s.air(q, Air { g: 0.6, wait: 0.16, f0: 300.0, f1: 5200.0, ft: 0.5, q: 2.0, dec: 0.8, att: 0.3, send: 0.4 })
+     } else if c.id == Q_READY {
+         let f: [f32; 4] = [880.0, 987.77, 1174.66, 1480.0]
+         let n = (c.p & 3).to_u64()
+diff --git a/web/host.js b/web/host.js
+index eb6b7f3..b6b671f 100644
+--- a/web/host.js
++++ b/web/host.js
+@@ -278,7 +278,9 @@
+     n = e.vm_pull(h, cmd, cap >> 2) >>> 0;
+     run(new Uint32Array(e.memory.buffer, cmd, n), new Float32Array(e.memory.buffer, cmd, n), n);
+     if (e.vm_save(h, inPtr, 16)) { try { localStorage.setItem(save, JSON.stringify([...new Uint32Array(e.memory.buffer, inPtr, 16)])); } catch {} }
+-    want = e.vm_want(h) >>> 0; if (want & 2) wide(); if (!(want & 1) && locked()) document.exitPointerLock();
++    want = e.vm_want(h) >>> 0; const buzz = (want >> 8 & 255) / 255;
++    if (buzz > 0.05) try { if (pad && pad.vibrationActuator) pad.vibrationActuator.playEffect('dual-rumble', { duration: 60 + 180 * buzz, strongMagnitude: buzz * buzz, weakMagnitude: buzz }).catch(() => {}); else if (touch && navigator.vibrate) navigator.vibrate(10 + 50 * buzz); } catch {}
++    if (want & 2) wide(); if (!(want & 1) && locked()) document.exitPointerLock();
+     e.vm_sound(h, sndPtr, N_SND); if (audio && audio.post) audio.post(new Float32Array(e.memory.buffer, sndPtr, N_SND).slice());
+   }
+   window.vm = { e, h, frame, keys, pressed, touches, gl, canvas, audio: () => audio };
