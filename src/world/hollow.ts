@@ -30,8 +30,8 @@ const seen = (x: number, z: number) => {
 /** How the ravine's stone is broken (see `hewn.webp`). */
 const HEWN = { map: 'hewn', scale: 0.36 } as const
 const night = () => {
-  const k: [keyof typeof pal, number, number, number][] = [['root', 0.008, 0.019, 0.009], ['leaf', 0.036, 0.084, 0.028], ['tip', 0.135, 0.232, 0.092], ['dry', 0.150, 0.172, 0.090], ['lush', 0.026, 0.086, 0.034], ['moss', 0.034, 0.060, 0.018], ['mossHi', 0.092, 0.140, 0.042], ['rockLo', 0.018, 0.020, 0.024], ['rockHi', 0.300, 0.316, 0.340], ['rockTint', 0.125, 0.135, 0.145], ['dirtLo', 0.030, 0.028, 0.026], ['dirtHi', 0.100, 0.096, 0.084], ['fir', 0.62, 0.80, 0.62], ['frond', 0.38, 0.64, 0.46], ['carved', 0.50, 0.54, 0.55]], was = k.map(([n]) => pal[n].value.clone()), glow = pal.glow.value, sheen = pal.sheen.value
-  for (const [n, r, g, b] of k) pal[n].value.setRGB(r, g, b); pal.glow.value = 1; pal.sheen.value = 0.14; return () => { k.forEach(([n], i) => pal[n].value.copy(was[i])); pal.glow.value = glow; pal.sheen.value = sheen }
+  const k: [keyof typeof pal, number, number, number][] = [['root', 0.008, 0.019, 0.009], ['leaf', 0.036, 0.084, 0.028], ['tip', 0.135, 0.232, 0.092], ['dry', 0.150, 0.172, 0.090], ['lush', 0.026, 0.086, 0.034], ['moss', 0.034, 0.060, 0.018], ['mossHi', 0.092, 0.140, 0.042], ['rockLo', 0.018, 0.020, 0.024], ['rockHi', 0.300, 0.316, 0.340], ['rockTint', 0.125, 0.135, 0.145], ['dirtLo', 0.030, 0.028, 0.026], ['dirtHi', 0.100, 0.096, 0.084], ['fir', 0.62, 0.80, 0.62], ['frond', 0.38, 0.64, 0.46], ['carved', 0.50, 0.54, 0.55]], was = k.map(([n]) => pal[n].value.clone()), glow = pal.glow.value, sheen = pal.sheen.value, fill = pal.firFill.value
+  for (const [n, r, g, b] of k) pal[n].value.setRGB(r, g, b); pal.glow.value = 1; pal.sheen.value = 0.14; pal.firFill.value = 0.5; return () => { k.forEach(([n], i) => pal[n].value.copy(was[i])); pal.glow.value = glow; pal.sheen.value = sheen; pal.firFill.value = fill }
 }
 
 export async function hollowView(e: Engine, scene: THREE.Scene, quality: Quality): Promise<MapView> {
