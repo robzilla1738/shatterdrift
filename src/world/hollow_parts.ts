@@ -70,7 +70,7 @@ export function crystalMaterial() {
   const green = mix(vec3(0.004, 0.045, 0.012), vec3(0.03, 0.34, 0.075), heart.mul(0.65).add(c.z.mul(0.45))).toVar(), ao = c.x.mul(0.8).add(0.2)
   const white = mix(vec3(0.30, 0.42, 0.47), vec3(0.80, 0.89, 0.94), smoothstep(0.2, 0.85, st.w.mul(0.55).add(fi.w.mul(0.45)))).mul(mix(vec3(0.62, 0.95, 0.72), vec3(1), smoothstep(0.35, 0.9, c.y))).mul(ao.mul(0.6).add(0.4))
   m.colorNode = mix(green.add(vec3(0.1, 0.45, 0.2).mul(veil).mul(0.35)), white, crust); m.clearcoatNode = crust.oneMinus(); m.roughnessNode = mix(float(0.16), float(0.62), crust); m.aoNode = ao
-  const rim = face.oneMinus().pow(3); m.emissiveNode = mix(green.mul(heart.mul(1.1).add(0.35)).add(vec3(0.015, 0.16, 0.05).mul(rim)).add(vec3(0.05, 0.32, 0.12).mul(veil).mul(0.3)), vec3(0.02, 0.16, 0.07).mul(edge.mul(0.8)), crust).mul(pal.glow).mul(ao)
+  const rim = face.oneMinus().pow(3); m.emissiveNode = mix(green.mul(heart.mul(0.8).add(0.16)).add(vec3(0.015, 0.16, 0.05).mul(rim)).add(vec3(0.05, 0.32, 0.12).mul(veil).mul(0.3)), vec3(0.02, 0.16, 0.07).mul(edge.mul(0.8)), crust).mul(pal.glow).mul(ao)
   m.normalNode = worldNormal(normalize(mix(n.add(st.xyz.sub(n).mul(0.16)), st.xyz.add(fi.xyz.sub(n).mul(0.5)), crust))); m.shadowSide = THREE.DoubleSide; return m
 }
 // ---------- roots ----------
