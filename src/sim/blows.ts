@@ -10,7 +10,7 @@ export const GRAVITY = 24, MAG_MAX = 100
 /** Wall speed that always ends someone ready to be ended; stone asks for more of those less hurt. */
 export const SHATTER_V = 28
 /** Harm of every blow on a hero is multiplied by this: how fast a fight ripens. */
-export const BITE = 1.36
+export const BITE = 1.45
 /** Blows in a row after which a body is thrown clear and out of reach. */
 export const STRING_MAX = 9
 /** A launch this strong ends a broken body, wherever it comes down. Anything less has to send it somewhere. */
@@ -52,7 +52,7 @@ export function strike(m: Sim, att: Body | null, o: Body, h: Hit): number {
   if (o.act === 'alt' && o.kind === 'kael' && o.actT >= 1 && o.actT <= 25) { riposte(m, att, o, h); return 0 }
   const key = (WEAR[h.what] ?? 0) + (h.what === 'basic' && h.scale > 2 ? 12 : 0), worn = att && h.what ? att.stale[key] : 0
   const long = o.comboT < 1.2 && o.combo > 2 ? Math.max(1 - 0.12 * (o.combo - 2), 0.35) : 1, am = att ? att.mods : null
-  let dmg = h.dmg * (am ? am.dmg : 1) * (me ? BITE * long * (1 - 0.5 * worn) * (o.x.hot > 0 ? 1.1 : 1) : 1)
+  let dmg = h.dmg * (am ? am.dmg : 1) * (me ? BITE * long * (1 - 0.5 * worn) * (o.x.hot > 0 ? 1.1 : 1) * (att?.bot && att.tier === 0 && !o.bot ? 0.75 : 1) : 1) // On the gentlest level the minds pull their punches against a person.
   if (att) {
     att.dealt += dmg
     if (me && h.what) wear(att, key, h.quiet ? 0.012 : key === 1 ? 0.15 : 0.28)

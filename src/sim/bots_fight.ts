@@ -150,6 +150,8 @@ function rescue(m: Sim, f: Body, w: Mind): boolean {
 export function hands(m: Sim, f: Body, w: Mind) {
   const s = SKILL[f.tier]
   if (f.act === 'r' && f.kind === 'kael' && w.foe >= 0) { const o = m.f[w.foe]; past(m, o.idx, s.react >> 1, P, V); mad(w.look, P, V, 0.2); w.look.y += 0.4; sub(w.free, w.look, f.p); level(w.free, w.free); w.freeT = 2; return }
+  // Riding the ice at somebody: legs first, then the fist, or off the end of it with all the speed.
+  if (f.act === 'shift' && f.kind === 'wren' && w.foe >= 0 && w.see && w.far < 14 && !w.easy && w.homeT <= 0) { const o = m.f[w.foe]; past(m, o.idx, s.react >> 1, P, V); mad(D, P, V, 0.15); sub(D, D, f.p); if (flen(D) < 13) { level(w.free, D); w.freeT = 3; if (f.landed > 0) { w.hold[4] = 0; tap(w, B.ATTACK, 3) } else if (flen(D) > 2) w.hold[4] = 3 } }
   const who = w.mate >= 0 && w.cast === B.Q ? w.mate : w.foe
   if (w.cast && w.speed === 0) put(w.look, w.mark)
   else if (who >= 0 && living(m.f[who]) && (w.see || who === w.mate)) {

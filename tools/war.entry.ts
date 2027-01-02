@@ -1,7 +1,8 @@
 // What tools/war.mjs runs in each of its jobs: one match, and an account of it.
 import { HEROES, type Hero, type MapData } from '../src/core/types'
 import { createMatch, flatMap, tickMatch, warMap, type Sim } from '../src/sim'
-const maps: Record<string, () => MapData> = { flat: flatMap, war: warMap }, made: Record<string, MapData> = {}
+import { crestData } from '../src/world/crest_plan'
+const maps: Record<string, () => MapData> = { flat: flatMap, war: warMap, crest: crestData }, made: Record<string, MapData> = {}
 const mul = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 export function play(o: { seed: number; tier: 0 | 1 | 2; size: 1 | 2 | 3; map: string; len: number; low: number }) {
   const r = mul(o.seed * 7919), side = () => { const a = HEROES.slice(), q: Hero[] = []; for (let k = 0; k < o.size; k++) q.push(a.splice(Math.floor(r() * a.length), 1)[0]); return q }, a = side(), b = side(), t0 = performance.now()

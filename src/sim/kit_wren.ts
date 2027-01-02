@@ -84,7 +84,7 @@ function slide(m: Sim, f: Body, p: Pad) {
   f.drive = true
   if (t % 6 === 2) { const on = m.g.below(T, f.p.x, f.p.y, f.p.z, 0.6, 2); lay(m, f, 'ice', on ? T.p : f.p, 1.7, E, 2.6, on ? 1 : 0) }
   set(A, f.p.x, f.p.y + 0.8, f.p.z); const q = boulderNear(m, f, set(C, f.p.x, f.p.y + 1, f.p.z), 2.2, 0.1); if (q) { drive(m, q, f, 'ice'); f.stop = 4 }
-  cleave(m, f, A, E, 1.5, -0.2, { dmg: 7, base: 9.5, scale: 1, stun: 0.25, dir: lifted(C, E, 58), what: 'shift', el: 'ice', chill: 2, far: true })
+  cleave(m, f, A, E, 1.9, -0.2, { dmg: 7, base: 9.5, scale: 1, stun: 0.25, dir: lifted(C, E, 58), what: 'shift', el: 'ice', chill: 2, far: true })
   if (f.landed > 0 && f.done === 0 && p.held & B.ATTACK && t > 8) f.actT = Math.max(t, 8)
 }
 const spot = (m: Sim, f: Body) => {
