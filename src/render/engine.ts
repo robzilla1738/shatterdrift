@@ -23,6 +23,7 @@ const rt = (name: string, o: THREE.RenderTargetOptions = {}) => { const t = new 
 const pass = (name: string, node: N) => { const m = new THREE.NodeMaterial(); m.name = name; m.fragmentNode = node; m.depthTest = m.depthWrite = false; m.fog = false; m.lights = false; return m }
 
 export class Engine {
+  /** The camera of the last frame. */ camera: THREE.Camera | null = null
   readonly backend: 'webgpu' | 'webgl2'; quality: Quality; level: Level
   /** Real size of the 3D picture against the canvas; moves by itself while `auto`. */ scale = 1; auto = true; /** The player's own wish for more or fewer pixels; call `resize` after changing it. */ sharp = 1
   readonly lens: Lens = { impact: 0, lines: 0, hurt: 0, drain: 0, blur: 0, focus: 5, fade: 0, at: new THREE.Vector2(0.5, 0.5) }
@@ -128,7 +129,7 @@ export class Engine {
   setSky(s: Sky | null) { this.sky = s; if (s) this.grade = { ...s.grade } }
   private q(m: THREE.NodeMaterial, t: THREE.RenderTarget | null) { quad.material = m; this.renderer.setRenderTarget(t); quad.render(this.renderer) }
   /** One finished picture. `dt` drives wind, lens and the automatic resolution; pass 0 to redraw the same moment. */
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number) {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number) { this.camera = camera;
     const r = this.renderer, u = this.u, g = this.grade, L = this.level, l = this.lens; r.info.reset(); tickAir(dt); if (dt > 0) this.adapt(dt)
     l.impact = l.impact < 0.01 ? 0 : l.impact * Math.exp(-dt * 11); l.lines = l.lines < 0.01 ? 0 : l.lines * Math.exp(-dt * 7)
     camera.updateMatrixWorld(); this.sky?.update(camera, dt)
