@@ -60,8 +60,8 @@ class CelLighting extends (THREE.LightingModel as any) {
     const t = ndl.add(ao.sub(1).mul(0.9)).toVar(), w = max(fw.mul(0.8), k.soft).toVar()
     const edge = smoothstep(float(k.at).sub(w), float(k.at).add(w), t).toVar(), lit = edge.mul(sh).toVar(), hi = smoothstep(float(0.66).sub(w), float(0.66).add(w), t).mul(sh), deep = smoothstep(float(-0.5).sub(w), float(-0.5).add(w), t)
     const sun = base.div(Math.PI).toVar(), amb = this.ambient(vec3(1)).toVar()
-    const dark = sat(a, k.sat * 1.12).mul(mix(vec3(1), air.shade.mul(1.45), 0.72)).mul(amb).mul(mix(0.72, 1, deep)).mul(mix(0.7, 1, ao))
-    const bright = a.mul(sun.mul(float(0.92).add(hi.mul(k.hi))).add(amb.mul(0.42)))
+    const calm = sat(amb, 0.42), dark = sat(a, k.sat * 1.08).mul(mix(vec3(1), air.shade.mul(1.6), 0.6)).mul(calm).mul(mix(0.74, 1.06, deep)).mul(mix(0.7, 1, ao))
+    const bright = a.mul(sun.mul(float(0.92).add(hi.mul(k.hi))).add(calm.mul(0.42)))
     const col = mix(dark, bright, lit).toVar()
     // the warm line where light turns to shade; wider on skin, where light soaks through
     const tw = this.m.kind === 'skin' ? 0.26 : 0.1, term = smoothstep(float(k.at).sub(tw).sub(w), k.at, t).mul(float(1).sub(edge)).mul(sh.mul(0.8).add(0.2))
@@ -108,7 +108,7 @@ export class CelMaterial extends THREE.NodeMaterial {
   static get type() { return 'CelMaterial' }
   kind: CelKind; ao: N = null; rough: N = null; metalNode: N = null; inkColor: N = null
   constructor(o: CelOptions = {}) {
-    super(); this.kind = o.kind ?? 'cloth'; this.lights = true; this.side = o.side ?? THREE.FrontSide; this.vertexColors = !!o.vertexColors
+    super(); this.shadowSide = THREE.DoubleSide; this.kind = o.kind ?? 'cloth'; this.lights = true; this.side = o.side ?? THREE.FrontSide; this.vertexColors = !!o.vertexColors
     const tint = uniform(new THREE.Color(o.color ?? 0xffffff)), c: N = o.colorNode ?? (o.map ? (texture(o.map) as N).mul(vec4(tint, 1)) : tint)
     this.colorNode = c; if (o.cut) { this.alphaTest = o.cut }
     if (o.normalMap) this.normalNode = normalMap(texture(o.normalMap), vec2(o.normalScale ?? 1))
