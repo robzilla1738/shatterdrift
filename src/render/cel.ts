@@ -23,7 +23,7 @@ const look = { flash: own('flash'), flashColor: own('flashColor'), team: own('te
 // threshold of light, softness of the edge, warmth of the edge, second light band, gloss, rim width, rim strength
 type K = { at: number; soft: number; warm: [number, number, number]; hi: number; spec: number; rim: number; rimUp: number; sat: number }
 const KIND: Record<CelKind, K> = {
-  skin: { at: 0.06, soft: 0.07, warm: [1.0, 0.3, 0.16], hi: 0.07, spec: 0.1, rim: 0.3, rimUp: 0.6, sat: 1.12 },
+  skin: { at: 0.06, soft: 0.09, warm: [0.6, 0.24, 0.17], hi: 0.07, spec: 0.1, rim: 0.3, rimUp: 0.6, sat: 1.12 },
   cloth: { at: 0.1, soft: 0.022, warm: [0.5, 0.22, 0.1], hi: 0.12, spec: 0, rim: 0.26, rimUp: 0.55, sat: 1.1 },
   leather: { at: 0.12, soft: 0.03, warm: [0.5, 0.2, 0.08], hi: 0.12, spec: 0.35, rim: 0.24, rimUp: 0.5, sat: 1.1 },
   metal: { at: 0.14, soft: 0.02, warm: [0.25, 0.16, 0.1], hi: 0.16, spec: 1, rim: 0.3, rimUp: 0.9, sat: 1 },

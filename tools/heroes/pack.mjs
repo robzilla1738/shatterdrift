@@ -4,7 +4,7 @@ const [src, out, ...sh] = process.argv.slice(2), share = [0.64, 0.3, 0.11].map((
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder }), doc = await io.read(src), root = doc.getRoot(), scene = root.listScenes()[0], buf = root.listBuffers()[0]
 const sizes = [0, 0, 0]
 // Faces and glowing things keep their shape longest; cloth and straps give way first.
-const keep = { eye: 9, skin: 1.6, glow: 1, crystal: 9, hair: 1, metal: 1, stone: 0.66, cloth: 1.12, leather: 0.95 }, slack = [0.0016, 0.006, 0.03]
+const keep = { eye: 9, skin: 1.6, glow: 1, glowl: 1, crystal: 9, hair: 1, metal: 1, stone: 0.66, cloth: 1.12, leather: 0.95 }, slack = [0.0016, 0.006, 0.03]
 for (const node of [...root.listNodes()]) {
   const mesh = node.getMesh(); if (!mesh) continue; const name = node.getName(), mat = name.split('_').pop(), skin = node.getSkin(), p = mesh.listPrimitives()[0], pos = p.getAttribute('POSITION').getArray(), nor = p.getAttribute('NORMAL').getArray(), uv = p.getAttribute('TEXCOORD_0').getArray(), n = pos.length / 3, all = new Uint32Array(p.getIndices().getArray())
   const at = new Float32Array(n * 5); for (let i = 0; i < n; i++) at.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv[i * 2] * 8, uv[i * 2 + 1] * 8], i * 5)
