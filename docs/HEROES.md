@@ -41,6 +41,8 @@ Files: `skel.py` skeleton and fitting, `body.py` base body and face styling, `li
 - Pose by hand with `Figure(hips=, turn=, spine=, rh=, lh=, rf=, lf=, ...)`: say where hands and feet are in metres and the joints follow. `play([(second, Figure, 'out'|'in'|'snap'|'over'|'io'), ...])` joins them. `st(...)` begins from the fighting stance.
 - `src/heroes/moves.ts` says which clip an act plays and the second its blow lands (`hit`). Windup and length come from the sim's own `MOVES`, so the hand is where the rules say. A new hero needs a row in `KITS`, and in `SHOW`, `WIN` if wanted.
 
+- **A hero's own clips go in a file of their own**, so that people working side by side never fight over one binary: `tools/blender/clips_<kind>.py` (imports `motion`, ends with `write('clips_<kind>', C)`), packed to `public/heroes/clips_<kind>.glb`, listed in `ownClips` in `actor.ts`. A clip named `idle_vane` stands in for `idle` when Vane plays it, and so for any shared name.
+
 ## In the game
 ```ts
 const a = await new Actor('wren', teamColour).load(); scene.add(a.root)
