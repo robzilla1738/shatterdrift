@@ -9,11 +9,11 @@ const { Fn, abs, atan, dFdx, dFdy, exp, float, floor, fract, hash, length, max, 
 /** How a place is developed, in the engine's last pass. */
 export type Grade = { exposure: number; contrast: number; saturation: number; shadows: [number, number, number]; lights: [number, number, number]; vignette: number; bloom: number; bloomAt: number; shafts: number; ao: number }
 export type SkyName = 'crest' | 'hollow'
-type Preset = { el: number; sun: number; power: number; sky: number; ground: number; shade: number; fog: number; fogSun: number; haze: number; hazeY: number; hazeH: number; hazeMax: number; mistC: number; mist: number; mistY: number; mistH: number; cloudShade: number; env: number; wind: number; grade: Grade }
+type Preset = { el: number; sun: number; power: number; sky: number; ground: number; shade: number; /** More light on figures than on the ground, so they read. */ lift: number; fog: number; fogSun: number; haze: number; hazeY: number; hazeH: number; hazeMax: number; mistC: number; mist: number; mistY: number; mistH: number; cloudShade: number; env: number; wind: number; grade: Grade }
 export const PRESETS: Record<SkyName, Preset> = {
-  crest: { el: 38.3, sun: 0xffe7bd, power: 4.3, sky: 0xb4c8ea, ground: 0x7c8650, shade: 0xa9abc6, fog: 0x9dbbd6, fogSun: 0xffe3b4, haze: 0.0026, hazeY: 0, hazeH: 60, hazeMax: 0.9, mistC: 0xe4e8ee, mist: 0.03, mistY: -16, mistH: 7, cloudShade: 0.32, env: 0.85, wind: 1.1,
+  crest: { el: 38.3, sun: 0xffe7bd, power: 4.3, sky: 0xb4c8ea, ground: 0x7c8650, shade: 0xa9abc6, lift: 1.06, fog: 0x9dbbd6, fogSun: 0xffe3b4, haze: 0.0026, hazeY: 0, hazeH: 60, hazeMax: 0.9, mistC: 0xe4e8ee, mist: 0.03, mistY: -16, mistH: 7, cloudShade: 0.32, env: 0.85, wind: 1.1,
     grade: { exposure: 1.42, contrast: 1.07, saturation: 1.17, shadows: [0.94, 1.0, 1.08], lights: [1.07, 1.035, 0.985], vignette: 0.17, bloom: 0.5, bloomAt: 1.05, shafts: 0.5, ao: 1 } },
-  hollow: { el: 30.2, sun: 0xa8c6ff, power: 2.7, sky: 0x8fb0e0, ground: 0x46604f, shade: 0x8b9bd0, fog: 0x1b3050, fogSun: 0x5878a8, haze: 0.0075, hazeY: -2, hazeH: 26, hazeMax: 0.93, mistC: 0x3c5a86, mist: 0.03, mistY: -3, mistH: 2.6, cloudShade: 0.25, env: 2.3, wind: 0.6,
+  hollow: { el: 30.2, sun: 0xa8c6ff, power: 2.7, sky: 0x8fb0e0, ground: 0x46604f, shade: 0x9ba6cc, lift: 1.6, fog: 0x1b3050, fogSun: 0x5878a8, haze: 0.0075, hazeY: -2, hazeH: 26, hazeMax: 0.93, mistC: 0x3c5a86, mist: 0.03, mistY: -3, mistH: 2.6, cloudShade: 0.25, env: 2.3, wind: 0.6,
     grade: { exposure: 1.25, contrast: 1.1, saturation: 1.1, shadows: [0.9, 1.0, 1.14], lights: [1.03, 1.0, 0.97], vignette: 0.36, bloom: 0.75, bloomAt: 0.9, shafts: 0.55, ao: 1 } },
 }
 const decode = (v: N) => { const q = v.mul(v).min(0.985); return q.div(float(1).sub(q)) }
@@ -46,7 +46,7 @@ export type Sky = {
 /** `az`: compass direction of the sun in radians (0 = +Z, toward +X). The pictures turn with it. */
 export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: { quality?: Quality; az?: number; env?: boolean } = {}): Promise<Sky> {
   const p = PRESETS[name], az = o.az ?? (name === 'crest' ? 2.2 : -2.75), el = (p.el * Math.PI) / 180, dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), root = new THREE.Group(); root.name = 'sky'
-  const A = air; A.fogColor.value.set(p.fog); A.fogSun.value.set(p.fogSun); A.skyColor.value.set(p.sky); A.groundColor.value.set(p.ground); A.shade.value.set(p.shade); A.haze.value = p.haze; A.hazeY.value = p.hazeY; A.hazeH.value = p.hazeH; A.hazeMax.value = p.hazeMax
+  const A = air; A.fogColor.value.set(p.fog); A.fogSun.value.set(p.fogSun); A.skyColor.value.set(p.sky); A.groundColor.value.set(p.ground); A.shade.value.set(p.shade); A.lift.value = p.lift; A.haze.value = p.haze; A.hazeY.value = p.hazeY; A.hazeH.value = p.hazeH; A.hazeMax.value = p.hazeMax
   A.mistColor.value.set(p.mistC); A.mist.value = p.mist; A.mistY.value = p.mistY; A.mistH.value = p.mistH; A.cloudShade.value = p.cloudShade; A.wind.value = p.wind
   const sun = new Sun(dir, o.quality ?? 'high'); sun.set(p.sun, p.power); root.add(sun.light, sun.light.target)
   const [pic, mask] = await Promise.all([loadTex(`sky/${name}.webp`, { aniso: 1 }), loadTex(`sky/${name}_mask.webp`, { aniso: 1 })]); for (const t of [pic, mask]) { t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true }
@@ -56,7 +56,8 @@ export async function makeSky(name: SkyName, renderer: THREE.WebGPURenderer, o: 
     const u = atan(d.x, d.z).div(Math.PI * 2).add(0.5).sub(turn), v = d.y.clamp(-1, 1).asin().div(Math.PI), uv0 = vec2(u, night ? v.mul(2).max(0.002) : v.add(0.5)).toVar(), m = night ? float(1) : (texture(mask, uv0).level(0) as N).r
     const t = air.time.div(70), a = fract(t), b = fract(t.add(0.5)), k = abs(a.mul(2).sub(1)), amp = float(night ? 0.016 : 0.006).mul(m).mul(smoothstep(1, 0.6, d.y.abs()))
     const ua = uv0.add(vec2(a.sub(0.5).mul(amp), 0)), ub = uv0.add(vec2(b.sub(0.5).mul(amp), 0)), cover = night ? mix(texture(mask, ua).level(0).r, texture(mask, ub).level(0).r, k).mul(smoothstep(0.0, 0.07, d.y)) : m
-    return vec4(mix(decode(texture(pic, ua).level(0).rgb), decode(texture(pic, ub).level(0).rgb), k), cover) as N
+    const e = vec2(0.55 / 4096, night ? 0.55 / 1024 : 0.55 / 2048), soft = (q: N) => { let c: N = vec3(0); for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) c = c.add(texture(pic, q.add(e.mul(vec2(x, y)))).level(0).rgb); return decode(c.mul(0.25)) } // four looks, so a long lens finds no stairs
+    return vec4(mix(soft(ua), soft(ub), k), cover) as N
   }
   const mx = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), my = new THREE.Vector3().crossVectors(mx, dir), MR = 0.074
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false }); mat.name = 'sky'

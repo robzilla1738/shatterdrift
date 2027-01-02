@@ -30,6 +30,7 @@ export const air = {
   windDir: uniform(new THREE.Vector2(0.86, 0.5)).setGroup(renderGroup) as N, wind: f(1),
   /** Unit vector toward the sun or moon; its light (already times intensity); the blue light from above and the bounce from below. */
   sunDir: v3(0.4, 0.7, 0.3), sunColor: c(0xfff0d0), skyColor: c(0x9cc4ee), groundColor: c(0x5c6b3c),
+  /** Extra light on drawn figures. */ lift: f(1),
   /** The tint cel shadows lean to. */ shade: c(0x7f8fc8),
   /** Haze over distance: `haze` per metre, thinning with height over `hazeH` metres above `hazeY`, at most `hazeMax`. */
   fogColor: c(0xa9c4dc), fogSun: c(0xffe6bd), haze: f(0.004), hazeY: f(0), hazeH: f(60), hazeMax: f(0.94),
