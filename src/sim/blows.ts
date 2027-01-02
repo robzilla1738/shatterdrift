@@ -10,11 +10,15 @@ export const GRAVITY = 24, MAG_MAX = 100
 /** Wall speed that always ends someone ready to be ended; stone asks for more of those less hurt. */
 export const SHATTER_V = 28
 /** Harm of every blow on a hero is multiplied by this: how fast a fight ripens. */
-export const BITE = 1.45
+export const BITE = 1.65
 /** Blows in a row after which a body is thrown clear and out of reach. */
 export const STRING_MAX = 9
 /** A launch this strong ends a broken body, wherever it comes down. Anything less has to send it somewhere. */
 export const LAST_BLOW = 50
+/** What a body has lost of late, as a share of it, makes the next harm less: everything up to a fifth bites in full, past three fifths a quarter still does. Nobody goes from whole to broken before they can see it coming. Launches are not softened, so a good setup is worth as much as ever. */
+export const grit = (rush: number) => 1 - 0.75 * smooth(0.2, 0.62, rush)
+/** The share of that memory which fades each second. */
+export const RECOVER = 0.15
 
 export type Hit = {
   dmg: number; base: number; scale: number; dir: V3; what: Act; el: Element
@@ -22,14 +26,20 @@ export type Hit = {
   /** The one who struck is not held by the blow. */ far?: boolean; /** Harm only, no launch. */ quiet?: boolean; /** Ice. */ chill?: number
 }
 /** Nothing under 100, over half again at 165, and on. */
-export const overdrive = (pct: number) => 1 + 0.6 * smooth(100, 165, pct) + 0.55 * smooth(165, 240, pct)
+export const overdrive = (pct: number) => 1 + 0.72 * smooth(100, 155, pct) + 0.55 * smooth(165, 240, pct)
 export const launchOf = (base: number, scale: number, pct: number, mass: number, g: number) => clamp((base + scale * (1 + 0.014 * pct + 0.00008 * pct * pct)) / Math.max(mass, 0.5) * g, 0, MAG_MAX)
 export const stopOf = (mag: number) => Math.floor(clamp(2 + mag * 0.22, 2, 15))
 /** Ticks unable to act; each blow of a long string holds for less. */
 export const stunOf = (mag: number, combo: number) => Math.floor(Math.max(clamp(mag * 1.45, 6, 72) * (combo > 2 ? Math.max(1 - 0.13 * (combo - 2), 0.3) : 1), 4))
 export const shatterSpeed = (pct: number, at: number) => SHATTER_V + 18 * sat(1 - (pct - at) / 100)
-/** What the air takes from a launched body each second. */
-export const flightDrag = (s: number) => 0.12 + 0.005 * s
+/** What the air takes from a launched body each second. The last flight of a broken one carries. */
+export const flightDrag = (s: number, last = false) => (0.12 + 0.005 * s) * (last ? 0.4 : 1)
+/** What a friend's setup adds to the next blow, and how many seconds it lasts. */
+export const TANDEM = 1.18, TANDEM_T = 2.5
+/** What is left of gravity for a body sent flying by a blow. */
+export const LIFT = 0.62
+/** A great blow climbs no faster than this, metres a second; the rest of it goes outward. Enough to clear the trees, not to leave by the roof. */
+export const RISE = 26
 /** Turns a launch toward a wish by at most eighteen degrees, keeping its strength. */
 export function bend(o: V3, v: V3, u: V3) {
   const s = len(v); if (s < 1e-3) return put(o, v)
@@ -44,15 +54,31 @@ function wear(f: Body, key: number, by: number) { for (let k = 0; k < 20; k++) f
 export function blame(f: Body, who: number, what: Act) { if (f.by !== who) { f.aid = f.by; f.aidT = f.byT } f.by = who; f.byT = 0; f.byWhat = what }
 export const slowMo = (m: Sim, pace: number, s: number) => { m.pace = pace; m.slowT = s }
 
+/** How much of a blow the minds let a person feel: the gentle pull their punches, the fair a little, the fierce not at all. */
+export const PULL = [0.55, 0.9, 1]
 const D = v3(), W = v3(), P = v3(), A = v3()
+function flatten(m: Sim, o: Body, att: Body | null, up: number) {
+  let x = W.x, z = W.z, l = Math.sqrt(x * x + z * z); if (l < 0.05) { const c = att ?? { p: m.data.blast.c }; x = o.p.x - c.p.x; z = o.p.z - c.p.z; l = Math.sqrt(x * x + z * z); if (l < 0.05) { x = att ? att.dir.x : 0; z = att ? att.dir.z : 1; l = Math.sqrt(x * x + z * z) || 1 } }
+  const k = Math.sqrt(1 - up * up) / l; set(W, x * k, up, z * k)
+}
+/** A dodge that slips a real blow is worth the nerve it took. */
+function slipped(m: Sim, o: Body, att: Body | null) {
+  if (o.act !== 'dodge' || o.actT > 12 || o.struck || !att || att.team === o.team) return; o.struck = 1; o.energy = Math.min(o.energy + 12, 100)
+  if (o.mods.slip) { const c = o.cd; c.q = Math.max(c.q - 2.5, 0); c.e = Math.max(c.e - 2.5, 0); c.alt = Math.max(c.alt - 2.5, 0); c.shift = Math.max(c.shift - 2.5, 0); o.x.haste = Math.max(o.x.haste, 1.5) }
+  tell(m, { k: 'slip', who: o.id, p: own(mid(P, o)), mag: o.mods.slip ? 1 : 0.5, other: att.id })
+}
 /** Lands one blow on `o` from `att` (or nobody). Returns the launch strength, 0 if it did not land. */
 export function strike(m: Sim, att: Body | null, o: Body, h: Hit): number {
-  if (!living(o) || o.safe > 0 || att === o || o.doom > 0) return 0
+  if (!living(o) || att === o || o.doom > 0) return 0
+  if (o.safe > 0) { slipped(m, o, att); return 0 }
   norm(D, h.dir); const me = hero(o)
   if (o.act === 'alt' && o.kind === 'kael' && o.actT >= 1 && o.actT <= 25) { riposte(m, att, o, h); return 0 }
   const key = (WEAR[h.what] ?? 0) + (h.what === 'basic' && h.scale > 2 ? 12 : 0), worn = att && h.what ? att.stale[key] : 0
   const long = o.comboT < 1.2 && o.combo > 2 ? Math.max(1 - 0.12 * (o.combo - 2), 0.35) : 1, am = att ? att.mods : null
-  let dmg = h.dmg * (am ? am.dmg : 1) * (me ? BITE * long * (1 - 0.5 * worn) * (o.x.hot > 0 ? 1.1 : 1) * (att?.bot && att.tier === 0 && !o.bot ? 0.75 : 1) : 1) // On the gentlest level the minds pull their punches against a person.
+  const gust = me && att && !h.quiet && att.mods.gust && att.x.gust > 0 ? 1 : 0; if (gust) att!.x.gust = 0 // Out of the wind and into the blow.
+  // Two of a side on one foe: whoever was set up by a friend a moment ago flies further for it.
+  const pal = me && att && !h.quiet && o.by >= 0 && o.by !== att.id && o.byT < TANDEM_T && m.f[o.by].team === att.team ? o.by : -1
+  let dmg = h.dmg * (am ? am.dmg : 1) * (1 + 0.2 * gust) * (me ? BITE * long * (1 - 0.5 * worn) * (o.x.hot > 0 ? 1.1 : 1) * grit(o.x.rush) * (att?.bot && !o.bot ? PULL[att.tier] : 1) : 1) // On the gentlest level the minds pull their punches against a person.
   if (att) {
     att.dealt += dmg
     if (me && h.what) wear(att, key, h.quiet ? 0.012 : key === 1 ? 0.15 : 0.28)
@@ -60,20 +86,21 @@ export function strike(m: Sim, att: Body | null, o: Body, h: Hit): number {
     if (am!.leech > 0) att.hp = Math.min(att.hp + dmg * am!.leech, att.hpMax)
     // A graze on someone already sent flying is a helping hand, no more.
     if (h.quiet && o.by !== att.id && o.byT < 4 && o.flying) { o.aid = att.id; o.aidT = 0 } else { blame(o, att.id, h.what); o.shatterAt = am!.shatterAt }
-    att.landed++
+    att.landed++; if (am!.skip && me && !h.quiet && !att.grounded) { att.jumps = Math.max(att.jumps, 1); att.dodges = Math.max(att.dodges, 1) }
   }
   o.hurtT = 0
   if (!me) return strikeWild(m, att, o, h, dmg)
-  o.ult = Math.min(o.ult + dmg * 0.0018, 1)
+  o.ult = Math.min(o.ult + dmg * 0.0018, 1); o.x.rush = Math.min(o.x.rush + dmg / o.hpMax, 1)
   const ready = o.broken
   if (o.hp > 0) { o.hp -= dmg; if (o.hp <= 0) { o.x.over = Math.min(-o.hp * 1.5, 40); o.hp = 0 } } else o.x.over = Math.min(o.x.over + dmg * 1.5, 150)
   if (!o.broken && o.hp <= 0) { o.broken = true; tell(m, { k: 'break', who: o.id, p: own(mid(P, o)), mag: 1, other: att?.id ?? -1 }) }
   const pct = shaken(o), ice = o.x.frozen > 0, spike = !!h.spike && !o.grounded
   const counter = o.act !== '' && o.act !== 'dodge' && o.act !== 'mantle' && o.actT < moveOf(o.kind, o.act, o.seq).w
   let g = counter ? 1.25 : o.grounded ? 1 : 1.12; if (o.grounded && o.stance === 'crouch') g /= 1.25; if (ice && !h.quiet) g *= 1.22
-  g *= overdrive(pct)
-  const mag = launchOf(h.base, h.scale * (spike && am ? am.spike : 1), pct, weight(o), g * (am ? am.launch : 1) * o.mods.guard * (1 - 0.08 * worn))
+  g *= overdrive(pct); if (pal >= 0) g *= TANDEM
+  const mag = launchOf(h.base, h.scale * (spike && am ? am.spike : 1), pct, weight(o), g * (am ? am.launch : 1) * (1 + 0.3 * gust) * o.mods.guard * (1 - 0.08 * worn))
   put(W, D); if (len2(h.dir) < 1e-4) set(W, 0, 1, 0)
+  if (mag > 30 && !h.quiet && W.y * mag > RISE) flatten(m, o, att, RISE / mag) // A great blow sends them out over the land, where the edge and the stone are, not up out of sight.
   if (o.grounded && W.y < 0.12) { level(W, W); W.y = 0.16; norm(W, W) }
   const way = own(W), plant = o.kind === 'bastion' && o.grounded && o.stance === 'crouch', doomed = ready && !h.quiet && mag >= LAST_BLOW
   const armour = !doomed && (o.x.armor > 0 || (plant && mag < 16) || (o.x.heavy > 0 && mag < 26)), held = o.stance === 'held' && !doomed
@@ -103,6 +130,7 @@ export function strike(m: Sim, att: Body | null, o: Body, h: Hit): number {
   if (att && !h.far) att.stop = stop
   const at = own(mid(P, o)), who = att?.id ?? -1
   tell(m, { k: 'hit', who, other: o.id, p: at, d: way, mag, dmg, what: h.what, el: h.el })
+  if (pal >= 0 && mag > 26) tell(m, { k: 'tandem', who, other: pal, p: at, mag })
   if (spike) tell(m, { k: 'spike', who, other: o.id, p: at, mag })
   const mine = who === m.you || o.id === m.you
   if (end) { tell(m, { k: 'brink', who, other: o.id, p: at, d: way, how: end }); if (mine) slowMo(m, 0.25, 0.36) } else if (mine && (mag > 46 || (spike && am?.spikeSlow))) slowMo(m, 0.4, 0.22)
@@ -135,7 +163,7 @@ const T = touch(), B1 = v3(), B2 = v3()
 function brink(m: Sim, o: Body, last = false): 'ring' | 'sky' | 'shatter' | null {
   put(B1, o.launch); mid(B2, o); const b = m.data.blast, dt = 5 * TICK, n = last ? 30 : Math.floor((stunOf(o.mag, 1) + 10) / 5), pct = shaken(o)
   for (let k = 0; k < n; k++) {
-    mul(B1, B1, Math.exp(-flightDrag(len(B1)) * dt)); B1.y -= GRAVITY * 0.62 * o.mods.grav * dt
+    mul(B1, B1, Math.exp(-flightDrag(len(B1), last) * dt)); B1.y -= GRAVITY * LIFT * o.mods.grav * dt
     const s = len(B1), l = s * dt
     if (s > 0.1 && m.g.ray(T, B2.x, B2.y, B2.z, B1.x / s, B1.y / s, B1.z / s, l)) return last || pct >= o.shatterAt && -dot(B1, T.n) > shatterSpeed(pct, o.shatterAt) ? 'shatter' : null
     mad(B2, B2, B1, dt)
@@ -157,7 +185,7 @@ export function fall(m: Sim, o: Body, how: 'ring' | 'abyss' | 'shatter' | 'sky' 
   }
   o.falls++; pose(o, 'dead'); endAct(o); o.stun = 0; o.stop = 0; o.doom = 0; set(o.launch, 0, 0, 0); o.flying = false; o.hook = null; o.latched = false; o.carrying = ''
   tell(m, { k: 'ko', who: by?.id ?? -1, other: o.id, p: at, how })
-  if (aid && hero(o)) { aid.assists++; tell(m, { k: 'assist', who: aid.id, other: o.id, p: at, mag: 1 }) }
+  if (aid && hero(o)) { aid.assists++; if (hero(aid)) aid.ult = Math.min(aid.ult + 0.06 * aid.mods.ult, 1); tell(m, { k: 'assist', who: aid.id, other: o.id, p: at, mag: 1 }) }
 }
 
 /** The enemy of `f` best placed in front of it: within `reach`, inside a cone of cosine `cone` about `d`, and in the open. */

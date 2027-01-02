@@ -1,6 +1,6 @@
 // Wren, the Titanwright. Everything she makes can be used again: a pillar is a lift, a launcher and a wall; a boulder is struck onward by anything she owns; ice carries her and holds them.
 import { B, TICK, type Pad } from '../core/types'
-import { type Body, type Sim, living, mid, pose, refresh, tell } from './core'
+import { type Body, type Sim, hero, living, mid, pose, refresh, tell } from './core'
 import { cleave, strike, target, type Hit } from './blows'
 import { boulderNear, BLOW, drive, lay, lean, toss } from './things'
 import { touch } from './ground'
@@ -29,7 +29,7 @@ function arc(m: Sim, f: Body) {
   for (const q of m.proj) { if (q.kind !== 'boulder' || q.dead || q.team !== f.team || q.power >= 2 || q.t < 0.24) continue; sub(E, q.p, A); const l = len(E); if (l < far + 2 && dot(E, D) / l > 0.93) { fire(m, f, A, D, 2, q.p); drive(m, q, f, 'aether', 2); return } }
   if (!o) { const hit = m.g.sight(T, A, D, ARC), l = hit ? T.t : ARC; fire(m, f, A, D, fourth ? 2 : 1, mad(C, A, D, l)); return }
   sub(D, mid(C, o), A); norm(D, D); fire(m, f, A, D, fourth ? 2 : 1, C)
-  const h: Hit = fourth ? BLOW(1.7, 5.5, 1.1, lifted(E, D, 28), 'beam', 'aether', { stun: 0.1 }) : BLOW(0.5, 2, 0.2, level(E, D), 'beam', 'aether', { quiet: true })
+  const h: Hit = fourth ? BLOW(1.5, 5.5, 1.1, lifted(E, D, 28), 'beam', 'aether', { stun: 0.1 }) : BLOW(0.5, 2, 0.2, level(E, D), 'beam', 'aether', { quiet: true })
   strike(m, f, o, h)
   let n: Body | null = null, best = 49; for (const q of m.f) if (q !== o && q.team !== f.team && living(q) && q.safe <= 0) { const d = dist2(mid(E, q), C); if (d < best && m.g.open(C, E)) { best = d; n = q } }
   if (n) { mid(E, n); sub(F, E, C); tell(m, { k: 'fire', who: f.id, what: 'beam', seq: 99, p: own(C), d: own(norm(F, F)), to: own(E), power: 0.6 }); strike(m, f, n, BLOW(h.dmg * 0.6, 2, 0.2, F, 'beam', 'aether', { quiet: true })) }
@@ -77,14 +77,17 @@ function slide(m: Sim, f: Body, p: Pad) {
   const on = t < 22 || (p.held & B.SHIFT) !== 0
   if (!on || t > most) { if (f.done === 0) { f.done = 1; f.actT = 50; mul(f.v, f.v, 0.86) } return }
   level(D, f.aim); const gl = flen(p.go); if (gl > 0.3) { level(E, p.go); if (dot(E, D) > -0.3) { set(D, D.x + E.x * 1.2, 0, D.z + E.z * 1.2); level(D, D) } else put(D, E) }
-  level(E, f.dir); const c = Math.min(0.11, 1); set(E, mix(E.x, D.x, c), 0, mix(E.z, D.z, c)); level(E, E)
+  const prey = t > 3 && f.landed === 0 ? target(m, f, f.dir, 11, 0.62) : null; if (prey && hero(prey)) { set(E, prey.p.x + prey.v.x * 0.12 - f.p.x, 0, prey.p.z + prey.v.z * 0.12 - f.p.z); level(E, E); if (dot(E, D) > 0.2) { mad(D, D, E, 1.6); level(D, D) } } // The ice leans toward legs.
+  level(E, f.dir); const c = prey ? 0.17 : 0.11; set(E, mix(E.x, D.x, c), 0, mix(E.z, D.z, c)); level(E, E)
   f.power = t < 12 ? mix(f.power, 21, 0.3) : Math.max(f.power - 5 * TICK, 15)
+  // Whoever has hopped over it finds the ribbon rising to meet them.
+  const gap = prey ? Math.sqrt(fdist2(prey.p, f.p)) : 99, climb = prey && gap < 8 && !prey.grounded && Math.abs(prey.p.y - f.p.y) < 5.5 ? clamp((prey.p.y + prey.v.y * 0.1 - f.p.y) / Math.max(gap - 1, 1.5), -0.8, 0.8) : null; if (climb !== null && climb > 0.12 && f.grounded) { f.grounded = false; f.p.y += 0.04; pose(f, 'air') }
   if (f.grounded) { const n = f.n, y = -(E.x * n.x + E.z * n.z) / Math.max(n.y, 0.3); set(f.dir, E.x, 0, E.z); set(f.v, E.x * f.power, y * f.power * 0.9, E.z * f.power); if (f.stance !== 'slide') pose(f, 'slide') }
-  else { const y = clamp(t < 16 ? Math.max(f.aim.y * 0.9 + 0.16, 0.05) : f.aim.y * 0.6 - 0.05, -0.6, 0.55); set(f.dir, E.x, 0, E.z); set(f.v, E.x * f.power, y * f.power, E.z * f.power) } // In the air she lays the ribbon as she goes.
+  else { const y = climb !== null ? climb : clamp(t < 16 ? Math.max(f.aim.y * 0.9 + 0.16, 0.05) : f.aim.y * 0.6 - 0.05, -0.6, 0.55); set(f.dir, E.x, 0, E.z); set(f.v, E.x * f.power, y * f.power, E.z * f.power) } // In the air she lays the ribbon as she goes.
   f.drive = true
   if (t % 6 === 2) { const on = m.g.below(T, f.p.x, f.p.y, f.p.z, 0.6, 2); lay(m, f, 'ice', on ? T.p : f.p, 1.7, E, 2.6, on ? 1 : 0) }
   set(A, f.p.x, f.p.y + 0.8, f.p.z); const q = boulderNear(m, f, set(C, f.p.x, f.p.y + 1, f.p.z), 2.2, 0.1); if (q) { drive(m, q, f, 'ice'); f.stop = 4 }
-  cleave(m, f, A, E, 1.9, -0.2, { dmg: 7, base: 9.5, scale: 1, stun: 0.25, dir: lifted(C, E, 58), what: 'shift', el: 'ice', chill: 2, far: true })
+  cleave(m, f, A, E, 2.1, -0.2, { dmg: 7, base: 9.5, scale: 1, stun: 0.25, dir: lifted(C, E, 58), what: 'shift', el: 'ice', chill: 2, far: true })
   if (f.landed > 0 && f.done === 0 && p.held & B.ATTACK && t > 8) f.actT = Math.max(t, 8)
 }
 const spot = (m: Sim, f: Body) => {

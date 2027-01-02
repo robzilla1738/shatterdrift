@@ -1,5 +1,6 @@
 // Moonhollow in plain numbers: the shape of the ground, where things stand, and what bodies run on. No renderer here; hollow.ts dresses it.
 // A ravine seen from above: north (-z) the hands on their promontory over the gulf, two arms of the gulf reaching in, terraces beyond them, a stream through the middle, rifts in the south. East mirrors west.
+import { standing, standSolids } from './standing'
 import type { Goal, MapData, V3 } from '../core/types'
 import { Solid, curve, walkNet, type P2 } from './land'
 import { brook } from './nature/brook'
@@ -97,6 +98,8 @@ function skin(S: Solid, x0: number, z0: number, N: number, s: number, inn: (x: n
   const walk = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number) => { const mx = (ax + bx) >> 1, mz = (az + bz) >> 1; if (Math.abs(ax - cx) + Math.abs(az - cz) > 1 && err[mz * W + mx] > close) { walk(cx, cz, ax, az, mx, mz); walk(bx, bz, cx, cz, mx, mz) } else put([at(ax, az), at(bx, bz), at(cx, cz)]) }
   for (const t of ids) walk(t[0], t[1], t[2], t[3], t[4], t[5])
 }
+/** The carved things at the places, the same list for eyes and rules. */
+export const STANDS = standing(GOALS, CAMPS)
 /** Slab, leaning stone or any of the kit as it stands. */
 export const spotOf = (q: Stone) => new Spot(q.x, turfY(q.x, q.z) - (q.sink ?? 0.15) * (q.n.startsWith('slab') ? 1 : q.s), q.z, q.s, q.yaw)
 const OUT = 0.55
@@ -106,7 +109,7 @@ export function hollowData(): MapData {
   skin(S, -64, -76, 128, 1, (x, z) => Math.min(firm(x, z) + OUT, room(x, z) + 0.9), (x, z) => room(x, z) + 0.9 < firm(x, z) + OUT)
   for (const p of PIECES) { const a = S.tris; skin(S, p.x - 8, p.z - 8, 16, 1, (x, z) => loose(p, x, z) + OUT, () => false); breaks.push({ id: p.id, tris: [a, S.tris], at: p.at, p: v(p.x, turfY(p.x, p.z), p.z) }) }
   for (const q of STONES) S.stone(q.n, spotOf(q))
-  for (const q of SLABS) { const s = spotOf(q); S.drum(q.x, s.y - 0.1, q.z, q.s * 1.05, 0.3, 7, 1, true, q.yaw, q.s * 0.86) }
+  standSolids(S, STANDS, turfY); for (const q of SLABS) { const s = spotOf(q); S.drum(q.x, s.y - 0.1, q.z, q.s * 1.05, 0.3, 7, 1, true, q.yaw, q.s * 0.86) }
   { const { x, z, yaw } = CRYSTAL, y = turfY(x, z), c = Math.cos(yaw), k = Math.sin(yaw), R = [[5.05, 3.75, -0.3], [4.95, 3.7, 1.3], [4.0, 2.9, 2.9], [2.2, 1.6, 3.9]].map(([a, b, h]) => Array.from({ length: 10 }, (_, i) => { const t = (i / 10) * 6.2832, X = Math.cos(t) * a, Z = Math.sin(t) * b; return v(x + X * c + Z * k, y + h, z + Z * c - X * k) })); for (let r = 0; r < 3; r++) for (let i = 0; i < 10; i++) S.quad(R[r + 1][i], R[r + 1][(i + 1) % 10], R[r][(i + 1) % 10], R[r][i], 3); for (let i = 1; i < 9; i++) S.tri(R[3][0], R[3][i + 1], R[3][i], 3) }
   for (const s of [-1, 1]) { const y = turfY(HANDS.x * s, HANDS.z); const K = HANDS.s, H = (dx: number, dy: number) => v(s * (HANDS.x + dx * K), y + dy * K, HANDS.z); S.tube([H(-0.2, -1), H(-0.1, 2.5), H(0, 5), H(1.6, 7.6), H(2.9, 12.5)], 2.55 * K, 1.6 * K, 1e9, 8) }
   for (const l of ROOTS) { const p = curve(l, 1.4); for (let i = 0; i + 1 < p.length; i++) { const e = (q: V3, n: V3) => { const k = hyp(n.x - q.x, n.z - q.z); return { x: (-(n.z - q.z) / k) * ROOT_R, z: ((n.x - q.x) / k) * ROOT_R } }, A = e(p[i], p[i + 1]), B1 = i + 2 < p.length ? e(p[i + 1], p[i + 2]) : A, a = v(p[i].x + A.x, p[i].y, p[i].z + A.z), b = v(p[i].x - A.x, p[i].y, p[i].z - A.z), c = v(p[i + 1].x - B1.x, p[i + 1].y, p[i + 1].z - B1.z), d = v(p[i + 1].x + B1.x, p[i + 1].y, p[i + 1].z + B1.z), dn = (q: V3) => v(q.x, q.y - 1.5, q.z); S.quad(d, c, b, a, 2); S.quad(a, dn(a), dn(d), d, 2); S.quad(c, dn(c), dn(b), b, 2); S.quad(dn(a), dn(b), dn(c), dn(d), 2) } }

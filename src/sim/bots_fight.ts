@@ -35,12 +35,12 @@ export function tactics(m: Sim, f: Body, w: Mind) {
   w.fire = false; w.see = false; w.over = false; w.far = 99
   if (m.act === 3 && f.grounded && lost(m, f.p)) { w.foe = -1; put(w.spot, m.data.blast.c); w.slack = 2; w.direct = false; put(w.look, w.spot); w.look.y += 2; return } // The ground under it is cracking.
   // ── whom ──
-  let best = -1, top = -900; const L = loreOf(m)
+  let best = -1, top = -900, you: Body | null = null; const L = loreOf(m); for (const q of m.f) if (!q.bot && hero(q) && q.team === f.team && living(q)) you = q
   for (const o of m.f) {
     if (o.team === f.team || !living(o)) continue; const d = Math.sqrt(dist2(o.p, f.p)); if (o !== prize && !hero(o) && (o.kind === 'titan' ? d > 15 || o.team > 1 : d > 9)) continue
     if (o !== prize && d > 9 && (Math.sqrt(fdist2(o.p, at)) > reach || (g && away > g.r + 13 && d > 10))) continue
     let v = (1 - o.hp / o.hpMax) * 17 - d * (melee(f) ? 1.5 : 1.15) - Math.abs(o.p.y - f.p.y) * 1.3
-    if (o.idx === w.foe) v += 8; if (o.idx === f.by && f.byT < 2.5) v += 8; if (o.idx === L.focus[f.team]) v += 7; if (o.stun > 12 && d < 16) v += 9; if (o.safe > 20) v -= 22; if (o === prize) v += 4; else if (!hero(o)) v -= 9
+    if (o.idx === w.foe) v += 8; if (o.idx === f.by && f.byT < 2.5) v += 8; if (o.idx === L.focus[f.team]) v += 7; if (you && you !== f && you.by === o.idx && you.byT < 3) v += 11; if (o.stun > 12 && d < 16) v += 9; if (o.safe > 20) v -= 22; if (o === prize) v += 4; else if (!hero(o)) v -= 9
     const n = L.press[o.idx] - (w.foe === o.idx && !w.easy ? 1 : 0); v -= Math.max(n - 1, 0) * 8; if (!o.bot && hero(o) && f.tier < 2) v -= n * (f.tier ? 7 : 22) // Nobody is fallen upon by three at once while still learning.
     if (v > top) { top = v; best = o.idx }
   }
@@ -65,7 +65,9 @@ export function tactics(m: Sim, f: Body, w: Mind) {
   if (!w.see && d > 10) gaze(m, f, w)
   const arm = BODY[o.kind].r + (f.kind === 'bastion' ? 3.2 : f.kind === 'kael' ? 2.9 : f.kind === 'vane' ? 30 : 22)
   w.fire = w.see && o.safe < 10 && d < arm && (!melee(f) || (up < 2.6 && up > -2.4)) && !((w.easy || flee) && me && !(d < 4.5 && f.tier > 0) && !(prey && f.tier > 0))
-  moves(m, f, w, o, s, { d, up, ground, pct, ripe, reel, good, prey, me })
+  // The one they play beside is at hand and this foe is ready to go: the last blow is theirs. For two breaths a friend only holds the foe in place.
+  const gift = me && you && you !== f && (o.broken || pct > 135) && fdist2(you.p, o.p) < 200 && you.stun === 0 && !w.over; w.gift = gift ? w.gift + 7 : Math.max(w.gift - 14, 0); const leave = gift && w.gift < 170; if (leave) w.fire = false
+  moves(m, f, w, o, s, { d, up, ground, pct, ripe, reel, good, prey, me, leave: !!leave })
 }
 /** A place to stand inside a goal: on the floor, and not inside the stone in the middle of it. */
 function post(m: Sim, o: V3, g: Goal, k: number) { for (let i = 0; i < 5; i++) { spread(o, k + i, g.r * (g.kind === 'shrine' ? 0.7 : 0.45), g.p); if (m.g.below(T, o.x, o.y, o.z, 1.5, 2) && !m.g.feel(T, o.x, o.y + 1.1, o.z, 0.5)) return } put(o, g.p) }
@@ -73,18 +75,22 @@ function post(m: Sim, o: V3, g: Goal, k: number) { for (let i = 0; i < 5; i++) {
 function walk(m: Sim, f: Body, w: Mind) { w.direct = Math.abs(w.spot.y - f.p.y) < 3 && plain(m, f.p, w.spot, 30) }
 const gaze = (m: Sim, f: Body, w: Mind) => { put(w.look, w.direct ? w.spot : w.step); w.look.y += 1.6; if (fdist2(w.look, f.p) < 9) { const a = w.yaw + Math.sin(m.t * 0.6 + f.idx) * 0.05; set(w.look, f.p.x + Math.sin(a) * 12, f.p.y + 1.6, f.p.z + Math.cos(a) * 12) } }
 
-type Now = { d: number; up: number; ground: boolean; pct: number; ripe: number; reel: boolean; good: number; prey: boolean; me: boolean }
+type Now = { d: number; up: number; ground: boolean; pct: number; ripe: number; reel: boolean; good: number; prey: boolean; me: boolean; leave: boolean }
 /** Means to press something within half a second, once the aim is true. `speed` 0 aims at a fixed `mark`. */
 function mean(w: Mind, b: number, tol: number, rest: number, speed = 300, mark?: V3) { w.cast = b; w.tol = tol; w.castT = 30; w.rest = rest; w.speed = speed; if (mark) { put(w.mark, mark); w.speed = 0 } return true }
 function moves(m: Sim, f: Body, w: Mind, o: Body, s: (typeof SKILL)[0], n: Now) {
   const { d, up, ground, ripe, reel, good, me } = n, pause = s.pause * (0.7 + rand(m) * 0.9) * (me && !o.bot && f.tier === 0 ? 1.6 : 1), near = Math.abs(up) < 2.6, mine = w.me.near
   if (w.lapse <= 0 || !able(f)) return
-  if (f.kind === 'bastion' && rescue(m, f, w)) return
+  if (f.kind === 'bastion' && rescue(m, f, w) || f.kind === 'sera' && ready(f, 'alt') && lift(m, f, w)) return
   if (f.mods.vent && f.cd.relic <= 0 && f.hp < f.hpMax * 0.45 && (d < 5 || f.hp < 20)) tap(w, B.RELIC, 3)
   if (w.cast || rand(m) > s.combo) return
   const q = ready(f, 'q'), e = ready(f, 'e'), r = ready(f, 'r'), alt = ready(f, 'alt'), shift = ready(f, 'shift'), quick = Math.max(pause * 0.3, 7), end = me ? ripe > 0.55 || reel && ripe > 0.2 || good > 0.5 && ripe > 0.3 : o.kind === 'titan' || o.hp > 150
   // A crowd on a Crown is worth the great art as well.
-  let crowd = 0; for (const u of m.f) if (u.team !== f.team && hero(u) && living(u) && u.safe <= 0 && fdist2(u.p, o.p) < 30) crowd++; const big = r && (end || crowd > 1 && ripe > 0.15)
+  let crowd = 0; for (const u of m.f) if (u.team !== f.team && hero(u) && living(u) && u.safe <= 0 && fdist2(u.p, o.p) < 30) crowd++; const big = r && !n.leave && (end || crowd > 1 && ripe > 0.15)
+  if (n.leave) { // Ice, a cable, water, a crack in the ground: whatever holds them for somebody else.
+    if (w.rest > 0 || !w.see) return
+    if (f.kind === 'wren' && alt && d < 12) return void mean(w, B.ALT, 0.12, quick); if (f.kind === 'vane' && q && d < 19) return void mean(w, B.Q, 0.07, quick, 42); if (f.kind === 'sera' && q && d < 23) return void mean(w, B.Q, 0.12, quick, 32); if (f.kind === 'bastion' && q && d > 4.5 && d < 19) return void mean(w, B.Q, 0.06, quick, 62); if (f.kind === 'kael' && q && ground && d < 13 && f.grounded) return void mean(w, B.Q, 0.1, quick, 46); return
+  }
   if (w.easy && me && !reel && !w.over) { // Drawing off: only what makes room.
     if (d < 4.5 && w.rest <= 0 && f.tier > 0) { if (f.kind === 'sera' && alt) mean(w, B.ALT, 1, pause); else if (shift && mine > 6 && f.kind !== 'bastion') { sub(A, f.p, P); level(A, A); if (m.g.below(T, f.p.x + A.x * 11, f.p.y, f.p.z + A.z * 11, 3, 6)) { put(w.free, A); w.freeT = 12; tap(w, B.SHIFT, 3); w.rest = pause } } } return }
   if (w.rest > 0 && !reel && !w.over) return
@@ -113,7 +119,7 @@ function moves(m: Sim, f: Body, w: Mind, o: Body, s: (typeof SKILL)[0], n: Now) 
       if (r && me && (low > 0 && (ripe > 0.3 || w.over || low > 1) && d < 13 || big && d < 9 || crowd > 1 && d < 9)) { tap(w, B.R, 3); w.rest = pause; return }
       if (alt && reel && d < 4.2 && near) return void mean(w, B.ALT, 0.5, quick)
       if (e && near && me && d < 3.3 && ripe > 0.5 && (reel || rand(m) < 0.3) && mine > 3) return void mean(w, B.E, 0.5, 4) // A wall right behind them, and then the maul.
-      if (q && w.see && d > 4.5 && d < 19 && me) return void mean(w, B.Q, 0.06, quick, 52)
+      if (q && w.see && d > 4.5 && d < 19 && me) return void mean(w, B.Q, 0.06, quick, 62)
       if (shift && near && d > 3.6 && d < 11 && w.see && (d > 5 || good > 0.4) && dash(13.5)) { tap(w, B.SHIFT, 3); return }
       if (alt && !f.grounded && f.p.y > o.p.y + 1.5 && d < 5) { tap(w, B.ALT, 3); w.rest = quick; return }
       if (alt && d < 3.6 && near) return void mean(w, B.ALT, 0.5, pause)
@@ -139,12 +145,17 @@ function moves(m: Sim, f: Body, w: Mind, o: Body, s: (typeof SKILL)[0], n: Now) 
     }
   }
 }
+/** A friend is being thrown about near her, or near her orb: her wind gives them their feet back. */
+function lift(m: Sim, f: Body, w: Mind): boolean {
+  const z = orbOf(m, f); for (const o of m.f) { if (o === f || o.team !== f.team || !hero(o) || !living(o) || !o.flying || o.stun < 10 || o.mag < 20 || o.airT < SKILL[f.tier].react || dist2(o.p, f.p) > 90 && !(z && dist2(o.p, z.p) < 90)) continue
+    if (o.broken || !m.g.below(T, o.p.x + o.v.x * 0.5, o.p.y, o.p.z + o.v.z * 0.5, 1, 15)) { w.cast = 0; w.rest = 12; tap(w, B.ALT, 3); return true } } return false
+}
 /** A friend is going over the edge: throw them the cable. */
 function rescue(m: Sim, f: Body, w: Mind): boolean {
   if (!ready(f, 'q')) return false
   for (const o of m.f) { if (o === f || o.team !== f.team || !hero(o) || !living(o) || o.grounded || o.hookWho >= 0 || o.stance === 'rail' || dist2(o.p, f.p) > 440 || !(o.flying || o.p.y < o.home.y - 1) || o.airT < SKILL[f.tier].react) continue
     if (m.g.below(T, o.p.x + o.v.x * 0.5, o.p.y, o.p.z + o.v.z * 0.5, 1, 15) || !m.g.open(set(A, f.p.x, f.p.y + 1.7, f.p.z), set(C, o.p.x, o.p.y + 1, o.p.z))) continue
-    w.mate = o.idx; if (w.cast !== B.Q) { mean(w, B.Q, 0.13, 20, 52) } return true }
+    w.mate = o.idx; if (w.cast !== B.Q) { mean(w, B.Q, 0.13, 20, 62) } return true }
   w.mate = -1; return false
 }
 
@@ -153,7 +164,7 @@ export function hands(m: Sim, f: Body, w: Mind) {
   const s = SKILL[f.tier]
   if (f.act === 'r' && f.kind === 'kael' && w.foe >= 0) { const o = m.f[w.foe]; past(m, o.idx, s.react >> 1, P, V); mad(w.look, P, V, 0.2); w.look.y += 0.4; sub(w.free, w.look, f.p); level(w.free, w.free); w.freeT = 2; return }
   // Riding the ice at somebody: legs first, then the fist, or off the end of it with all the speed.
-  if (f.act === 'shift' && f.kind === 'wren' && w.foe >= 0 && w.see && w.far < 14 && !w.easy && w.homeT <= 0) { const o = m.f[w.foe]; past(m, o.idx, s.react >> 1, P, V); mad(D, P, V, 0.15); sub(D, D, f.p); if (flen(D) < 13) { level(w.free, D); w.freeT = 3; if (f.landed > 0) { w.hold[4] = 0; tap(w, B.ATTACK, 3) } else if (flen(D) > 2) w.hold[4] = 3 } }
+  if (f.act === 'shift' && f.kind === 'wren' && w.foe >= 0 && w.see && w.far < 14 && !w.easy && w.homeT <= 0) { const o = m.f[w.foe]; past(m, o.idx, s.react >> 1, P, V); mad(D, P, V, 0.15); sub(D, D, f.p); if (flen(D) < 13) { level(w.free, D); w.freeT = 3; if (f.landed > 0) { w.hold[4] = 0; tap(w, B.ATTACK, 3) } else { if (flen(D) > 1) w.hold[4] = 3; w.hold[0] = 0; w.cast = 0; put(w.look, P); w.look.y += 1; return } } }
   const who = w.mate >= 0 && w.cast === B.Q ? w.mate : w.foe
   if (w.cast && w.speed === 0) put(w.look, w.mark)
   else if (who >= 0 && living(m.f[who]) && (w.see || who === w.mate)) {
